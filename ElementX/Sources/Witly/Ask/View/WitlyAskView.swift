@@ -281,6 +281,7 @@ struct WitlyAskView: View {
         .padding(.trailing, 12)
         .padding(.bottom, 10)
         .background(Color.compound.bgCanvasDefault)
+        .witlyTakesTapsAfterNotice(conversation.replacedDraft)
     }
     
     private func send() {

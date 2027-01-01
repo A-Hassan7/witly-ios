@@ -8,6 +8,10 @@ import SwiftUI
 extension EnvironmentValues {
     /// The finger on the buttons of a sheet, from `witlySteadyButtons()`. Nil where a button has nothing to fear from a scroll.
     @Entry var witlyFinger: WitlyFinger?
+    /// For buttons that come up where another one was. Nil takes every tap.
+    @Entry var witlyTapRest: WitlyTapRest?
+    /// Longer in a UI test, which needs more than a second for a tap.
+    @Entry var witlyTapRestTime = WitlyTapRest.time
 }
 
 extension View {
@@ -26,6 +30,7 @@ extension View {
 /// a usual button. The look comes from its `buttonStyle`, as for any other.
 struct WitlySteadyButton<Label: View>: View {
     @Environment(\.witlyFinger) private var finger
+    @Environment(\.witlyTapRest) private var rest
     @Environment(\.isEnabled) private var isEnabled
     
     private let role: ButtonRole?
@@ -40,7 +45,7 @@ struct WitlySteadyButton<Label: View>: View {
     
     var body: some View {
         if let finger {
-            Button(role: role, action: finger.pressing(action)) { label }
+            Button(role: role, action: finger.pressing(after: rest, action)) { label }
                 // VoiceOver and others need no finger, so what the last one did doesn't matter to them.
                 .accessibilityAction(.default) {
                     if isEnabled {

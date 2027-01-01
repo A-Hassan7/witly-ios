@@ -250,7 +250,7 @@ final class WitlyIdeaCard {
     
     /// The same with the row under it, so that the two take no more of the room than a card by itself.
     func maxHeightAboveMoods(isOnSide: Bool) -> CGFloat? {
-        limited(share(isOnSide: isOnSide).map { $0 - Self.moodsHeight }, isOnSide: isOnSide)
+        limited(share(isOnSide: isOnSide).map { $0 - dubRowHeight - WitlyDubRow.spaceBelow }, isOnSide: isOnSide)
     }
     
     private func limited(_ height: CGFloat?, isOnSide: Bool) -> CGFloat? {
@@ -297,6 +297,16 @@ final class WitlyIdeaCard {
     static let spaceAbove: CGFloat = 10
     static let spaceBelow: CGFloat = 8
     private static let moodsHeight = WitlyDubRow.height + WitlyDubRow.spaceBelow
+    
+    /// Of the row as it is now. At the accessibility text sizes the field for a hint is higher, as its text is larger there, but not where one
+    /// line of the idea and the message field would then no longer fit.
+    var dubRowHeight: CGFloat {
+        guard row == .hint, hasLargestText else { return WitlyDubRow.height }
+        guard let roomWithoutNote else { return WitlyDubRow.largestHintHeight }
+        let room = roomWithoutNote - noteHeight - (isLowCreditsLineThere ? lowCreditsHeight : 0)
+        let needed = leastHeightNow + Self.spaceAbove + Self.spaceBelow + WitlyDubRow.largestHintHeight + WitlyDubRow.spaceBelow
+        return room >= needed ? WitlyDubRow.largestHintHeight : WitlyDubRow.height
+    }
     
     private var hasRoomWithoutNote: Bool {
         hasRoom(for: leastHeight, besideNote: 0)

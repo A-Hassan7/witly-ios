@@ -235,6 +235,52 @@ class RuleTests(Case):
         self.assertEqual(self.found("test-arguments-actor", {APP: words % ""}, {UNIT: test % ("", "Words.codes")}), [(UNIT, 3)])
         self.assertEqual(self.found("test-arguments-actor", {APP: words % "nonisolated "}, {UNIT: test % ("", "Words.codes")}), [])
     
+    def test_private_type_as_parameter(self):
+        def found(text, before=None):
+            return self.found("private-type", {UNIT: before} if before else {}, {UNIT: text})
+        
+        # As in #336.
+        wrong = ("private nonisolated enum Nothing: CaseIterable {\n    case ranOut\n}\n\n@MainActor\nstruct LoginTests {\n"
+                 "    @Test(\"Nothing is left (at all)\", arguments: Nothing.allCases)\n    func nothingLeft(after nothing: Nothing) async throws {\n    }\n}\n")
+        self.assertEqual(found(wrong), [(UNIT, 1)])
+        self.assertEqual(found(wrong.replace("private ", "")), [])
+        self.assertEqual(found(wrong.replace("    func", "    private func")), [])
+        self.assertEqual(found(wrong.replace("struct Login", "private struct Login")), [])
+        self.assertEqual(found(wrong.replace("after nothing: Nothing", "after nothing: [Nothing?], _ two: Int")), [(UNIT, 1)])
+        self.assertEqual(found(wrong.replace("(after nothing: Nothing) async throws", "() async throws -> Nothing")), [(UNIT, 1)])
+        # Inside of the suite too, and in what makes one.
+        inside = "struct A {\n    private enum Way { case one }\n    %s { }\n}\n"
+        self.assertEqual(found(inside % "@Test(arguments: [Way.one])\n    func goes(_ way: Way)"), [(UNIT, 2)])
+        self.assertEqual(found(inside % "init(way: Way)"), [(UNIT, 2)])
+        # What only uses it is fine: a default, a local function, a call, another type of that name, and a name that is the label.
+        for fine in ("func goes(_ way: Int = Way.one.number)", "func goes() { func inner(_ way: Way) { } }", "func goes(_ way: Other.Way)", "func goes<Way: Equatable>(_ way: Way)",
+                     "func goes(Way: Int)", "private func goes(_ way: Way)", "fileprivate init(way: Way)",
+                     "static let all: [Line] = [\n        .init(line: Way.one), .init(lines: [Way.one])\n    ]\n    func none()"):
+            self.assertEqual(found(inside % fine), [], fine)
+        self.assertEqual(found(inside % "" + "struct B {\n    func goes(_ way: Way) { }\n}\n"), [])
+        self.assertEqual(found("private struct A { }\nextension A {\n    func same(as other: A) -> Bool { true }\n}\n"), [])
+        # What was there before isn't this change's. One that becomes private is.
+        self.assertEqual(found(wrong + "// End\n", wrong), [])
+        self.assertEqual(found(wrong, wrong.replace("private ", "")), [(UNIT, 1)])
+    
+    def test_private_type_with_a_macro(self):
+        def found(text):
+            return self.found("private-type", {}, {UNIT: text})
+        
+        # As in #356.
+        wrong = "struct ButtonTests {\n    @Observable\n    private final class Making {\n        var isCovered = false\n    }\n}\n"
+        self.assertEqual(found(wrong), [(UNIT, 3)])
+        self.assertEqual(found(wrong.replace("@Observable\n    private", "@MainActor @Observable private")), [(UNIT, 2)])
+        self.assertEqual(found(wrong.replace("private ", "")), [])
+        self.assertEqual(found(wrong.replace("private ", "fileprivate ")), [])
+        self.assertEqual(found(wrong.replace("@Observable", "@MainActor")), [])
+        self.assertEqual(found(wrong.replace("var is", "private(set) var is").replace("private final", "final")), [])
+        # At the top of the file it may be private, also what it is in. In something private that is itself inside, it can't be seen either.
+        self.assertEqual(found("@Observable\nprivate final class Making {\n    var isCovered = false\n}\n"), [])
+        self.assertEqual(found(wrong.replace("private ", "").replace("struct", "private struct")), [])
+        self.assertEqual(found("enum All {\n    private " + wrong.replace("private ", "") + "}\n"), [(UNIT, 2)])
+        self.assertEqual(found(wrong.replace("    @Observable", "    // precheck:ignore private-type: a macro of our own\n    @Observable private").replace("\n    private final", " final")), [])
+    
     def test_name_twice(self):
         other = "ElementX/Sources/Witly/Ask/WitlyOther.swift"
         before = {other: "enum WitlyNote { }\n"}

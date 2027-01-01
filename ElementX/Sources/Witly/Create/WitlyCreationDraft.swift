@@ -17,6 +17,13 @@ final class WitlyCreationDraft: Identifiable {
     static let lengths = [3, 5, 8, 10]
     static let defaultLength = 5
     
+    /// What it was made from, when some or all of that couldn't be loaded to fill it in again.
+    enum MissingPhotos: Equatable {
+        case one, several
+        /// All of them are missing, and the finished picture stands in for them.
+        case replaced(wereSeveral: Bool)
+    }
+    
     let id = UUID()
     let scope: WitlyAskScope
     /// The answer of Ask Witly that opened this.
@@ -25,6 +32,8 @@ final class WitlyCreationDraft: Identifiable {
     let idea: WitlyIdea?
     /// It is about a photo, so a description alone isn't enough.
     let needsPhoto: Bool
+    /// Only the Make sheet says so.
+    let missingPhotos: MissingPhotos?
     var kind: WitlyCreationKind {
         didSet { problem = nil }
     }
@@ -79,12 +88,13 @@ final class WitlyCreationDraft: Identifiable {
     }
     
     init(scope: WitlyAskScope, kind: WitlyCreationKind = .image, prompt: String = "", lettering: String = "",
-         photos: [WitlyCreationPhoto] = [], aspectRatio: String? = nil, seconds: Int? = nil, needsPhoto: Bool = false, requestID: String? = nil,
-         idea: WitlyIdea? = nil) {
+         photos: [WitlyCreationPhoto] = [], aspectRatio: String? = nil, seconds: Int? = nil, needsPhoto: Bool = false, missingPhotos: MissingPhotos? = nil,
+         requestID: String? = nil, idea: WitlyIdea? = nil) {
         self.scope = scope
         self.requestID = requestID
         self.idea = idea
         self.needsPhoto = needsPhoto
+        self.missingPhotos = missingPhotos
         self.kind = kind
         self.prompt = prompt
         self.lettering = lettering

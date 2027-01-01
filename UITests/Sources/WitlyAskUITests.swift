@@ -497,6 +497,48 @@ final class WitlyAskUITests: XCTestCase {
                       "A tap still opens them")
     }
     
+    /// The number stood beside the words and took their width, so long words broke. VoiceOver has the row as one, so this looks at its picture.
+    func testASourceHasTheWholeWidthWithTheLargestText() throws {
+        let app = launch("ask-sources", textSize: Self.largestText, settings: ["WITLY_DARK": "0"])
+        let row = app.buttons.matching(NSPredicate(format: "label CONTAINS 'karaoke friday'")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 20))
+        // The sheet has come up.
+        Thread.sleep(forTimeInterval: 2)
+        attach(app, "Sources-Largest")
+        
+        let size = CGSize(width: row.frame.width.rounded(), height: row.frame.height.rounded())
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.preferredRange = .standard
+        let screenshot = row.screenshot().image
+        let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in screenshot.draw(in: .init(origin: .zero, size: size)) }
+        let (width, height) = (Int(size.width), Int(size.height))
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        try bytes.withUnsafeMutableBytes { buffer in
+            let context = try XCTUnwrap(CGContext(data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            try context.draw(XCTUnwrap(image.cgImage), in: .init(origin: .zero, size: size))
+        }
+        
+        // Only the number has the accent's colour.
+        var number = (right: 0, bottom: 0)
+        var dark: [(x: Int, y: Int)] = []
+        for y in 0..<height {
+            for x in 0..<width {
+                let start = (y * width + x) * 4
+                let (red, green, blue) = (Int(bytes[start]), Int(bytes[start + 1]), Int(bytes[start + 2]))
+                if red - max(green, blue) > 60 {
+                    number = (max(number.right, x), y)
+                } else if max(red, green, blue) < 90 {
+                    dark.append((x, y))
+                }
+            }
+        }
+        XCTAssertGreaterThan(number.bottom, 0, "The number is there")
+        XCTAssertLessThan(number.bottom, height / 3, "The number is on the first line")
+        XCTAssertTrue(dark.contains { $0.x < number.right && $0.y > number.bottom }, "The message starts under the number")
+    }
+    
     /// From the bin beside a question. The question itself can't show the fault: it has a menu for a held finger.
     func testASlowScrollDoesNotDeleteAPastQuestion() {
         let app = launch("chat", textSize: Self.largestText)

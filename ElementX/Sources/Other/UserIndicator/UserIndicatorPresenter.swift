@@ -15,6 +15,7 @@ struct UserIndicatorPresenter: View {
         indicatorViewFor(indicator: userIndicatorController.activeIndicator)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .animation(.elementDefault, value: userIndicatorController.activeIndicator)
+            .witlyTakesTapsAfterNotice(userIndicatorController.activeIndicator?.witlyUndo?.buttonID) // WITLY SEAM (real block)
     }
     
     private func indicatorViewFor(indicator: UserIndicator?) -> some View {

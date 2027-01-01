@@ -112,7 +112,37 @@ private struct WitlyAskSourceChevron: View {
     }
 }
 
-/// A message an answer is based on: what it says, and who said it when.
+/// Where the parts of a message's row stand. At the accessibility text sizes the number and the arrow are on a line of their own, so
+/// that the words have the whole width.
+struct WitlyAskSourceLayout<Number: View, Words: View>: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    
+    @ViewBuilder let number: Number
+    @ViewBuilder let words: Words
+    
+    var body: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 10) {
+                    number
+                    Spacer(minLength: 0)
+                    WitlyAskSourceChevron()
+                }
+                words
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        } else {
+            HStack(spacing: 10) {
+                number
+                words
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                WitlyAskSourceChevron()
+            }
+        }
+    }
+}
+
+/// A message an answer is based on: what it says, and who said it when. At the accessibility text sizes who and when come first.
 private struct WitlyAskSourceRow: View {
     private enum Content {
         case loading
@@ -133,15 +163,14 @@ private struct WitlyAskSourceRow: View {
     
     var body: some View {
         WitlySteadyButton(action: onOpen) {
-            HStack(spacing: 10) {
+            WitlyAskSourceLayout {
                 if showsNumber {
                     Text(WitlyAskAnswerView.circled(source.number))
                         .font(WitlyTokens.Fonts.body)
                         .foregroundStyle(accent.text)
                 }
+            } words: {
                 words
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                WitlyAskSourceChevron()
             }
             .witlyAskSourceBox()
         }
@@ -161,21 +190,22 @@ private struct WitlyAskSourceRow: View {
             WitlySkeletonLines()
         case .message(let preview):
             VStack(alignment: .leading, spacing: 3) {
-                Text(verbatim: "“\(preview.text)”")
-                    .font(WitlyTokens.Fonts.body.weight(.medium))
-                    .foregroundStyle(WitlyTokens.ink)
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 4)
-                Group {
-                    // At the accessibility sizes each has its own line, so that none ends in a dot.
-                    if dynamicTypeSize.isAccessibilitySize {
+                if dynamicTypeSize.isAccessibilitySize {
+                    Group {
+                        // Each has its own line, so that none ends in a dot.
                         Text(preview.name)
                         Text(WitlyAskDate.day(of: preview.date))
-                    } else {
-                        Text(verbatim: "\(preview.name) · \(WitlyAskDate.day(of: preview.date))")
                     }
+                    .font(WitlyTokens.Fonts.note)
+                    .foregroundStyle(WitlyTokens.muted)
+                    said(preview.text)
+                } else {
+                    said(preview.text)
+                        .lineLimit(4)
+                    Text(verbatim: "\(preview.name) · \(WitlyAskDate.day(of: preview.date))")
+                        .font(WitlyTokens.Fonts.note)
+                        .foregroundStyle(WitlyTokens.muted)
                 }
-                .font(WitlyTokens.Fonts.note)
-                .foregroundStyle(WitlyTokens.muted)
             }
             .multilineTextAlignment(.leading)
             .fixedSize(horizontal: false, vertical: true)
@@ -185,6 +215,12 @@ private struct WitlyAskSourceRow: View {
                 .foregroundStyle(WitlyTokens.muted)
                 .multilineTextAlignment(.leading)
         }
+    }
+    
+    private func said(_ text: String) -> some View {
+        Text(verbatim: "“\(text)”")
+            .font(WitlyTokens.Fonts.body.weight(.medium))
+            .foregroundStyle(WitlyTokens.ink)
     }
     
     private var accessibilityLabel: String {

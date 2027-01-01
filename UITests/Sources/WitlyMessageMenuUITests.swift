@@ -31,6 +31,14 @@ final class WitlyMessageMenuUITests: XCTestCase {
         }
     }
     
+    /// As the menu opens on an iPhone SE, the fade reaches up over Reply, and its word can still be read.
+    func testATapOnTheLowerPartOfReplyPresses() {
+        let app = launch()
+        attach(app, "Reply-Pale")
+        reply(in: app).coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.72)).tap()
+        XCTAssertTrue(reply(in: app).waitForNonExistence(timeout: 5))
+    }
+    
     /// A finger that rests on the button before it scrolls. The tap gesture around the buttons is over after about half a second and
     /// stops nothing then.
     func testAScrollFromReplyAfterRestingPressesNothing() {

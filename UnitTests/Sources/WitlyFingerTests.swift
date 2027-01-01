@@ -4,8 +4,8 @@
 //
 
 @testable import ElementX
+import SwiftUI
 import Testing
-import UIKit
 
 /// Whether a press counts, or the finger scrolled.
 struct WitlyFingerTests {
@@ -42,6 +42,51 @@ struct WitlyFingerTests {
         #expect(isDownAtLift == nil)
         finger.lifted(at: now)
         #expect(isDownAtLift == false)
+    }
+    
+    @Test("A button that took the place of another takes no tap that began before its second was over",
+          arguments: [(-5000, false), (-1, false), (0, false), (999, false), (1000, true), (5000, true)] as [(Int, Bool)])
+    func rest(milliseconds: Int, isTaken: Bool) {
+        let rest = WitlyTapRest()
+        rest.began()
+        rest.shown(at: now)
+        let start = now + .milliseconds(milliseconds)
+        // However late it lifts.
+        let end = max(start, now) + .seconds(3)
+        finger.touched(at: 400, time: start)
+        finger.lifted(at: end)
+        #expect(rest.takesPress(of: finger, at: end) == isTaken)
+    }
+    
+    @Test("It takes none at all until it is on the screen, and then the second starts")
+    func restUntilShown() {
+        let rest = WitlyTapRest()
+        #expect(rest.takesTap(begunAt: now), "Without a change there is no rest.")
+        rest.began()
+        #expect(!rest.takesTap(begunAt: now + .seconds(60)))
+        rest.shown(at: now + .seconds(60))
+        #expect(!rest.takesTap(begunAt: now + .milliseconds(60999)))
+        #expect(rest.takesTap(begunAt: now + .seconds(61)))
+        // Only a change starts it again.
+        rest.shown(at: now + .seconds(70))
+        #expect(rest.takesTap(begunAt: now + .seconds(70)))
+    }
+    
+    @Test("A resting button isn't pressed by a finger, but by a keyboard, which needs none")
+    func restingButton() {
+        let rest = WitlyTapRest()
+        rest.began()
+        var presses = 0
+        let press = finger.pressing(after: rest) { presses += 1 }
+        press()
+        #expect(presses == 1)
+        finger.touched(at: 400)
+        press()
+        finger.lifted()
+        press()
+        #expect(presses == 1)
+        finger.pressing { presses += 1 }()
+        #expect(presses == 2, "Other buttons are as always.")
     }
     
     @Test("A page in a sheet hears of a tap beside it, and of nothing else",
@@ -367,6 +412,179 @@ struct WitlyFingerTests {
         override func location(in view: UIView?) -> CGPoint {
             let point = CGPoint(x: x, y: y)
             return view?.convert(point, from: nil) ?? point
+        }
+    }
+}
+
+// MARK: - A fade
+
+extension WitlyFingerTests {
+    @Test("A fade hides what shows less than a fifth, and no more", arguments: [30, 72, 127] as [CGFloat])
+    func whatAFadeHides(fade: CGFloat) {
+        let faded = WitlyFadedEdges(bottom: fade)
+        #expect(!faded.hides(0, height: 840))
+        #expect(!faded.hides(840 - fade / 2, height: 840), "Words can be read there")
+        #expect(!faded.hides(840 - fade * 0.21, height: 840))
+        #expect(faded.hides(840 - fade * 0.19, height: 840))
+        #expect(faded.hides(850, height: 840))
+        
+        // Scrolled to its end.
+        #expect(!WitlyFadedEdges(bottom: 0).hides(839, height: 840))
+        #expect(WitlyFadedEdges(bottom: 0).hides(862, height: 840))
+        // Where only the upper edge fades, nothing is cut off below.
+        let top = WitlyFadedEdges(top: 16)
+        #expect(top.hides(3, height: 840))
+        #expect(!top.hides(4, height: 840))
+        #expect(!top.hides(-5, height: 840))
+        #expect(!top.hides(862, height: 840))
+    }
+    
+    @Test("A finger that goes down on what a fade hides presses and holds nothing, and the next one does")
+    func touchingAFade() throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let page = UIView(frame: .init(x: 0, y: 0, width: 300, height: 800))
+        let sheetAbove = UIView(frame: page.frame)
+        let scrollView = UIView(frame: .init(x: 0, y: 100, width: 300, height: 600))
+        page.addSubview(scrollView)
+        window.addSubview(page)
+        window.addSubview(sheetAbove)
+        let place = WitlyFadePlace()
+        place.view = scrollView
+        place.edges = .init(bottom: 100)
+        let recognizer = WitlyFingerMoveWatch.Recognizer(target: nil, action: nil)
+        recognizer.finger = finger
+        recognizer.fades = [place]
+        
+        var presses = 0
+        let press = finger.pressing { presses += 1 }
+        func tap(y: CGFloat, on view: UIView) {
+            let touch = Touch(x: 50, y: y, view: view)
+            recognizer.touchesBegan([touch], with: .init())
+            recognizer.touchesEnded([touch], with: .init())
+            press()
+        }
+        tap(y: 690, on: page)
+        tap(y: 730, on: page)
+        #expect(presses == 0)
+        tap(y: 670, on: page)
+        #expect(presses == 1)
+        tap(y: 690, on: sheetAbove)
+        #expect(presses == 2, "A sheet over the page has no fade")
+        
+        let resting = Touch(x: 50, y: 690, view: page)
+        recognizer.touchesBegan([resting], with: .init())
+        #expect(!finger.holds())
+        recognizer.touchesEnded([resting], with: .init())
+    }
+    
+    /// Above the home indicator, and once in a scroll view that is too low for all of the fade.
+    @Test("What the finger is told of a fade is what is drawn", arguments: [(30, 400), (72, 400), (127, 400), (127, 200)] as [(CGFloat, CGFloat)])
+    func fadeAsDrawn(fade: CGFloat, windowHeight: CGFloat) async throws {
+        let counter = Counter()
+        let list = ScrollView {
+            Color.black
+                .frame(height: 1000)
+                .background { Probe(counter: counter) }
+        }
+        .witlyFadesWhereCut(height: fade)
+        .background(.white)
+        let controller = UIHostingController(rootView: list)
+        controller.additionalSafeAreaInsets.bottom = 34
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.overrideUserInterfaceStyle = .light
+        window.frame = .init(x: 0, y: 0, width: 100, height: windowHeight)
+        window.rootViewController = controller
+        window.isHidden = false
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        // Until the fade is there.
+        try await Task.sleep(for: .milliseconds(700))
+        
+        let place = try #require(counter.place)
+        let view = try #require(place.view)
+        try #require(place.edges.bottom == fade)
+        let height = view.bounds.height + place.inset
+        #expect(abs(view.convert(CGPoint(x: 0, y: height), to: nil).y - windowHeight) < 1, "It goes down to the edge")
+        let rows = try Self.darkness(of: window)
+        for y in stride(from: 2, to: height - 1, by: 3) {
+            let row = Int(view.convert(CGPoint(x: 0, y: y), to: nil).y)
+            let middle = view.convert(CGPoint(x: 0, y: CGFloat(row) + 0.5), from: nil).y
+            #expect(abs(rows[row] - place.edges.visibility(at: middle, height: height)) < 0.05, "\(y) of \(height)")
+        }
+    }
+    
+    /// Of each row of points, in its middle: 1 for black and 0 for white.
+    private static func darkness(of window: UIWindow) throws -> [CGFloat] {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let image = UIGraphicsImageRenderer(size: window.bounds.size, format: format).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        let picture = try #require(image.cgImage)
+        var pixels = [UInt8](repeating: 0, count: picture.width * picture.height)
+        pixels.withUnsafeMutableBytes { bytes in
+            CGContext(data: bytes.baseAddress, width: picture.width, height: picture.height, bitsPerComponent: 8, bytesPerRow: picture.width,
+                      space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)?
+                .draw(picture, in: CGRect(x: 0, y: 0, width: picture.width, height: picture.height))
+        }
+        return (0..<picture.height).map { 1 - CGFloat(pixels[$0 * picture.width + picture.width / 2]) / 255 }
+    }
+    
+    @Test("A fade that goes at the end of a page doesn't touch what scrolls, or the page could end elsewhere")
+    func fadeLeavesThePageAlone() async throws {
+        let counter = Counter()
+        let list = ScrollView {
+            Color.black
+                .frame(height: 600)
+                .background { Probe(counter: counter) }
+        }
+        .witlyFadesWhereCut(height: 44)
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = .init(x: 0, y: 0, width: 400, height: 400)
+        window.rootViewController = UIHostingController(rootView: list)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        // Until the fade is there.
+        try await Task.sleep(for: .milliseconds(700))
+        let scrollView = try #require(Self.scrollView(in: window))
+        let place = try #require(counter.place)
+        try #require(place.edges.bottom == 44)
+        let (updates, size, insets) = (counter.count, scrollView.contentSize, scrollView.adjustedContentInset)
+        
+        let end = scrollView.contentSize.height + scrollView.adjustedContentInset.bottom - scrollView.bounds.height
+        scrollView.setContentOffset(.init(x: 0, y: end), animated: false)
+        try await Task.sleep(for: .milliseconds(700))
+        try #require(place.edges.bottom == 0, "The fade has to go, or this proves nothing")
+        #expect(counter.count == updates)
+        #expect(scrollView.contentOffset.y == end)
+        #expect(scrollView.contentSize == size)
+        #expect(scrollView.adjustedContentInset == insets)
+    }
+    
+    private static func scrollView(in view: UIView) -> UIScrollView? {
+        (view as? UIScrollView) ?? view.subviews.lazy.compactMap { scrollView(in: $0) }.first
+    }
+    
+    fileprivate final class Counter {
+        var count = 0
+        var place: WitlyFadePlace?
+    }
+    
+    /// Counts how often SwiftUI updates what is in the page and knows of the fade, as each steady button does.
+    private struct Probe: UIViewRepresentable {
+        let counter: Counter
+        
+        func makeUIView(context: Context) -> UIView {
+            UIView()
+        }
+        
+        func updateUIView(_ view: UIView, context: Context) {
+            counter.count += 1
+            counter.place = context.environment.witlyFades.last
         }
     }
 }

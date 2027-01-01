@@ -232,6 +232,33 @@ final class WitlyMakingUITests: XCTestCase {
         XCTAssertTrue(send.waitForNonExistence(timeout: 5))
     }
     
+    /// A tap that was meant for "Stop making" must not send the picture. Send rests for twelve seconds here, and for one in the app.
+    func testSendTakesNoTapThatWasMeantForStop() {
+        let app = open("make-page-finishes")
+        let stop = app.buttons["witly-creation-stop"]
+        XCTAssertTrue(stop.waitForExistence(timeout: 15))
+        // Until the sheet stands.
+        Thread.sleep(forTimeInterval: 1)
+        let place = CGVector(dx: stop.frame.midX, dy: stop.frame.midY)
+        let send = app.buttons["witly-creation-send"]
+        XCTAssertFalse(send.exists)
+        XCTAssertTrue(send.waitForExistence(timeout: 40))
+        app.coordinate(withNormalizedOffset: .zero).withOffset(place).tap()
+        XCTAssertTrue(send.frame.contains(CGPoint(x: place.dx, y: place.dy)), "Send is where the other button was.")
+        checkOnlyALaterTapSends(send, in: app, "Make")
+    }
+    
+    /// The card in Ask Witly has Send as soon as it is ready, where something else was.
+    func testSendInAskWitlyTakesNoTapAtOnce() {
+        let app = open("creation-ask-finishes")
+        XCTAssertTrue(app.buttons["witly-creation-card-open"].waitForExistence(timeout: 15))
+        let send = app.buttons["witly-creation-card-send"]
+        XCTAssertFalse(send.exists)
+        XCTAssertTrue(send.waitForExistence(timeout: 40))
+        send.tap()
+        checkOnlyALaterTapSends(send, in: app, "Ask")
+    }
+    
     // MARK: - The page Make
     
     /// One is being made and one is ready. Neither moves anything when it is chosen.
@@ -297,6 +324,48 @@ final class WitlyMakingUITests: XCTestCase {
         XCTAssertTrue(another.isHittable)
     }
     
+    /// With very large text Send is right under the picture and in sight, and no empty space stands above the other buttons.
+    func testSendIsUnderThePictureOnThePageMakeWithVeryLargeText() {
+        for size in ["UICTContentSizeCategoryAccessibilityM", "UICTContentSizeCategoryAccessibilityXXXL", "UICTContentSizeCategoryXXXL"] {
+            let isLarge = size != "UICTContentSizeCategoryXXXL"
+            let app = open("make-page", switches: ["WITLY_MAKE"], textSize: size)
+            let (picture, send) = creation(in: app)
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "Make-Ready-\(size)")
+            let title = app.staticTexts["witly-make-page-title"].firstMatch
+            let another = app.buttons["witly-make-another"].firstMatch
+            let words = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Gone in")).firstMatch
+            XCTAssertTrue(another.waitForExistence(timeout: 5), size)
+            XCTAssertTrue(words.exists, size)
+            XCTAssertGreaterThan(another.frame.minY, words.frame.maxY - 0.5, size)
+            guard isLarge else {
+                XCTAssertGreaterThan(send.frame.minY, another.frame.maxY - 0.5, "At the other sizes nothing moves.")
+                continue
+            }
+            XCTAssertGreaterThan(send.frame.minY, picture.frame.maxY - 0.5, size)
+            XCTAssertLessThan(send.frame.minY - picture.frame.maxY, 40, size)
+            XCTAssertTrue(send.isHittable, size)
+            XCTAssertLessThanOrEqual(send.frame.maxY, app.frame.maxY + 0.5, size)
+            XCTAssertGreaterThan(title.frame.minY, send.frame.maxY - 0.5, size)
+            XCTAssertLessThan(another.frame.minY - words.frame.maxY, 40, "Nothing is kept free: \(size)")
+            let good = app.buttons["Good"].firstMatch
+            XCTAssertGreaterThan(good.frame.minY, another.frame.maxY - 0.5, size)
+        }
+    }
+    
+    func testAFailedSendOnThePageMakeIsSaidUnderSendWithVeryLargeText() {
+        let app = open("make-page-not-sent", switches: ["WITLY_MAKE"], textSize: "UICTContentSizeCategoryAccessibilityXXXL")
+        let (send, note) = (app.buttons["witly-creation-send"].firstMatch, app.staticTexts[didNotWork].firstMatch)
+        XCTAssertTrue(send.waitForExistence(timeout: 20))
+        Thread.sleep(forTimeInterval: 1)
+        send.tap()
+        XCTAssertTrue(note.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 1)
+        attach(app, "Make-Not-Sent")
+        XCTAssertEqual(note.frame.minY - send.frame.maxY, 12, accuracy: 1)
+        checkIsInSight(note, in: app, "Make")
+    }
+    
     /// Both lead to Your creations. Only what is still being made can be stopped again.
     func testWhatCouldNotBeStopped() {
         for (screen, title) in [("make-page-not-stopped", "Couldn’t stop it"), ("make-page-already-made", "Already made")] {
@@ -353,6 +422,20 @@ final class WitlyMakingUITests: XCTestCase {
         again.tap()
         XCTAssertTrue(app.buttons["witly-make-order"].waitForExistence(timeout: 10))
         attach(app, "Page-Try-Again")
+    }
+    
+    /// Its photo is gone, so the same again would be another picture.
+    func testTryAgainSaysThatThePhotoIsMissing() {
+        let app = open("make-page-not-made-no-photo", switches: ["WITLY_MAKE"])
+        let again = app.buttons["witly-make-page-try-again"]
+        XCTAssertTrue(again.waitForExistence(timeout: 20))
+        again.tap()
+        let line = app.staticTexts["witly-make-missing-photos"].firstMatch
+        XCTAssertTrue(line.waitForExistence(timeout: 10))
+        XCTAssertEqual(line.label, "Your photo didn’t load. Add it again to use it.")
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertTrue(app.buttons["witly-make-order"].isEnabled, "It still waits for a tap on Make.")
+        attach(app, "Page-Try-Again-No-Photo")
     }
     
     /// "Your creations" has a page before this one, so it has both ways out.
@@ -425,7 +508,7 @@ final class WitlyMakingUITests: XCTestCase {
                                ("creation-page-long-name-not-sent", "UICTContentSizeCategoryAccessibilityXXXL")] {
             let name = "\(screen) \(size)"
             let app = open(screen, switches: ["WITLY_MAKE"], textSize: size)
-            let (send, note) = (app.buttons["witly-creation-send"].firstMatch, app.staticTexts["Something went wrong"].firstMatch)
+            let (send, note) = (app.buttons["witly-creation-send"].firstMatch, app.staticTexts[didNotWork].firstMatch)
             XCTAssertTrue(send.waitForExistence(timeout: 20), name)
             Thread.sleep(forTimeInterval: 1)
             let before = send.frame
@@ -437,7 +520,7 @@ final class WitlyMakingUITests: XCTestCase {
             XCTAssertEqual(note.frame.minY - send.frame.maxY, 12, accuracy: 1, name)
             XCTAssertLessThanOrEqual(note.frame.maxY, app.frame.maxY + 0.5, name)
             XCTAssertTrue(send.isHittable, name)
-            XCTAssertEqual(app.staticTexts.matching(identifier: "Something went wrong").count, 1, name)
+            XCTAssertEqual(app.staticTexts.matching(identifier: didNotWork).count, 1, name)
             let scrolled = before.minY - send.frame.minY
             XCTAssertGreaterThanOrEqual(scrolled, -1, name)
             if scrolled > 1 {
@@ -450,24 +533,144 @@ final class WitlyMakingUITests: XCTestCase {
         }
     }
     
-    /// What went wrong with Save stays near Save, also with very large text. At the usual size so does what went wrong with Send.
-    func testOtherwiseWhatWentWrongIsBelowTheButtons() {
-        for (size, button) in [("UICTContentSizeCategoryAccessibilityM", "Save"), ("UICTContentSizeCategoryL", "Save"), ("UICTContentSizeCategoryL", "Send")] {
-            let name = "\(button) \(size)"
+    /// With very large text what went wrong with Save and Delete is right under that button too, and the page scrolls to it.
+    func testAFailedSaveOrDeleteIsSaidUnderItsButtonWithVeryLargeText() {
+        for size in ["UICTContentSizeCategoryAccessibilityM", "UICTContentSizeCategoryAccessibilityXXXL"] {
             let app = open("creation-page-not-sent", switches: ["WITLY_MAKE"], textSize: size)
-            let (send, note) = (app.buttons["witly-creation-send"].firstMatch, app.staticTexts["Something went wrong"].firstMatch)
-            XCTAssertTrue(send.waitForExistence(timeout: 20), name)
+            let note = app.staticTexts[didNotWork].firstMatch
+            let (save, change, delete) = (app.buttons["Save"].firstMatch, app.buttons["Change"].firstMatch, app.buttons["Delete"].firstMatch)
+            XCTAssertTrue(save.waitForExistence(timeout: 20), size)
+            save.tap()
+            XCTAssertTrue(note.waitForExistence(timeout: 10), size)
             Thread.sleep(forTimeInterval: 1)
-            let before = send.frame
-            (button == "Send" ? send : app.buttons["Save"].firstMatch).tap()
-            XCTAssertTrue(note.waitForExistence(timeout: 10), name)
+            attach(app, "Not-Saved-\(size)")
+            XCTAssertEqual(note.frame.minY - save.frame.maxY, 12, accuracy: 1, size)
+            XCTAssertEqual(change.frame.minY - note.frame.maxY, 12, accuracy: 1, size)
+            checkIsInSight(note, in: app, size)
+            
+            // At its end, so that there is no room below Delete before the words come.
+            for _ in 0..<4 {
+                app.swipeUp()
+            }
+            fail(delete, in: app)
             Thread.sleep(forTimeInterval: 1)
-            attach(app, "Went-Wrong-\(name)")
-            XCTAssertEqual(note.frame.minY - app.buttons["Change"].firstMatch.frame.maxY, 12, accuracy: 1, name)
+            attach(app, "Not-Deleted-\(size)")
+            XCTAssertEqual(app.staticTexts.matching(identifier: didNotWork).count, 1, size)
+            XCTAssertGreaterThan(note.frame.minY, delete.frame.maxY, size)
+            XCTAssertLessThan(note.frame.minY - delete.frame.maxY, 30, size)
+            checkIsInSight(note, in: app, size)
+        }
+    }
+    
+    /// It was deleted on another phone: the page says so, and nothing offers to try again. Delete closes it as if it had deleted it.
+    func testOneThatIsGoneIsNotTriedAgain() {
+        for button in ["Send", "Delete"] {
+            let app = open("creation-page-gone", switches: ["WITLY_MAKE"])
+            let send = app.buttons["witly-creation-send"].firstMatch
+            XCTAssertTrue(send.waitForExistence(timeout: 20), button)
+            Thread.sleep(forTimeInterval: 1)
             if button == "Send" {
-                XCTAssertEqual(send.frame.minY, before.minY, accuracy: 1, "It doesn't scroll.")
+                send.tap()
+                XCTAssertTrue(app.staticTexts[gone].firstMatch.waitForExistence(timeout: 10))
+                XCTAssertTrue(app.navigationBars["Your creation"].exists)
+                XCTAssertFalse(app.buttons["Try again"].exists)
+                XCTAssertFalse(app.buttons["Delete"].exists)
+            } else {
+                confirmDelete(app.buttons["Delete"].firstMatch, in: app)
+                XCTAssertTrue(app.navigationBars["Your creations"].waitForExistence(timeout: 10))
+                XCTAssertFalse(app.staticTexts[gone].exists)
+            }
+            XCTAssertTrue(send.waitForNonExistence(timeout: 5), button)
+            attach(app, "Gone-\(button)")
+            XCTAssertFalse(app.staticTexts[didNotWork].exists, button)
+        }
+    }
+    
+    /// The page Make closes once something is sent, so it must not close here.
+    func testThePageMakeStaysForOneThatIsGone() {
+        let app = open("make-page-gone", switches: ["WITLY_MAKE"])
+        let send = app.buttons["witly-creation-send"].firstMatch
+        XCTAssertTrue(send.waitForExistence(timeout: 20))
+        Thread.sleep(forTimeInterval: 1)
+        send.tap()
+        XCTAssertTrue(app.staticTexts[gone].firstMatch.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 1)
+        attach(app, "Gone-Make")
+        XCTAssertTrue(app.staticTexts[gone].firstMatch.exists)
+        XCTAssertTrue(app.navigationBars["Make"].exists)
+        XCTAssertFalse(send.exists)
+        XCTAssertFalse(app.buttons["witly-make-another"].exists)
+        XCTAssertFalse(app.staticTexts[didNotWork].exists)
+        // A swipe over the bar alone is too short to move the sheet.
+        let start = app.navigationBars["Make"].coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: 480)))
+        XCTAssertTrue(app.navigationBars["Make"].waitForNonExistence(timeout: 5))
+    }
+    
+    /// Without its picture it would be a video of something else, so the Make sheet doesn't open.
+    func testMakeAVideoWithoutThePicture() {
+        for (screen, words) in [("creation-page-not-sent", didNotWork), ("creation-page-offline", noSignal), ("creation-page-gone", gone)] {
+            let app = open(screen, switches: ["WITLY_MAKE"])
+            let video = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Make a video")).firstMatch
+            XCTAssertTrue(video.waitForExistence(timeout: 20), screen)
+            app.swipeUp()
+            Thread.sleep(forTimeInterval: 1)
+            video.tap()
+            let note = app.staticTexts[words].firstMatch
+            XCTAssertTrue(note.waitForExistence(timeout: 10), screen)
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "No-Video-\(screen)")
+            XCTAssertFalse(app.buttons["witly-make-order"].exists, screen)
+            if words == gone {
+                XCTAssertFalse(video.exists, screen)
+            } else {
+                XCTAssertGreaterThan(note.frame.minY, video.frame.maxY - 1, screen)
+                XCTAssertLessThan(note.frame.minY - video.frame.maxY, 20, screen)
+                XCTAssertGreaterThan(app.buttons["Delete"].firstMatch.frame.minY, note.frame.maxY, screen)
+                checkIsInSight(note, in: app, screen)
             }
         }
+    }
+    
+    /// In the same places as everything else that can go wrong.
+    func testWithoutAConnectionItSaysSo() {
+        for size in ["UICTContentSizeCategoryL", "UICTContentSizeCategoryAccessibilityXXXL"] {
+            let app = open("creation-page-offline", switches: ["WITLY_MAKE"], textSize: size)
+            let note = app.staticTexts[noSignal].firstMatch
+            let (save, change, delete) = (app.buttons["Save"].firstMatch, app.buttons["Change"].firstMatch, app.buttons["Delete"].firstMatch)
+            XCTAssertTrue(save.waitForExistence(timeout: 20), size)
+            Thread.sleep(forTimeInterval: 1)
+            save.tap()
+            XCTAssertTrue(note.waitForExistence(timeout: 10), size)
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "No-Signal-Save-\(size)")
+            let above = size == "UICTContentSizeCategoryL" ? change : save
+            XCTAssertEqual(note.frame.minY - above.frame.maxY, 12, accuracy: 1, size)
+            checkIsInSight(note, in: app, size)
+            
+            for _ in 0..<(size == "UICTContentSizeCategoryL" ? 1 : 4) {
+                app.swipeUp()
+            }
+            fail(delete, in: app, says: noSignal)
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "No-Signal-Delete-\(size)")
+            checkIsInSight(note, in: app, size)
+            XCTAssertEqual(app.staticTexts.matching(identifier: noSignal).count, 1, size)
+            XCTAssertFalse(app.staticTexts[didNotWork].exists, size)
+        }
+    }
+    
+    /// At the other sizes it is below the three buttons, whichever failed.
+    func testOtherwiseAFailedSendIsSaidBelowTheButtons() {
+        checkIsSaidBelowTheButtons("Send")
+    }
+    
+    func testOtherwiseAFailedSaveIsSaidBelowTheButtons() {
+        checkIsSaidBelowTheButtons("Save")
+    }
+    
+    func testOtherwiseAFailedDeleteIsSaidBelowTheButtons() {
+        checkIsSaidBelowTheButtons("Delete")
     }
     
     // MARK: - The pill
@@ -603,14 +806,21 @@ final class WitlyMakingUITests: XCTestCase {
         XCTAssertEqual(pictures.count, 0)
     }
     
-    /// Deleted on another phone while its page is open. The page closes and doesn't go to the other one, which stays in the pill.
-    func testThePageClosesOnceItsCreationIsGone() {
+    /// Deleted on another phone while its page is open. The page says so until it is closed, and doesn't go to the other one, which stays in the
+    /// pill.
+    func testThePageSaysThatItsCreationIsGone() {
         let app = open("making-gone")
         pill(app, says: "1 ready · 1 making").tap()
         let stop = app.buttons["witly-creation-stop"]
         XCTAssertTrue(stop.waitForExistence(timeout: 10))
         XCTAssertEqual(app.buttons.matching(identifier: "witly-make-tab").count, 2)
         XCTAssertTrue(stop.waitForNonExistence(timeout: 50))
+        XCTAssertTrue(app.staticTexts[gone].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["witly-creation-send"].exists)
+        XCTAssertFalse(app.buttons["witly-make-another"].exists)
+        XCTAssertEqual(app.buttons.matching(identifier: "witly-make-tab").count, 1, "The other one can still be opened.")
+        attach(app, "Page-Gone-Open")
+        app.navigationBars["Make"].buttons["Close"].firstMatch.tap()
         XCTAssertTrue(app.navigationBars["Make"].waitForNonExistence(timeout: 5))
         let picture = app.buttons["Meme ready, open in Make"].firstMatch
         XCTAssertTrue(picture.waitForExistence(timeout: 5), "Nobody has seen it yet.")
@@ -671,6 +881,65 @@ final class WitlyMakingUITests: XCTestCase {
     }
     
     // MARK: - Helpers
+    
+    /// What Send, Save and Delete say when they fail.
+    private let didNotWork = "That didn’t work. Try again."
+    private let noSignal = "No signal. Try again."
+    private let gone = "No longer here"
+    
+    /// Taps Delete and says yes, which the made-up server doesn't do.
+    private func fail(_ delete: XCUIElement, in app: XCUIApplication, says words: String? = nil) {
+        confirmDelete(delete, in: app)
+        XCTAssertTrue(app.staticTexts[words ?? didNotWork].firstMatch.waitForExistence(timeout: 10))
+    }
+    
+    private func confirmDelete(_ delete: XCUIElement, in app: XCUIApplication) {
+        delete.tap()
+        let confirm = app.alerts.buttons["Delete"].firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap()
+        XCTAssertTrue(app.alerts.firstMatch.waitForNonExistence(timeout: 5))
+    }
+    
+    private func checkIsSaidBelowTheButtons(_ button: String) {
+        for size in ["UICTContentSizeCategoryL", "UICTContentSizeCategoryXXXL"] {
+            let name = "\(button) \(size)"
+            let app = open("creation-page-not-sent", switches: ["WITLY_MAKE"], textSize: size)
+            let (send, note) = (app.buttons["witly-creation-send"].firstMatch, app.staticTexts[didNotWork].firstMatch)
+            XCTAssertTrue(send.waitForExistence(timeout: 20), name)
+            Thread.sleep(forTimeInterval: 1)
+            let before = send.frame
+            switch button {
+            case "Send": send.tap()
+            case "Save": app.buttons["Save"].firstMatch.tap()
+            default: fail(app.buttons["Delete"].firstMatch, in: app)
+            }
+            XCTAssertTrue(note.waitForExistence(timeout: 10), name)
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "Went-Wrong-\(name)")
+            XCTAssertEqual(note.frame.minY - app.buttons["Change"].firstMatch.frame.maxY, 12, accuracy: 1, name)
+            if button == "Send" {
+                XCTAssertEqual(send.frame.minY, before.minY, accuracy: 1, "It doesn't scroll.")
+            } else {
+                checkIsInSight(note, in: app, name)
+            }
+        }
+    }
+    
+    /// Right after a tap on Send while it rests. Sending takes it away on these screens.
+    private func checkOnlyALaterTapSends(_ send: XCUIElement, in app: XCUIApplication, _ name: String) {
+        XCTAssertFalse(send.waitForNonExistence(timeout: 3), "The tap has sent it.")
+        XCTAssertTrue(send.isEnabled, "It looks as always.")
+        attach(app, "Send-Rests-\(name)")
+        Thread.sleep(forTimeInterval: 12)
+        send.tap()
+        XCTAssertTrue(send.waitForNonExistence(timeout: 10))
+    }
+    
+    private func checkIsInSight(_ note: XCUIElement, in app: XCUIApplication, _ name: String) {
+        XCTAssertGreaterThanOrEqual(note.frame.minY, app.navigationBars.firstMatch.frame.maxY - 0.5, name)
+        XCTAssertLessThanOrEqual(note.frame.maxY, app.frame.maxY + 0.5, name)
+    }
     
     /// The picture on "Your creation", once it has loaded, and Send.
     private func creation(in app: XCUIApplication) -> (picture: XCUIElement, send: XCUIElement) {

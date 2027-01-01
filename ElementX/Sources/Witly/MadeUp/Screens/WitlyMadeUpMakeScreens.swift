@@ -202,6 +202,41 @@ final class WitlyMadeUpMakePhotosScreen: WitlyMadeUpMakeScreen {
     }
 }
 
+/// What Change opens when the photo isn't on the server any more.
+final class WitlyMadeUpMakePhotoMissingScreen: WitlyMadeUpMakeScreen {
+    override class var name: String {
+        "make-photo-missing"
+    }
+    
+    override var draft: WitlyCreationDraft {
+        .init(scope: .room(id: WitlyMadeUp.chats[0].id), prompt: "Put him on a bigger stage", missingPhotos: .one)
+    }
+}
+
+/// The same with one of several photos left.
+final class WitlyMadeUpMakePhotosMissingScreen: WitlyMadeUpMakeScreen {
+    override class var name: String {
+        "make-photos-missing"
+    }
+    
+    override var draft: WitlyCreationDraft {
+        .init(scope: .room(id: WitlyMadeUp.chats[0].id), prompt: "Put all of them on a bigger stage", photos: [.preview(.systemTeal)],
+              missingPhotos: .several)
+    }
+}
+
+/// None of several is left, so the finished picture stands in for them.
+final class WitlyMadeUpMakePhotosReplacedScreen: WitlyMadeUpMakeScreen {
+    override class var name: String {
+        "make-photos-replaced"
+    }
+    
+    override var draft: WitlyCreationDraft {
+        .init(scope: .room(id: WitlyMadeUp.chats[0].id), prompt: "Put all of them on a bigger stage", photos: [.preview(.systemTeal)],
+              missingPhotos: .replaced(wereSeveral: true))
+    }
+}
+
 /// A video from a photo, which has the shape of that photo.
 final class WitlyMadeUpMakeVideoPhotoScreen: WitlyMadeUpMakeScreen {
     override class var name: String {

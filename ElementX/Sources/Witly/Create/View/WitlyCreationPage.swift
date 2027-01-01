@@ -20,8 +20,8 @@ struct WitlyCreationPage: View {
     @State private var handler: WitlyCreationHandler
     @State private var height: CGFloat = 700
     @State private var asksToDelete = false
-    /// The failed send that the page has scrolled to.
-    @State private var shownFailedSend = 0
+    /// How many failures the page has scrolled to.
+    @State private var shownFailures = 0
     @Environment(\.witlyAccent) private var accent
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// Grows with the text, as the faces of Good and Not funny do.
@@ -95,7 +95,9 @@ struct WitlyCreationPage: View {
     
     private func finished(_ creation: WitlyCreation, destination: WitlyAssistant.Destination, scroll: ScrollViewProxy) -> some View {
         let goal = handler.goal(of: creation, insteadOf: destination)
-        let isNoteUnderSend = dynamicTypeSize.isAccessibilitySize && handler.isNoteAboutSending(creation)
+        // With very large text the words stand under the button that failed, as the others are far from it. Under "Make a video" always.
+        let action = handler.failedAction(with: creation)
+        let failed = dynamicTypeSize.isAccessibilitySize || action == .makeVideo ? action : nil
         return VStack(spacing: WitlyTokens.Space.betweenGroups) {
             WitlyPictureLayout(maxHeight: max(height * 0.47, 200)) {
                 WitlyCreationMediaView(creation: creation, store: store, cornerRadius: WitlyTokens.Radius.quickButton, showsMark: false)
@@ -104,36 +106,45 @@ struct WitlyCreationPage: View {
             if dynamicTypeSize.isAccessibilitySize {
                 sendButton(creation, goal: goal)
             }
-            if isNoteUnderSend {
-                noteUnderSend(creation, scroll: scroll)
+            if failed == .send {
+                note(about: creation, scroll: scroll)
             }
             WitlyCreationPriceView(creation: creation, assistant: assistant)
             WitlyCreationRatingView(creation: creation, store: store)
             if let result = creation.result {
                 WitlyCreationFoot(expiresAt: result.expiresAt)
             }
-            quickButtons(creation, destination: destination, goal: goal)
-            if !isNoteUnderSend {
-                WitlyCreationNote(creation: creation, handler: handler, onCreations: onCreations)
+            quickButtons(creation, destination: destination, goal: goal, hasFailedToSave: failed == .save, scroll: scroll)
+            if failed == nil {
+                note(about: creation, scroll: scroll)
             }
-            rows(creation, destination: destination, goal: goal)
+            rows(creation, destination: destination, goal: goal, scroll: scroll)
+            if failed == .delete {
+                note(about: creation, scroll: scroll)
+            }
         }
     }
     
-    /// Scrolls just far enough to show it all, once each time sending fails.
-    private func noteUnderSend(_ creation: WitlyCreation, scroll: ScrollViewProxy) -> some View {
-        let id = "note-under-send"
-        return WitlyCreationNote(creation: creation, handler: handler, onCreations: onCreations)
-            .id(id)
-            .task(id: handler.failedSends) {
-                // It runs again when the page comes back from behind another one.
-                guard shownFailedSend != handler.failedSends else { return }
-                shownFailedSend = handler.failedSends
-                withAnimation(.easeOut(duration: 0.2)) { scroll.scrollTo(id) }
-            }
+    /// Scrolls just far enough to show it all, once each time something fails.
+    @ViewBuilder
+    private func note(about creation: WitlyCreation, scroll: ScrollViewProxy) -> some View {
+        let id = "note"
+        if handler.note(about: creation) != nil {
+            WitlyCreationNote(creation: creation, handler: handler, onCreations: onCreations)
+                .id(id)
+                .task(id: handler.failures) {
+                    // It runs again when the page comes back from behind another one.
+                    guard shownFailures != handler.failures else { return }
+                    shownFailures = handler.failures
+                    // At the other sizes what is about Send leaves the page where it is.
+                    guard dynamicTypeSize.isAccessibilitySize || handler.failedAction(with: creation) != .send else { return }
+                    withAnimation(.easeOut(duration: 0.2)) { scroll.scrollTo(id) }
+                }
+        }
     }
     
-    private func quickButtons(_ creation: WitlyCreation, destination: WitlyAssistant.Destination, goal: WitlyAssistant.Destination) -> some View {
+    private func quickButtons(_ creation: WitlyCreation, destination: WitlyAssistant.Destination, goal: WitlyAssistant.Destination,
+                              hasFailedToSave: Bool, scroll: ScrollViewProxy) -> some View {
         let isSaved = handler.savedID == creation.id
         let spacing = WitlyTokens.Space.betweenQuickButtons
         let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: spacing)) : AnyLayout(HStackLayout(spacing: spacing))
@@ -145,6 +156,11 @@ struct WitlyCreationPage: View {
                 handler.save(creation)
             }
             .disabled(isSaved)
+            if hasFailedToSave {
+                // As far from both buttons as the words under Send.
+                note(about: creation, scroll: scroll)
+                    .padding(.vertical, WitlyTokens.Space.betweenGroups - spacing)
+            }
             if store.canMake(creation.kind) {
                 quickButton(UntranslatedL10n.screenWitlyCreateChange, icon: "pencil") {
                     handler.change(creation, in: destination.scope, open: onOpenTool)
@@ -182,14 +198,23 @@ struct WitlyCreationPage: View {
         .buttonStyle(.plain)
     }
     
-    private func rows(_ creation: WitlyCreation, destination: WitlyAssistant.Destination, goal: WitlyAssistant.Destination) -> some View {
+    private func rows(_ creation: WitlyCreation, destination: WitlyAssistant.Destination, goal: WitlyAssistant.Destination,
+                      scroll: ScrollViewProxy) -> some View {
         WitlyBoardGroup {
             if goal.offersAnotherChat {
                 row(UntranslatedL10n.screenWitlyCreateSendToAnotherChat, icon: "arrowshape.turn.up.right") { handler.choosingID = creation.id }
             }
             if creation.kind.medium == .image, store.canMake(.video) {
-                row(UntranslatedL10n.screenWitlyCreationsMakeVideo, note: UntranslatedL10n.screenWitlyCreationsMoreCredits, icon: "video") {
-                    handler.makeVideo(of: creation, in: destination.scope, open: onOpenTool)
+                // One row with its words, so that no line comes between them.
+                VStack(spacing: 0) {
+                    row(UntranslatedL10n.screenWitlyCreationsMakeVideo, note: UntranslatedL10n.screenWitlyCreationsMoreCredits, icon: "video") {
+                        handler.makeVideo(of: creation, in: destination.scope, open: onOpenTool)
+                    }
+                    if handler.failedAction(with: creation) == .makeVideo {
+                        note(about: creation, scroll: scroll)
+                            .padding(.horizontal, WitlyTokens.Space.insideRowHorizontal)
+                            .padding(.bottom, 12)
+                    }
                 }
             }
             row(L10n.actionDelete, icon: "trash", isDanger: true) { asksToDelete = true }

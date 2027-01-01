@@ -434,6 +434,97 @@ def takes_pulls(change):
             "that starts on it to `WitlySheetHeightUITests`. A sheet that never has its full height doesn't need it: then say so with `precheck:ignore`.")
 
 
+# Attributes and modifiers in front of a declaration, also on lines of their own.
+BEFORE = (r"(?P<before>(?:(?:@\w+(?:\.\w+)*(?:\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\))?|(?:private|fileprivate|internal|package|public|open)(?:\(set\))?"
+          r"|final|indirect|nonisolated(?:\(\w+\))?|static|class|override|mutating|nonmutating|convenience|required|isolated|distributed)\s+)*)")
+WHOLE_TYPE = re.compile(BEFORE + r"\b(?P<kind>struct|class|enum|actor|protocol|extension)\s+(?P<name>(?!func\b|var\b|let\b|subscript\b)[A-Z]\w*(?:\.\w+)*)")
+FUNCTION = re.compile(BEFORE + r"\b(?:func\s+(?P<name>\w+)|(?<![.\w])init[?!]?(?=\s*[<(]))\s*(?P<generics><[^()]*?>)?\s*\(")
+
+Type = namedtuple("Type", "name kind is_private start at opening end")
+
+
+def types_in(code):
+    """Each type and extension in code without comments and strings. `start` is its first attribute, `at` its keyword."""
+    result = []
+    for match in WHOLE_TYPE.finditer(code):
+        opening, end = body(code, match.end())
+        if end > opening:
+            result.append(Type(match["name"], match["kind"], bool(re.search(r"\bprivate\s", match["before"])), match.start(), match.start("kind"), opening, end))
+    return result
+
+
+def around(types, position):
+    """The types that a place is in, from the outside in."""
+    return [one for one in types if one.opening < position < one.end]
+
+
+def is_directly_in(code, types, position):
+    """Whether only types are around a place, and no function or closure."""
+    return code.count("{", 0, position) - code.count("}", 0, position) == len(around(types, position))
+
+
+def parameter_types(code, opening):
+    """What the parameters of a function are, without their names and defaults, and what it returns. `opening` is right behind its first bracket."""
+    depth, end = 1, opening
+    while end < len(code) and depth:
+        depth += {"(": 1, ")": -1}.get(code[end], 0)
+        end += 1
+    parts = [re.split(r"(?<![=!<>])=(?!=)", part.split(":", 1)[1], maxsplit=1)[0] for part in arguments(code[opening:end - 1]) if ":" in part]
+    returned = re.match(r"\s*(?:async\b\s*)?(?:throws\b\s*)?->\s*([^{\n]*)", code[end:])
+    return parts + ([re.split(r"\bwhere\b", returned[1])[0]] if returned else []), end
+
+
+@rule("private-type", "336 (twice), 356")
+def private_type(change):
+    """Only what surely doesn't compile. It doesn't look at properties, or at names that the file has twice."""
+    for file in change.present(".swift"):
+        text = change.text(file.path)
+        if not re.search(r"\bprivate\b", text):
+            continue
+        code = without_comments(text, keep_strings=False)
+        types = types_in(code)
+        
+        def is_new(start, end):
+            return any(line_at(code, start) <= line <= line_at(code, end) for line in file.added)
+        
+        # A macro that adds an extension writes it outside of everything, and there a private type in another one can't be seen.
+        for one in types:
+            if one.kind != "class" or not re.search(r"@Observable\b", code[one.start:one.at]) or not is_directly_in(code, types, one.start):
+                continue
+            outer = around(types, one.start)
+            hidden = next((each for each in [*outer, one] if each.is_private and each.kind != "extension" and around(types, each.start)), None)
+            if hidden and (is_new(one.start, one.opening) or is_new(hidden.start, hidden.opening)):
+                yield file.path, line_at(code, hidden.at), (
+                    "`@Observable` writes an extension of `{}` outside of `{}`, where the private `{}` can't be seen, so this doesn't compile. Take `private` away from `{}`, "
+                    "or move it out of `{}`, where it may stay private.".format(one.name, outer[0].name, hidden.name, hidden.name, outer[0].name))
+        
+        private = [one for one in types if one.is_private and one.kind != "extension" and is_directly_in(code, types, one.start)]
+        # Another meaning of the same name could be the one that is meant.
+        private = [one for one in private if len(re.findall(r"\b(?:struct|class|enum|actor|protocol|typealias|associatedtype)\s+{0}\b|[<,]\s*{0}\s*[:,>][^()\n]*[({{]".format(one.name), code)) == 1]
+        if not private:
+            continue
+        found = {}
+        for match in FUNCTION.finditer(code):
+            outer = around(types, match.start())
+            if re.search(r"\b(?:private|fileprivate)\s", match["before"]) or not is_directly_in(code, types, match.start()):
+                continue
+            # What is in something private is no more visible than that. An extension of something private too.
+            names = {name for one in outer for name in one.name.split(".")}
+            if any(re.search(r"\b(?:private|fileprivate)\s", code[one.start:one.at]) for one in types if one in outer or one.kind != "extension" and one.name in names):
+                continue
+            given, end = parameter_types(code, match.end())
+            for one in private:
+                # One inside of another type is meant only in there.
+                if around(types, one.start) and around(types, one.start)[-1] not in outer:
+                    continue
+                if any(re.search(r"(?<![.\w]){}\b(?!\s*:|\.[a-z])".format(one.name), part) for part in given) and (is_new(match.start(), end) or is_new(one.start, one.opening)):
+                    found.setdefault(one, []).append((match["name"] or "init", line_at(code, match.end())))
+        for one, users in found.items():
+            yield file.path, line_at(code, one.at), (
+                "`{}` is private, but what takes or returns it isn't: {}. So this doesn't compile. Take `private` away from `{}`, as for the argument of a test, or make the "
+                "function private too.".format(one.name, ", ".join("`{}` in line {}".format(*user) for user in users[:3]), one.name))
+
+
 # MARK: - The project
 
 @rule("project-file", "197, 236")

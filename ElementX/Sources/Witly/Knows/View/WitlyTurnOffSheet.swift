@@ -7,7 +7,9 @@ import Compound
 import SwiftUI
 
 /// "Turn Witly off in this chat?" in the new look: what goes, to confirm. As high as its content, and with more than fits the text
-/// scrolls above the buttons. Today's look is in `WitlyKnowsForgetScreen`; `WitlyKnowsForgetModel` does the same for both.
+/// scrolls above the buttons. At the accessibility sizes the buttons scroll too, after the last sentence: above fixed ones only the first
+/// would show, and somebody could delete without knowing that there is more to read. Today's look is in `WitlyKnowsForgetScreen`;
+/// `WitlyKnowsForgetModel` does the same for both.
 struct WitlyTurnOffSheet: View {
     let model: WitlyKnowsForgetModel
     /// Set on the pages of What Witly knows. A check from the chat or its info shows nothing from behind it.
@@ -17,6 +19,7 @@ struct WitlyTurnOffSheet: View {
     @State private var buttonsHeight: CGFloat = 100
     @AccessibilityFocusState private var isTitleFocused: Bool
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     private static let fadeHeight: CGFloat = 30
     
@@ -26,14 +29,19 @@ struct WitlyTurnOffSheet: View {
         // sheet on an iPhone SE with iOS 27.3.
         VStack(spacing: 0) {
             ScrollView {
-                text(words)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { textHeight = $0 }
+                VStack(spacing: 0) {
+                    text(words)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { textHeight = $0 }
+                    if dynamicTypeSize.isAccessibilitySize {
+                        steadyButtons(words)
+                    }
+                }
             }
             .witlyFadesWhereCut(height: Self.fadeHeight)
-            buttons(words)
-                // Nothing scrolls here, but the sheet follows the finger, so the button stays under it.
-                .witlySteadyButtons()
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { buttonsHeight = $0 }
+            if !dynamicTypeSize.isAccessibilitySize {
+                steadyButtons(words)
+                    .witlyTakesPulls()
+            }
         }
         .modifier(Privacy(lock: lock, onClose: model.isForgetting ? nil : { dismiss() }))
         // The cover of the lock needs the room.
@@ -55,8 +63,6 @@ struct WitlyTurnOffSheet: View {
             Text(words.title)
                 .font(WitlyTokens.Fonts.message)
                 .foregroundStyle(WitlyTokens.ink)
-                // It is large enough then, and leaves room for what goes.
-                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityFocused($isTitleFocused)
             ForEach(words.before, id: \.self) { sentence($0) }
@@ -98,6 +104,13 @@ struct WitlyTurnOffSheet: View {
         Text(text)
             .font(WitlyTokens.Fonts.bodyStrong)
             .foregroundStyle(WitlyTokens.ink)
+    }
+    
+    /// Also where they stay in place: the button stays under a finger that pulls there.
+    private func steadyButtons(_ words: WitlyTurnOffWords) -> some View {
+        buttons(words)
+            .witlySteadyButtons()
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { buttonsHeight = $0 }
     }
     
     private func buttons(_ words: WitlyTurnOffWords) -> some View {

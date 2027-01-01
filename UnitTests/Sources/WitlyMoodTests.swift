@@ -2788,6 +2788,30 @@ extension WitlyMoodTests {
         #expect(abs(row.maxX - twoLines.maxX) < 0.5)
     }
     
+    @Test("What one types for a hint grows with the text, up to the first accessibility size, and stays on one line",
+          arguments: [(.large, .large), (.extraExtraExtraLarge, .extraExtraExtraLarge), (.accessibilityMedium, .accessibilityMedium),
+                      (.accessibilityExtraExtraExtraLarge, .accessibilityMedium)] as [(UIContentSizeCategory, UIContentSizeCategory)])
+    func textOfAHint(textSize: UIContentSizeCategory, expected: UIContentSizeCategory) async throws {
+        let viewModel = try await finishedRound()
+        let card = try #require(viewModel.ideaCard)
+        card.show(.hint)
+        card.hint = String(repeating: "tell him yes, ", count: 10)
+        let window = try await window(of: viewModel, card, size: .init(width: 402, height: 600), textSize: textSize)
+        defer { window.isHidden = true }
+        
+        try await waitUntil { textField(in: window) != nil }
+        try await Task.sleep(for: .seconds(0.5))
+        let field = try #require(textField(in: window))
+        let font = UIFont.preferredFont(forTextStyle: .body, compatibleWith: .init(preferredContentSizeCategory: expected))
+        #expect(try abs(#require(field.font).pointSize - font.pointSize) < 0.5)
+        #expect(field.bounds.height < 2 * font.lineHeight)
+        #expect(card.dubRowHeight == (textSize.isAccessibilityCategory ? 54 : 48))
+    }
+    
+    private func textField(in view: UIView) -> UITextField? {
+        view as? UITextField ?? view.subviews.lazy.compactMap { textField(in: $0) }.first
+    }
+    
     /// Where the row is under the card of a round with these moods, the first of them chosen.
     private func moodRow(_ names: [String], width: CGFloat, safeArea: CGFloat = 0, textSize: UIContentSizeCategory) async throws -> CGRect {
         MoodURLProtocol.server.replies = names.enumerated().map { index, name in

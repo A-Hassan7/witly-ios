@@ -9,7 +9,7 @@ import SwiftUI
 /// "View" in the Make sheet, and for anything that isn't ready yet. What was made before opens as `WitlyCreationPage`.
 ///
 /// Nothing moves when a creation gets ready, or when another tab is chosen: the picture has one size, and the words have room for the
-/// longest there are.
+/// longest there are. At the accessibility text sizes that would be a large empty space, so there it has only the room it needs.
 struct WitlyMakePage: View {
     /// What it opens at.
     struct Start: Identifiable {
@@ -58,6 +58,12 @@ struct WitlyMakePage: View {
     @State private var isClosing = false
     @State private var isPreparing = false
     @State private var size = CGSize(width: 390, height: 700)
+    /// How many failures the page has scrolled to.
+    @State private var shownFailures = 0
+    /// Of Send and whatever else comes up where "Stop making" was.
+    @State private var rest = WitlyTapRest()
+    /// A sheet lies over the page, also while it goes away.
+    @State private var isCovered = false
     @AccessibilityFocusState private var isStopFocused: Bool
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
@@ -78,14 +84,16 @@ struct WitlyMakePage: View {
     }
     
     var body: some View {
-        ScrollView {
-            content
-                .disabled(handler.isBusy || isPreparing)
-                .witlyChoosesChat(for: handler, assistant: assistant)
-                .padding(.horizontal, WitlyTokens.Space.screenEdge)
-                .padding(.vertical, 8)
-                .frame(maxWidth: .infinity)
-                .witlySteadyButtons()
+        ScrollViewReader { scroll in
+            ScrollView {
+                content(scroll: scroll)
+                    .disabled(handler.isBusy || isPreparing)
+                    .witlyChoosesChat(for: handler, assistant: assistant)
+                    .padding(.horizontal, WitlyTokens.Space.screenEdge)
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity)
+                    .witlySteadyButtons()
+            }
         }
         .scrollDisabled(creationToStop != nil)
         .accessibilityHidden(creationToStop != nil)
@@ -101,14 +109,22 @@ struct WitlyMakePage: View {
                 }
             }
         }
-        .sheet(item: $sheet) { page(of: $0) }
-        .onChange(of: sheet == nil) { closeIfGone() }
+        .sheet(item: $sheet, onDismiss: { isCovered = sheet != nil }, content: { page(of: $0) })
+        .onChange(of: sheet == nil) { _, isGone in
+            if !isGone {
+                isCovered = true
+            }
+            closeIfDeleted()
+            tellIfGone()
+        }
+        .witlyRestsFromTaps(rest, onceMade: selectedID, isInProgress: creation(selectedID)?.isInProgress, isCovered: isCovered)
         .onChange(of: store.creation(id: selectedID)?.isInProgress) { _, isInProgress in
             // There is nothing left to stop.
             if isInProgress != true {
                 creationToStop = nil
             }
-            closeIfGone()
+            closeIfDeleted()
+            tellIfGone()
         }
         .onChange(of: creationToStop == nil) { _, isAnswered in
             // VoiceOver goes back to the button. Once it is stopped there is none.
@@ -130,18 +146,18 @@ struct WitlyMakePage: View {
         .task {
             guard store.creation(id: selectedID) == nil else { return }
             await store.refresh()
-            closeIfGone()
+            tellIfGone()
         }
     }
     
     // MARK: - Private
     
     private func creation(_ id: WitlyCreation.ID) -> WitlyCreation? {
-        store.creation(id: id) ?? (stopped?.id == id ? stopped : nil)
+        store.creation(id: id) ?? (stopped?.id == id && (handler.isBusy || store.deletedIDs.contains(id)) ? stopped : nil)
     }
     
     @ViewBuilder
-    private var content: some View {
+    private func content(scroll: ScrollViewProxy) -> some View {
         let creations = ids.compactMap(creation)
         if let creation = creation(selectedID) {
             VStack(spacing: 0) {
@@ -151,15 +167,38 @@ struct WitlyMakePage: View {
                 }
                 if let problem = creation.problem, !problem.canTryAgain {
                     turnedDown(creation, problem: problem)
+                        .environment(\.witlyTapRest, rest)
                 } else {
                     canvas(creation)
                         .padding(.bottom, 20)
+                    // With very large text it would only come after a long scroll.
+                    if sendsFirst(creation) {
+                        VStack(spacing: 0) {
+                            send(creation)
+                            noteUnderSend(about: creation, scroll: scroll)
+                        }
+                        .padding(.bottom, 16)
+                        .environment(\.witlyTapRest, rest)
+                    }
                     WitlyMakePageWords(creations: creations, selected: creation, assistant: assistant)
                         .padding(.bottom, 16)
                     makeAnother(like: creation)
+                        // At the other sizes it stays where it is.
+                        .environment(\.witlyTapRest, dynamicTypeSize.isAccessibilitySize ? rest : nil)
                     actions(creation)
+                        .environment(\.witlyTapRest, rest)
                         .frame(minHeight: dynamicTypeSize.isAccessibilitySize ? nil : 170, alignment: .top)
                 }
+            }
+        } else if store.hasLoaded {
+            // Nothing can be done with it any more, and the page waits to be closed.
+            VStack(spacing: 0) {
+                // The others can still be reached.
+                if !creations.isEmpty {
+                    WitlyMakeTabs(creations: creations, assistant: assistant, selectedID: $selectedID)
+                }
+                WitlyCreationFailedView(problem: .expired)
+                    .padding(.top, 48)
             }
         } else {
             ProgressView()
@@ -221,8 +260,11 @@ struct WitlyMakePage: View {
                         .accessibilityIdentifier("witly-make-page-try-again")
                 }
             } else {
-                note(about: creation)
-                send(creation)
+                if !sendsFirst(creation) {
+                    note(about: creation)
+                    send(creation)
+                }
+                sendElsewhere(creation)
                 WitlyCreationRatingView(creation: creation, store: store, isQuiet: true)
                     .padding(.top, 6)
             }
@@ -240,11 +282,37 @@ struct WitlyMakePage: View {
         .padding(.bottom, handler.note(about: creation) == nil ? 0 : 8)
     }
     
+    /// Once it is ready, at the accessibility text sizes, Send stands right under the picture, as on "Your creation".
+    private func sendsFirst(_ creation: WitlyCreation) -> Bool {
+        dynamicTypeSize.isAccessibilitySize && !creation.isInProgress && creation.problem == nil
+    }
+    
+    /// What is said about it stands below Send there, and the page scrolls just far enough to show what went wrong, once each time.
+    @ViewBuilder
+    private func noteUnderSend(about creation: WitlyCreation, scroll: ScrollViewProxy) -> some View {
+        let id = "note"
+        if handler.note(about: creation) != nil {
+            note(about: creation)
+                .padding(.top, 12)
+                .id(id)
+                .task(id: handler.failures) {
+                    guard shownFailures != handler.failures else { return }
+                    shownFailures = handler.failures
+                    withAnimation(.easeOut(duration: 0.2)) { scroll.scrollTo(id) }
+                }
+        }
+    }
+    
     @ViewBuilder
     private func send(_ creation: WitlyCreation) -> some View {
         let goal = handler.goal(of: creation, insteadOf: destination(of: creation))
         WitlyMainButton(title: goal.sendTitle, icon: "arrow.up", isBusy: handler.isBusy(with: creation)) { handler.send(creation, to: goal) }
             .accessibilityIdentifier("witly-creation-send")
+    }
+    
+    @ViewBuilder
+    private func sendElsewhere(_ creation: WitlyCreation) -> some View {
+        let goal = handler.goal(of: creation, insteadOf: destination(of: creation))
         if goal.offersAnotherChat {
             WitlyTextButton(title: UntranslatedL10n.screenWitlyCreateSendToAnotherChat) { handler.choosingID = creation.id }
         }
@@ -258,14 +326,22 @@ struct WitlyMakePage: View {
         }
     }
     
-    /// Closes the page if its creation was stopped or deleted on another device. It doesn't go to another tab: that one would open by itself, and
+    /// Closes the page if its creation was deleted in "Your creations" over it. It doesn't go to another tab: that one would open by itself, and
     /// leave the pill without being seen. What is typed in a sheet over the page isn't lost, so the page waits for that. Stopping it here closes
-    /// the page by itself.
-    private func closeIfGone() {
-        guard store.creation(id: selectedID) == nil, handler.isShown, !isClosing, sheet == nil,
+    /// the page by itself. If it was deleted on another device, or its time is over, the page stays and says so: it also closes after sending, so
+    /// it must not look like that.
+    private func closeIfDeleted() {
+        guard store.creation(id: selectedID) == nil, store.deletedIDs.contains(selectedID), handler.isShown, !isClosing, sheet == nil,
               !(handler.isBusy && stopped?.id == selectedID) else { return }
         isClosing = true
         onClose()
+    }
+    
+    /// For VoiceOver, when it was deleted on another device while the page is open. Not over what is typed in a sheet, so that waits.
+    private func tellIfGone() {
+        guard store.hasLoaded, store.creation(id: selectedID) == nil, !store.deletedIDs.contains(selectedID), sheet == nil,
+              !(handler.isBusy && stopped?.id == selectedID) else { return }
+        handler.tellGone(selectedID)
     }
     
     private func tryAgain(_ creation: WitlyCreation) {

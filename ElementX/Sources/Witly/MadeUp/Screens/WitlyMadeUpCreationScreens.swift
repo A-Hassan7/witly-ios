@@ -92,13 +92,13 @@ extension WitlyMadeUp {
         return ["POST /create/\(runningPicture.id)/cancel": answer]
     }
     
-    /// The picture that is being made is done the 13th time the app asks, some 40 seconds after the chat has opened.
-    static var slowlyFinishedAnswers: [String: WitlyMadeUpAnswer] {
+    /// The picture that is being made is done once the app has asked this often, every three seconds.
+    static func slowlyFinishedAnswers(after looks: Int) -> [String: WitlyMadeUpAnswer] {
         let made = madePicture
         let path = "GET /create/\(made.id)"
         var all = answers(with: [made])
         var next = all[path]
-        for _ in 0..<12 {
+        for _ in 0..<looks {
             var answer = WitlyMadeUpAnswer(json(object(runningPicture)))
             answer.changes = next.map { [path: $0] } ?? [:]
             next = answer
@@ -215,7 +215,7 @@ final class WitlyMadeUpCreationFinishesScreen: WitlyMadeUpCreationMakingScreen {
     }
     
     override var answers: [String: WitlyMadeUpAnswer] {
-        super.answers.merging(WitlyMadeUp.slowlyFinishedAnswers) { $1 }
+        super.answers.merging(WitlyMadeUp.slowlyFinishedAnswers(after: 12)) { $1 }
     }
 }
 
@@ -443,6 +443,25 @@ final class WitlyMadeUpMakePageMakingScreen: WitlyMadeUpMakePageScreen {
     }
 }
 
+/// It gets ready after some 20 seconds. Send takes no tap for twelve seconds then, as a UI test is slower than a person.
+final class WitlyMadeUpMakePageFinishesScreen: WitlyMadeUpMakePageScreen {
+    override class var name: String {
+        "make-page-finishes"
+    }
+    
+    override var creations: [WitlyCreation] {
+        [WitlyMadeUp.runningPicture]
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(WitlyMadeUp.slowlyFinishedAnswers(after: 6)) { $1 }
+    }
+    
+    override var view: AnyView {
+        AnyView(super.view.environment(\.witlyTapRestTime, .seconds(12)))
+    }
+}
+
 /// It is made from a photo, which this phone still has.
 final class WitlyMadeUpMakePagePhotoScreen: WitlyMadeUpMakePageScreen {
     override class var name: String {
@@ -472,6 +491,28 @@ final class WitlyMadeUpMakePageTwoScreen: WitlyMadeUpMakePageScreen {
     
     override var creations: [WitlyCreation] {
         [WitlyMadeUp.runningVideo, WitlyMadeUp.readyMeme]
+    }
+}
+
+/// The same without its picture, so that Send fails.
+final class WitlyMadeUpMakePageNotSentScreen: WitlyMadeUpMakePageScreen {
+    override class var name: String {
+        "make-page-not-sent"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(["GET /create/files/file-\(WitlyMadeUp.readyMeme.id)": .init("{}", status: 500)]) { $1 }
+    }
+}
+
+/// It was deleted on another phone, which this one finds out with Send.
+final class WitlyMadeUpMakePageGoneScreen: WitlyMadeUpMakePageScreen {
+    override class var name: String {
+        "make-page-gone"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(["GET /create/files/file-\(WitlyMadeUp.readyMeme.id)": .init("{}", status: 404)]) { $1 }
     }
 }
 
@@ -505,6 +546,20 @@ final class WitlyMadeUpMakePageNotMadeScreen: WitlyMadeUpMakePageScreen {
     
     override var creations: [WitlyCreation] {
         [WitlyMadeUp.failedPicture]
+    }
+}
+
+/// The same made from a photo that isn't on the server any more, so "Try again" has to say so.
+final class WitlyMadeUpMakePageNotMadeNoPhotoScreen: WitlyMadeUpMakePageScreen {
+    override class var name: String {
+        "make-page-not-made-no-photo"
+    }
+    
+    override var creations: [WitlyCreation] {
+        var failed = WitlyMadeUp.failedPicture
+        // The made-up server has no such file.
+        failed.photoIDs = ["gone"]
+        return [failed]
     }
 }
 
@@ -580,10 +635,14 @@ private struct WitlyMadeUpMakePageView: View {
 
 // MARK: - Cards by themselves
 
-/// In answers of Ask Witly: one that was made for a chat, and one that wasn't.
-final class WitlyMadeUpCreationAskScreen: WitlyMadeUpScreen {
+/// In answers of Ask Witly: one that was made for a chat, and one that wasn't. Send takes them away, and sends nothing.
+class WitlyMadeUpCreationAskScreen: WitlyMadeUpScreen {
     override class var name: String {
         "creation-ask"
+    }
+    
+    var ids: [WitlyCreation.ID] {
+        [WitlyMadeUp.readyMeme.id, "creation-week-2"]
     }
     
     override var answers: [String: WitlyMadeUpAnswer] {
@@ -591,26 +650,50 @@ final class WitlyMadeUpCreationAskScreen: WitlyMadeUpScreen {
     }
     
     override var view: AnyView {
-        AnyView(WitlyMadeUpCreationAskView(assistant: WitlyMadeUp.assistant(clientProxy: WitlyMadeUp.clientProxy)))
+        AnyView(WitlyMadeUpCreationAskView(ids: ids, assistant: WitlyMadeUp.assistant(clientProxy: WitlyMadeUp.clientProxy)))
+    }
+}
+
+/// One that gets ready after some 20 seconds. Send takes no tap for twelve seconds then, as on `make-page-finishes`.
+final class WitlyMadeUpCreationAskFinishesScreen: WitlyMadeUpCreationAskScreen {
+    override class var name: String {
+        "creation-ask-finishes"
+    }
+    
+    override var ids: [WitlyCreation.ID] {
+        [WitlyMadeUp.runningPicture.id]
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(WitlyMadeUp.slowlyFinishedAnswers(after: 6)) { $1 }
+    }
+    
+    override var view: AnyView {
+        AnyView(super.view.environment(\.witlyTapRestTime, .seconds(12)))
     }
 }
 
 private struct WitlyMadeUpCreationAskView: View {
+    let ids: [WitlyCreation.ID]
     let assistant: WitlyAssistant
+    
+    @State private var isSent = false
     
     var body: some View {
         ScrollView {
             VStack(spacing: 24) {
-                ForEach([WitlyMadeUp.readyMeme.id, "creation-week-2"], id: \.self) { id in
-                    if let creation = assistant.creations.creation(id: id) {
+                ForEach(ids, id: \.self) { id in
+                    if !isSent, let creation = assistant.creations.creation(id: id) {
                         WitlyInlineCreation(creation: creation, assistant: assistant, destination: assistant.destination(of: creation, shownIn: .init()),
                                             onOpenTool: { _ in }, onRemoved: { })
                     }
                 }
             }
             .padding(WitlyTokens.Space.screenEdge)
+            .witlySteadyButtons()
         }
         .background(WitlyTokens.paper)
+        .onReceive(assistant.actions) { _ in isSent = true }
         .task { await assistant.refresh() }
     }
 }
@@ -675,14 +758,41 @@ class WitlyMadeUpCreationPageScreen: WitlyMadeUpCreationsScreen {
     }
 }
 
-/// The same without its picture, so that Send and Save fail.
+/// The same without its picture, so that Send and Save fail. So does Delete.
 final class WitlyMadeUpCreationPageNotSentScreen: WitlyMadeUpCreationPageScreen {
     override class var name: String {
         "creation-page-not-sent"
     }
     
     override var answers: [String: WitlyMadeUpAnswer] {
-        super.answers.merging(["GET /create/files/file-\(WitlyMadeUp.readyMeme.id)": .init("{}", status: 500)]) { $1 }
+        super.answers.merging(["GET /create/files/file-\(WitlyMadeUp.readyMeme.id)": .init("{}", status: 500),
+                               "DELETE /create/\(WitlyMadeUp.readyMeme.id)": .init("{}", status: 500)]) { $1 }
+    }
+}
+
+/// It was deleted on another phone, which this one finds out with Send, Save or Delete.
+final class WitlyMadeUpCreationPageGoneScreen: WitlyMadeUpCreationPageScreen {
+    override class var name: String {
+        "creation-page-gone"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(["GET /create/files/file-\(WitlyMadeUp.readyMeme.id)": .init("{}", status: 404),
+                               "DELETE /create/\(WitlyMadeUp.readyMeme.id)": .init("{}", status: 404)]) { $1 }
+    }
+}
+
+/// The connection was lost once the list was there.
+final class WitlyMadeUpCreationPageOfflineScreen: WitlyMadeUpCreationPageScreen {
+    override class var name: String {
+        "creation-page-offline"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        var nothing = WitlyMadeUpAnswer("{}")
+        nothing.isOffline = true
+        return super.answers.merging(["GET /create/files/file-\(WitlyMadeUp.readyMeme.id)": nothing,
+                                      "DELETE /create/\(WitlyMadeUp.readyMeme.id)": nothing]) { $1 }
     }
 }
 

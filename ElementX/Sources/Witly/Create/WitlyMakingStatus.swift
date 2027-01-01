@@ -154,15 +154,18 @@ final class WitlyMakingStatus {
         }
     }
     
-    /// The Make sheet with everything filled in, for one that wasn't made. It shows the price, and the user taps Make.
+    /// The Make sheet with everything filled in, for one that wasn't made. It shows the price, and the user taps Make. It never orders by
+    /// itself: a photo may be missing, which the sheet says.
     /// Nil if the same again would end the same, or nothing can be started: its page says why, and what can be changed.
     func formToTryAgain(_ creation: WitlyCreation, credits: WitlyCredits) async -> WitlyMakeForm? {
         guard canStartNew, creation.problem?.canTryAgain == true else { return nil }
         let origin = store.origin(of: creation.id)
-        let draft = await WitlyCreationDraft(scope: origin?.scope ?? creation.roomID.map { .room(id: $0) } ?? .inbox, kind: creation.kind,
-                                             prompt: creation.prompt ?? "", lettering: creation.lettering ?? "",
-                                             photos: store.originalPhotos(of: creation.id), aspectRatio: origin?.aspectRatio ?? creation.aspectRatio,
-                                             seconds: origin?.seconds ?? creation.seconds, requestID: creation.requestID ?? origin?.requestID)
+        let (photos, missing) = await store.ownPhotos(of: creation)
+        let draft = WitlyCreationDraft(scope: origin?.scope ?? creation.roomID.map { .room(id: $0) } ?? .inbox, kind: creation.kind,
+                                       prompt: creation.prompt ?? "", lettering: creation.lettering ?? "",
+                                       photos: photos, aspectRatio: origin?.aspectRatio ?? creation.aspectRatio,
+                                       seconds: origin?.seconds ?? creation.seconds, missingPhotos: missing,
+                                       requestID: creation.requestID ?? origin?.requestID)
         return WitlyMakeForm(draft: draft, store: store, credits: credits)
     }
     

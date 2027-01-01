@@ -710,6 +710,24 @@ struct WitlyAskPageTests {
         #expect(!WitlyAskAnswer(text: "Karaoke on Friday [2].", sources: [source]).hasSourceNumbers)
     }
     
+    /// Beside the number the largest words broke. These are as high as they are wide, so the height of the row says how wide they are.
+    @Test(arguments: [DynamicTypeSize.accessibility1, .accessibility5])
+    func withTheLargestTextAMessageHasTheWholeWidth(textSize: DynamicTypeSize) {
+        func height(at size: DynamicTypeSize, number: CGFloat = 60) -> CGFloat {
+            let row = WitlyAskSourceLayout {
+                Color.clear.frame(width: number, height: number)
+            } words: {
+                Color.clear.aspectRatio(1, contentMode: .fit)
+            }
+            let host = UIHostingController(rootView: row.environment(\.dynamicTypeSize, size))
+            host.safeAreaRegions = []
+            return host.sizeThatFits(in: .init(width: 300, height: 2000)).height
+        }
+        #expect(abs(height(at: textSize) - (60 + 4 + 300)) < 1)
+        // At the normal sizes it stands beside the number, which takes its width.
+        #expect(height(at: .xxxLarge) < 300 - 60)
+    }
+    
     @Test
     func aSourceOpensItsOwnMessage() throws {
         let assistant = makeAssistant(SwitchableAskService())

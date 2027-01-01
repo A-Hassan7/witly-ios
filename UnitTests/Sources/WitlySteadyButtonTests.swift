@@ -210,6 +210,60 @@ struct WitlySteadyButtonTests {
         }
     }
     
+    // MARK: - Buttons that take the place of another
+    
+    @Observable
+    final class Making {
+        var isInProgress: Bool? = true
+        var isCovered = false
+    }
+    
+    private struct MakingView: View {
+        let making: Making
+        let rest: WitlyTapRest
+        
+        var body: some View {
+            Color.clear
+                .witlyRestsFromTaps(rest, onceMade: "made-up", isInProgress: making.isInProgress, isCovered: making.isCovered)
+                .environment(\.witlyTapRestTime, .seconds(60))
+                .environment(\.scenePhase, .active)
+        }
+    }
+    
+    @Test("Once a creation is ready its buttons rest, counted from when nothing lies over them")
+    func restsOnceMade() async throws {
+        let (making, rest) = (Making(), WitlyTapRest())
+        try await withWindow(showing: MakingView(making: making, rest: rest)) { _ in
+            try await Task.sleep(for: .milliseconds(300))
+            #expect(rest.takesTap(begunAt: .now))
+            
+            making.isCovered = true
+            try await Task.sleep(for: .milliseconds(300))
+            making.isInProgress = false
+            try await waitUntil { !rest.takesTap(begunAt: .now) }
+            try await Task.sleep(for: .milliseconds(300))
+            #expect(!rest.takesTap(begunAt: ContinuousClock.now + .seconds(120)))
+            
+            making.isCovered = false
+            try await waitUntil { rest.takesTap(begunAt: ContinuousClock.now + .seconds(61)) }
+            #expect(!rest.takesTap(begunAt: .now))
+        }
+    }
+    
+    @Test("VoiceOver presses a button that rests")
+    func voiceOverNeedsNoRest() async throws {
+        let rest = WitlyTapRest()
+        rest.began()
+        let view = WitlyMainButton(title: "Send") { presses.count += 1 }
+            .environment(\.witlyTapRest, rest)
+            .witlySteadyButtons()
+        try await withWindow(showing: view) { window in
+            let button = try await pulled("Send", in: window)
+            #expect(button.accessibilityActivate())
+            try await waitUntil { presses.count == 1 }
+        }
+    }
+    
     // MARK: - The titles of the reports
     
     @Test("The pages that report a chat or a message have a title that fits the bar")
