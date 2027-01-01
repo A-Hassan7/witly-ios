@@ -21,6 +21,10 @@ final class WitlyLateTapsUITests: XCTestCase {
     
     // MARK: - Takes the finger at once
     
+    func testAtOnceAnswer() throws {
+        try checkAnswer("atOnce")
+    }
+    
     func testAtOnceTaps() {
         checkTaps("atOnce")
     }
@@ -42,6 +46,10 @@ final class WitlyLateTapsUITests: XCTestCase {
     }
     
     // MARK: - Takes it when it lifts
+    
+    func testOnLiftAnswer() throws {
+        try checkAnswer("onLift")
+    }
     
     func testOnLiftTaps() {
         checkTaps("onLift")
@@ -117,7 +125,7 @@ final class WitlyLateTapsUITests: XCTestCase {
                 }
                 offsets.append(found)
             }
-            print("LATE TAPS \(name): offsets without \(offsets[0]), with \(offsets[1])")
+            note("\(name): offsets without \(offsets[0]), with \(offsets[1])")
             XCTAssertGreaterThan(offsets[0][0], 100, "\(name): it scrolls at all")
             for (without, with) in zip(offsets[0], offsets[1]) {
                 XCTAssertEqual(without, with, accuracy: 4, "\(name): scrolled as far as without a stop")
@@ -146,7 +154,7 @@ final class WitlyLateTapsUITests: XCTestCase {
             try Fingers.play([.init(down: 0, at: start, to: .init(x: start.x, y: start.y - 150), up: 1),
                               .init(down: 0.4, at: .init(x: right.x, y: list.maxY - 200), up: 0.5)])
             let after = state(in: app)
-            print("LATE TAPS \(name): two fingers \(after), offset before \(before)")
+            note("\(name): two fingers \(after), offset before \(before)")
             XCTAssertEqual(after["through"], 0, "\(name): a tap beside a scroll got through")
             XCTAssertGreaterThan((after["offset"] ?? 0) - before, 80, "\(name): one of two fingers scrolls")
             
@@ -154,7 +162,7 @@ final class WitlyLateTapsUITests: XCTestCase {
             let beside = element("beside", in: app).frame
             try Fingers.play([.init(down: 0, at: .init(x: beside.midX, y: beside.midY), up: 0.6), .init(down: 0.2, at: right, up: 0.3)])
             XCTAssertLessThanOrEqual(state(in: app)["through"] ?? 9, 1, "\(name): a second finger in the place got through")
-            print("LATE TAPS \(name): first finger beside it \(state(in: app))")
+            note("\(name): first finger beside it \(state(in: app))")
         }
     }
     
@@ -205,6 +213,43 @@ final class WitlyLateTapsUITests: XCTestCase {
         }
     }
     
+    /// As our question card: the answer closes its cover at once, and the page below rests from taps and scrolls.
+    private func checkAnswer(_ way: String) throws {
+        for place in ["page", "sheet"] {
+            let name = "\(way) \(place)"
+            let app = launch(way: way, place: place, time: 700)
+            let row = middle(of: element("gesture-1", in: app))
+            func ask() -> CGPoint {
+                element("ask", in: app).tap()
+                let answer = element("answer", in: app)
+                XCTAssertTrue(answer.waitForExistence(timeout: 5), name)
+                Thread.sleep(forTimeInterval: 0.5)
+                return middle(of: answer)
+            }
+            for gap in [0.15, 0.3, 0.5, 0.65] {
+                let answer = ask()
+                try Fingers.play([.init(down: 0, at: answer, up: 0.05), .init(down: gap, at: row, up: gap + 0.05)])
+                XCTAssertEqual(state(in: app)["through"], 0, "\(name): a tap \(gap) s after the answer")
+                XCTAssertFalse(element("answer", in: app).exists, "\(name): the answer has to count")
+                Thread.sleep(forTimeInterval: 1)
+            }
+            // How soon the page scrolls. At 0.3 s it has to.
+            for gap in [0.1, 0.2, 0.3] {
+                let answer = ask()
+                let before = state(in: app)["offset"] ?? 0
+                try Fingers.play([.init(down: 0, at: answer, up: 0.05),
+                                  .init(down: gap, at: row, to: .init(x: row.x, y: row.y - 100), up: gap + 0.6)])
+                let way = (state(in: app)["offset"] ?? 0) - before
+                note("\(name): a scroll of 100 that starts \(gap) s after the answer moved the page by \(way)")
+                if gap == 0.3 {
+                    XCTAssertGreaterThan(way, 70, "\(name): the first scroll after the answer")
+                }
+                XCTAssertEqual(state(in: app)["through"], 0, "\(name): a scroll \(gap) s after the answer pressed something")
+                Thread.sleep(forTimeInterval: 1)
+            }
+        }
+    }
+    
     /// A pull at the sheet goes on, too.
     private func checkSheetCloses(_ way: String) {
         let app = launch(way: way, place: "sheet", time: Self.long)
@@ -240,6 +285,14 @@ final class WitlyLateTapsUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 0.3)
         let words = element("state", in: app).label.split(separator: " ")
         return stride(from: 0, to: words.count - 1, by: 2).reduce(into: [:]) { $0[String(words[$1])] = Int(words[$1 + 1]) }
+    }
+    
+    /// What can't be right or wrong, as text in the result.
+    private func note(_ text: String) {
+        let attachment = XCTAttachment(string: text)
+        attachment.name = "late-note"
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
     
     private func attach(_ app: XCUIApplication, _ name: String) {
@@ -282,10 +335,8 @@ private enum Fingers {
             record.perform(NSSelectorFromString("addPointerEventPath:"), with: path)
         }
         let done = XCTestExpectation(description: "The fingers are done")
-        let completion: @convention(block) (Bool, NSError?) -> Void = { _, error in
-            if let error {
-                print("LATE TAPS: the fingers failed: \(error)")
-            } else {
+        let completion: @convention(block) (Bool, NSError?) -> Void = { isPlayed, _ in
+            if isPlayed {
                 done.fulfill()
             }
         }

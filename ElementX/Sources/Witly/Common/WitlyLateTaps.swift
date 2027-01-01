@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
-import UIKit
+import SwiftUI
 import UIKit.UIGestureRecognizerSubclass
 
 /// Stops taps at a place for a time, and lets every scroll through. For a tap that was meant for what stood there a moment ago. A tap that is
@@ -52,7 +52,7 @@ final class WitlyLateTaps {
     
     /// - Parameter start: when the finger went down.
     /// - Returns: what stops it. Empty if nothing does.
-    private func stops(at point: CGPoint, begunAt start: ContinuousClock.Instant) -> Set<UUID> {
+    private func findStops(at point: CGPoint, begunAt start: ContinuousClock.Instant) -> Set<UUID> {
         Set(stops.filter { start < $0.end && $0.place?.contains(point) != false }.map(\.id))
     }
     
@@ -125,7 +125,7 @@ final class WitlyLateTaps {
             for touch in touches {
                 let start = WitlyFinger.start(of: touch)
                 let point = touch.location(in: nil)
-                let stops = taps?.stops(at: point, begunAt: start) ?? []
+                let stops = taps?.findStops(at: point, begunAt: start) ?? []
                 guard !stops.isEmpty, !UIAccessibility.isVoiceOverRunning, !UIAccessibility.isSwitchControlRunning else {
                     ignore(touch, for: event)
                     continue

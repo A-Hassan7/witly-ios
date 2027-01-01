@@ -38,6 +38,7 @@ private struct LateTapsPage: View {
     
     @State private var counts: [String: Int] = [:]
     @State private var isOn = false
+    @State private var isAsked = false
     @State private var offset: CGFloat = 0
     /// Of the rows, in the window.
     @State private var place = CGRect.zero
@@ -56,7 +57,7 @@ private struct LateTapsPage: View {
                     .font(.footnote.monospacedDigit())
                     .accessibilityIdentifier("late-state")
             }
-            HStack {
+            HStack(spacing: 8) {
                 // Starts it as an answer does, so the finger is still on the screen or has just lifted.
                 Button("Stop rows") { WitlyLateTaps.shared.stop(at: place, for: time, in: scene) }
                     .accessibilityIdentifier("late-rows")
@@ -64,9 +65,22 @@ private struct LateTapsPage: View {
                     .accessibilityIdentifier("late-all")
                 Button("Beside") { count("beside") }
                     .accessibilityIdentifier("late-beside")
+                Button("Ask") { ask(true) }
+                    .accessibilityIdentifier("late-ask")
             }
             .buttonStyle(.bordered)
             .padding(8)
+            .fullScreenCover(isPresented: $isAsked) {
+                // As our question card: it comes and goes at once, and the page can be seen through it.
+                Button("Answer") {
+                    WitlyLateTaps.shared.stop(for: time, in: scene)
+                    ask(false)
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("late-answer")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .presentationBackground(.clear)
+            }
             ScrollView {
                 VStack(spacing: 8) {
                     ForEach(0..<6, id: \.self) { group in
@@ -94,7 +108,7 @@ private struct LateTapsPage: View {
         switch kind {
         case .button:
             // Two beside each other, for two fingers.
-            HStack {
+            HStack(spacing: 8) {
                 ForEach(["left", "right"], id: \.self) { side in
                     Button { count(id) } label: {
                         Text("\(kind.rawValue) \(side)").frame(maxWidth: .infinity, minHeight: 56)
@@ -122,6 +136,10 @@ private struct LateTapsPage: View {
             Menu(kind.rawValue) { Button("Opened") { count(id) } }
                 .accessibilityIdentifier(id)
         }
+    }
+    
+    private func ask(_ isAsked: Bool) {
+        withTransaction(\.disablesAnimations, true) { self.isAsked = isAsked }
     }
     
     private func count(_ id: String) {
