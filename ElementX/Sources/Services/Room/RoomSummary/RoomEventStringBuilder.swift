@@ -36,10 +36,10 @@ nonisolated struct RoomEventStringBuilder {
             switch messageLikeContent.kind {
             case .message(let messageContent):
                 // WITLY SEAM (bridge notices)
-                if case .other(let type, let body) = messageContent.msgType,
-                   let notice = WitlyNotice(type: type, body: body, from: sender.id, ownUserID: stateEventStringBuilder.userID, roomPlatform: witlyPlatform) {
-                    if let line = notice.line(by: displayName) { return AttributedString(line) }
-                    return notice.shortText(by: displayName).map { prefix($0, with: displayName, isOutgoing: isOutgoing) }
+                if let notice = WitlyNotice(messageContent.msgType, from: sender.id, ownUserID: stateEventStringBuilder.userID, roomPlatform: witlyPlatform) {
+                    guard let text = notice.shortText(by: displayName) else { return nil }
+                    // A line has the name in it, if it needs one.
+                    return notice.line(by: displayName) == nil ? prefix(text, with: displayName, isOutgoing: isOutgoing) : AttributedString(text)
                 }
                 return messageEventStringBuilder.buildAttributedString(for: messageContent.msgType, senderDisplayName: displayName, isOutgoing: isOutgoing)
             case .sticker:

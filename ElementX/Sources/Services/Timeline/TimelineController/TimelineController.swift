@@ -380,6 +380,7 @@ class TimelineController: TimelineControllerProtocol {
         
         if case .success = result {
             callbacks.send(.messageSentOrEdited)
+            callbacks.send(.witlySent) // WITLY SEAM (stays there)
         }
         
         return result
@@ -393,6 +394,7 @@ class TimelineController: TimelineControllerProtocol {
         switch await activeTimeline.sendLocation(body: body, geoURI: geoURI, description: description, zoomLevel: zoomLevel, assetType: assetType).mapError(TimelineControllerError.timelineProxyError) {
         case .success:
             callbacks.send(.messageSentOrEdited)
+            callbacks.send(.witlySent) // WITLY SEAM (stays there)
             return .success(())
         case .failure(let error):
             return .failure(error)
@@ -411,6 +413,7 @@ class TimelineController: TimelineControllerProtocol {
                                                      requestHandle: requestHandle).mapError(TimelineControllerError.timelineProxyError) {
         case .success:
             callbacks.send(.messageSentOrEdited)
+            callbacks.send(.witlySent) // WITLY SEAM (stays there)
             return .success(())
         case .failure(let error):
             return .failure(error)
@@ -423,6 +426,7 @@ class TimelineController: TimelineControllerProtocol {
         switch await activeTimeline.sendSticker(image).mapError(TimelineControllerError.timelineProxyError) {
         case .success:
             callbacks.send(.messageSentOrEdited)
+            callbacks.send(.witlySent) // WITLY SEAM (stays there)
             return .success(())
         case .failure(let error):
             return .failure(error)
@@ -433,6 +437,7 @@ class TimelineController: TimelineControllerProtocol {
         switch await activeTimeline.createPoll(question: question, answers: answers, maxSelections: maxSelections, pollKind: pollKind).mapError(TimelineControllerError.timelineProxyError) {
         case .success:
             callbacks.send(.messageSentOrEdited)
+            callbacks.send(.witlySent) // WITLY SEAM (stays there)
             return .success(())
         case .failure(let error):
             return .failure(error)
@@ -513,8 +518,11 @@ class TimelineController: TimelineControllerProtocol {
     private func witlyShownEventID(at eventID: String?) -> String? {
         guard let eventID else { return nil }
         return WitlyTimelineRules(ownUserID: roomProxy.ownUserID)
-            .shownEventID(at: eventID, in: activeTimelineItemProvider.itemProxies, isDM: roomProxy.infoPublisher.value.isDM)
+            .shownEventID(at: eventID, in: activeTimelineItemProvider.itemProxies, isDM: roomProxy.infoPublisher.value.isDM, alsoHidden: witlyPlacedNotices)
     }
+    
+    /// WITLY SEAM (bridge notices): those that stand on a message.
+    private var witlyPlacedNotices = Set<String>()
     
     private func updateTimelineItems(itemProxies: [TimelineItemProxy], paginationState: TimelinePaginationState) async {
         let isNewTimeline = isSwitchingTimelines
@@ -585,6 +593,7 @@ class TimelineController: TimelineControllerProtocol {
         }
         
         timelineItems = newTimelineItems
+        witlyPlacedNotices = undelivered.placed // WITLY SEAM (bridge notices)
         
         callbacks.send(.updatedTimelineItems(timelineItems: newTimelineItems, isSwitchingTimelines: isNewTimeline))
         // WITLY SEAM (hidden rows): the event may only be known to be hidden now that it has loaded.

@@ -87,12 +87,13 @@ struct WitlyMakeFormTests {
     }
     
     @Test
-    func aPhotoCanNotBecomeAMeme() async {
-        let fromPhoto = await form(.init(scope: .inbox, kind: .meme, needsPhoto: true))
+    func withAnOlderServerAPhotoCanNotBecomeAMeme() async {
+        let older = Self.list(Self.olderMeme, Self.picture(), Self.video)
+        let fromPhoto = await form(.init(scope: .inbox, kind: .meme, needsPhoto: true), list: older)
         #expect(fromPhoto.offeredKinds.map(\.id) == [.image, .video])
         #expect(fromPhoto.kind?.id == .image)
         
-        let withPhoto = await form(.init(scope: .inbox, prompt: "Moon", photos: [.preview(.red)]))
+        let withPhoto = await form(.init(scope: .inbox, prompt: "Moon", photos: [.preview(.red)]), list: older)
         #expect(withPhoto.offeredKinds.map(\.id) == [.image, .video])
         withPhoto.content.photos = []
         #expect(withPhoto.offeredKinds.map(\.id) == [.meme, .image, .video])
@@ -284,7 +285,8 @@ struct WitlyMakeFormTests {
     
     @Test
     func withoutItsPhotoItIsLikeAnyOther() async throws {
-        let form = await form(.init(scope: .inbox, prompt: "In space", photos: [.preview(.red)], needsPhoto: true))
+        let form = await form(.init(scope: .inbox, prompt: "In space", photos: [.preview(.red)], needsPhoto: true),
+                              list: Self.list(Self.olderMeme, Self.picture(), Self.video))
         #expect(form.offeredKinds.map(\.id) == [.image, .video])
         try form.removePhoto(#require(form.usedPhotos.first))
         #expect(form.offeredKinds.map(\.id) == [.meme, .image, .video])
@@ -1150,14 +1152,27 @@ struct WitlyMakeFormTests {
         .init(status: 409, detail: "", code: "price_first", price: .init(credits: credits, seconds: seconds))
     }
     
-    private static func picture() -> String {
+    fileprivate static func picture() -> String {
         """
         {"kind": "image", "name": "Picture", "icon": "photo", "credits": 1000, "credits_per_second": null, "boxes": [{"field": "prompt", "max_chars": 2000}],
          "aspect_ratios": ["1:1", "9:16", "16:9"], "default_aspect_ratio": "1:1", "shape_from_photo": false, "max_photos": 4, "seconds": null}
         """
     }
     
-    private static func list(_ kinds: String...) -> String {
+    /// Of a server that makes no meme from a photo.
+    fileprivate static let olderMeme = """
+    {"kind": "meme", "name": "Meme", "icon": "face.smiling", "credits": 1000, "credits_per_second": null,
+     "boxes": [{"field": "prompt", "max_chars": 200}, {"field": "lettering", "max_chars": 70}],
+     "aspect_ratios": ["1:1", "9:16", "16:9"], "default_aspect_ratio": "1:1", "shape_from_photo": false, "max_photos": 0, "seconds": null}
+    """
+    
+    private static let video = """
+    {"kind": "video", "name": "Video", "icon": "video", "credits": null, "credits_per_second": 3000, "boxes": [{"field": "prompt", "max_chars": 2000}],
+     "aspect_ratios": ["1:1", "9:16", "16:9"], "default_aspect_ratio": "9:16", "shape_from_photo": true, "max_photos": 1,
+     "seconds": {"min": 3, "max": 10, "default": 5}}
+    """
+    
+    fileprivate static func list(_ kinds: String...) -> String {
         #"{"creations": [], "kinds": ["image"], "kind_details": [\#(kinds.joined(separator: ","))]}"#
     }
 }
@@ -1230,7 +1245,7 @@ extension WitlyMakeFormTests {
         #expect(!form.canTry)
         #expect(form.explainGap() == nil)
         #expect(await form.make() == nil)
-        #expect(form.offeredKinds.map(\.id) == [.image, .video], "A meme takes none")
+        #expect(form.offeredKinds.map(\.id) == [.meme, .image, .video])
         form.content.prompt = "Mars"
         #expect(await form.make() == nil)
         #expect(await service.orders.isEmpty)
@@ -1339,7 +1354,9 @@ struct WitlyMakeMissingPhotosTests {
     @Test
     func theLineAboutMissingPhotosIsOnlyThereForAKindWithPhotos() async {
         let photo = WitlyCreationPhoto.preview(.red)
-        let form = await form(.init(scope: .inbox, prompt: "Moon", photos: [photo], missingPhotos: .several))
+        let service = FakeMakeService()
+        await service.list(WitlyMakeFormTests.list(WitlyMakeFormTests.olderMeme, WitlyMakeFormTests.picture()))
+        let form = await form(.init(scope: .inbox, prompt: "Moon", photos: [photo], missingPhotos: .several), service: service)
         #expect(form.missingPhotosLine == "Some photos didn’t load. Add them again to use them.")
         form.removePhoto(photo)
         #expect(form.missingPhotosLine != nil, "Nothing was added.")
@@ -1348,6 +1365,33 @@ struct WitlyMakeMissingPhotosTests {
         #expect(form.missingPhotosLine == nil)
         
         #expect(await self.form(.init(scope: .inbox, prompt: "Moon")).missingPhotosLine == nil)
+    }
+    
+    @Test("The line about a picture from words alone names the words only if there are some, and goes once a photo is added",
+          arguments: [(false, "Moon", "Your picture didn’t load. This starts from your words."), (true, "Moon", "Your meme didn’t load. This starts from your words."),
+                      (false, " \n", "Your picture didn’t load."), (true, "", "Your meme didn’t load.")])
+    func theLineAboutAPictureFromWords(isMeme: Bool, prompt: String, line: String) async {
+        for kind in [.image, .video] as [WitlyCreationKind] {
+            let form = await form(.init(scope: .inbox, kind: kind, prompt: prompt, missingPhotos: .finished(isMeme: isMeme)))
+            #expect(form.missingPhotosLine == line)
+            form.content.prompt = "Two moons"
+            #expect(form.missingPhotosLine == line, "It doesn't change while somebody types.")
+            #expect(form.canMake, "It can be made without.")
+            
+            form.content.photos.append(.preview(.red))
+            #expect(form.missingPhotosLine == nil)
+            form.content.photos = []
+            #expect(form.missingPhotosLine == nil, "It doesn't come back.")
+        }
+    }
+    
+    @Test("What is ordered then is the words alone")
+    func onlyTheWordsAreOrdered() async {
+        let service = FakeMakeService()
+        let form = await form(.init(scope: .inbox, prompt: "Moon", missingPhotos: .finished(isMeme: false)), service: service)
+        #expect(await form.make() != nil)
+        #expect(await service.orders.map(\.prompt) == ["Moon"])
+        #expect(await service.orders.map(\.photoIDs) == [[]])
     }
     
     @Test("The line about the finished picture goes once that is taken out, or another one is added", arguments: [false, true])
@@ -1370,12 +1414,81 @@ struct WitlyMakeMissingPhotosTests {
         #expect(several.missingPhotosLine == "Your own photos didn’t load. This starts from the finished picture.")
     }
     
-    private func form(_ draft: WitlyCreationDraft) async -> WitlyMakeForm {
-        let store = WitlyCreationStore(service: FakeMakeService())
+    private func form(_ draft: WitlyCreationDraft, service: FakeMakeService = .init()) async -> WitlyMakeForm {
+        let store = WitlyCreationStore(service: service)
         let credits = WitlyCredits { .init(tokensRemaining: 2_000_000, tokensAllocated: 2_000_000) }
         await store.refresh()
         await credits.refresh()
         return WitlyMakeForm(draft: draft, store: store, credits: credits, priceReadingTime: .zero)
+    }
+}
+
+// MARK: - A meme from a photo
+
+extension WitlyMakeFormTests {
+    @Test("Without a scene the photo stays as it is: only the words are asked for, and then the people")
+    func memeOfThePhotoItself() async {
+        let service = FakeMakeService()
+        let form = await form(.init(scope: .inbox, kind: .meme, photos: [.preview(.red)], aspectRatio: "16:9", needsPhoto: true), service: service)
+        #expect(form.kind?.id == .meme)
+        #expect(form.canKeepPhoto)
+        #expect(form.explainGap() == .lettering)
+        #expect(form.quietLine == "Add the words for the meme.")
+        form.content.lettering = "ONE SONG"
+        #expect(form.gap == .consent)
+        #expect(await form.make() == nil)
+        form.content.isAgreed = true
+        #expect(form.shapes.isEmpty)
+        #expect(form.shape == nil)
+        #expect(await form.make() != nil)
+        let orders = await service.orders
+        #expect(orders.map(\.kind) == [.meme])
+        #expect(orders.map(\.prompt) == [""])
+        #expect(orders.map(\.lettering) == ["ONE SONG"])
+        #expect(orders.map(\.photoIDs) == [["photo1"]])
+        #expect(orders.map(\.aspectRatio) == [nil], "The photo isn't cut")
+    }
+    
+    @Test("With a scene it can have another shape than the photo")
+    func memeWithThePhotoInAScene() async {
+        let service = FakeMakeService()
+        let form = await form(.init(scope: .inbox, kind: .meme, prompt: "On stage", lettering: "ONE SONG", photos: [.preview(.red)]), service: service)
+        form.content.isAgreed = true
+        #expect(form.shapes == [.square, .tall, .wide])
+        #expect(form.shape == nil)
+        form.content.aspectRatio = WitlyMakeShape.wide.rawValue
+        #expect(await form.make() != nil)
+        #expect(await service.orders.map(\.aspectRatio) == ["16:9"])
+        #expect(await service.orders.map(\.prompt) == ["On stage"])
+    }
+    
+    @Test("Without its photo a meme needs a scene again")
+    func memeWithoutItsPhoto() async throws {
+        let form = await form(.init(scope: .inbox, kind: .meme, lettering: "ONE SONG", photos: [.preview(.red)], needsPhoto: true))
+        try form.removePhoto(#require(form.usedPhotos.first))
+        #expect(!form.canKeepPhoto)
+        #expect(form.explainGap() == .prompt)
+        #expect(form.quietLine == "Describe the scene for the meme.")
+    }
+    
+    @Test("A meme uses the first of several photos, and a picture has all of them again")
+    func memeTakesOnePhoto() async {
+        let photos: [WitlyCreationPhoto] = [.preview(.red), .preview(.blue), .preview(.green)]
+        let form = await form(.init(scope: .inbox, photos: photos))
+        #expect(form.usedPhotos == photos)
+        form.content.kind = .meme
+        #expect(form.usedPhotos == [photos[0]])
+        form.content.kind = .video
+        #expect(form.usedPhotos == [photos[0]])
+        form.content.kind = .image
+        #expect(form.usedPhotos == photos)
+    }
+    
+    @Test("A picture still needs its description with a photo")
+    func pictureFromAPhoto() async {
+        let form = await form(.init(scope: .inbox, photos: [.preview(.red)]))
+        #expect(!form.canKeepPhoto)
+        #expect(form.explainGap() == .prompt)
     }
 }
 
@@ -1462,7 +1575,7 @@ private actor FakeMakeService: WitlyCreationServiceProtocol {
     {"creations": [], "kinds": ["image", "video", "meme"], "kind_details": [
       {"kind": "meme", "name": "Meme", "icon": "face.smiling", "credits": 1000, "credits_per_second": null,
        "boxes": [{"field": "prompt", "max_chars": 200}, {"field": "lettering", "max_chars": 70}],
-       "aspect_ratios": ["1:1", "9:16", "16:9"], "default_aspect_ratio": "1:1", "shape_from_photo": false, "max_photos": 0, "seconds": null},
+       "aspect_ratios": ["1:1", "9:16", "16:9"], "default_aspect_ratio": "1:1", "shape_from_photo": false, "max_photos": 1, "seconds": null},
       {"kind": "image", "name": "Picture", "icon": "photo", "credits": 1000, "credits_per_second": null, "boxes": [{"field": "prompt", "max_chars": 2000}],
        "aspect_ratios": ["1:1", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9"], "default_aspect_ratio": "1:1", "shape_from_photo": false, "max_photos": 4,
        "seconds": null},

@@ -7,7 +7,7 @@ import Combine
 import Foundation
 
 /// The check of `UserSessionFlowCoordinator.runLogoutFlow()` for the places that log out without it: "Forgot PIN?" on a locked
-/// app, and "Sign out" on "Confirm your digital identity".
+/// app, and "Sign out" on "Confirm your digital identity" and on the page of the reset.
 ///
 /// The app lock is there before any session is, so it carries this and the session is added later.
 @MainActor
@@ -92,14 +92,49 @@ final class WitlyLogoutCheck {
     /// What to show before the logout, with the words of the usual warnings. `nil` when no messages would be lost.
     /// It has no Settings button, as Settings can't be opened from there.
     func warning<ID: Hashable>(id: ID, isAfterAlert: Bool = true, logOut: @escaping () -> Void) async -> AlertInfo<ID>? {
-        let isUnfinished = await Self.isBackupUnfinished(clientProxy, timeout: backupTimeout)
+        await warning(id: id, about: risk(timeout: backupTimeout), isAfterAlert: isAfterAlert, logOut: logOut)
+    }
+    
+    /// Always asks, with the warning if there is one. "Log out" looks at the backup once more, as the question can have stood there for long, and
+    /// asks again if it has to warn of something that the question didn't say.
+    func ask<ID: Hashable>(id: ID, show: @escaping (AlertInfo<ID>) -> Void, logOut: @escaping () -> Void) async {
+        await ask(id: id, about: risk(timeout: backupTimeout), isAfterAlert: false, show: show, logOut: logOut)
+    }
+    
+    private func ask<ID: Hashable>(id: ID, about risk: Risk, isAfterAlert: Bool, show: @escaping (AlertInfo<ID>) -> Void, logOut: @escaping () -> Void) async {
+        let logOutUnlessChanged: () -> Void = {
+            Task {
+                // Shorter, as nothing shows that it looks.
+                let newRisk = await self.risk(timeout: min(self.backupTimeout, .seconds(1)))
+                guard newRisk != .none, newRisk != risk else { return logOut() }
+                await self.ask(id: id, about: newRisk, isAfterAlert: true, show: show, logOut: logOut)
+            }
+        }
+        let warning = await warning(id: id, about: risk, isAfterAlert: isAfterAlert, logOut: logOutUnlessChanged)
+        guard !Task.isCancelled else { return }
+        show(warning ?? .witlyLogOut(id: id, unsent: nil, logOut: logOutUnlessChanged))
+    }
+    
+    private enum Risk {
+        case none, unfinishedBackup, lostMessages
+    }
+    
+    private func risk(timeout: Duration) async -> Risk {
+        if await Self.isBackupUnfinished(clientProxy, timeout: timeout) {
+            .unfinishedBackup
+        } else {
+            losesMessages ? .lostMessages : .none
+        }
+    }
+    
+    private func warning<ID: Hashable>(id: ID, about risk: Risk, isAfterAlert: Bool, logOut: @escaping () -> Void) async -> AlertInfo<ID>? {
         let unsent = await Self.unsentMessages(clientProxy)
         let title, message: String
-        if isUnfinished { // Also while nobody knows about the recovery, as the other warning says that a code brings the chats back.
+        if risk == .unfinishedBackup { // Also while nobody knows about the recovery, as the other warning says that a code brings the chats back.
             let isOffline = clientProxy?.homeserverReachabilityPublisher.value != .reachable
             title = isOffline ? L10n.screenSignoutKeyBackupOfflineTitle : L10n.screenSignoutKeyBackupOngoingTitle
             message = isOffline ? L10n.screenSignoutKeyBackupOfflineSubtitle : L10n.screenSignoutKeyBackupOngoingSubtitle
-        } else if losesMessages {
+        } else if risk == .lostMessages {
             title = L10n.screenSignoutRecoveryDisabledTitle
             let recoveryState = await Self.recoveryState(clientProxy)
             // Without a code the message doesn't depend on the other devices.

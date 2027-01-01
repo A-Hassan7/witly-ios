@@ -38,7 +38,7 @@ struct WitlyAskView: View {
                                                  onAsk: { conversation.ask($0) },
                                                  onCreate: openCreate)
                         }
-                        ForEach(conversation.entries) { entry in
+                        ForEach(conversation.shownEntries) { entry in
                             entryView(entry)
                                 .id(entry.id)
                         }
@@ -244,7 +244,7 @@ struct WitlyAskView: View {
     
     private var bottomBar: some View {
         VStack(alignment: .leading, spacing: 8) {
-            WitlyAskDraftNotice(conversation: conversation)
+            WitlyAskDraftNotice(conversation: conversation, spacing: 8)
             // The card in the introduction says the same with more room.
             if assistant.creations.isAvailable, room != nil || !conversation.isEmpty {
                 WitlyPillButton(title: UntranslatedL10n.screenWitlyCreateTitle, icon: \.image, action: openCreate)
@@ -276,6 +276,7 @@ struct WitlyAskView: View {
                 }
             }
         }
+        .witlyIsFoot()
         .padding(.top, 8)
         .padding(.leading, assistant.creations.isAvailable ? 12 : 16)
         .padding(.trailing, 12)

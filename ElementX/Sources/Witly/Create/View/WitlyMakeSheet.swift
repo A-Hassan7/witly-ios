@@ -111,7 +111,7 @@ struct WitlyMakeSheet: View {
     
     /// That of an empty meme with the usual text size, until the page is measured.
     static func startHeight(in room: WitlyMakeRoom) -> CGFloat {
-        497 - room.bottomInset
+        549 - room.bottomInset
     }
     
     /// That it needs all of the height is known before anything is measured, so it asks for that from the start.
@@ -242,7 +242,7 @@ struct WitlyMakeSheet: View {
     
     /// An idea that comes now will be filled in.
     private var isWaitingForIdea: Bool {
-        ideas.isLooking && !ideas.isSettled
+        ideas.isLooking && !ideas.isSettled && !form.startsFromPhoto
     }
     
     private var starts: [WitlyMakeIdea] {
@@ -323,19 +323,20 @@ struct WitlyMakeSheet: View {
     @ViewBuilder
     private var missingPhotosLine: some View {
         if let line = form.missingPhotosLine {
-            quiet(line)
+            // On the left under the title, as all that is around it there. In the middle under the note.
+            quiet(line, isCentred: !saysMissingPhotosFirst)
                 .accessibilityIdentifier("witly-make-missing-photos")
                 .modifier(WitlyMakeComesIntoView(value: line, hasCome: $hasShownMissingPhotos))
         }
     }
     
-    private func quiet(_ line: String) -> some View {
+    private func quiet(_ line: String, isCentred: Bool = true) -> some View {
         Text(line)
             .font(WitlyTokens.Fonts.note)
             .foregroundStyle(WitlyTokens.Make.quiet)
-            .multilineTextAlignment(.center)
+            .multilineTextAlignment(isCentred ? .center : .leading)
             .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, alignment: isCentred ? .center : .leading)
             .padding(.top, 8)
     }
     
@@ -517,7 +518,7 @@ private struct WitlyMakeTextFade: ViewModifier {
     }
 }
 
-/// The one place to write in: the scene, and below it the words on a meme, or the photo and the shape.
+/// The one place to write in: the scene, and below it the words on a meme and its photo, or the photo and the shape.
 private struct WitlyMakeNote: View {
     @Bindable var form: WitlyMakeForm
     let kind: WitlyMakeKind
@@ -545,8 +546,16 @@ private struct WitlyMakeNote: View {
             }
             ZStack(alignment: .leading) {
                 if let box = kind.boxes.first(where: { $0.id == .lettering }) {
-                    lettering(box)
-                        .transition(.opacity)
+                    VStack(alignment: .leading, spacing: 8) {
+                        lettering(box)
+                        if kind.takesPhotos {
+                            // The shape is on the page behind it, once there is a photo.
+                            photoButton
+                                .font(WitlyTokens.Fonts.note.weight(.medium))
+                                .foregroundStyle(WitlyTokens.Make.quiet)
+                        }
+                    }
+                    .transition(.opacity)
                 } else {
                     settings
                         .transition(.opacity)
@@ -572,7 +581,8 @@ private struct WitlyMakeNote: View {
     // MARK: - Private
     
     private func scene(_ box: WitlyMakeKind.Box) -> some View {
-        let hint = UntranslatedL10n.screenWitlyCreateSheetDescribePlaceholder(kind.name.lowercased())
+        let hint = form.canKeepPhoto ? UntranslatedL10n.screenWitlyCreateSheetSceneOrKeepPhoto
+            : UntranslatedL10n.screenWitlyCreateSheetDescribePlaceholder(kind.name.lowercased())
         let waitingHint = UntranslatedL10n.screenWitlyCreateSheetDescribeOrWait(kind.name.lowercased())
         return ZStack(alignment: .topLeading) {
             if form.content.prompt.isEmpty {

@@ -19,7 +19,7 @@ import mac  # noqa: E402
 import numbers_of_runs as numbers  # noqa: E402
 import rules  # noqa: E402
 import style  # noqa: E402
-from change import Change, Fault  # noqa: E402
+from change import Change, Fault, without_comments  # noqa: E402
 
 PROJECT = "ElementX.xcodeproj/project.xcproj"
 UI = "UITests/Sources/WitlyThingUITests.swift"
@@ -132,6 +132,36 @@ class RuleTests(Case):
         self.assertEqual(found(waits % "isLoaded"), [])
         self.assertEqual(found("view.onTapGesture { }\n", "ElementX/Sources/Witly/Common/WitlyLateTaps.swift"), [])
         self.assertEqual(found("view.onTapGesture { } // precheck:ignore own-tap-rest: it closes the keyboard\n"), [])
+    
+    def test_unmarked_foot(self):
+        page = "list\n    .safeAreaInset(edge: .bottom, spacing: 0) {\n        if isOpen {\n            button\n        }\n    }\n    .padding()\n"
+        self.assertEqual(self.found("unmarked-foot", {}, {APP: page}), [(APP, 2)])
+        self.assertEqual(self.found("unmarked-foot", {}, {APP: page.replace("safeAreaInset", "safeAreaBar")}), [(APP, 2)])
+        self.assertEqual(self.found("unmarked-foot", {}, {APP: page.replace("button\n", "button.witlyIsFoot()\n")}), [])
+        # Elsewhere on the page it says nothing about this one.
+        self.assertEqual(self.found("unmarked-foot", {}, {APP: page + "button.witlyIsFoot()\n"}), [(APP, 2)])
+        self.assertEqual(self.found("unmarked-foot", {}, {APP: page.replace(".bottom", ".top")}), [])
+        self.assertEqual(self.found("unmarked-foot", {}, {APP: page.replace("    .safe", "    // precheck:ignore unmarked-foot: the field in it is marked\n    .safe")}), [])
+        # What was there before isn't this change's.
+        self.assertEqual(self.found("unmarked-foot", {APP: page}, {APP: page + "// End\n"}), [])
+    
+    def test_function_by_name(self):
+        def found(code, before="", path=APP):
+            text = "final class WitlyThing {\n    static let shared: WitlyThing = {\n        let thing = WitlyThing()\n        " + code + "\n        return thing\n    }()\n    " + before + "func watch(_ window: UIWindow) { }\n}\n"
+            return self.found("function-by-name", {}, {path: text})
+        
+        self.assertEqual(found("windows.forEach(thing.watch)"), [(APP, 4)])
+        self.assertEqual(found("work = { windows.filter(\\.isKey).forEach(watch) }"), [(APP, 4)])
+        self.assertEqual(found("windows.forEach { thing.watch($0) }"), [])
+        self.assertEqual(found("windows.forEach(thing.watch)", before="nonisolated "), [])
+        # Key paths, initialisers, values, and functions that this file doesn't have.
+        for code in ["windows.map(\\.screen)", "windows.map(Thing.init)", "windows.contains(window)", "names.filter(known.contains)"]:
+            self.assertEqual(found(code), [], code)
+        self.assertEqual(found("windows.forEach(thing.watch)", path="ElementX/Sources/Other/Thing.swift"), [])
+        # It compiles in a function, and in a static property that is asked each time.
+        for start in ["func look() {", "static var all: Int {"]:
+            code = "struct WitlyThing {\n    " + start + "\n        windows.forEach(watch)\n    }\n    func watch(_ window: UIWindow) { }\n}\n"
+            self.assertEqual(self.found("function-by-name", {}, {APP: code}), [], start)
     
     def test_steady_buttons_in_a_frame(self):
         frame = ("struct WitlyFrame<Content: View>: View {{\n    @ViewBuilder let content: Content\n    var body: some View {{\n        ScrollView {{\n"
@@ -249,6 +279,94 @@ class RuleTests(Case):
         words = "enum Words {\n    %sstatic let codes = [1]\n}\n"
         self.assertEqual(self.found("test-arguments-actor", {APP: words % ""}, {UNIT: test % ("", "Words.codes")}), [(UNIT, 3)])
         self.assertEqual(self.found("test-arguments-actor", {APP: words % "nonisolated "}, {UNIT: test % ("", "Words.codes")}), [])
+    
+    def test_arguments_actor_of_another_test_file(self):
+        # As in #398.
+        other = "UnitTests/Sources/WitlyOtherTests.swift"
+        test = "struct A {\n    @Test(\"Empty\", arguments: [nil, WitlyChat.source])\n    func empty(number: Int?) { }\n}\n"
+        chat = "final class WitlyChat {\n    static let source = 20\n}\n"
+        
+        def found(text):
+            return self.found("test-arguments-actor", {other: text}, {UNIT: test})
+        
+        self.assertEqual(found(chat), [(UNIT, 2)])
+        self.assertEqual(found(chat.replace("static", "nonisolated static")), [])
+        self.assertEqual(found("nonisolated " + chat), [])
+        self.assertEqual(found("final class WitlyChat { }\nnonisolated extension WitlyChat {\n    static let source = 20\n}\n"), [])
+        self.assertEqual(found(chat.replace("final class", "actor")), [])
+    
+    def test_member_twice(self):
+        def found(text, before=None):
+            return self.found("member-twice", {UNIT: before} if before else {}, {UNIT: text})
+        
+        # As in #393 and #395.
+        one = "    private static func scrollView(in view: UIView) -> UIScrollView? {\n        nil\n    }\n"
+        suite = "struct A {\n%s    func other() { }\n%s}\n"
+        self.assertEqual(found(suite % (one, one)), [(UNIT, 6)])
+        self.assertEqual(found(suite % (one, one.replace("in view: UIView", "in other:UIView"))), [(UNIT, 6)])
+        self.assertEqual(found(suite % (one, "") + "extension A {\n" + one + "}\n"), [(UNIT, 8)])
+        self.assertEqual(found(suite % ("    let a = 1\n", "    var a: Int { 2 }\n")), [(UNIT, 4)])
+        self.assertEqual(found(suite % ("    init(a: Int = 1) { }\n", "    init(a: Int) { }\n")), [(UNIT, 4)])
+        # Overloads, and what is in another type, a function or another build.
+        for before, after in [("in view: UIView", "of view: UIView"), ("in view: UIView", "in view: UIWindow"), ("in view: UIView", "in view: UIView, at: Int"), ("UIScrollView?", "UITableView?"),
+                              ("static ", ""), ("in view: UIView) ->", "in view: UIView) async ->"), ("scrollView(in", "scrollView<T: UIView>(in"), ("    private", "    @available(iOS 27, *) private")]:
+            self.assertEqual(found(suite % (one, one.replace(before, after))), [], after)
+        self.assertEqual(found(suite % (one, "") + (suite % (one, "")).replace("struct A", "struct B")), [])
+        self.assertEqual(found(suite % ("    func a() {\n        let x = 1\n    }\n", "    func b() {\n        let x = 1\n        func a() { }\n    }\n")), [])
+        self.assertEqual(found(suite % (one, "#if DEBUG\n" + one + "#endif\n")), [])
+        self.assertEqual(found("import struct Some.Thing\n" + suite % ("    func a() {\n        let x = 1\n    }\n", "    func b() {\n        let x = 1\n    }\n")), [])
+        self.assertEqual(found("protocol P {\n    func a()\n}\nextension P {\n    func a() { }\n}\n"), [])
+        self.assertEqual(found("extension A where T == Int {\n    func a() { }\n}\nextension A where T == String {\n    func a() { }\n}\n"), [])
+        # What was there before isn't this change's.
+        self.assertEqual(found(suite % (one, one) + "// End\n", suite % (one, one)), [])
+        self.assertEqual(found(suite % (one, one), suite % (one, "")), [(UNIT, 6)])
+    
+    def test_code_in_strings(self):
+        # As in WitlyCreationTests and WitlyFirstDeviceServer: strings inside of strings, with braces.
+        for text in [r'#"{"a":[\#(b),\#(c(d: "2", e: #","f":null"#))]}"#', r'#"{"a":{\#($0.b ? #","x":"}"# : "")}"#', r'"a \(b ? "{" : "(") c"', r'"\\"', r'#"\("#', r'"""' + '\n{ "a" \\(b("}"))\n' + '"""', r'##"{"#"##', '""']:
+            left = without_comments("a = " + text + " + { }", keep_strings=False)
+            self.assertEqual("".join(left.split()), "a=+{}", text)
+            self.assertEqual(len(left), len("a = " + text + " + { }"))
+            self.assertEqual(without_comments("a = " + text + " // b"), "a = " + text + "     ")
+        self.assertEqual(without_comments("let a = \"b\nlet c = 1 // d", keep_strings=False).split("\n")[1].strip(), "let c = 1")
+    
+    def test_member_twice_says_what_it_leaves_out(self):
+        change = self.change({}, {UNIT: "struct A {\n    func a() { }\n    func a() { }\n"})
+        self.assertEqual(rules.check(change, ["member-twice"]), [])
+        self.assertEqual([path for path, _ in change.unread], [UNIT])
+    
+    def test_swipe_on_its_side(self):
+        turn, back, swipe = "XCUIDevice.shared.orientation = .landscapeLeft", "XCUIDevice.shared.orientation = .portrait", "app.swipeUp()"
+        
+        def found(*lines, more="", before=None):
+            text = "final class A: XCTestCase {\n    func testA() {\n" + "".join(line + "\n" for line in lines) + "    }\n" + more + "}\n"
+            return [line for _, line in self.found("swipe-on-its-side", {UI: before} if before else {}, {UI: text})]
+        
+        helper = "    private func %s() {\n        %s\n    }\n"
+        self.assertEqual(found(turn, swipe), [4])
+        self.assertEqual(found(turn, "for _ in 0..<4 where !field.isHittable {", swipe, "}"), [5])
+        self.assertEqual(found(swipe, turn, back, swipe), [])
+        self.assertEqual(found(turn, "app.swipe(.up)", "list.swipeUp()"), [])
+        # In a helper, or turned by one, as in #386.
+        self.assertEqual(found(turn, "scroll()", more=helper % ("scroll", swipe)), [7])
+        self.assertEqual(found("turn()", swipe, more=helper % ("turn", turn)), [4])
+        self.assertEqual(found("scroll()", more=helper % ("scroll", swipe) + helper % ("testB", turn)), [])
+        # The second round begins as the first one ended.
+        self.assertEqual(found("for name in names {", swipe, turn, "}"), [4])
+        self.assertEqual(found("for name in names {", "defer { " + back + " }", swipe, turn, "}"), [])
+        # What may not happen isn't sure. What each branch does is.
+        self.assertEqual(found(turn, "if let opener {", swipe, "}"), [])
+        self.assertEqual(found(turn, "if swipe < 4 {", swipe, "} else {", "app.swipeDown()", "}"), [5, 7])
+        self.assertEqual(found("if isOnSide {", turn, "}", swipe), [])
+        self.assertEqual(found("XCUIDevice.shared.orientation = orientation // .landscapeLeft", swipe), [])
+        self.assertEqual(found(turn, "swipe()", more=helper % ("swipe", "guard window.width > window.height else { return app.swipeUp() }")), [])
+        self.assertEqual(found(swipe, more=helper % ("setUp", turn)), [3])
+        # Who only waits for the turn doesn't know it for the swipes. Who asks for it does.
+        wide = "app.frame.width > app.frame.height"
+        for wait in ["let isTurned = expectation(for: NSPredicate { _, _ in " + wide + " }, evaluatedWith: nil)", "assertBecomesTrue { " + wide + " && self.count > 3 }", "XCTAssertTrue(" + wide + ")"]:
+            self.assertEqual(found(turn, wait, swipe), [5], wait)
+        for lines in [("if " + wide + " {", "return drag()", "}"), ("let isWide = " + wide, "if isWide { return drag() }"), ("guard app.exists,", wide + " else { return }"), (wide + " ? drag() : rest()",)]:
+            self.assertEqual(found(turn, *lines, swipe), [], lines)
     
     def test_private_type_as_parameter(self):
         def found(text, before=None):

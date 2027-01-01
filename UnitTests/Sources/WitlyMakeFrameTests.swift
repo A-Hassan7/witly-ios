@@ -117,7 +117,7 @@ struct WitlyMakeFrameTests {
     @Test("The height it starts with leaves out the room of the home indicator too, or the sheet is too high should it stay at that",
           arguments: [0, 34] as [CGFloat])
     func startHeight(bottomInset: CGFloat) {
-        #expect(WitlyMakeSheet.startHeight(in: .init(bottomInset: bottomInset)) + bottomInset == 497)
+        #expect(WitlyMakeSheet.startHeight(in: .init(bottomInset: bottomInset)) + bottomInset == 549)
     }
     
     #if DEBUG

@@ -20,6 +20,7 @@ struct TimelineMessageSelectionActionBar: View {
         }
         .buttonStyle(.compound(.primary))
         .disabled(context.viewState.messageSelection.selectedEventIDs.isEmpty)
+        .witlyIsFoot() // WITLY SEAM (real block)
         .padding(16)
         .background(Color.compound.bgCanvasDefault.ignoresSafeArea())
     }

@@ -80,11 +80,12 @@ struct RoomScreen: View {
                                 .transition(.move(edge: .trailing).combined(with: .opacity))
                         }
                         TimelineScrollButton(isHidden: !timelineContext.viewState.shouldShowScrollToBottomButton,
-                                             showsBadge: scrollToBottomShowsBadge,
                                              onLongPress: scrollToBottomShowsBadge ? { revealMarkAsReadPill(source: .down) } : nil) {
                             dismissMarkAsReadPill()
                             timelineContext.send(viewAction: .scrollToBottom)
                         }
+                        // WITLY SEAM (new below): in place of Element's `showsBadge`, which needs the setting below.
+                        .witlyNewBelowDot(isShown: timelineContext.viewState.witlyShowsNewBelow)
                         .accessibilityIdentifier(A11yIdentifiers.roomScreen.scrollToBottom)
                     }
                 }
@@ -128,12 +129,15 @@ struct RoomScreen: View {
                         context.send(viewAction: .footerViewAction(action))
                     }
                     .background(Color.compound.bgCanvasDefault) // WITLY SEAM (chat look): a warning isn't on the wallpaper.
+                    .witlyIsFoot() // WITLY SEAM (real block)
                     .witlyRowAboveCard(.warning, witlySuggestionsViewModel.ideaCard) // WITLY SEAM (message field)
                     
                     // WITLY SEAM: the suggestion bar and what belongs to it. The composer below remains Element's own.
                     WitlyMessageFieldArea(viewModel: witlySuggestionsViewModel, isRoomEncrypted: composerToolbar.context.viewState.isRoomEncrypted)
+                        .witlyIsFoot() // WITLY SEAM (real block)
                     
                     composer
+                        .witlyIsFoot(!isMessageSelectionActive) // WITLY SEAM (real block)
                         .padding(.top, 8)
                         // WITLY SEAM (message field)
                         .witlyMessageField(witlySuggestionsViewModel, hasField: context.viewState.canSendMessage && !context.viewState.hasSuccessor, isShown: !isMessageSelectionActive)
@@ -292,6 +296,7 @@ struct RoomScreen: View {
     }
     
     /// Hide the new-messages dot when the jump-to-read-marker feature is disabled.
+    /// WITLY SEAM (new below): only the long press on the arrow still goes by it. The dot is our own.
     private var scrollToBottomShowsBadge: Bool {
         timelineContext.viewState.jumpToReadMarkerEnabled
             && timelineContext.viewState.bindings.hasNewMessagesAtBottom

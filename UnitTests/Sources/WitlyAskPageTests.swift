@@ -315,6 +315,17 @@ struct WitlyAskPageTests {
         #expect(tool.draft.missingPhotos == .one)
     }
     
+    @Test("A meme made from a photo alone has no words, so without its photo there is no bubble for it")
+    func noEmptyBubble() {
+        let conversation = makeAssistant(SwitchableAskService(answer: .init(text: "Yes"))).conversation(for: .inbox)
+        conversation.add(.init(id: "1", kind: .meme, status: .done, prompt: "", photoIDs: ["photo"], createdAt: .now))
+        #expect(conversation.entries.count == 2)
+        #expect(conversation.shownEntries.map(\.creationID) == ["1"])
+        
+        conversation.add(.init(id: "2", kind: .meme, status: .done, prompt: "A boat", createdAt: .now))
+        #expect(conversation.shownEntries.map(\.creationID) == ["1", nil, "2"])
+    }
+    
     @Test("One from words alone had no photo, so nothing is said about one", arguments: [.image, .video] as [WitlyCreationKind])
     func somethingElseOfWhatIsGoneAndHadNoPhoto(kind: WitlyCreationKind) async throws {
         let answer = WitlyAskAnswer(text: "Have a look.", create: .init(kind: .video, prompt: "At night", fromLast: true))
@@ -757,6 +768,44 @@ struct WitlyAskPageTests {
         #expect(abs(height(at: textSize) - (60 + 4 + 300)) < 1)
         // At the normal sizes it stands beside the number, which takes its width.
         #expect(height(at: .xxxLarge) < 300 - 60)
+    }
+    
+    @Test("The arrow of a website goes above the words only with an accessibility text size, and only where they don't fit beside it",
+          arguments: [DynamicTypeSize.accessibility1, .accessibility5])
+    func theArrowOfAWebsiteMakesRoom(textSize: DynamicTypeSize) {
+        func height(at size: DynamicTypeSize, width: CGFloat) -> CGFloat {
+            let row = WitlyAskWebsiteLayout { Color.clear.frame(width: 200, height: 100) }
+            return self.height(of: row, at: size, width: width)
+        }
+        #expect(abs(height(at: textSize, width: 300) - 100) < 1, "Beside them")
+        #expect(height(at: textSize, width: 205) > 104, "Above them")
+        #expect(abs(height(at: .xxxLarge, width: 205) - 100) < 1, "As before at the usual sizes")
+    }
+    
+    @Test("A long address doesn't move the arrow of a website, but a word of its title that only fits without the arrow does")
+    func onlyAWordOfTheTitleMovesTheArrow() {
+        let size = DynamicTypeSize.accessibility5
+        func height(title: String, site: String = "a.example", width: CGFloat) -> CGFloat {
+            self.height(of: WitlyAskWebsiteRow(website: .init(number: 1, title: title, url: "https://example.com", site: site)), at: size, width: width)
+        }
+        let usual = height(title: "Hi", width: 400)
+        #expect(abs(height(title: "Hi", site: "a-very-long-address-of-a-place.example.com", width: 400) - usual) < 1)
+        
+        let word = WitlyWidestWord(text: "Neighbourhood").font(WitlyTokens.Fonts.body.weight(.medium)).environment(\.dynamicTypeSize, size)
+        let width = UIHostingController(rootView: word).sizeThatFits(in: .init(width: 2000, height: 2000)).width + 2
+        func block(width: CGFloat) -> CGFloat {
+            self.height(of: WitlyAskWebsiteLayout { Color.clear.frame(width: 200, height: 100) }, at: size, width: width)
+        }
+        let arrow = block(width: 205) - block(width: 400)
+        // Broken beside the arrow it would be a line of the title higher, which is more than the arrow.
+        #expect(abs(height(title: "Neighbourhood", width: width) - usual - arrow) < 2)
+        #expect(abs(height(title: "Neighbourhood", width: width + 200) - usual) < 1)
+    }
+    
+    private func height(of row: some View, at size: DynamicTypeSize, width: CGFloat) -> CGFloat {
+        let host = UIHostingController(rootView: row.environment(\.dynamicTypeSize, size))
+        host.safeAreaRegions = []
+        return host.sizeThatFits(in: .init(width: width, height: 2000)).height
     }
     
     @Test

@@ -999,9 +999,9 @@ final class WitlyMakingUITests: XCTestCase {
     
     private func confirmDelete(_ delete: XCUIElement, in app: XCUIApplication) {
         delete.tap()
-        let confirm = app.alerts.buttons["Delete"].firstMatch
-        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
-        confirm.tap()
+        let question = app.alerts.firstMatch
+        XCTAssertTrue(question.waitUntilItTakesAnswers())
+        question.buttons["Delete"].firstMatch.tap()
         XCTAssertTrue(app.alerts.firstMatch.waitForNonExistence(timeout: 5))
     }
     
@@ -1169,5 +1169,49 @@ final class WitlyMakingUITests: XCTestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+}
+
+/// "Try again" on one of two tabs.
+extension WitlyMakingUITests {
+    /// The photo of the first takes 20 seconds. Only its own tab waits for that, and its sheet never comes up over the other one. The tabs are on all
+    /// the while, so nothing here goes by the time of a finger.
+    func testAnotherTabCanBeUsedWhileTryAgainLoads() {
+        executionTimeAllowance = 300
+        for comesBack in [true, false] {
+            let app = open("make-page-not-made-slow-photo", switches: ["WITLY_MAKE"])
+            let again = app.buttons["witly-make-page-try-again"]
+            XCTAssertTrue(again.waitForExistence(timeout: 20))
+            Thread.sleep(forTimeInterval: 1)
+            let (failed, ready) = (app.buttons.matching(NSPredicate(format: "identifier == 'witly-make-tab' AND label BEGINSWITH 'Picture'")).firstMatch,
+                                   app.buttons["Meme, Ready"])
+            again.tap()
+            let isBusy = XCTNSPredicateExpectation(predicate: .init(format: "isEnabled == NO"), object: again)
+            XCTAssertEqual(XCTWaiter.wait(for: [isBusy], timeout: 5), .completed, "It looks busy after half a second.")
+            XCTAssertTrue(ready.isEnabled, "The tabs stay on.")
+            attach(app, "Try-Again-Busy")
+            ready.tap()
+            let send = app.buttons["witly-creation-send"].firstMatch
+            XCTAssertTrue(send.waitForExistence(timeout: 5), "The other tab opens.")
+            attach(app, "Try-Again-Other-Tab")
+            XCTAssertTrue(send.isEnabled, "It has nothing to wait for.")
+            XCTAssertTrue(failed.isEnabled)
+            let order = app.buttons["witly-make-order"].firstMatch
+            
+            if comesBack {
+                failed.tap()
+                XCTAssertTrue(again.waitForExistence(timeout: 5))
+                XCTAssertFalse(again.isEnabled, "It still loads.")
+                attach(app, "Try-Again-Back")
+                XCTAssertTrue(order.waitForExistence(timeout: 30), "The sheet comes up over its own tab.")
+            } else {
+                XCTAssertFalse(order.waitForExistence(timeout: 23), "The sheet came up over the other tab.")
+                XCTAssertTrue(send.isEnabled)
+                failed.tap()
+                XCTAssertTrue(again.waitForExistence(timeout: 5))
+                XCTAssertTrue(again.isEnabled, "It can be tapped again.")
+                XCTAssertFalse(order.exists)
+            }
+        }
     }
 }

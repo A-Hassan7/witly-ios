@@ -43,6 +43,8 @@ nonisolated struct WitlyHistoryImport: Decodable, Equatable {
     }
     
     private(set) var isWaiting = false
+    /// Whether the bridge says that chats are being brought in, also while that waits for the phone.
+    private(set) var isImporting = false
     /// What is wrong with the connection. The line in the list makes way for it.
     private(set) var trouble: WitlyConnectionTrouble?
     
@@ -133,6 +135,10 @@ nonisolated struct WitlyHistoryImport: Decodable, Equatable {
         noticeNewImport(new)
         latest = new
         isCurrent = true
+        let isImportingNow = new?.isImporting == true
+        if isImporting != isImportingNow {
+            isImporting = isImportingNow
+        }
         if new?.waitsForPhone == true {
             ending?.cancel()
             ending = nil
@@ -192,8 +198,11 @@ nonisolated struct WitlyHistoryImport: Decodable, Equatable {
 
 /// The line under the title of Chats, which looks as "Syncing" does in You.
 struct WitlyPhoneWaitLine: View {
+    /// The import goes on, and doesn't wait for the phone.
+    var isImporting = false
+    
     var body: some View {
-        Text(WitlyPhoneWait.text)
+        Text(isImporting ? UntranslatedL10n.screenWitlyPlatformsDescriptionConnectedImporting : WitlyPhoneWait.text)
             .font(WitlyTokens.Fonts.note)
             .foregroundStyle(WitlyTokens.muted)
             .multilineTextAlignment(.center)
@@ -201,7 +210,7 @@ struct WitlyPhoneWaitLine: View {
             .padding(.horizontal, WitlyTokens.Space.screenEdge)
             .padding(.bottom, 8)
             .frame(maxWidth: .infinity)
-            .accessibilityIdentifier(WitlyInboxA11yIdentifiers.phoneWait)
+            .accessibilityIdentifier(isImporting ? WitlyInboxA11yIdentifiers.importing : WitlyInboxA11yIdentifiers.phoneWait)
     }
 }
 

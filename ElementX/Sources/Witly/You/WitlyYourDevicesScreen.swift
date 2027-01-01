@@ -118,6 +118,7 @@ struct WitlySignOutQuestion: View {
                             }
                     }
                     .buttonStyle(WitlyMainButtonStyle(isDestructive: true))
+                    .witlyWaitsUnderFirstTap()
                     .accessibilityIdentifier(WitlyDevicesA11yIdentifiers.confirm)
                     WitlyTextButton(title: L10n.actionCancel) { context.send(viewAction: .cancelSignOut) }
                 }

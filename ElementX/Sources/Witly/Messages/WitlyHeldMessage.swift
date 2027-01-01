@@ -31,6 +31,11 @@ nonisolated extension EventBasedTimelineItemProtocol {
         }
     }
     
+    /// Whether it reached the other app, as far as the phone knows. Not while it is on its way, nor when it failed.
+    var witlyWasSent: Bool {
+        isRemoteMessage && !hasFailedToSend && properties.witlyUndelivered?.what != .message
+    }
+    
     /// Whether something can be made from it: a photo, or words if those count too.
     func witlyCanMakeSomething(fromWords: Bool) -> Bool {
         self is ImageRoomTimelineItem || fromWords && isRemoteMessage && isCopyable && !body.isBlank

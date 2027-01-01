@@ -56,7 +56,8 @@ struct WitlyMakePage: View {
     /// Stays while the page goes away, as the store doesn't have it any more.
     @State private var stopped: WitlyCreation?
     @State private var isClosing = false
-    @State private var isPreparing = false
+    /// The sheet of "Try again".
+    @State private var preparing = WitlyMakePreparing()
     @State private var size = CGSize(width: 390, height: 700)
     /// How many failures the page has scrolled to.
     @State private var shownFailures = 0
@@ -87,7 +88,7 @@ struct WitlyMakePage: View {
         ScrollViewReader { scroll in
             ScrollView {
                 content(scroll: scroll)
-                    .disabled(handler.isBusy || isPreparing)
+                    .disabled(handler.isBusy)
                     .witlyChoosesChat(for: handler, assistant: assistant)
                     .padding(.horizontal, WitlyTokens.Space.screenEdge)
                     .padding(.vertical, 8)
@@ -165,30 +166,34 @@ struct WitlyMakePage: View {
                     WitlyMakeTabs(creations: creations, assistant: assistant, selectedID: $selectedID)
                         .padding(.bottom, 16)
                 }
-                if let problem = creation.problem, !problem.canTryAgain {
-                    turnedDown(creation, problem: problem)
-                        .environment(\.witlyTapRest, rest)
-                } else {
-                    canvas(creation)
-                        .padding(.bottom, 20)
-                    // With very large text it would only come after a long scroll.
-                    if sendsFirst(creation) {
-                        VStack(spacing: 0) {
-                            send(creation)
-                            noteUnderSend(about: creation, scroll: scroll)
+                Group {
+                    if let problem = creation.problem, !problem.canTryAgain {
+                        turnedDown(creation, problem: problem)
+                            .environment(\.witlyTapRest, rest)
+                    } else {
+                        canvas(creation)
+                            .padding(.bottom, 20)
+                        // With very large text it would only come after a long scroll.
+                        if sendsFirst(creation) {
+                            VStack(spacing: 0) {
+                                send(creation)
+                                noteUnderSend(about: creation, scroll: scroll)
+                            }
+                            .padding(.bottom, 16)
+                            .environment(\.witlyTapRest, rest)
                         }
-                        .padding(.bottom, 16)
-                        .environment(\.witlyTapRest, rest)
+                        WitlyMakePageWords(creations: creations, selected: creation, assistant: assistant)
+                            .padding(.bottom, 16)
+                        makeAnother(like: creation)
+                            // At the other sizes it stays where it is.
+                            .environment(\.witlyTapRest, dynamicTypeSize.isAccessibilitySize ? rest : nil)
+                        actions(creation)
+                            .environment(\.witlyTapRest, rest)
+                            .frame(minHeight: dynamicTypeSize.isAccessibilitySize ? nil : 170, alignment: .top)
                     }
-                    WitlyMakePageWords(creations: creations, selected: creation, assistant: assistant)
-                        .padding(.bottom, 16)
-                    makeAnother(like: creation)
-                        // At the other sizes it stays where it is.
-                        .environment(\.witlyTapRest, dynamicTypeSize.isAccessibilitySize ? rest : nil)
-                    actions(creation)
-                        .environment(\.witlyTapRest, rest)
-                        .frame(minHeight: dynamicTypeSize.isAccessibilitySize ? nil : 170, alignment: .top)
                 }
+                // Not the tabs: the other ones have nothing to wait for, and a tap on one was lost when the page went grey under the finger.
+                .disabled(preparing.takesLong(for: creation.id))
             }
         } else if store.hasLoaded {
             // Nothing can be done with it any more, and the page waits to be closed.
@@ -258,7 +263,7 @@ struct WitlyMakePage: View {
                     .witlyAsksToStop()
             } else if creation.problem != nil {
                 if store.canStartNew {
-                    WitlyMainButton(title: L10n.actionTryAgain, isBusy: isPreparing) { tryAgain(creation) }
+                    WitlyMainButton(title: L10n.actionTryAgain, isBusy: preparing.takesLong(for: creation.id)) { tryAgain(creation) }
                         .accessibilityIdentifier("witly-make-page-try-again")
                 }
             } else {
@@ -347,13 +352,12 @@ struct WitlyMakePage: View {
     }
     
     private func tryAgain(_ creation: WitlyCreation) {
-        guard !isPreparing else { return }
-        isPreparing = true
+        guard sheet == nil else { return }
         Task {
             // Its photos may have to be loaded first.
-            let form = await assistant.making.formToTryAgain(creation, credits: assistant.credits)
-            isPreparing = false
-            guard handler.isShown, sheet == nil, let form else { return }
+            let form = await preparing.run(for: creation.id) { await assistant.making.formToTryAgain(creation, credits: assistant.credits) }
+            // Another tab can have been opened meanwhile. Its own sheet, or none, belongs over that.
+            guard handler.isShown, sheet == nil, selectedID == creation.id, let form else { return }
             sheet = .again(form, from: creation.id)
         }
     }
@@ -381,6 +385,41 @@ struct WitlyMakePage: View {
             ids.append(creation.id)
         }
         selectedID = creation.id
+    }
+}
+
+/// Loads what the sheet of "Try again" needs, once at a time for each creation. Only the tab of that one looks busy, as another can be opened
+/// meanwhile and has nothing to wait for. Mostly it is there at once, and then nothing may look busy: the button would turn grey
+/// while it still fades back from the press, and its colour flashed as the two mixed.
+@Observable
+final class WitlyMakePreparing {
+    private var late: Set<WitlyCreation.ID> = []
+    @ObservationIgnored private var loading: Set<WitlyCreation.ID> = []
+    @ObservationIgnored private let patience: Duration
+    
+    init(patience: Duration = .milliseconds(500)) {
+        self.patience = patience
+    }
+    
+    /// From now on its button looks busy. By then it has long faded back.
+    func takesLong(for id: WitlyCreation.ID) -> Bool {
+        late.contains(id)
+    }
+    
+    /// Nil if it is loading already, as after a second tap.
+    func run<Value>(for id: WitlyCreation.ID, _ load: () async -> Value?) async -> Value? {
+        guard loading.insert(id).inserted else { return nil }
+        let waiting = Task {
+            // precheck:ignore own-tap-rest: no rest against taps, only when the button turns grey
+            try? await Task.sleep(for: patience)
+            guard !Task.isCancelled else { return }
+            late.insert(id)
+        }
+        let value = await load()
+        waiting.cancel()
+        loading.remove(id)
+        late.remove(id)
+        return value
     }
 }
 

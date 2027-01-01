@@ -32,11 +32,10 @@ struct WitlyChatTitle: View {
     }
     
     var body: some View {
-        // The logo takes 10 of the space beside the picture. A long name gets a little of the rest, and then a second line.
+        // A long name gets a second line. The space beside the picture stays.
         ViewThatFits(in: .horizontal) {
-            row(spacing: 20)
-            row(spacing: 17)
-            row(spacing: 17, wrapsName: Self.hasRoomForTwoLines && verticalSizeClass != .compact)
+            row()
+            row(wrapsName: Self.hasRoomForTwoLines && verticalSizeClass != .compact)
         }
         // The menu of the chat shows it too.
         .onChange(of: avatar, initial: true) { viewModel.avatar = avatar }
@@ -55,13 +54,20 @@ struct WitlyChatTitle: View {
         if #available(iOS 26.0, *) { true } else { false }
     }
     
-    private func row(spacing: CGFloat, wrapsName: Bool = false) -> some View {
+    /// From iOS 26 the title stands in a capsule that is 2 larger on every side (`RoomHeaderView`). With these 2 the picture has 4 of air
+    /// in it, and the capsule stays as high as it was.
+    private static var air: EdgeInsets {
+        if #available(iOS 26.0, *) { .init(top: 2, leading: 2, bottom: 2, trailing: 0) } else { .init(top: 2, leading: 0, bottom: 2, trailing: 0) }
+    }
+    
+    private func row(wrapsName: Bool = false) -> some View {
         // On its side an iPhone has a lower bar, and two lines of the name leave no room to grow.
         let isUsualSize = wrapsName || verticalSizeClass == .compact
         let sizes = isUsualSize ? WitlyChatTitleSizes(name: .large, line: .large) : .init(for: dynamicTypeSize)
-        return HStack(spacing: spacing) {
-            RoomAvatarImage(avatar: avatar, avatarSize: .custom(40), mediaProvider: mediaProvider)
-                .witlyAppLogo(of: viewModel.platform, size: 18, on: WitlyTokens.paper, offset: .init(width: 10, height: 4))
+        return HStack(spacing: viewModel.platform == .unknown ? WitlyTitlePicture.toWordsWithoutLogo : WitlyTitlePicture.toWords) {
+            RoomAvatarImage(avatar: avatar, avatarSize: .custom(WitlyTitlePicture.size), mediaProvider: mediaProvider)
+                .witlyTitleLogo(of: viewModel.platform)
+                .padding(Self.air)
                 .dynamicTypeSize(.large)
                 .accessibilityHidden(true)
                 .accessibilityIdentifier(A11yIdentifiers.roomScreen.avatar)

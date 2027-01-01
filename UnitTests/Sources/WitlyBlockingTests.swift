@@ -323,7 +323,7 @@ struct WitlyBlockingTests {
         let userID = Self.person(Self.whatsApp)
         let change = try await Self.change(blocking.block(userID, in: blocking.chat(Self.whatsApp.id, with: userID)))
         
-        blocking.showNotice(change, bottomPadding: 24, in: indicators)
+        blocking.showNotice(change, in: indicators)
         let notice = try #require(indicators.submitIndicatorDelayReceivedArguments?.indicator)
         #expect(notice.witlyUndo?.text == "Blocked in Witly and WhatsApp")
         #expect(notice.witlyStay == .seconds(5))
@@ -719,7 +719,7 @@ struct WitlyBlockingTests {
     }
     
     @Test(arguments: ClosedPage.allCases)
-    func aBlockConfirmedOnceThePageIsClosedHasItsNoticeAboveTheMessageField(page: ClosedPage) async throws {
+    func aBlockConfirmedOnceThePageIsClosedHasItsNotice(page: ClosedPage) async throws {
         Bundle.overrideLocalizations = ["en"]
         defer { Bundle.overrideLocalizations = nil }
         let bridge = StandInBridge(.waits)
@@ -734,7 +734,6 @@ struct WitlyBlockingTests {
         
         try await Self.wait { Self.notice(in: indicators) != nil }
         #expect(Self.notice(in: indicators)?.text == "Blocked in Witly and WhatsApp")
-        #expect(Self.notice(in: indicators)?.bottomPadding == 84)
         
         bridge.behaviour = .refuses
         Self.notice(in: indicators)?.onUndo?()

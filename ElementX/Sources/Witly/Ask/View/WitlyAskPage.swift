@@ -304,10 +304,10 @@ struct WitlyAskPage: View {
                             .frame(minHeight: max(0, visibleHeight - Self.roomAtStart - Self.roomAtEnd))
                             .id(Self.noticesID)
                     } else {
-                        ForEach(conversation.entries) { entry in
+                        ForEach(conversation.shownEntries) { entry in
                             entryView(entry)
                                 // A little more between two questions than between a question and its answer.
-                                .padding(.top, entry.isQuestion && entry.id != conversation.entries.first?.id ? 4 : 0)
+                                .padding(.top, entry.isQuestion && entry.id != conversation.shownEntries.first?.id ? 4 : 0)
                                 .id(entry.id)
                         }
                         notices
@@ -512,6 +512,7 @@ struct WitlyAskPage: View {
             fieldAndNotices
         } else if !dynamicTypeSize.isAccessibilitySize {
             ending
+                .witlyIsFoot()
                 .padding(.horizontal, WitlyTokens.Space.screenEdge)
                 .padding(.vertical, 8)
                 // As the buttons beside the field.
@@ -536,7 +537,7 @@ struct WitlyAskPage: View {
     
     private var fieldAndNotices: some View {
         VStack(spacing: 4) {
-            WitlyAskDraftNotice(conversation: conversation)
+            WitlyAskDraftNotice(conversation: conversation, spacing: 4)
             if let photoProblem {
                 WitlyAskNote(title: photoProblem.title, message: photoProblem.message)
                     .padding(.horizontal, WitlyTokens.Space.screenEdge)
@@ -550,6 +551,7 @@ struct WitlyAskPage: View {
                 conversation.send()
             }
         }
+        .witlyIsFoot()
         .padding(.top, 4)
         .padding(.bottom, 8)
         // Also behind the keyboard, where the conversation would show through.

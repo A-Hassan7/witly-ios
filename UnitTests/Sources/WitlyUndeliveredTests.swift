@@ -6,6 +6,7 @@
 @testable import ElementX
 import Foundation
 import MatrixRustSDK
+import MatrixRustSDKMocks
 import Testing
 
 @MainActor
@@ -121,6 +122,121 @@ struct WitlyUndeliveredTests {
         #expect(viewModel.state.bindings.alertInfo?.title == "Not sent")
         #expect(viewModel.state.bindings.alertInfo?.message == "WhatsApp didn’t allow it.")
         #expect(viewModel.state.bindings.alertInfo?.verticalButtons == nil)
+    }
+    
+    // MARK: - A quoted album
+    
+    @Test("A tap on a quoted album goes to its first photo, and does nothing if that isn't here")
+    func quotedAlbum() async throws {
+        let priya = WitlyMadeUp.priyaOnWhatsApp
+        let sentAt = Date(timeIntervalSince1970: 1_700_000_000)
+        let album = TimelineEventSDKMock()
+        album.senderIdReturnValue = priya.id
+        album.timestampReturnValue = 1_700_000_000_000
+        album.contentReturnValue = .messageLike(content: .roomMessage(messageType: .notice(content: .init(body: "Sent an album with 2 images:", formatted: nil)), inReplyToEventId: nil))
+        let roomProxy = JoinedRoomProxyMock(.init(ownUserID: me.id))
+        roomProxy.loadOrFetchEventDetailsForReturnValue = .success(album)
+        
+        let quote = TextRoomTimelineItem(id: .event(uniqueID: .init("quote"), eventOrTransactionID: .eventID("$quote")), timestamp: sentAt.addingTimeInterval(60),
+                                         isOutgoing: true, isEditable: true, canBeRepliedTo: true, sender: .init(id: me.id), content: .init(body: "lovely"),
+                                         properties: .init(replyDetails: .loaded(sender: .init(id: priya.id), eventID: "$album", eventContent: .message(.text(.init(body: "Album"))))))
+        let source = try MediaSourceProxy(url: .mockMXCImage, mimeType: "image/jpeg")
+        let photo = ImageRoomTimelineItem(id: .event(uniqueID: .init("photo"), eventOrTransactionID: .eventID("$photo")), timestamp: sentAt.addingTimeInterval(1),
+                                          isOutgoing: false, isEditable: false, canBeRepliedTo: true, sender: .init(id: priya.id),
+                                          content: .init(filename: "photo.jpg", source: source, imageInfo: .mockImage(withThumbnail: false)))
+        
+        let viewModel = makeViewModel(TimelineControllerMock(.init(timelineItems: [photo, quote])), roomProxy: roomProxy)
+        let deferred = deferFulfillment(viewModel.context.$viewState) { $0.timelineState.focussedEvent?.eventID == "$photo" }
+        viewModel.process(viewAction: .focusOnEventID("$album"))
+        try await deferred.fulfill()
+        
+        let withoutPhoto = TimelineControllerMock(.init(timelineItems: [quote]))
+        let other = makeViewModel(withoutPhoto, roomProxy: roomProxy)
+        other.process(viewAction: .focusOnEventID("$album"))
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(other.state.timelineState.focussedEvent == nil)
+        #expect(!withoutPhoto.focusOnEventTimelineSizeCalled)
+    }
+    
+    // MARK: - A bridge without kinds
+    
+    @Test("A message that wasn't bridged says so itself where it is known, and the bridge's sentence has no row", arguments: [
+        ("⚠️ Your message was not bridged: media too large", "Not sent", "It’s too big for WhatsApp."),
+        ("⚠️ Your message was not bridged: not logged in", "Not sent", "Connect WhatsApp again, then try again."),
+        ("⚠️ Your message was not bridged: unsupported message type", "Not sent", "WhatsApp can’t take this kind of message."),
+        ("⚠️ Your message was not bridged: server returned error 479", "Not sent", "Something went wrong."),
+        ("⚠️ Your message may not have been bridged: remote echo timed out", "Might not have sent", "Something went wrong.")
+    ])
+    func notBridged(text: String, title: String, explanation: String) throws {
+        let rows = WitlyMadeUp.rows(of: [WitlyMadeUp.text("booked", id: "$mine", from: me), WitlyMadeUp.sentence(text, id: "$notice", from: bot, about: "$mine")])
+        let row = try #require(rows.first as? TextRoomTimelineItem)
+        #expect(rows.count == 1)
+        #expect(row.localizedSendInfo == title)
+        #expect(row.properties.witlyUndelivered?.explanation == explanation)
+        #expect(row.properties.witlyUndelivered?.canTryAgain == false, "The bridge doesn't say whether it makes sense")
+    }
+    
+    @Test("Where it isn't known which one, it is one line in Witly's words", arguments: [
+        ("⚠️ Your message was not bridged: server returned error 479", "Your message didn’t reach WhatsApp"),
+        ("⚠️ Your message may not have been bridged: remote echo timed out", "Your message might not have reached WhatsApp"),
+        ("⚠️ Your message was not bridged: the message is too old to be edited", "Edit not sent"),
+        ("⚠️ Your redaction was not bridged: server returned error 479", "Not deleted in WhatsApp"),
+        ("⚠️ Your redaction was not bridged: failed to remove reaction", "Reaction not removed"),
+        ("⚠️ Your reaction was not bridged: server returned error 479", "Reaction not sent")
+    ])
+    func notBridgedElsewhere(text: String, line: String) throws {
+        for about in [nil, "$older"] as [String?] {
+            let rows = WitlyMadeUp.rows(of: [WitlyMadeUp.text("booked", id: "$mine", from: me), WitlyMadeUp.sentence(text, id: "$notice", from: bot, about: about)])
+            #expect((rows.first as? TextRoomTimelineItem)?.properties.witlyUndelivered == nil)
+            #expect(try #require(rows.last as? StateRoomTimelineItem).body == line)
+        }
+    }
+    
+    @Test("An edit and a deletion are told apart from a message by what the chat shows")
+    func notBridgedChanges() {
+        let words = "⚠️ Your message was not bridged: server returned error 479"
+        let edited = WitlyMadeUp.rows(of: [WitlyMadeUp.text("the new text", id: "$mine", from: me, editedBy: "$edit"),
+                                           WitlyMadeUp.sentence(words, id: "$notice", from: bot, about: "$edit")])
+        #expect(edited.count == 1)
+        #expect((edited.first as? TextRoomTimelineItem)?.localizedSendInfo == "Edit not sent")
+        
+        let deletion = WitlyMadeUp.sentence("⚠️ Your redaction was not bridged: server returned error 479", id: "$notice", from: bot, about: "$deletion")
+        let deleted = WitlyMadeUp.rows(of: [WitlyMadeUp.deletedMessage(id: "$mine", from: me, deletedBy: "$deletion"), deletion])
+        #expect(deleted.count == 1)
+        #expect((deleted.first as? RedactedRoomTimelineItem)?.properties.witlyUndelivered?.title == "Not deleted in WhatsApp")
+        
+        let neverSent = WitlyMadeUp.rows(of: [WitlyMadeUp.deletedMessage(id: "$mine", from: me, deletedBy: "$deletion"),
+                                              WitlyMadeUp.sentence(words, id: "$first", from: bot, about: "$mine"), deletion])
+        #expect(neverSent.isEmpty, "It never went out, so nothing is left to say")
+    }
+    
+    @Test("A reaction that wasn't bridged isn't taken back, as old chats are full of them")
+    func notBridgedReaction() {
+        let events = [WitlyMadeUp.text("booked", id: "$mine", from: me),
+                      WitlyMadeUp.sentence("⚠️ Your reaction was not bridged: not logged in", id: "$notice", from: bot, about: "$reaction")]
+        let notices = WitlyUndeliveredNotices(in: events, ownUserID: me.id)
+        #expect(notices.reactions.isEmpty)
+        #expect(notices.placed.isEmpty)
+    }
+    
+    @Test("What else the bot answers to a message doesn't mark it", arguments: [
+        "Set the disappearing message timer to 7 days", "An error occurred while processing an incoming message", "Logged in as Sam"
+    ])
+    func otherAnswerOfBot(text: String) {
+        let events = [WitlyMadeUp.text("booked", id: "$mine", from: me), WitlyMadeUp.sentence(text, id: "$notice", from: bot, about: "$mine")]
+        let notices = WitlyUndeliveredNotices(in: events, ownUserID: me.id)
+        #expect(notices.marks.isEmpty)
+        #expect(notices.placed.isEmpty)
+    }
+    
+    @Test("Nobody but the bridge's bot can say that a message wasn't bridged")
+    func notBridgedStranger() {
+        let words = "⚠️ Your message was not bridged: not logged in"
+        for sender in [WitlyMadeUp.priyaOnWhatsApp, me, .init(name: "Bot", id: "@whatsappbot:elsewhere.com")] {
+            let rows = WitlyMadeUp.rows(of: [WitlyMadeUp.text("booked", id: "$mine", from: me), WitlyMadeUp.sentence(words, id: "$notice", from: sender, about: "$mine")])
+            #expect((rows.first as? TextRoomTimelineItem)?.properties.witlyUndelivered == nil)
+            #expect((rows.last as? NoticeRoomTimelineItem)?.body == words)
+        }
     }
     
     // MARK: - Try again
@@ -524,9 +640,9 @@ struct WitlyUndeliveredTests {
         try .init(sentAgain: .init(userID: me.id, defaults: #require(defaults)), send: { _ in await send() }, delete: delete)
     }
     
-    private func makeViewModel(_ timelineController: TimelineControllerMock) -> TimelineViewModel {
+    private func makeViewModel(_ timelineController: TimelineControllerMock, roomProxy: JoinedRoomProxyMock = .init(.init())) -> TimelineViewModel {
         let userSession = UserSessionMock(.init(clientProxy: ClientProxyMock(.init(userID: me.id))))
-        return TimelineViewModel(roomProxy: JoinedRoomProxyMock(.init()),
+        return TimelineViewModel(roomProxy: roomProxy,
                                  timelineController: timelineController,
                                  userSession: userSession,
                                  mediaPlayerProvider: MediaPlayerProviderMock(),

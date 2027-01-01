@@ -53,6 +53,7 @@ struct WitlyForwardScreen: View {
                 context.send(viewAction: .send)
             }
             .disabled(chosenCount == 0 || context.viewState.witlyIsSending)
+            .witlyIsFoot()
             .padding(.horizontal, WitlyTokens.Space.screenEdge)
             .padding(.vertical, 10)
             .background(WitlyTokens.paper, ignoresSafeAreaEdges: .bottom)

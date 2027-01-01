@@ -223,6 +223,17 @@ struct WitlyMakeIdeaTests {
         #expect(form.content == before)
     }
     
+    @Test("No idea fills itself in where there is a photo, and a tap on one still does")
+    func photoIsNoPlaceForALateIdea() async {
+        let form = await emptyForm(.image)
+        form.content.photos = [.preview(.red)]
+        #expect(!form.fillInLate(.video))
+        form.fillIn(.video)
+        #expect(form.content.prompt.isEmpty)
+        form.choose(.witly(.video))
+        #expect(!form.content.prompt.isEmpty)
+    }
+    
     @Test("An idea that is filled in from the chat counts as tapped once, and only when the sheet is there")
     func filledInIdeaCountsAsTapped() async throws {
         let (events, continuation) = AsyncStream.makeStream(of: WitlyIdeaEvent.self)

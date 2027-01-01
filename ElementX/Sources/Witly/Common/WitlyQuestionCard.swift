@@ -54,6 +54,9 @@ struct WitlyQuestionCard: View {
         case title, wayOut
     }
     
+    /// The same at every text size.
+    private static let fadeHeight: CGFloat = 44
+    
     @AccessibilityFocusState private var focus: Part?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
@@ -62,8 +65,9 @@ struct WitlyQuestionCard: View {
         ViewThatFits(in: .vertical) {
             card
             ScrollView { card }
-                // Says that there is more.
-                .scrollIndicatorsFlash(onAppear: true)
+                // Says that there is more. Without it a card that was cut right below "Cancel" looked complete. It fades to the colour of the card
+                // and ends at its round corners, as both are around it.
+                .witlyFadesWhereCut(height: Self.fadeHeight, isInCard: true)
         }
         .background(WitlyTokens.input, in: .rect(cornerRadius: WitlyTokens.Radius.group))
         .clipShape(.rect(cornerRadius: WitlyTokens.Radius.group))
@@ -137,7 +141,7 @@ struct WitlyQuestionCard: View {
     }
     
     private func button(_ answer: WitlyQuestion.Answer) -> some View {
-        WitlySteadyButton { onAnswer(answer) } label: {
+        WitlySteadyButton(role: answer.isDanger ? .destructive : nil) { onAnswer(answer) } label: {
             Text(answer.title)
                 .font(WitlyTokens.Fonts.bodyStrong)
                 .foregroundStyle(answer.isDanger ? WitlyTokens.danger : WitlyTokens.ink)

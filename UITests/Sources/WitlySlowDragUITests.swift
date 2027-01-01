@@ -658,6 +658,10 @@ final class WitlySlowDragUITests: XCTestCase {
         XCTAssertTrue(line(of: sheet, in: app).waitForExistence(timeout: 20), "\(sheet.screen) didn't open")
         // Until the sheet stands.
         Thread.sleep(forTimeInterval: 1)
+        let question = app.alerts.firstMatch
+        if question.exists {
+            XCTAssertTrue(question.waitUntilItTakesAnswers())
+        }
         if sheet.isAtItsEnd {
             for _ in 0..<2 {
                 app.swipeUp()

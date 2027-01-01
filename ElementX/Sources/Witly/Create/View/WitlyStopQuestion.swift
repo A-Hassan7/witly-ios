@@ -23,7 +23,12 @@ extension View {
                         withAnimation(WitlyQuestionFade.animation) { creation.wrappedValue = nil }
                     } onStop: {
                         withAnimation(WitlyQuestionFade.animation) { creation.wrappedValue = nil }
-                        onStop(asked)
+                        // The page can close at once, and the card would go with it without fading. By the clock, so it is stopped also if the
+                        // page goes meanwhile.
+                        Task {
+                            try? await Task.sleep(for: WitlyQuestionFade.time)
+                            onStop(asked)
+                        }
                     }
                 }
                 .transition(.asymmetric(insertion: .identity, removal: .opacity))
@@ -48,7 +53,7 @@ private struct WitlyStopQuestion: View {
     let onStop: () -> Void
     
     var body: some View {
-        // Nothing has to close first, so what was chosen is done at once. After "Stop" the card goes at once too, with the page that closes.
+        // The card fades where it is shown, above.
         WitlyQuestionOverPage(question: question, fades: false) { $0.action() } card: { choose in
             WitlyStopQuestionLayout(button: button) {
                 WitlyQuestionCard(question: question, identifier: "witly-stop-question", onAnswer: choose)

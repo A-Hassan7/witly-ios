@@ -163,7 +163,7 @@ struct WitlyMessageMenuTests {
         }
     }
     
-    @Test("Reply, Suggest or Edit, Copy and Forward are buttons, in that order")
+    @Test("Reply, Suggest, Edit, Copy and Forward are buttons, in that order")
     func quickButtons() throws {
         let theirs = try plan(for: text())
         #expect(theirs.quick == [.reply(isThread: false), .suggestReply, .copy, .forward(itemID: text().id)])
@@ -171,9 +171,24 @@ struct WitlyMessageMenuTests {
         #expect(!theirs.rows.contains { $0.isRedact })
         
         let own = try plan(for: text(isOutgoing: true))
-        #expect(own.quick == [.reply(isThread: false), .edit, .copy, .forward(itemID: text().id)])
+        #expect(own.quick == [.reply(isThread: false), .suggestReply, .edit, .copy, .forward(itemID: text().id)])
+        #expect(WitlyMessageMenuEntry(own.quick[1], item: text(isOutgoing: true)).title == "Suggest")
+        #expect(try plan(for: text(isOutgoing: true), canEdit: false).quick == theirs.quick)
         #expect(own.rows.contains(.redact(isMedia: false)))
         #expect(!own.rows.contains(.report))
+    }
+    
+    @Test("The buttons stand in one line, and in two where a word wouldn't fit")
+    func linesOfButtons() {
+        let layout = WitlyQuickButtonsLayout(spacing: 7)
+        // The usual text on an iPhone SE, and with Larger Text in its display settings.
+        #expect(layout.columns(for: 5, widest: 60, in: 343) == 5)
+        #expect(layout.columns(for: 5, widest: 60, in: 288) == 3)
+        // Larger text.
+        #expect(layout.columns(for: 5, widest: 80, in: 361) == 3)
+        #expect(layout.columns(for: 4, widest: 80, in: 343) == 4)
+        #expect(layout.columns(for: 4, widest: 80, in: 288) == 2)
+        #expect(layout.columns(for: 5, widest: 200, in: 288) == 1)
     }
     
     @Test("After the last minute nothing that edits is offered, and all else stays")
@@ -900,7 +915,7 @@ struct WitlyMessageMenuTests {
         TimelineItemMenuActionProvider(timelineItem: item, canCurrentUserSendMessage: true, canCurrentUserRedactSelf: true,
                                        canCurrentUserRedactOthers: canRedactOthers, canCurrentUserPin: true, pinnedEventIDs: [],
                                        isViewSourceEnabled: isViewSourceEnabled, areThreadsEnabled: false, timelineKind: timelineKind,
-                                       emojiProvider: EmojiProvider(userSettings: .mock()))
+                                       emojiProvider: EmojiProvider(userSettings: .mock()), witlyFollowsUpOwn: true)
             .makeActions()
     }
     

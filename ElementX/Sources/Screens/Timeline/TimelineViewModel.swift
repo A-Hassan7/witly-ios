@@ -54,6 +54,16 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
     
     @CancellableTask private var witlyUnmarkTask: Task<Void, Never>? // WITLY SEAM (chat look)
     
+    /// WITLY SEAM (new below): nil for a thread, a page of media and the like.
+    private var witlyNewBelow: WitlyNewBelow? {
+        didSet {
+            let isThere = witlyNewBelow?.isThere == true
+            if state.witlyHasNewBelow != isThere {
+                state.witlyHasNewBelow = isThere
+            }
+        }
+    }
+    
     private let reactionEffectsStartDate = Date()
     private var playedReactionEffects: Set<ReactionSender> = []
     @CancellableTask private var pendingReactionEffectTask: Task<Void, Never>?
@@ -126,6 +136,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
         }
         
         setupSubscriptions()
+        witlyWatchNewBelow(opensAtMessage: focussedEventID != nil) // WITLY SEAM (new below)
         setupDirectRoomSubscriptionsIfNeeded()
         
         state.audioPlayerStateProvider = { [weak self] itemID -> AudioPlayerState? in
@@ -182,6 +193,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
         case .playReactionEffect(let origin):
             playReactionEffect(at: origin)
         case .sendReadReceiptIfNeeded(let lastVisibleItemID):
+            guard !state.timelineState.witlyIsJumping else { return } // WITLY SEAM (read once seen): asked here, as the task may start after the jump.
             Task { await sendReadReceiptIfNeeded(for: lastVisibleItemID) }
         case .paginateBackwards:
             paginateBackwards()
@@ -195,6 +207,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
             Task { await scrollToReadMarker() }
         case .markAllAsRead:
             state.bindings.hasNewMessagesAtBottom = false
+            witlyNewBelow?.markAsRead() // WITLY SEAM (new below)
             Task {
                 _ = await roomProxy.markAsRead(receiptType: .fullyRead)
                 // Clear locally so the jump-to-unread button hides without waiting
@@ -237,7 +250,10 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
             state.stoppedLiveLocationIDs.insert(id)
             Task { await stopLiveLocationSharing() }
         case .focusOnEventID(let eventID):
-            Task { await focusOnEvent(eventID: eventID) }
+            Task {
+                guard await !witlyFocusOnAlbum(eventID: eventID) else { return } // WITLY SEAM (bridge notices)
+                await focusOnEvent(eventID: eventID)
+            }
         case .focusLive:
             focusLive()
         case .scrolledToFocussedItem:
@@ -254,6 +270,8 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
             actionsSubject.send(.displayRoom(roomID: predecessorID, via: Array(serverNames)))
         case .joinActiveCall(let isVoiceCall):
             userSession.elementCallService.requestCall(roomProxy: roomProxy, isVoiceCall: isVoiceCall)
+        case .witlySawNewest(let eventID, let isLive): // WITLY SEAM (new below)
+            witlySawNewest(eventID: eventID, isLive: isLive)
         case .witlyCopied: // WITLY SEAM (copied)
             userIndicatorController.submitIndicator(.witlyCopied)
         }
@@ -289,6 +307,32 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                 await roomProxy.sendTypingNotification(isTyping: !isEmpty)
             }
         }
+    }
+    
+    /// WITLY SEAM (bridge notices): a quoted album has no row to go to. Its first photo is the place, if it has loaded, and else there is
+    /// none and nothing happens.
+    /// - Returns: False for everything but an album.
+    private func witlyFocusOnAlbum(eventID: String) async -> Bool {
+        let events = timelineController.timelineItems.compactMap { $0 as? EventBasedTimelineItemProtocol }
+        let isQuotedAsAlbum = events.contains { event in
+            guard case .loaded(_, eventID, .message(.text(let content))) = event.properties.replyDetails else { return false }
+            return content.body == UntranslatedL10n.screenWitlyNoticeAlbum
+        }
+        guard isQuotedAsAlbum, !state.timelineState.hasLoadedItem(with: eventID) else { return false }
+        guard case let .success(album) = await roomProxy.loadOrFetchEventDetails(for: eventID) else { return true }
+        // A person may have written the same word.
+        guard case let .messageLike(content) = try? album.content(), case let .roomMessage(message, _) = content,
+              WitlyNotice(message, from: album.senderId(), ownUserID: roomProxy.ownUserID, roomPlatform: .unknown)?.kind == .album else { return false }
+        
+        let sentAt = Date(timeIntervalSince1970: TimeInterval(album.timestamp() / 1000))
+        let photo = events.first { event in
+            (event is ImageRoomTimelineItem || event is VideoRoomTimelineItem) && event.sender.id == album.senderId()
+                && event.timestamp >= sentAt && event.timestamp <= sentAt.addingTimeInterval(300)
+        }
+        if let photoID = photo?.id.eventID {
+            state.timelineState.focussedEvent = .init(eventID: photoID, appearance: .animated)
+        }
+        return true
     }
     
     func focusOnEvent(eventID: String) async {
@@ -522,10 +566,8 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                     actionsSubject.send(.composer(action: .clear))
                 case .fullyReadEventID(let eventID):
                     witlyUpdateFullyReadEventID(eventID) // WITLY SEAM (hidden rows)
-                case .witlyFailedRedacting: // WITLY SEAM (message-menu)
-                    witlySayDeletingFailed()
-                case .witlyReactionFailed(let words, let question): // WITLY SEAM (bridge notices)
-                    question.map(displayAlert) ?? displayErrorToast(words)
+                case .witlySent, .witlyFailedRedacting, .witlyReactionFailed:
+                    witlyHandle(callback)
                 }
             }
             .store(in: &cancellables)
@@ -716,10 +758,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                 break
             }
             
-            if state.timelineState.paginationState.forward == .endReached {
-                focusLive()
-            }
-            
+            // WITLY SEAM (stays there): at the end the list itself sends `focusLive`, once it is at its newest message.
             paginateForwardsTask = nil
         }
     }
@@ -766,6 +805,38 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
             state.timelineState.focussedEvent = .init(eventID: eventID, appearance: .immediate)
         }
         state.timelineState.fullyReadEventID = eventID
+    }
+    
+    /// WITLY SEAM (new below)
+    private func witlyWatchNewBelow(opensAtMessage: Bool) {
+        guard [.live, .detached].contains(state.timelineKind) else { return }
+        witlyNewBelow = .init(ownUserID: roomProxy.ownUserID, opensAtMessage: opensAtMessage)
+        
+        // Not that of `timelineController`, which changes with a jump.
+        roomProxy.timeline.timelineItemProvider.updatePublisher
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] items, _ in
+                self?.witlyNewBelow?.update(liveItems: items)
+            }
+            .store(in: &cancellables)
+        
+        guard opensAtMessage else { return }
+        roomProxy.infoPublisher
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] roomInfo in
+                self?.witlyNewBelow?.update(unreadCount: roomInfo.unreadMessagesCount)
+            }
+            .store(in: &cancellables)
+    }
+    
+    /// WITLY SEAM (new below)
+    private func witlySawNewest(eventID: String?, isLive: Bool) {
+        guard appMediator.appState == .active, !state.timelineState.witlyIsJumping else { return }
+        if isLive, state.timelineState.isLive {
+            witlyNewBelow?.sawNewest(eventID: eventID)
+        } else if !isLive, let eventID {
+            witlyNewBelow?.sawEndElsewhere(eventID: eventID)
+        }
     }
     
     private func sendReadReceiptIfNeeded(for lastVisibleItemID: TimelineItemIdentifier) async {
@@ -1278,9 +1349,25 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
         }) else { return }
         let event = timelineController.debugInfo(for: itemID)
         Task { [weak self] in
-            guard let self, let resend = state.witlyMessageChat?.resend,
-                  await !resend(undelivered, event.originalJSON, event.latestEditJSON) else { return }
-            displayErrorToast(UntranslatedL10n.screenWitlyInboxActionFailed)
+            guard let self, let resend = state.witlyMessageChat?.resend else { return }
+            if await !resend(undelivered, event.originalJSON, event.latestEditJSON) {
+                displayErrorToast(UntranslatedL10n.screenWitlyInboxActionFailed)
+            } else if undelivered.what == .message {
+                scrollToBottom() // WITLY SEAM (stays there): it is a new message, and the old one goes.
+            }
+        }
+    }
+    
+    private func witlyHandle(_ callback: TimelineControllerCallback) {
+        switch callback {
+        case .witlySent: // WITLY SEAM (stays there)
+            scrollToBottom()
+        case .witlyFailedRedacting: // WITLY SEAM (message-menu)
+            witlySayDeletingFailed()
+        case .witlyReactionFailed(let words, let question): // WITLY SEAM (bridge notices)
+            question.map(displayAlert) ?? displayErrorToast(words)
+        default:
+            break
         }
     }
     

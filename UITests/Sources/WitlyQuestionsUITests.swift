@@ -34,6 +34,7 @@ final class WitlyQuestionsUITests: XCTestCase {
         // simulator's start ignores every key.
         app.typeKey("\n", modifierFlags: [])
         if !question.waitForNonExistence(timeout: 2) {
+            XCTAssertTrue(question.waitUntilItTakesAnswers())
             question.buttons["Cancel"].firstMatch.tap()
             XCTAssertTrue(question.waitForNonExistence(timeout: 5))
             app.buttons["Start over"].firstMatch.tap()
@@ -61,6 +62,7 @@ final class WitlyQuestionsUITests: XCTestCase {
         let app = openLogOutQuestion()
         let logOut = app.buttons["witly-account-logout"].firstMatch
         let question = app.alerts.firstMatch
+        XCTAssertTrue(question.waitUntilItTakesAnswers())
         attach(app, "Log-Out-Without-Code")
         XCTAssertTrue(question.buttons["Get a recovery code"].exists)
         XCTAssertTrue(question.buttons["Log out"].exists)
@@ -141,9 +143,9 @@ final class WitlyQuestionsUITests: XCTestCase {
         checkCancel(in: app, after: "Delete file", question: "Delete for everyone?", confirm: "Delete")
         
         app.buttons["Delete file"].firstMatch.tap()
-        let confirm = app.alerts["Delete for everyone?"].buttons["Delete"].firstMatch
-        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
-        confirm.tap()
+        let question = app.alerts["Delete for everyone?"].firstMatch
+        XCTAssertTrue(question.waitUntilItTakesAnswers())
+        question.buttons["Delete"].firstMatch.tap()
         XCTAssertTrue(app.buttons["Delete file"].firstMatch.waitForNonExistence(timeout: 5))
         XCTAssertTrue(info.waitForNonExistence(timeout: 5), "The photo closes too.")
         Thread.sleep(forTimeInterval: 1)
@@ -204,9 +206,8 @@ final class WitlyQuestionsUITests: XCTestCase {
             
             hold(name, in: app)
             app.buttons["Remove from Chats"].firstMatch.tap()
-            let confirm = app.alerts[title].buttons["Remove"].firstMatch
-            XCTAssertTrue(confirm.waitForExistence(timeout: 5))
-            confirm.tap()
+            XCTAssertTrue(question.waitUntilItTakesAnswers())
+            question.buttons["Remove"].firstMatch.tap()
             let words = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", running)).firstMatch
             XCTAssertTrue(words.waitForExistence(timeout: 5))
             Thread.sleep(forTimeInterval: 1)
@@ -237,9 +238,9 @@ final class WitlyQuestionsUITests: XCTestCase {
             app.swipeUp()
         }
         remove.tap()
-        let confirm = app.alerts["Remove this group from Chats?"].buttons["Remove"].firstMatch
-        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
-        confirm.tap()
+        let question = app.alerts["Remove this group from Chats?"].firstMatch
+        XCTAssertTrue(question.waitUntilItTakesAnswers())
+        question.buttons["Remove"].firstMatch.tap()
         let words = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Removing group'")).firstMatch
         XCTAssertTrue(words.waitForExistence(timeout: 5))
         Thread.sleep(forTimeInterval: 1)
@@ -391,6 +392,7 @@ final class WitlyQuestionsUITests: XCTestCase {
         app.typeKey(key.key, modifierFlags: key.flags)
         // A key that arrives closes the question, whichever button it takes.
         if !question.waitForNonExistence(timeout: 2) {
+            XCTAssertTrue(question.waitUntilItTakesAnswers(), line: line)
             question.buttons[wayOut].firstMatch.tap()
             XCTAssertTrue(question.waitForNonExistence(timeout: 5), line: line)
             open()
@@ -414,7 +416,7 @@ final class WitlyQuestionsUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 1)
         opener.tap()
         let question = app.alerts[title].firstMatch
-        XCTAssertTrue(question.waitForExistence(timeout: 5), line: line)
+        XCTAssertTrue(question.waitUntilItTakesAnswers(), line: line)
         attach(app, title.replacingOccurrences(of: " ", with: "-"))
         XCTAssertTrue(question.buttons[confirm].exists, line: line)
         XCTAssertTrue(question.buttons[wayOut].firstMatch.isHittable, line: line)

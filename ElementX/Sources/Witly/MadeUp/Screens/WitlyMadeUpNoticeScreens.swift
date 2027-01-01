@@ -29,6 +29,28 @@ final class WitlyMadeUpMoreNoticesScreen: WitlyMadeUpScreen {
     }
 }
 
+/// What a bridge wrote before it had kinds for it, beside two with a kind. The last message is a person's own, with the same words.
+final class WitlyMadeUpOldNoticesScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "chat-notices-old"
+    }
+    
+    override var view: AnyView {
+        AnyView(WitlyMadeUpNoticesView(events: WitlyMadeUp.oldNotices))
+    }
+}
+
+/// The rest of what such a bridge writes: a call, a changed security code, and what it couldn't bridge.
+final class WitlyMadeUpOldLinesScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "chat-notices-old-lines"
+    }
+    
+    override var view: AnyView {
+        AnyView(WitlyMadeUpNoticesView(events: WitlyMadeUp.oldLines))
+    }
+}
+
 /// What didn't reach the other app: a message, an edit, a deletion, and a removed reaction.
 final class WitlyMadeUpUndeliveredScreen: WitlyMadeUpScreen {
     override class var name: String {
@@ -70,6 +92,20 @@ final class WitlyMadeUpDeletionTapScreen: WitlyMadeUpScreen {
     
     override var view: AnyView {
         AnyView(WitlyMadeUpNoticesView(events: WitlyMadeUp.undelivered, tappedID: "$6"))
+    }
+}
+
+/// A chat with a notice above its message field that stays. "Undo" takes it away.
+final class WitlyMadeUpNoticeAboveFieldScreen: WitlyMadeUpScreen {
+    private let chat = WitlyMadeUpOpenChat(WitlyMadeUp.chats[0])
+    
+    override class var name: String {
+        "chat-notice-above-field"
+    }
+    
+    override var view: AnyView {
+        AnyView(chat.screen
+            .overlay { WitlyUndoIndicatorView(indicator: .init(text: UntranslatedL10n.screenWitlyInboxMuted) { }) })
     }
 }
 
@@ -124,6 +160,38 @@ private extension WitlyMadeUp {
             notice("call", id: "$9", from: priya, at: date("18:28")),
             notice("unsupported", id: "$10", from: priya, at: date("18:29")),
             notice("something_new", id: "$11", from: priya, at: date("18:30"))
+        ]
+    }
+    
+    static var oldNotices: [TimelineItemProxy] {
+        let priya = priyaOnWhatsApp
+        return [
+            sentence("Failed to bridge photo, please view it on the WhatsApp app", id: "$1", from: priya, at: date("18:20")),
+            notice("media_failed.photo", id: "$2", from: priya, field: ["reason": "failed"], at: date("18:21")),
+            sentence("Old video attachment. Media will be requested from your phone automatically soon.\n\nthe WHOLE thing", id: "$3", from: priya, at: date("18:22")),
+            sentence("Failed to bridge media after re-requesting it from your phone: media no longer available on phone", id: "$4", from: me,
+                     original: ["fi.mau.whatsapp.failed_media": ["type_description": "photo"]], at: date("18:23")),
+            sentence("Failed to bridge voice message, please view it on the WhatsApp app", id: "$5", from: priya, at: date("18:24")),
+            sentence("Failed to bridge file attachment, please view it on the WhatsApp app", id: "$6", from: me, at: date("18:25")),
+            sentence("Pinned a message", id: "$7", from: priya, at: date("18:26")),
+            notice("pinned", id: "$8", from: priya, at: date("18:27")),
+            sentence("Unknown message type, please view it on the WhatsApp app", id: "$9", from: priya, at: date("18:28")),
+            text("Failed to bridge photo, please view it on the WhatsApp app", id: "$10", from: priya, at: date("18:29"))
+        ]
+    }
+    
+    static var oldLines: [TimelineItemProxy] {
+        let priya = priyaOnWhatsApp
+        return [
+            call("Incoming voice call. Use the WhatsApp app to answer.", id: "$1", from: priya, at: date("18:20")),
+            sentence("Your security code with Priya changed.", id: "$2", from: priya, at: date("18:21")),
+            text("sorry, was on the tube", id: "$3", from: me, at: date("18:22")),
+            sentence("⚠️ Your message was not bridged: not logged in", id: "$4", from: whatsAppBot, about: "$3", at: date("18:22")),
+            text("call you at 7?", id: "$5", from: me, editedBy: "$edit", at: date("18:23")),
+            sentence("⚠️ Your message was not bridged: server returned error 479", id: "$6", from: whatsAppBot, about: "$edit", at: date("18:24")),
+            sentence("⚠️ Your message was not bridged: server returned error 479", id: "$7", from: whatsAppBot, about: "$older", at: date("18:25")),
+            sentence("⚠️ Your message may not have been bridged: remote echo timed out", id: "$8", from: whatsAppBot, about: "$older", at: date("18:26")),
+            sentence("⚠️ Your reaction was not bridged: not logged in", id: "$9", from: whatsAppBot, about: "$reaction", at: date("18:27"))
         ]
     }
     

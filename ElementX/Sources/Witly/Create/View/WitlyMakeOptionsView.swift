@@ -56,7 +56,7 @@ final class WitlyMakePhotos {
     }
 }
 
-/// "Picture options" and "Video options", in the same sheet: the photos, the shape and the length.
+/// "Picture options", "Video options" and "Meme options", in the same sheet: the photos, the shape and the length.
 struct WitlyMakeOptionsView: View {
     let form: WitlyMakeForm
     let kind: WitlyMakeKind
@@ -74,7 +74,8 @@ struct WitlyMakeOptionsView: View {
     }
     
     var body: some View {
-        WitlyMakeFrame(onHeight: onHeight) {
+        // The next photo moves into the place of one that is taken out.
+        WitlyMakeFrame(removable: form.usedPhotos.map(\.id.uuidString), onHeight: onHeight) {
             WitlyMakeHead(closeTitle: L10n.actionBack, onClose: onBack) {
                 WitlyMakeTitle(text: UntranslatedL10n.screenWitlyCreateSheetOptions(kind.name))
             }
@@ -141,12 +142,15 @@ struct WitlyMakeOptionsView: View {
     
     @ViewBuilder
     private var shape: some View {
-        heading(UntranslatedL10n.screenWitlyCreateShape)
-        if form.shapes.isEmpty {
+        // A meme that is the photo as it is has nothing to choose.
+        if !form.shapes.isEmpty || kind.hasShapeOfPhoto {
+            heading(UntranslatedL10n.screenWitlyCreateShape)
+        }
+        if form.shapes.isEmpty, kind.hasShapeOfPhoto {
             Text(UntranslatedL10n.screenWitlyCreateSheetShapeOfPhoto)
                 .font(WitlyTokens.Fonts.preview)
                 .foregroundStyle(WitlyTokens.Make.quiet)
-        } else {
+        } else if !form.shapes.isEmpty {
             // Like the photo is only a choice when there is one.
             let shapes: [WitlyMakeShape?] = (form.usedPhotos.isEmpty ? [] : [nil]) + form.shapes.map(Optional.some)
             WitlyMakeChoices(name: UntranslatedL10n.screenWitlyCreateShape, choices: shapes.map { (value: $0, title: Self.name(of: $0)) }, selection: form.shape) {

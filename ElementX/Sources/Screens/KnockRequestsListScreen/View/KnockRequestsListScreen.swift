@@ -64,6 +64,7 @@ struct KnockRequestsListScreen: View {
             context.send(viewAction: .acceptAllRequests)
         }
         .buttonStyle(.compound(.secondary))
+        .witlyIsFoot() // WITLY SEAM (real block)
         .padding(.horizontal, 16)
         .padding(.top, 16)
         .padding(.bottom, 4)

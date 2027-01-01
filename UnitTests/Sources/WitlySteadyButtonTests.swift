@@ -432,6 +432,47 @@ struct WitlySteadyButtonTests {
         }
     }
     
+    // MARK: - "Stop making this picture?"
+    
+    @Observable
+    final class Asking {
+        var creation: WitlyCreation? = .init(id: "made-up", kind: .image, status: .running, prompt: "A cape", createdAt: .now)
+        @ObservationIgnored var closed: ContinuousClock.Instant?
+        @ObservationIgnored var stopped: [ContinuousClock.Instant] = []
+    }
+    
+    private struct AskingView: View {
+        let asking: Asking
+        
+        var body: some View {
+            let creation = Binding {
+                asking.creation
+            } set: { new in
+                asking.creation = new
+                asking.closed = .now
+            }
+            Text("Making")
+                .witlyAsksToStop()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .witlyStopQuestion(about: creation, named: { _ in "picture" }, onStop: { _ in asking.stopped.append(.now) })
+        }
+    }
+    
+    @Test("After \"Stop\" the card fades first, as after every other answer, and only then it is stopped, once")
+    func stopsOnceTheCardHasFaded() async throws {
+        let asking = Asking()
+        try await withWindow(showing: AskingView(asking: asking)) { window in
+            let button = try await pulled(L10n.actionStop, in: window)
+            #expect(button.accessibilityActivate())
+            try await waitUntil { !asking.stopped.isEmpty }
+            #expect(asking.creation == nil)
+            let (closed, stopped) = try (#require(asking.closed), #require(asking.stopped.first))
+            #expect(closed.duration(to: stopped) >= WitlyQuestionFade.time)
+            try await Task.sleep(for: .milliseconds(300))
+            #expect(asking.stopped.count == 1)
+        }
+    }
+    
     // MARK: - The titles of the reports
     
     @Test("The pages that report a chat or a message have a title that fits the bar")

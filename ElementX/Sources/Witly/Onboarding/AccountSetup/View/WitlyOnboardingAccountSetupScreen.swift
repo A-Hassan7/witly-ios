@@ -3,15 +3,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
-import Compound
 import SwiftUI
 
-/// I2-2: the account-setup waiting screen. Rotates a playful emoji + witty remark while an
-/// indeterminate bar runs underneath a stable "Setting up your Witly…" message. No technical
-/// terminology, no percentage/timers, no CTA — this should feel alive, not frozen, for however
-/// long the wait takes.
+/// I2-2: the account-setup waiting screen. A line that changes stands over an indeterminate bar, under a stable "Setting up your Witly…".
+/// No technical terminology, no percentage/timers, no CTA — this should feel alive, not frozen, for however long the wait takes.
 struct WitlyOnboardingAccountSetupScreen: View {
-    private static let emojis = ["✨", "⚡", "🪄", "😏", "💬", "🧠"]
     private static let remarks = [
         "Getting your chats a comfy little home…",
         "Warming up the wit…",
@@ -23,53 +19,45 @@ struct WitlyOnboardingAccountSetupScreen: View {
         "Almost ready for the chaos…"
     ]
     
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    
     @State private var index = 0
     
     var body: some View {
-        VStack(spacing: 24) {
-            Spacer()
-            
-            Text(Self.emojis[index % Self.emojis.count])
-                .font(.system(size: 56))
-                .id(index) // re-trigger the transition on every rotation
-                .transition(.scale.combined(with: .opacity))
-            
+        WitlyWayInCoralPage(mascot: .think, title: UntranslatedL10n.screenWitlySetupTitle, aboveContent: 10) {
             VStack(spacing: 16) {
-                WitlyIndeterminateBar()
-                    .frame(width: 200)
-                
-                Text(Self.remarks[index % Self.remarks.count])
-                    .font(.compound.bodyMDSemibold)
-                    .foregroundColor(.compound.textPrimary)
-                    .multilineTextAlignment(.center)
-                    .id(index)
-                    .transition(.opacity)
-                
-                Text("Setting up your Witly…")
-                    .font(.compound.bodySM)
-                    .foregroundColor(.compound.textSecondary)
+                remark
+                WitlyIndeterminateBar(color: WitlyAccent.coral.onFill, track: WitlyAccent.coral.onFill.opacity(0.17), height: 4)
+                    .frame(width: 216)
             }
-            .padding(.horizontal, 32)
-            
-            Spacer()
-            Spacer()
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background {
-            Rectangle()
-                .fill(RadialGradient(colors: [.compound.bgSubtleSecondaryLevel0, .compound.bgCanvasDefault],
-                                     center: .top, startRadius: 0, endRadius: 400))
-                .ignoresSafeArea()
+        } buttons: {
+            EmptyView()
         }
         .task {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(4))
-                withAnimation(.elementDefault) {
+                withAnimation(reduceMotion ? nil : .elementDefault) {
                     index += 1
                 }
             }
         }
         .interactiveDismissDisabled()
+    }
+    
+    /// As high as the longest one, so that nothing moves when they change.
+    private var remark: some View {
+        ZStack(alignment: .top) {
+            ForEach(Self.remarks, id: \.self) { remark in
+                Text(remark)
+                    .hidden()
+            }
+            Text(Self.remarks[index % Self.remarks.count])
+                .id(index)
+                .transition(.opacity)
+        }
+        .font(WitlyTokens.Fonts.body)
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 

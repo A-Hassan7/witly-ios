@@ -28,6 +28,7 @@ enum WitlyInboxA11yIdentifiers {
     static let requestsOnly = "witly-inbox-requests_only"
     static let noSignal = "witly-inbox-no_signal"
     static let phoneWait = "witly-inbox-phone_wait"
+    static let importing = "witly-inbox-importing"
     static let stopped = "witly-inbox-stopped"
     static let notWorking = "witly-inbox-not_working"
     static let appsAction = "witly-inbox-apps_action"
@@ -105,8 +106,11 @@ struct WitlyInboxScreen: View {
     @State private var pillHeight: CGFloat = 0
     /// Of the line about the phone, measured before it shows.
     @State private var phoneLineHeight: CGFloat = 0
+    /// The same of the line about the import.
+    @State private var importLineHeight: CGFloat = 0
     /// Of the search field at the top, with the space below it.
     @State private var searchFieldHeight: CGFloat = 60
+    @State private var askInsteadHeight: CGFloat = 0
     @State private var isOnScreen = false
     /// Tells this inbox from the one that takes its place when the phone turns.
     @State private var inboxID = UUID()
@@ -214,7 +218,11 @@ struct WitlyInboxScreen: View {
     
     /// Under the title. What is wrong with the connection goes first, also before the list may move.
     private var showsPhoneLine: Bool {
-        topPace.content.isWaitingForPhone && phoneWait.trouble == nil && !isOffline && !isSearchOpen
+        topPace.content.isWaitingForPhone && canShowLine
+    }
+    
+    private var canShowLine: Bool {
+        phoneWait.trouble == nil && !isOffline && !isSearchOpen
     }
     
     private var saysPhoneWait: Bool {
@@ -233,6 +241,7 @@ struct WitlyInboxScreen: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if isSearchOpen {
                     WitlyAskInsteadBar(query: context.witlySearch, onAskWitly: onAskWitly)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { askInsteadHeight = $0 }
                 }
             }
             .witlyEmptyInbox(emptyInbox, isEmpty: context.viewState.roomListMode == .empty, isAlwaysCurrent: true)
@@ -411,6 +420,11 @@ struct WitlyInboxScreen: View {
                     .witlyKeepsPlace()
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { phoneLineHeight = $0 }
             }
+            if phoneWait.isImporting {
+                WitlyPhoneWaitLine(isImporting: true)
+                    .witlyKeepsPlace()
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { importLineHeight = $0 }
+            }
         }
         .modifier(WitlyPhoneWaitUpdates(phoneWait: phoneWait, inboxID: inboxID, isSaid: saysPhoneWait))
     }
@@ -430,7 +444,7 @@ struct WitlyInboxScreen: View {
     /// The room that the line about the phone and the pill have under the title. It comes and goes with `topPace.content`, so that the
     /// list slides with it.
     private var makingHeight: CGFloat {
-        let line = topPace.content.isWaitingForPhone ? phoneLineHeight : 0
+        let line = topPace.content.isWaitingForPhone ? phoneLineHeight : topPace.content.isImporting ? importLineHeight : 0
         guard assistant != nil, WitlyRedesign.showsCreations, topPace.content.hasMaking else { return line }
         return line + max(WitlyMakingPillContainer.height, pillHeight)
     }
@@ -442,6 +456,12 @@ struct WitlyInboxScreen: View {
                     WitlyPhoneWaitLine()
                 } else {
                     WitlyPhoneWaitLine().witlyKeepsPlace()
+                }
+            } else if topPace.content.isImporting {
+                if canShowLine {
+                    WitlyPhoneWaitLine(isImporting: true)
+                } else {
+                    WitlyPhoneWaitLine(isImporting: true).witlyKeepsPlace()
                 }
             }
             if let assistant, WitlyRedesign.showsCreations {
@@ -488,13 +508,23 @@ struct WitlyInboxScreen: View {
         // Also on the pages without any chat, which don't have the row of filters with the other way to Requests.
         let hasButton = !isLoading && !isSearching
         return .init(waiting: hasButton ? .init(requests.waiting, hidesInviteAvatars: context.viewState.hideInviteAvatars) : nil,
-                     isOffline: isOffline, hasMaking: assistant?.making.content != nil, isWaitingForPhone: wantsPhoneLine)
+                     isOffline: isOffline, hasMaking: assistant?.making.content != nil, isWaitingForPhone: wantsPhoneLine,
+                     isImporting: wantsImportLine)
     }
     
     /// Only one line at a time: what is wrong with the connection goes first.
     private var wantsPhoneLine: Bool {
-        guard isWaitingForPhone, context.viewState.roomListMode == .rooms else { return false }
-        return !isSearching && !isSearchOpen && !isOffline && phoneWait.trouble == nil && !saysPhoneWaitInList
+        isWaitingForPhone && canWantLine && !saysPhoneWaitInList
+    }
+    
+    /// Chats are there, and more are still coming. Not where the list itself says so, or after WhatsApp was signed out.
+    private var wantsImportLine: Bool {
+        guard phoneWait.isImporting, !isWaitingForPhone, emptyInbox.report?.canBringIn(.whatsapp) != false else { return false }
+        return canWantLine && noMatch != .bringingInChatsOfApp
+    }
+    
+    private var canWantLine: Bool {
+        context.viewState.roomListMode == .rooms && !isSearching && canShowLine
     }
     
     @ViewBuilder
@@ -619,7 +649,7 @@ struct WitlyInboxScreen: View {
                         WitlyUndoNotice(text: UntranslatedL10n.screenWitlyInboxActionFailed)
                     }
                 }
-                .padding(.bottom, 16)
+                .padding(.bottom, WitlyFoot.room + (isSearchOpen ? askInsteadHeight : 0))
                 .id(notice.id)
                 .transition(.opacity)
             }

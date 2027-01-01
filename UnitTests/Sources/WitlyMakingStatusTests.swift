@@ -484,6 +484,82 @@ struct WitlyMakingStatusTests {
     }
 }
 
+/// What "Try again" on the page Make waits for before its sheet comes up.
+@MainActor
+struct WitlyMakePreparingTests {
+    /// Grey and the press that still fades made a colour of their own.
+    @Test("The button doesn't look busy when the sheet is there soon")
+    func soon() async throws {
+        let preparing = WitlyMakePreparing(patience: .milliseconds(200))
+        var wasBusy = false
+        let form = await preparing.run(for: "1") {
+            wasBusy = preparing.takesLong(for: "1")
+            await Task.yield()
+            wasBusy = wasBusy || preparing.takesLong(for: "1")
+            return "form"
+        }
+        #expect(form == "form")
+        #expect(!wasBusy)
+        // Nor afterwards, or it would stay grey.
+        try await Task.sleep(for: .milliseconds(400))
+        #expect(!preparing.takesLong(for: "1"))
+    }
+    
+    @Test("It looks busy once the photos take long, until they are there")
+    func late() async {
+        let preparing = WitlyMakePreparing(patience: .milliseconds(20))
+        var wasBusy = false
+        let form = await preparing.run(for: "1") {
+            for _ in 0..<500 where !preparing.takesLong(for: "1") {
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+            wasBusy = preparing.takesLong(for: "1")
+            return "form"
+        }
+        #expect(form == "form")
+        #expect(wasBusy)
+        #expect(!preparing.takesLong(for: "1"))
+    }
+    
+    @Test("A second tap meanwhile loads nothing")
+    func twice() async {
+        let preparing = WitlyMakePreparing()
+        var second: String?
+        let first = await preparing.run(for: "1") {
+            second = await preparing.run(for: "1") { "second" }
+            return "first"
+        }
+        #expect(first == "first")
+        #expect(second == nil)
+        let third = await preparing.run(for: "1") { "third" }
+        #expect(third == "third")
+    }
+    
+    @Test("Another tab isn't busy meanwhile and can load its own, and the first is busy until its photos are there")
+    func anotherTab() async {
+        let preparing = WitlyMakePreparing(patience: .milliseconds(20))
+        var busy: [Bool] = []
+        var again: String?
+        var other: String?
+        let first = await preparing.run(for: "1") {
+            for _ in 0..<500 where !preparing.takesLong(for: "1") {
+                try? await Task.sleep(for: .milliseconds(10))
+            }
+            busy = [preparing.takesLong(for: "1"), preparing.takesLong(for: "2")]
+            other = await preparing.run(for: "2") { "other" }
+            // Back on the first tab.
+            again = await preparing.run(for: "1") { "again" }
+            busy.append(preparing.takesLong(for: "1"))
+            return "first"
+        }
+        #expect(busy == [true, false, true])
+        #expect(other == "other")
+        #expect(again == nil)
+        #expect(first == "first")
+        #expect(!preparing.takesLong(for: "1"))
+    }
+}
+
 /// A backend that also says what the Make sheet needs, and keeps the orders.
 private actor PricedServer: WitlyCreationServiceProtocol {
     private var made: [WitlyCreation]

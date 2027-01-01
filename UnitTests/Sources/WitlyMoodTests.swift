@@ -2568,6 +2568,27 @@ extension WitlyMoodTests {
         viewModel.stop()
     }
     
+    @Test("Suggest asks about the message it was chosen for, also one of the user's own, and only a tap on an idea fills the field", arguments: [false, true])
+    func suggestForAMessage(isOwn: Bool) async throws {
+        let items = [message("held", at: clock.now.addingTimeInterval(-60), isOutgoing: isOwn), message("newest", at: clock.now)]
+        let viewModel = makeViewModel(timelineController: .init(.init(timelineItems: items)))
+        let cancellable = try connectField(to: viewModel)
+        defer { cancellable.cancel() }
+        
+        suggest("held", in: viewModel)
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(viewModel.isIdeaShowing)
+        #expect(MoodURLProtocol.server.asked.count == 1)
+        let variables = try #require(requests().last?["variables"] as? [String: Any])
+        let replyTo = try #require(variables["reply_to"] as? [String: Any])
+        #expect(replyTo["event_id"] as? String == "held")
+        #expect(replyTo["body"] as? String == "held")
+        #expect(replyTo["is_own"] as? Bool == isOwn)
+        #expect(composer.context.plainComposerText.string.isEmpty)
+        #expect(composer.state.composerMode == reply(to: "held"), "As after Reply and a tap on the mascot")
+        viewModel.stop()
+    }
+    
     @Test("An idea that waited as a draft ends its round once it is sent, also with one more on its way")
     func usedIdeaOfALeftRound() async throws {
         MoodURLProtocol.server.moreDelay = 0.3

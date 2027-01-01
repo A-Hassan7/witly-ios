@@ -48,6 +48,13 @@ final class WitlyAskConversation {
     }
     
     private(set) var entries: [Entry] = []
+    /// Without a question that has neither words nor a photo: that of a meme made from a photo alone, once it is opened again.
+    var shownEntries: [Entry] {
+        entries.filter { entry in
+            if case .question("", photo: nil) = entry.content { false } else { true }
+        }
+    }
+    
     private(set) var isAnswering = false
     /// The answer takes longer than most.
     private(set) var isSlow = false

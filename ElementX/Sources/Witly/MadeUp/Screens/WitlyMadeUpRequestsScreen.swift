@@ -195,6 +195,7 @@ private struct WitlyMadeUpRequestsView: View {
             WitlyTokens.paper
                 .navigationDestination(isPresented: .constant(true)) {
                     WitlyRequestsScreen(requests: requests, context: viewModel.context, question: question, makeAnswer: makeAnswer)
+                        .witlyMadeUpDowns()
                 }
         }
     }

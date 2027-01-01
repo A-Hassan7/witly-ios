@@ -117,7 +117,7 @@ final class WitlyMakeForm {
             }
             if content.photos != oldValue.photos {
                 switch missingPhotos {
-                case .one, .several:
+                case .one, .several, .finished:
                     // Until one is added.
                     if content.photos.contains(where: { !oldValue.photos.contains($0) }) {
                         missingPhotos = nil
@@ -173,6 +173,8 @@ final class WitlyMakeForm {
     private(set) var needsPhoto: Bool
     /// Photos of the creation that is changed couldn't be loaded, and none was added since.
     private var missingPhotos: WitlyCreationDraft.MissingPhotos?
+    /// Something stood in the note when it was opened. Without that there are no words it could start from.
+    private let hadWords: Bool
     /// The idea that the sheet was opened from.
     private let openedIdeaID: WitlyIdea.ID?
     /// What was offered when the user tapped Make, so that the sheet stays when making is switched off just then.
@@ -217,6 +219,7 @@ final class WitlyMakeForm {
         requestID = draft.requestID
         needsPhoto = draft.needsPhoto
         missingPhotos = draft.missingPhotos
+        hadWords = !draft.trimmedPrompt.isEmpty
         idea = draft.idea
         openedIdeaID = draft.idea?.id
         content = .init(kind: draft.kind, prompt: draft.prompt, lettering: draft.lettering, photos: draft.photos,
@@ -232,7 +235,7 @@ final class WitlyMakeForm {
     
     // MARK: - What can be made
     
-    /// A photo can't become a meme, so with one that isn't offered.
+    /// With a photo only those that take one. An older server makes no meme from a photo.
     var offeredKinds: [WitlyMakeKind] {
         offeredKinds(for: content)
     }
@@ -261,9 +264,20 @@ final class WitlyMakeForm {
         remainingPhotos > 0 || (usedPhotos.count == 1 && photoLimit(of: kind) == 1 && !isReadingPhoto)
     }
     
+    /// A meme can be the photo as it is, with only the words written on it. So with a photo it needs no scene.
+    var canKeepPhoto: Bool {
+        guard let kind, kind.id == .meme, kind.takesPhotos else { return false }
+        return !usedPhotos.isEmpty || isReadingPhoto
+    }
+    
+    /// There is a photo, or one is on its way, or it was opened for one. Then Witly fills in no idea by itself.
+    var startsFromPhoto: Bool {
+        needsPhoto || isReadingPhoto || !content.photos.isEmpty
+    }
+    
     /// The shapes to choose from. None if it has the shape of its photo.
     var shapes: [WitlyMakeShape] {
-        guard let kind, !(kind.hasShapeOfPhoto && !usedPhotos.isEmpty) else { return [] }
+        guard let kind, !(kind.hasShapeOfPhoto && !usedPhotos.isEmpty), !keepsPhoto else { return [] }
         return WitlyMakeShape.allCases.filter { kind.shapes.contains($0.rawValue) }
     }
     
@@ -384,6 +398,10 @@ final class WitlyMakeForm {
         case .several: UntranslatedL10n.screenWitlyCreateSheetPhotosMissing
         case .replaced(wereSeveral: false): UntranslatedL10n.screenWitlyCreateSheetPhotoReplaced
         case .replaced(wereSeveral: true): UntranslatedL10n.screenWitlyCreateSheetPhotosReplaced
+        case .finished(isMeme: false):
+            hadWords ? UntranslatedL10n.screenWitlyCreateSheetPictureMissing : UntranslatedL10n.screenWitlyCreateSheetPictureMissingNoWords
+        case .finished(isMeme: true):
+            hadWords ? UntranslatedL10n.screenWitlyCreateSheetMemeMissing : UntranslatedL10n.screenWitlyCreateSheetMemeMissingNoWords
         case nil: nil
         }
     }
@@ -429,6 +447,7 @@ final class WitlyMakeForm {
     /// For a kind that was tapped in the chat, before the sheet comes up. SwiftUI can make a form that is never shown, so what follows
     /// from it waits for `sheetCameUp()`.
     func fillIn(_ idea: WitlyIdea) {
+        guard !startsFromPhoto else { return }
         choose(.witly(idea))
         filledInIdea = idea
     }
@@ -444,9 +463,9 @@ final class WitlyMakeForm {
     
     /// For an idea that comes while the sheet is open and nobody has begun with anything there. Somebody can be about to tap Make for what was
     /// there before, so it orders nothing yet. It doesn't count as tapped, as nobody chose it.
-    /// - Returns: false if there is something already.
+    /// - Returns: false if there is something already, also a photo.
     func fillInLate(_ idea: WitlyIdea) -> Bool {
-        guard !isLocked, text(of: .prompt).isEmpty, text(of: .lettering).isEmpty else { return false }
+        guard !isLocked, !startsFromPhoto, text(of: .prompt).isEmpty, text(of: .lettering).isEmpty else { return false }
         choose(.witly(idea))
         priceIsReadAt = .now + priceReadingTime
         return true
@@ -613,9 +632,14 @@ final class WitlyMakeForm {
         return nil
     }
     
+    /// Nothing but the words changes on the photo, so it isn't cut to another shape either.
+    private var keepsPhoto: Bool {
+        canKeepPhoto && text(of: .prompt).isEmpty
+    }
+    
     /// The shape to ask for, which is the one on the screen. Nil is like the photo.
     private var aspectRatio: String? {
-        guard let kind, usedPhotos.isEmpty || !kind.hasShapeOfPhoto else { return nil }
+        guard let kind, usedPhotos.isEmpty || !kind.hasShapeOfPhoto, !keepsPhoto else { return nil }
         if let chosen = content.aspectRatio.flatMap({ offered($0, for: kind) }) {
             return chosen
         }
@@ -816,7 +840,7 @@ final class WitlyMakeForm {
         if tooLong == .lettering {
             return (.lettering, UntranslatedL10n.screenWitlyCreateSheetLetteringTooLong, true)
         }
-        if !hasPrompt, kind.boxes.contains(where: { $0.id == .prompt }) {
+        if !hasPrompt, !canKeepPhoto, kind.boxes.contains(where: { $0.id == .prompt }) {
             guard kind.boxes.count > 1 else {
                 return (.prompt, UntranslatedL10n.screenWitlyCreateSheetDescriptionMissing(kind.name.lowercased()), false)
             }

@@ -60,6 +60,12 @@ nonisolated enum WitlyResend {
         object(json)?["event_id"] as? String
     }
     
+    /// The event that deleted this one.
+    static func deletionID(in json: String?) -> String? {
+        let unsigned = object(json)?["unsigned"] as? [String: Any]
+        return (unsigned?["redacted_because"] as? [String: Any])?["event_id"] as? String
+    }
+    
     private static func object(_ json: String?) -> [String: Any]? {
         json.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
     }

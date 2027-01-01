@@ -78,6 +78,35 @@ struct RoomEventStringBuilderTests {
         #expect(text("unsupported", from: priya, by: group.witlyPreviewBuilder(isDirect: true, platform: .whatsapp)) == "New message")
     }
     
+    /// For the user of the made-up chats, as only people on their own server are from one of their bridges.
+    private var madeUpPreviewBuilder: RoomEventStringBuilder {
+        RoomEventStringBuilder(stateEventStringBuilder: .init(userID: WitlyMadeUp.me.id), messageEventStringBuilder: stringBuilder.messageEventStringBuilder,
+                               shouldPrefixSenderName: true).witlyPreviewBuilder(isDirect: true, platform: .whatsapp)
+    }
+    
+    @Test("A bridge's own sentence has the same preview as its kind, and what a person writes stays")
+    func bridgeSentences() {
+        let direct = madeUpPreviewBuilder
+        func text(_ event: TimelineItemProxy) -> String? {
+            guard case .event(let event) = event else { return nil }
+            return direct.buildAttributedString(for: event)?.string
+        }
+        let priya = WitlyMadeUp.priyaOnWhatsApp
+        let words = "Failed to bridge photo, please view it on the WhatsApp app"
+        #expect(text(WitlyMadeUp.sentence(words, id: "$1", from: priya)) == "Photo")
+        #expect(text(WitlyMadeUp.sentence(words + "\n\nour dog", id: "$2", from: priya)) == "our dog")
+        #expect(text(WitlyMadeUp.sentence("Pinned a message", id: "$3", from: priya)) == "Priya pinned a message in WhatsApp")
+        #expect(text(WitlyMadeUp.sentence("Sent an album with 2 images:", id: "$4", from: priya)) == nil)
+        #expect(text(WitlyMadeUp.text(words, id: "$5", from: priya)) == words)
+        #expect(text(WitlyMadeUp.sentence("Your security code with Priya changed.", id: "$6", from: priya)) == "Priya’s WhatsApp security code changed")
+        #expect(text(WitlyMadeUp.call("Incoming voice call. Use the WhatsApp app to answer.", id: "$7", from: priya)) == "WhatsApp call")
+        
+        let bot = WitlyMadeUp.whatsAppBot
+        #expect(text(WitlyMadeUp.sentence("⚠️ Your message was not bridged: not logged in", id: "$8", from: bot)) == "Message not sent")
+        #expect(text(WitlyMadeUp.sentence("⚠️ Your message may not have been bridged: remote echo timed out", id: "$9", from: bot)) == "Message might not have sent")
+        #expect(text(WitlyMadeUp.sentence("⚠️ Your reaction was not bridged: not logged in", id: "$10", from: bot)) == "Reaction not sent")
+    }
+    
     @Test
     func witlyDirectRoomPreviewHasNoSenderPrefixButGroupKeepsIt() {
         let bobMessage = makeMessageItem(senderID: "@bob:matrix.org", senderDisplayName: "Bob")

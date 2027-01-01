@@ -151,18 +151,28 @@ nonisolated struct RoomTimelineItemFactory: RoomTimelineItemFactoryProtocol {
         case .image(let content):
             .image(buildImageTimelineItemContent(content))
         case .notice(let content):
-            .notice(buildNoticeTimelineItemContent(content, witlyNotice: nil))
+            // WITLY SEAM (bridge notices): a bridge's own sentence has a kind as well.
+            if let notice = witlyNotice(messageType, from: senderID) {
+                .text(.init(body: notice.shortText(by: senderDisplayName ?? senderID) ?? L10n.commonMessage))
+            } else {
+                .notice(buildNoticeTimelineItemContent(content, witlyNotice: nil))
+            }
         case .text(let content):
-            .text(buildTextTimelineItemContent(content))
+            // WITLY SEAM (bridge notices)
+            if let text = witlyNotice(messageType, from: senderID)?.shortText(by: senderDisplayName ?? senderID) {
+                .text(.init(body: text))
+            } else {
+                .text(buildTextTimelineItemContent(content))
+            }
         case .video(let content):
             .video(buildVideoTimelineItemContent(content))
         case .location(let content):
             .location(buildLocationTimelineItemContent(content))
         case .gallery(let content):
             .gallery(buildGalleryTimelineItemContent(content, timelineItemID: .randomEvent))
-        case .other(let type, let body):
+        case .other(_, let body):
             // WITLY SEAM (bridge notices)
-            .text(.init(body: witlyNotice(type: type, body: body, from: senderID)?.shortText(by: senderDisplayName ?? senderID) ?? body))
+            .text(.init(body: witlyNotice(messageType, from: senderID)?.shortText(by: senderDisplayName ?? senderID) ?? body))
         case .none:
             .text(.init(body: L10n.commonUnsupportedEvent))
         }
@@ -178,6 +188,10 @@ nonisolated struct RoomTimelineItemFactory: RoomTimelineItemFactoryProtocol {
                                           _ isOutgoing: Bool) -> RoomTimelineItemProtocol? {
         switch messageContent.msgType {
         case .text(content: let textMessageContent):
+            // WITLY SEAM (bridge notices): WhatsApp's line about a call.
+            if let notice = witlyNotice(messageContent.msgType, from: eventItemProxy.sender.id, item: eventItemProxy.item) {
+                return buildWitlyNoticeTimelineItem(for: eventItemProxy, messageLikeContent, messageContent, notice, isOutgoing)
+            }
             return buildTextTimelineItem(for: eventItemProxy, messageLikeContent, messageContent, textMessageContent, isOutgoing)
         case .image(content: let imageMessageContent):
             return buildImageTimelineItem(for: eventItemProxy, messageLikeContent, messageContent, imageMessageContent, isOutgoing)
@@ -186,6 +200,10 @@ nonisolated struct RoomTimelineItemFactory: RoomTimelineItemFactoryProtocol {
         case .file(let fileMessageContent):
             return buildFileTimelineItem(for: eventItemProxy, messageLikeContent, messageContent, fileMessageContent, isOutgoing)
         case .notice(content: let noticeMessageContent):
+            // WITLY SEAM (bridge notices)
+            if let notice = witlyNotice(messageContent.msgType, from: eventItemProxy.sender.id, item: eventItemProxy.item) {
+                return buildWitlyNoticeTimelineItem(for: eventItemProxy, messageLikeContent, messageContent, notice, isOutgoing)
+            }
             return buildNoticeTimelineItem(for: eventItemProxy, messageLikeContent, messageContent, noticeMessageContent, isOutgoing)
         case .emote(content: let emoteMessageContent):
             return buildEmoteTimelineItem(for: eventItemProxy, messageLikeContent, messageContent, emoteMessageContent, isOutgoing)
@@ -199,20 +217,20 @@ nonisolated struct RoomTimelineItemFactory: RoomTimelineItemFactoryProtocol {
             return buildLocationTimelineItem(for: eventItemProxy, messageLikeContent, messageContent, locationMessageContent, isOutgoing)
         case .gallery(let galleryMessageContent):
             return buildGalleryTimelineItem(for: eventItemProxy, messageLikeContent, messageContent, galleryMessageContent, isOutgoing)
-        case .other(let type, let body):
-            // WITLY SEAM (bridge notices)
-            return buildWitlyNoticeTimelineItem(for: eventItemProxy, messageLikeContent, messageContent, type: type, body: body, isOutgoing)
+        case .other:
+            // WITLY SEAM (bridge notices): nil for every other type, which has no row.
+            return witlyNotice(messageContent.msgType, from: eventItemProxy.sender.id, item: eventItemProxy.item).flatMap {
+                buildWitlyNoticeTimelineItem(for: eventItemProxy, messageLikeContent, messageContent, $0, isOutgoing)
+            }
         }
     }
     
-    /// WITLY SEAM (bridge notices): nil for every other type, which has no row.
+    /// WITLY SEAM (bridge notices): nil for a kind without a row.
     private func buildWitlyNoticeTimelineItem(for eventItemProxy: EventTimelineItemProxy,
                                               _ messageLikeContent: MsgLikeContent,
                                               _ messageContent: MessageContent,
-                                              type: String,
-                                              body: String,
+                                              _ notice: WitlyNotice,
                                               _ isOutgoing: Bool) -> RoomTimelineItemProtocol? {
-        guard let notice = witlyNotice(type: type, body: body, from: eventItemProxy.sender.id, json: eventItemProxy.item.lazyProvider.latestJson()) else { return nil }
         if let line = notice.line(by: eventItemProxy.sender.disambiguatedDisplayName ?? eventItemProxy.sender.id) {
             return buildStateTimelineItem(for: eventItemProxy, text: line, isOutgoing: isOutgoing)
         }
@@ -221,9 +239,8 @@ nonisolated struct RoomTimelineItemFactory: RoomTimelineItemFactoryProtocol {
                                        witlyNotice: notice)
     }
     
-    private func witlyNotice(type: String, body: String, from senderID: String, json: @autoclosure () -> String? = nil) -> WitlyNotice? {
-        guard WitlyNotice.kind(of: type) != nil else { return nil }
-        return WitlyNotice(type: type, body: body, from: senderID, ownUserID: userID, roomPlatform: witlyPlatform, json: json())
+    private func witlyNotice(_ message: MessageType?, from senderID: String, item: EventTimelineItem? = nil) -> WitlyNotice? {
+        message.flatMap { WitlyNotice($0, from: senderID, ownUserID: userID, roomPlatform: witlyPlatform, item: item) }
     }
     
     private func buildTextTimelineItem(for eventItemProxy: EventTimelineItemProxy,

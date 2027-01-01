@@ -21,6 +21,7 @@ struct SecureBackupControllerTests {
     init() {
         encryption.backupStateListenerListenerReturnValue = TaskHandleSDKMock()
         encryption.recoveryStateListenerListenerReturnValue = TaskHandleSDKMock()
+        encryption.recoveryStateReturnValue = .unknown // WITLY SEAM (log-out question)
         controller = SecureBackupController(encryption: encryption)
     }
     
@@ -118,6 +119,30 @@ struct SecureBackupControllerTests {
         let deferred = deferFulfillment(controller.recoveryState) { $0 == .settingUp }
         _ = await controller.activateRecoveryKey()
         try await deferred.fulfill()
+    }
+    
+    /// WITLY SEAM (log-out question): the SDK doesn't report it, and what it said before can arrive after the error.
+    @Test("When a new key fails half-way the recovery is what it really is again, and no longer being set up",
+          arguments: [(RecoveryState.disabled, SecureBackupRecoveryState.disabled), (.enabled, .enabled), (.incomplete, .incomplete)], [true, false])
+    func failingHalfWayEndsTheSettingUpState(states: (RecoveryState, SecureBackupRecoveryState), arrivesBeforeTheError: Bool) async throws {
+        encryption.recoveryStateReturnValue = states.0
+        var seen = [SecureBackupRecoveryState]()
+        let cancellable = controller.recoveryState.sink { seen.append($0) }
+        defer { cancellable.cancel() }
+        _ = controller.generateRecoveryKey()
+        encryption.enableRecoveryWaitForBackupsToUploadKeyProgressListenerClosure = { _, _, progressListener in
+            progressListener.onUpdate(status: .creatingRecoveryKey)
+            if arrivesBeforeTheError {
+                try await Task.sleep(for: .milliseconds(200))
+            }
+            throw TestError()
+        }
+        
+        #expect(await controller.activateRecoveryKey().isFailure(.failedActivatingRecoveryKey))
+        // Until what the SDK said before has arrived.
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(controller.recoveryState.value == states.1)
+        #expect(seen.contains(.settingUp) || !arrivesBeforeTheError, "Or this proves nothing.")
     }
     
     @Test

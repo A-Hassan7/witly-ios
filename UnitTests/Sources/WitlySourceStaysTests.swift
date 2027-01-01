@@ -1,0 +1,385 @@
+//
+// Copyright 2027 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Combine
+@testable import ElementX
+import MatrixRustSDK
+import SwiftUI
+import Testing
+
+/// A chat that opens at a message stays there until the user scrolls. `WitlySourceStaysUITests` does it with a finger.
+@MainActor
+struct WitlySourceStaysTests {
+    private static let source = 20
+    /// Taller than the page.
+    private static let longOne = 10
+    private let timelineController: TimelineControllerMock
+    private let viewModel: TimelineViewModel
+    private let list: TimelineTableViewController
+    private let table: UITableView
+    private let window: UIWindow
+    private let asked = PassthroughSubject<Void, Never>()
+    private let wentLive = PassthroughSubject<Void, Never>()
+    
+    init() throws {
+        let items = (0..<40).map { number in
+            TextRoomTimelineItem(id: .event(uniqueID: .init("\(number)"), eventOrTransactionID: .eventID("$\(number)")), timestamp: .mock, isOutgoing: false,
+                                 isEditable: false, canBeRepliedTo: true, sender: .init(id: "@priya:example.com"),
+                                 content: .init(body: number == Self.longOne ? Array(repeating: "Song", count: 100).joined(separator: "\n") : "Song \(number)"))
+        }
+        timelineController = TimelineControllerMock(.init(timelineItems: items))
+        timelineController.paginateForwardsRequestSizeClosure = { [asked] _ in
+            asked.send(())
+            return .success(())
+        }
+        timelineController.focusLiveClosure = { [wentLive] in wentLive.send(()) }
+        let userSession = UserSessionMock(.init())
+        viewModel = TimelineViewModel(roomProxy: JoinedRoomProxyMock(.init(name: "")),
+                                      focussedEventID: "$\(Self.source)",
+                                      timelineController: timelineController,
+                                      userSession: userSession,
+                                      mediaPlayerProvider: MediaPlayerProviderMock(),
+                                      userIndicatorController: UserIndicatorControllerMock(),
+                                      appMediator: AppMediatorMock(.init()),
+                                      analyticsService: AnalyticsServiceMock(.init()),
+                                      emojiProvider: EmojiProvider(userSettings: .mock()),
+                                      linkMetadataProvider: LinkMetadataProvider(userSession: userSession),
+                                      timelineControllerFactory: TimelineControllerFactoryMock(.init()))
+        list = TimelineTableViewController(coordinator: .init(viewModelContext: viewModel.context),
+                                           isScrolledToBottom: .constant(true),
+                                           isReadMarkerVisible: .constant(false),
+                                           hasNewMessagesAtBottom: .constant(false),
+                                           floatingDate: .constant(nil),
+                                           scrollToBottomPublisher: .init(),
+                                           scrollToFirstItemForDatePublisher: .init(),
+                                           scrollToReadMarkerPublisher: .init(),
+                                           witlyPageLoadedPublisher: .init())
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        window = UIWindow(windowScene: scene)
+        window.rootViewController = list
+        window.isHidden = false
+        window.layoutIfNeeded()
+        table = try #require(list.view.subviews.compactMap { $0 as? UITableView }.first)
+    }
+    
+    @Test("At the message that it opened at, a chat asks for nothing newer until the user scrolls")
+    func opening() async throws {
+        let early = deferFailure(asked, timeout: .milliseconds(500)) { true }
+        try await openAtSource(forward: .idle)
+        try await early.fulfill()
+        #expect(table.contentOffset.y > 0)
+        #expect(table.contentOffset.y < table.visibleSize.height, "So near the newest that it would ask")
+        
+        let later = deferFulfillment(asked) { true }
+        list.scrollViewWillBeginDragging(table)
+        list.scrollViewDidScroll(table)
+        list.scrollViewDidEndDragging(table, willDecelerate: false)
+        try await later.fulfill()
+    }
+    
+    @Test("A list that is loaded anew is at the message again, and at its newest one after the user has scrolled",
+          arguments: [(false, false, true), (false, true, false), (true, false, true), (true, true, false)])
+    func loadedAnew(isLive: Bool, hasScrolled: Bool, isAtSource: Bool) async throws {
+        try await openAtSource(isLive: isLive, forward: .idle)
+        let distance = try distanceToSource()
+        let rows = list.timelineItemsDictionary
+        if hasScrolled {
+            list.scrollViewWillBeginDragging(table)
+            list.scrollViewDidEndDragging(table, willDecelerate: false)
+        }
+        
+        list.timelineItemsDictionary = [:]
+        table.layoutIfNeeded()
+        list.timelineItemsDictionary = rows
+        table.layoutIfNeeded()
+        
+        #expect(try (abs(distanceToSource() - distance) < 2) == isAtSource)
+    }
+    
+    @Test("Once all newer messages are there, the chat goes live from its newest message and from nowhere else")
+    func endReached() async throws {
+        try await openAtSource(forward: .endReached)
+        let early = deferFailure(wentLive, timeout: .milliseconds(500)) { true }
+        list.scrollViewWillBeginDragging(table)
+        list.scrollViewDidScroll(table)
+        list.scrollViewDidEndDragging(table, willDecelerate: false)
+        try await early.fulfill()
+        
+        let later = deferFulfillment(wentLive) { true }
+        table.contentOffset.y = -1
+        try await later.fulfill()
+    }
+    
+    @Test("The end of the newer messages alone doesn't take a chat to the live timeline")
+    func lastPage() async throws {
+        let isAtEnd = deferFulfillment(viewModel.context.$viewState) { $0.timelineState.paginationState.forward == .endReached && !$0.timelineState.isLive }
+        timelineController.callbacks.send(.isLive(false))
+        timelineController.callbacks.send(.paginationState(.init(backward: .endReached, forward: .endReached)))
+        try await isAtEnd.fulfill()
+        
+        let early = deferFailure(wentLive, timeout: .milliseconds(300)) { true }
+        viewModel.context.send(viewAction: .paginateForwards)
+        try await early.fulfill()
+        #expect(timelineController.paginateForwardsRequestSizeCallsCount == 1)
+    }
+    
+    @Test("The message is near the middle, and one among the newest is still above the arrow", arguments: [20, 36, 38, 39])
+    func clearOfArrow(number: Int) async throws {
+        try await openAtSource(number, forward: .endReached)
+        let (below, height) = try (distanceToSource(number), heightOfSource(number))
+        let middle = (table.bounds.height - height) / 2
+        #expect(below >= list.witlyArrowSpace - 2)
+        #expect(below + height <= table.bounds.height)
+        #expect(below <= middle + 2)
+        if number == Self.source {
+            #expect(below >= middle - 2)
+        }
+    }
+    
+    @Test("A message taller than the page starts at its top")
+    func tallMessage() async throws {
+        try await openAtSource(Self.longOne, forward: .idle)
+        let (below, height) = try (distanceToSource(Self.longOne), heightOfSource(Self.longOne))
+        #expect(height > table.bounds.height)
+        #expect(abs(below + height - table.bounds.height) < 2)
+    }
+    
+    /// This passes without the repair too. The fault shows in the UI test
+    /// `WitlySourceStaysUITests.testAChatStaysAtTheMessageItOpenedAtWithTheLargestText`.
+    @Test("At the largest text the message is in its place too")
+    func largestText() async throws {
+        list.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+        try await openAtSource(forward: .idle)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(try heightOfSource() > 60, "The text isn't large")
+        try checkIsInTheMiddle()
+    }
+    
+    @Test("When the rows get taller after the chat has opened, the message stays in its place")
+    func tallerRows() async throws {
+        try await openAtSource(forward: .idle)
+        let height = try heightOfSource()
+        list.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(try heightOfSource() > height)
+        try checkIsInTheMiddle()
+    }
+    
+    @Test("But not once the user has scrolled")
+    func tallerRowsAfterScrolling() async throws {
+        try await openAtSource(forward: .idle)
+        list.scrollViewWillBeginDragging(table)
+        table.contentOffset.y = -1
+        table.layoutIfNeeded()
+        list.scrollViewDidEndDragging(table, willDecelerate: false)
+        try await Task.sleep(for: .milliseconds(200))
+        list.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(table.contentOffset.y <= 0)
+    }
+    
+    @Test("With the keyboard open the message is still above the arrow")
+    func lessRoom() async throws {
+        try await openAtSource(forward: .idle)
+        list.view.frame.size.height /= 2
+        list.view.layoutIfNeeded()
+        let (below, height) = try (distanceToSource(), heightOfSource())
+        #expect(table.bounds.height == list.view.bounds.height)
+        #expect(below >= list.witlyArrowSpace - 2)
+        #expect(below + height <= table.bounds.height)
+    }
+    
+    @Test("A live chat at its end shows new messages, and stays at the newest when the keyboard opens")
+    func newMessages() async throws {
+        try await openAtSource(39, isLive: true, forward: .endReached)
+        #expect(table.contentOffset.y <= 0)
+        for number in 40..<50 {
+            let item = TextRoomTimelineItem(id: .event(uniqueID: .init("\(number)"), eventOrTransactionID: .eventID("$\(number)")), timestamp: .mock,
+                                            isOutgoing: false, isEditable: false, canBeRepliedTo: true, sender: .init(id: "@priya:example.com"),
+                                            content: .init(body: "Song \(number)"))
+            list.timelineItemsDictionary[item.id.uniqueID] = .init(item: item, groupStyle: .single)
+        }
+        table.layoutIfNeeded()
+        #expect(table.contentOffset.y <= 0)
+        
+        list.view.frame.size.height /= 2
+        list.view.layoutIfNeeded()
+        #expect(table.bounds.height == list.view.bounds.height)
+        #expect(table.contentOffset.y <= 0)
+    }
+    
+    // MARK: - Helpers
+    
+    private func checkIsInTheMiddle() throws {
+        let (below, height) = try (distanceToSource(), heightOfSource())
+        #expect(abs(below - max((table.bounds.height - height) / 2, list.witlyArrowSpace)) < 2)
+        #expect(below + height <= table.bounds.height)
+    }
+    
+    /// As `TimelineViewRepresentable.Coordinator` does it, in its order.
+    private func openAtSource(_ number: Int = source, isLive: Bool = false, forward: PaginationState) async throws {
+        let appeared = deferFulfillment(viewModel.context.$viewState) { $0.timelineState.focussedEvent?.appearance == .hasAppeared }
+        list.timelineItemsDictionary = viewModel.context.viewState.timelineState.itemsDictionary
+        list.paginationState = .init(backward: .endReached, forward: forward)
+        list.isLive = isLive
+        list.focussedEvent = .init(eventID: "$\(number)", appearance: .immediate)
+        try await appeared.fulfill()
+        list.focussedEvent = .init(eventID: "$\(number)", appearance: .hasAppeared)
+        table.layoutIfNeeded()
+    }
+    
+    /// From the lower edge of the chat, as the list is upside down.
+    private func distanceToSource(_ number: Int = source) throws -> CGFloat {
+        try frameOfSource(number).minY - table.contentOffset.y
+    }
+    
+    private func heightOfSource(_ number: Int = source) throws -> CGFloat {
+        try frameOfSource(number).height
+    }
+    
+    private func frameOfSource(_ number: Int) throws -> CGRect {
+        let rows = try #require(table.dataSource as? UITableViewDiffableDataSource<TimelineTableViewController.TimelineSection, TimelineItemIdentifier.UniqueID>)
+        return try table.rectForRow(at: #require(rows.indexPath(for: .init("\(number)"))))
+    }
+}
+
+/// Whatever is sent from a chat that opened at a message takes it to its newest messages, as a text does. With the app's own controller.
+@MainActor
+struct WitlySendFromSourceTests {
+    enum Way: CaseIterable {
+        case text, reply, file, voice, voiceReply, sticker, location, poll
+    }
+    
+    private let roomProxy = JoinedRoomProxyMock(.init(name: ""))
+    
+    @Test("The chat goes live with what was sent", arguments: Way.allCases)
+    func goesLive(way: Way) async throws {
+        let detached = timeline(.detached, eventID: "$source")
+        detached.sendFileUrlFileInfoCaptionRequestHandleReturnValue = .success(())
+        detached.sendVoiceMessageUrlAudioInfoWaveformInReplyToEventIDRequestHandleReturnValue = .success(())
+        detached.sendStickerReturnValue = .success(())
+        detached.sendLocationBodyGeoURIDescriptionZoomLevelAssetTypeReturnValue = .success(())
+        roomProxy.timelineFocusedOnEventEventIDNumberOfEventsReturnValue = .success(detached)
+        let controller = TimelineController(roomProxy: roomProxy,
+                                            timelineProxy: timeline(.live, eventID: "$newest"),
+                                            initialFocussedEventID: "$source",
+                                            timelineItemFactory: RoomTimelineItemFactory(userID: roomProxy.ownUserID,
+                                                                                         attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(),
+                                                                                                                                          permalinkBuilder: .mock),
+                                                                                         stateEventStringBuilder: RoomStateEventStringBuilder(userID: roomProxy.ownUserID)),
+                                            mediaProvider: MediaProviderMock(.init()),
+                                            userSettings: .mock())
+        let viewModel = makeViewModel(controller, focussedEventID: "$source")
+        let opened = deferFulfillment(viewModel.context.$viewState) { !$0.timelineState.isLive && $0.timelineState.hasLoadedItem(with: "$source") }
+        try await opened.fulfill()
+        
+        let live = deferFulfillment(viewModel.context.$viewState) { $0.timelineState.isLive && $0.timelineState.hasLoadedItem(with: "$newest") }
+        try await send(way, from: viewModel, controller)
+        try await live.fulfill()
+        #expect(controller.timelineKind == .live)
+        #expect(viewModel.context.viewState.timelineState.focussedEvent == nil)
+    }
+    
+    /// `WitlySendAtOnce` calls it for a creation of Make and for a GIF, and `WitlySendAtOnceTests` checks when.
+    @Test("What the chat sends at once takes it to its newest messages")
+    func sendAtOnce() async throws {
+        let controller = TimelineControllerMock(.init(timelineItems: []))
+        let viewModel = try await makeDetachedViewModel(controller)
+        let live = deferFulfillment(viewModel.context.$viewState) { $0.timelineState.isLive }
+        viewModel.context.send(viewAction: .scrollToBottom)
+        try await live.fulfill()
+        #expect(controller.focusLiveCallsCount == 1)
+    }
+    
+    @Test("A message that the other app didn't get and that is sent again is a new one, unless that failed", arguments: [(true, 1), (false, 0)])
+    func sentAgain(hasWorked: Bool, count: Int) async throws {
+        let mark = WitlyUndelivered(what: .message, failedEventID: "$source", reason: nil, isCertain: true, mayRetry: true, app: "WhatsApp")
+        var properties = RoomTimelineItemProperties()
+        properties.witlyUndelivered = mark
+        let item = TextRoomTimelineItem(id: .event(uniqueID: .init("source"), eventOrTransactionID: .eventID("$source")), timestamp: .mock, isOutgoing: true,
+                                        isEditable: false, canBeRepliedTo: true, sender: .init(id: roomProxy.ownUserID), content: .init(body: "hi"),
+                                        properties: properties)
+        let controller = TimelineControllerMock(.init(timelineItems: [item]))
+        let viewModel = try await makeDetachedViewModel(controller)
+        let tries = PassthroughSubject<Void, Never>()
+        viewModel.state.witlyMessageChat = .init(platform: { .unknown }, editCount: { _ in nil }, retry: { _ in nil },
+                                                 resend: { _, _, _ in tries.send(())
+                                                     return hasWorked
+                                                 }, wasSentAgain: { _ in false })
+        
+        let asks = deferFulfillment(viewModel.context.$viewState) { $0.bindings.alertInfo != nil }
+        controller.callbacks.send(.witlyReactionFailed(words: "", question: .witlyUndelivered(mark, itemID: item.id)))
+        try await asks.fulfill()
+        let tried = deferFulfillment(tries) { true }
+        let live = hasWorked ? deferFulfillment(viewModel.context.$viewState) { $0.timelineState.isLive } : nil
+        let stays = hasWorked ? nil : deferFailure(viewModel.context.$viewState, timeout: .milliseconds(300)) { $0.timelineState.isLive }
+        try #require(viewModel.context.viewState.bindings.alertInfo?.verticalButtons?.first).action?()
+        try await tried.fulfill()
+        try await live?.fulfill()
+        try await stays?.fulfill()
+        #expect(controller.focusLiveCallsCount == count)
+    }
+    
+    // MARK: - Helpers
+    
+    private func send(_ way: Way, from viewModel: TimelineViewModel, _ controller: TimelineController) async throws {
+        let url = URL(filePath: "/tmp/made-up")
+        switch way {
+        case .text:
+            viewModel.process(composerAction: .sendMessage(plain: "hi", html: nil, mode: .default, intentionalMentions: .empty))
+        case .reply:
+            viewModel.process(composerAction: .sendMessage(plain: "hi", html: nil,
+                                                           mode: .reply(eventID: "$source", replyDetails: .notLoaded(eventID: "$source"), isThread: false),
+                                                           intentionalMentions: .empty))
+        case .file:
+            // As `MediaUploadPreviewScreenViewModel` does for photos, videos, GIFs and files.
+            _ = try await controller.sendMedia([.file(fileURL: url, fileInfo: .init(mimetype: "application/pdf", size: 1, thumbnailInfo: nil, thumbnailSource: nil))],
+                                               caption: nil, galleryEnabled: false).get()
+        case .voice, .voiceReply:
+            try await controller.sendVoiceMessage(url: url, audioInfo: .init(duration: 1, size: 1, mimetype: "audio/ogg"), waveform: [],
+                                                  inReplyToEventID: way == .voiceReply ? "$source" : nil) { _ in }.get()
+        case .sticker:
+            try await controller.sendSticker(.init(shortcode: "cat", body: "cat", mediaSource: .init(url: #require(URL(string: "mxc://example.com/cat")), mimeType: nil))).get()
+        case .location:
+            try await controller.sendLocation(body: "Here", geoURI: .init(latitude: 1, longitude: 2), description: nil, zoomLevel: nil, assetType: nil).get()
+        case .poll:
+            try await controller.createPoll(question: "Friday?", answers: ["Yes", "No"], maxSelections: 1, pollKind: .disclosed).get()
+        }
+    }
+    
+    private func timeline(_ kind: TimelineKind, eventID: String) -> TimelineProxyMock {
+        let items = [WitlyMadeUp.text("hi", id: eventID, from: WitlyMadeUp.priyaOnWhatsApp)]
+        let state = TimelinePaginationState(backward: .endReached, forward: .endReached)
+        let provider = TimelineItemProviderMock()
+        provider.kind = kind
+        provider.itemProxies = items
+        provider.paginationState = state
+        provider.updatePublisher = CurrentValueSubject((items, state)).eraseToAnyPublisher()
+        return TimelineProxyMock(.init(timelineItemProvider: provider))
+    }
+    
+    private func makeDetachedViewModel(_ controller: TimelineControllerMock) async throws -> TimelineViewModel {
+        let viewModel = makeViewModel(controller, focussedEventID: nil)
+        let detached = deferFulfillment(viewModel.context.$viewState) { !$0.timelineState.isLive }
+        controller.callbacks.send(.isLive(false))
+        try await detached.fulfill()
+        return viewModel
+    }
+    
+    private func makeViewModel(_ controller: TimelineControllerProtocol, focussedEventID: String?) -> TimelineViewModel {
+        let userSession = UserSessionMock(.init())
+        return TimelineViewModel(roomProxy: roomProxy,
+                                 focussedEventID: focussedEventID,
+                                 timelineController: controller,
+                                 userSession: userSession,
+                                 mediaPlayerProvider: MediaPlayerProviderMock(),
+                                 userIndicatorController: UserIndicatorControllerMock(),
+                                 appMediator: AppMediatorMock(.init()),
+                                 analyticsService: AnalyticsServiceMock(.init()),
+                                 emojiProvider: EmojiProvider(userSettings: .mock()),
+                                 linkMetadataProvider: LinkMetadataProvider(userSession: userSession),
+                                 timelineControllerFactory: TimelineControllerFactoryMock(.init()))
+    }
+}

@@ -260,6 +260,18 @@ struct WitlyCreationDeliveryTests {
         try await expectCounted(["meme made", "meme sent"])
     }
     
+    @Test("Only a meme with a photo has a kind of its own", arguments: [(.meme, true, "meme_with_person"), (.meme, false, "meme"), (.image, true, "image")]
+        as [(WitlyCreationKind, Bool, String)])
+    func aMemeWithAPhotoIsCountedAsOne(kind: WitlyCreationKind, hasPhoto: Bool, name: String) async throws {
+        let made = WitlyCreation(id: "1", kind: kind, status: .done, photoIDs: hasPhoto ? ["photo"] : [], roomID: sam, createdAt: .now)
+        let store = makeStore(MakingServer([made]))
+        store.memory.asked(for: "1")
+        await store.refresh()
+        store.sent(made)
+        store.rate(.good, made)
+        try await expectCounted(["\(name) made", "\(name) sent", "\(name) good"])
+    }
+    
     @Test
     func openingTheMediaPreviewIsNotSending() {
         let file = URL.temporaryDirectory.appending(component: UUID().uuidString)

@@ -43,12 +43,15 @@ nonisolated struct WitlyTimelineRules {
     }
     
     /// The closest event with a row, at or before the given one. The given one when it hasn't loaded, nil when none before it has a row.
-    func shownEventID(at eventID: String, in itemProxies: [TimelineItemProxy], isDM: Bool) -> String? {
+    /// - Parameter alsoHidden: Events that only have no row in this chat, by what else is in it.
+    func shownEventID(at eventID: String, in itemProxies: [TimelineItemProxy], isDM: Bool, alsoHidden: Set<String> = []) -> String? {
         let events = itemProxies.compactMap { itemProxy -> EventTimelineItemProxy? in
             if case .event(let event) = itemProxy { event } else { nil }
         }
         guard let index = events.lastIndex(where: { $0.id.eventID == eventID }) else { return eventID }
-        return events[...index].last { $0.id.eventID != nil && !hides($0.content, from: $0.sender.id, isDM: isDM) }?.id.eventID
+        return events[...index].last { event in
+            event.id.eventID.map { !alsoHidden.contains($0) } == true && !hides(event.content, from: event.sender.id, isDM: isDM)
+        }?.id.eventID
     }
     
     /// Leaves out a day without a row, and the line for new messages when nothing comes after it.
@@ -82,7 +85,11 @@ nonisolated struct WitlyTimelineRules {
         case .redacted:
             isOwnBridgeBot(senderID)
         case .message(let content):
-            if case .other(let type, _) = content.msgType { WitlyNotice.hasNoRow(type: type) } else { false }
+            switch content.msgType {
+            case .other(let type, _): WitlyNotice.hasNoRow(type: type)
+            case .notice: WitlyNotice(content.msgType, from: senderID, ownUserID: ownUserID, roomPlatform: .unknown)?.kind == .album
+            default: false
+            }
         default:
             false
         }

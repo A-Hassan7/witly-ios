@@ -644,7 +644,7 @@ class WitlyMadeUpDevicesScreen: WitlyMadeUpScreen {
     override var view: AnyView {
         let viewModel = WitlyDevicesViewModel(service: AGChatAPIClient(session: WitlySession()),
                                               initialState: .init(list: list, bindings: .init(pendingSignOut: pendingSignOut)))
-        return WitlyMadeUp.page(WitlyYourDevicesScreen(context: viewModel.context) { }, keeping: viewModel)
+        return WitlyMadeUp.page(WitlyYourDevicesScreen(context: viewModel.context) { }.witlyMadeUpDowns(), keeping: viewModel)
     }
 }
 

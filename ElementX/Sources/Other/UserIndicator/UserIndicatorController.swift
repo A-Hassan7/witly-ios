@@ -34,7 +34,8 @@ class UserIndicatorController: ObservableObject, UserIndicatorControllerProtocol
     
     var window: UIWindow? {
         didSet {
-            let hostingController = UIHostingController(rootView: UserIndicatorPresenter(userIndicatorController: self).statusBarHidden(ProcessInfo.isRunningUITests))
+            // WITLY SEAM (clock)
+            let hostingController = WitlyNoticeWindowContent(rootView: UserIndicatorPresenter(userIndicatorController: self).statusBarHidden(ProcessInfo.witlyHidesClock))
             hostingController.view.backgroundColor = .clear
             window?.rootViewController = hostingController
         }

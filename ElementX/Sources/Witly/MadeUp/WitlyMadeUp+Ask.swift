@@ -19,7 +19,9 @@ extension WitlyMadeUp {
                                             sources: [.init(number: 1, roomID: "!priya:example.com", eventID: "$priya-0"),
                                                       .init(number: 2, roomID: "!priya:example.com", eventID: "$priya-2")],
                                             webSources: [website(1, "The Lark · Friday nights", "https://example.com/lark"),
-                                                         website(2, "Karaoke rooms by the hour", "https://example.org/karaoke")],
+                                                         website(2, "Karaoke rooms by the hour", "https://example.org/karaoke"),
+                                                         // With a word that is too long beside the arrow with very large text.
+                                                         website(3, "Neighbourhood karaoke nights", "https://example.net/nights")],
                                             searches: ["karaoke room friday"])
     
     /// With a list.

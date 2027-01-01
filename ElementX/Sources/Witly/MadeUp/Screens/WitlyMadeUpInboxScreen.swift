@@ -740,6 +740,17 @@ final class WitlyMadeUpInboxPhoneGoesOnScreen: WitlyMadeUpInboxPhoneScreen {
     }
 }
 
+/// Chats are being brought in, and after some seconds all are there.
+final class WitlyMadeUpInboxImportingScreen: WitlyMadeUpInboxPhoneScreen {
+    override class var name: String {
+        "inbox_importing"
+    }
+    
+    override var phoneWait: WitlyPhoneWait {
+        WitlyMadeUp.phoneWait(.importing)
+    }
+}
+
 final class WitlyMadeUpInboxPhoneOfflineScreen: WitlyMadeUpInboxPhoneScreen {
     override class var name: String {
         "inbox_waiting_for_phone_offline"

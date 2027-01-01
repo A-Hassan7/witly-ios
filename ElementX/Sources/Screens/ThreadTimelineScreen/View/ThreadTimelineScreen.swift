@@ -47,6 +47,7 @@ struct ThreadTimelineScreen: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 0) {
                     composer
+                        .witlyIsFoot(!isMessageSelectionActive) // WITLY SEAM (real block)
                         .padding(.top, 8)
                         .background(Color.compound.bgCanvasDefault.ignoresSafeArea())
                         .environmentObject(timelineContext)
