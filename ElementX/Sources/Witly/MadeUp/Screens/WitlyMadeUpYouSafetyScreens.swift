@@ -10,8 +10,8 @@ import SwiftUI
 // The pages behind the Board that remove, block, lock, sign out and delete. Each stands by itself, on the view model of today's
 // page, and none of them can reach a server or an account.
 
-private extension WitlyMadeUp {
-    static var kept: Any?
+extension WitlyMadeUp {
+    private static var kept: Any?
     
     /// A view holds its view model weakly. With `WITLY_END=1` the page shows its end, for pictures with the largest text.
     static func page(_ view: some View, keeping viewModel: Any) -> AnyView {
@@ -25,7 +25,9 @@ private extension WitlyMadeUp {
             }
         })
     }
-    
+}
+
+private extension WitlyMadeUp {
     static func apps(_ rows: [WitlyPlatformRow], accounts: [String] = []) -> WitlyPlatformsViewModel {
         .init(service: AGChatAPIClient(session: WitlySession()), isSlackLoginEnabled: true, initialState: .init(rows: rows, accounts: accounts))
     }

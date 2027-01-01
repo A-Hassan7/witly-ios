@@ -76,9 +76,7 @@ final class WitlyMadeUpCheckRecoveryCodeScreen: WitlyMadeUpScreen {
     }
     
     override var view: AnyView {
-        AnyView(ElementNavigationStack { [viewModel] in
-            SecureBackupRecoveryKeyScreen(context: viewModel.context)
-        })
+        WitlyMadeUp.page(SecureBackupRecoveryKeyScreen(context: viewModel.context), keeping: viewModel)
     }
 }
 

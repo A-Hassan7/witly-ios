@@ -132,7 +132,8 @@ final class WitlyLogOutUITests: XCTestCase {
             let progress = app.progressIndicators.firstMatch
             XCTAssertTrue(progress.waitForExistence(timeout: 5))
             Thread.sleep(forTimeInterval: 1)
-            let logOut = app.buttons["Log out"].firstMatch
+            // Not by its words, which the button on the page Account behind the sheet has too.
+            let logOut = app.buttons[A11yIdentifiers.secureBackupLogoutConfirmationScreen.logout].firstMatch
             XCTAssertTrue(progress.exists)
             XCTAssertFalse(logOut.exists, "Not before the backup is finished")
             XCTAssertFalse(app.buttons["Log out anyway"].exists)
@@ -141,6 +142,7 @@ final class WitlyLogOutUITests: XCTestCase {
             // Then it asks, and stays.
             XCTAssertTrue(app.staticTexts["Do you have your recovery code?"].firstMatch.waitForExistence(timeout: 20))
             XCTAssertTrue(logOut.waitForExistence(timeout: 5))
+            XCTAssertEqual(logOut.label, "Log out")
             Thread.sleep(forTimeInterval: 3)
             XCTAssertTrue(logOut.exists, "It never logs out by itself")
             attach(app, "No-backup-finished-\(appearance)")

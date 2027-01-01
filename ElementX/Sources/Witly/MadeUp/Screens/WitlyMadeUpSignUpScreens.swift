@@ -254,9 +254,7 @@ final class WitlyMadeUpConfirmIdentityScreen: WitlyMadeUpScreen {
     }
     
     override var view: AnyView {
-        AnyView(ElementNavigationStack { [viewModel] in
-            IdentityConfirmationScreen(context: viewModel.context)
-        })
+        WitlyMadeUp.page(IdentityConfirmationScreen(context: viewModel.context), keeping: viewModel)
     }
 }
 
