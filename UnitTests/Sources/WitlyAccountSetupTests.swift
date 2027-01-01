@@ -217,6 +217,8 @@ struct WitlyAccountSetupTests {
 
 /// "Log out" on that page, in the whole flow.
 final class WitlyAccountSetupLogOutTests {
+    private static let userID = "@user:hs.example"
+    
     private let server = FakeServer()
     private let navigationRootCoordinator = NavigationRootCoordinator()
     private let userSessionManager = UserSessionManagerMock(.init())
@@ -325,7 +327,7 @@ final class WitlyAccountSetupLogOutTests {
         try expectWelcome()
         #expect(delegate.logOuts == 1)
         #expect(userSessionManager.addNewSessionCallsCount == 1)
-        #expect(userSessionManager.logoutUserIDReceivedUserID == gate.restoredSession?.clientProxy.userID)
+        #expect(userSessionManager.logoutUserIDReceivedUserID == Self.userID)
     }
     
     @Test("If this phone had no chats before, the question is a small one")
@@ -346,7 +348,63 @@ final class WitlyAccountSetupLogOutTests {
         
         question.primaryButton.action?()
         try expectWelcome()
-        try await expectOnlyTheSignInIsGone(of: gate)
+        try await expectOnlyTheSignInIsGone()
+    }
+    
+    /// Otherwise its client would sync again with the next connection.
+    @Test("After the small log-out nothing keeps the session")
+    func logOutLetsTheSessionGo() async throws {
+        let made = WeakSession()
+        weak var weakGate: WitlyOnboardingSessionGate?
+        try await openAndLogOut(made: made) { weakGate = $0 }
+        
+        try await wait { made.session == nil }
+        try await wait { weakGate == nil }
+        #expect(made.wasMade)
+    }
+    
+    @Test("A gate that was ended keeps no session either, and doesn't begin again", arguments: [true, false])
+    func endedGate(isReady: Bool) async throws {
+        let made = WeakSession()
+        let gate = makeGate(making: made, isReady: isReady)
+        gate.start()
+        server.answer = .success(())
+        try await wait { isReady ? gate.isReady : gate.restoredSession != nil }
+        
+        #expect(await gate.end()?.clientProxy.userID == Self.userID)
+        
+        try await wait { made.session == nil }
+        await #expect(throws: CancellationError.self) { _ = try await gate.readySession() }
+        #expect(server.attempts == 1)
+    }
+    
+    @Test("If the app is closed before the sign-in is gone, its next start removes it, and only that")
+    func closedDuringTheLogOut() async throws {
+        let opening = FakeServer()
+        let page = try open(makeGate(isNewDevice: true) {
+            await Task { _ = try? await opening.provision() }.value
+        })
+        server.answer = .success(())
+        try await wait { opening.attempts == 1 }
+        page.context.send(viewAction: .logOut)
+        try #require(navigationRootCoordinator.alertInfo).primaryButton.action?()
+        #expect(unfinishedSetup.leftMatrixUserID == Self.userID)
+        
+        // The next start. The sign-in was saved after the log-out.
+        var saved: Set<String> = [Self.userID, "@other:hs.example"]
+        let keychainAtStart = KeychainControllerMock()
+        keychainAtStart.removeRestorationTokenForUsernameClosure = { saved.remove($0) }
+        WitlyUnfinishedSetup(defaults: defaults).removeLeftSignIn(from: keychainAtStart)
+        #expect(saved == ["@other:hs.example"])
+        #expect(!keychainAtStart.removeAllRestorationTokensCalled)
+        #expect(unfinishedSetup.leftMatrixUserID == nil)
+        
+        // The one after that has nothing to do.
+        WitlyUnfinishedSetup(defaults: defaults).removeLeftSignIn(from: keychainAtStart)
+        #expect(keychainAtStart.removeRestorationTokenForUsernameCallsCount == 1)
+        
+        opening.answer = .success(())
+        try await wait { keychain.removeRestorationTokenForUsernameCalled }
     }
     
     @Test("While the session is being opened Log out asks too, and waits for the session to sign it out")
@@ -373,7 +431,7 @@ final class WitlyAccountSetupLogOutTests {
         try await wait { (try? stack.stackCoordinators.isEmpty) == true }
         try expectWelcome()
         #expect(userSessionManager.addNewSessionCallsCount == 1)
-        #expect(userSessionManager.logoutUserIDReceivedUserID == gate.restoredSession?.clientProxy.userID)
+        #expect(userSessionManager.logoutUserIDReceivedUserID == Self.userID)
         #expect(!gate.isReady)
     }
     
@@ -392,10 +450,11 @@ final class WitlyAccountSetupLogOutTests {
         question.primaryButton.action?()
         try expectWelcome()
         #expect(!keychain.removeRestorationTokenForUsernameCalled)
+        #expect(unfinishedSetup.leftMatrixUserID == Self.userID)
         
         // It saves the sign-in only now.
         opening.answer = .success(())
-        try await expectOnlyTheSignInIsGone(of: gate)
+        try await expectOnlyTheSignInIsGone()
         try expectWelcome()
     }
     
@@ -416,7 +475,7 @@ final class WitlyAccountSetupLogOutTests {
         if isNewDevice {
             question.primaryButton.action?()
             try expectWelcome()
-            try await expectOnlyTheSignInIsGone(of: gate)
+            try await expectOnlyTheSignInIsGone()
         } else {
             try await confirm(question)
             try await wait { (try? stack.stackCoordinators.isEmpty) == true }
@@ -468,12 +527,43 @@ final class WitlyAccountSetupLogOutTests {
     }
     
     /// The device goes on when the same account signs in again, so nothing signs it out.
-    private func expectOnlyTheSignInIsGone(of gate: WitlyOnboardingSessionGate) async throws {
+    private func expectOnlyTheSignInIsGone() async throws {
         try await wait { keychain.removeRestorationTokenForUsernameCalled && persistence.load() == nil }
-        #expect(keychain.removeRestorationTokenForUsernameReceivedUsername == gate.restoredSession?.clientProxy.userID)
+        #expect(keychain.removeRestorationTokenForUsernameReceivedUsername == Self.userID)
         #expect(!userSessionManager.logoutUserIDCalled)
         #expect(!userSessionManager.addNewSessionCalled)
         #expect(delegate.logOuts == 0)
+        try await wait { unfinishedSetup.leftMatrixUserID == nil }
+    }
+    
+    /// Keeps neither the page nor the gate.
+    private func openAndLogOut(made: WeakSession, onGate: (WitlyOnboardingSessionGate) -> Void) async throws {
+        let gate = makeGate(making: made, isReady: false)
+        onGate(gate)
+        let page = try open(gate)
+        server.answer = .success(())
+        try await wait { gate.restoredSession != nil }
+        page.context.send(viewAction: .logOut)
+        try #require(navigationRootCoordinator.alertInfo).primaryButton.action?()
+        try await expectOnlyTheSignInIsGone()
+    }
+    
+    /// On a new device. Unlike the other gates it makes its session only when it opens it, so that nothing else holds that.
+    private func makeGate(making made: WeakSession, isReady: Bool) -> WitlyOnboardingSessionGate {
+        let preparer = WitlyMatrixSessionPreparer(restore: { _ in
+            let session = UserSessionMock(.init(clientProxy: ClientProxyMock(.init(userID: Self.userID))))
+            made.session = session
+            made.wasMade = true
+            return .success(session)
+        }, readiness: { _ in
+            if !isReady {
+                try? await Task.sleep(for: .seconds(3600))
+            }
+            return .success(())
+        })
+        let isNew = { (_: WitlyInstallationMatrixCredentials) in true }
+        return WitlyOnboardingSessionGate(provision: { [server] in try await server.provision() }, preparer: preparer,
+                                          retryInterval: .seconds(3600), isNewDevice: isNew)
     }
     
     private func expectWelcome() throws {
@@ -492,7 +582,7 @@ final class WitlyAccountSetupLogOutTests {
     
     private func makeWaitingGate(isNewDevice: Bool = false, onRestore: (() async -> Void)? = nil,
                                  untilReady: @escaping () async -> Void) -> WitlyOnboardingSessionGate {
-        let session = UserSessionMock(.init())
+        let session = UserSessionMock(.init(clientProxy: ClientProxyMock(.init(userID: Self.userID))))
         let preparer = WitlyMatrixSessionPreparer(restore: { _ in
             await onRestore?()
             return .success(session)
@@ -504,6 +594,11 @@ final class WitlyAccountSetupLogOutTests {
         return WitlyOnboardingSessionGate(provision: { [server] in try await server.provision() }, preparer: preparer,
                                           retryInterval: .seconds(3600), isNewDevice: isNew)
     }
+}
+
+private final class WeakSession {
+    weak var session: UserSessionMock?
+    var wasMade = false
 }
 
 private func wait(until isRight: () -> Bool) async throws {

@@ -140,6 +140,11 @@ final class WitlyMatrixSessionPreparer {
         }
         return .failure(lastError)
     }
+    
+    /// Lets go of the session. Its client would sync again with the next connection for as long as anything holds it.
+    func forgetSession() {
+        restoredSession = nil
+    }
 }
 
 /// Why an attempt to set up the account failed. Another one follows by itself, but not for an account that is being deleted.
@@ -176,6 +181,7 @@ final class WitlyOnboardingSessionGate {
     private var pauseTask: Task<Void, Never>?
     private var task: Task<UserSessionProtocol, Error>?
     private var credentials: WitlyInstallationMatrixCredentials?
+    private var isEnded = false
     private(set) var isReady = false
     /// Whether this phone certainly had no chats of the account before this setup.
     private(set) var hadNoChats = false
@@ -191,6 +197,11 @@ final class WitlyOnboardingSessionGate {
     
     var deviceID: String? {
         preparer.restoredSession?.clientProxy.deviceID ?? credentials?.deviceID
+    }
+    
+    /// The Matrix user that it is set up for, once that is known.
+    var userID: String? {
+        credentials?.userID
     }
     
     /// Known once the homeserver runs. From then on the set-up waits for it alone, until it's ready.
@@ -216,7 +227,7 @@ final class WitlyOnboardingSessionGate {
     }
     
     func start() {
-        guard task == nil else { return }
+        guard task == nil, !isEnded else { return }
         task = Task { try await run() }
     }
     
@@ -236,11 +247,15 @@ final class WitlyOnboardingSessionGate {
     }
     
     /// For a set-up that was left. What has begun can't be broken off everywhere, so this waits for it.
-    /// - Returns: The session, if it was restored and so saved.
+    /// - Returns: The session, if it was restored and so saved. The gate itself doesn't keep it.
     func end() async -> UserSessionProtocol? {
+        isEnded = true
         cancel()
         _ = await task?.result
-        return restoredSession
+        let session = restoredSession
+        preparer.forgetSession()
+        task = nil // Its result is the session too.
+        return session
     }
     
     private func run() async throws -> UserSessionProtocol {
