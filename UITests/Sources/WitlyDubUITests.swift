@@ -23,17 +23,12 @@ final class WitlyDubUITests: XCTestCase {
                                  ("dubSwipe", "witly-dub-suggestions"),
                                  ("dubSwipeStill", "witly-dub-suggestions")]
     
-    func testEveryState() {
-        executionTimeAllowance = 300
-        for (screen, identifier) in Self.states {
-            for isDark in [false, true] {
-                let app = open(screen, isDark: isDark)
-                XCTAssertTrue(element(identifier, in: app).waitForExistence(timeout: 20), screen)
-                Thread.sleep(forTimeInterval: screen.hasPrefix("dubSwipe") ? 3 : 1)
-                checkRow(in: app, screen)
-                attach(app, "\(screen)-\(isDark ? "Dark" : "Light")")
-            }
-        }
+    func testEveryStateInLight() {
+        checkEveryState(isDark: false)
+    }
+    
+    func testEveryStateInDark() {
+        checkEveryState(isDark: true)
     }
     
     func testEveryStateWithTheLargestText() {
@@ -611,6 +606,18 @@ final class WitlyDubUITests: XCTestCase {
     
     private func idea(_ number: Int, of count: Int = 5, in app: XCUIApplication) -> XCUIElement {
         element("witly-idea-\(number)-of-\(count)", in: app)
+    }
+    
+    /// In a test for each appearance, as both together take nearly five minutes.
+    private func checkEveryState(isDark: Bool) {
+        executionTimeAllowance = 300
+        for (screen, identifier) in Self.states {
+            let app = open(screen, isDark: isDark)
+            XCTAssertTrue(element(identifier, in: app).waitForExistence(timeout: 20), screen)
+            Thread.sleep(forTimeInterval: screen.hasPrefix("dubSwipe") ? 3 : 1)
+            checkRow(in: app, screen)
+            attach(app, "\(screen)-\(isDark ? "Dark" : "Light")")
+        }
     }
     
     /// Any reply, also while it is being made.
