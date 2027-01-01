@@ -24,13 +24,18 @@ struct WitlyQuestion: Identifiable {
     var startsAtTitle = false
 }
 
+extension EnvironmentValues {
+    /// How long a card that has just opened takes no answer. Longer in a UI test, which can need more than 0.4 seconds for a second tap.
+    @Entry var witlyQuestionRest = WitlyQuestion.rest
+}
+
 extension WitlyQuestion {
     /// How long the card in the middle of the screen takes every tap without an answer: once it opens, and once it was answered. The second
     /// of two quick taps would answer a question that nobody has read yet, or press what lies below the card.
-    static let rest: Duration = .milliseconds(400)
+    nonisolated static let rest: Duration = .milliseconds(400)
     
     /// By the clock, so that nothing can leave the card without an answer for longer.
-    static func takesAnswer(openedAt: ContinuousClock.Instant?, now: ContinuousClock.Instant = .now) -> Bool {
+    static func takesAnswer(openedAt: ContinuousClock.Instant?, now: ContinuousClock.Instant = .now, rest: Duration = WitlyQuestion.rest) -> Bool {
         guard let openedAt else { return true }
         return openedAt.duration(to: now) >= rest
     }
@@ -248,6 +253,7 @@ private struct WitlyQuestionModifier: ViewModifier {
 
 private struct WitlyQuestionPage: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.witlyQuestionRest) private var restAtFirst
     
     let question: WitlyQuestion
     let onAnswer: (WitlyQuestion.Answer) -> Void
@@ -294,7 +300,7 @@ private struct WitlyQuestionPage: View {
     
     /// Only the first counts, also while the card is going, and none as soon as it opens. The buttons look the same all the time.
     private func choose(_ answer: WitlyQuestion.Answer) {
-        guard chosen == nil, WitlyQuestion.takesAnswer(openedAt: openedAt) else { return }
+        guard chosen == nil, WitlyQuestion.takesAnswer(openedAt: openedAt, rest: restAtFirst) else { return }
         chosen = answer
         show(false)
     }
