@@ -40,6 +40,11 @@ nonisolated struct AGChatAPIError: Error, Sendable {
     var price: WitlyCreationPrice?
     /// Today's free questions about Witly are used up (`detail.daily_limit`).
     var helpLimit: WitlyHelpLimit?
+    
+    /// The server refuses the account because it is being deleted. Older servers send no code for that, only these words.
+    var isAccountBeingDeleted: Bool {
+        status == 403 && (code == "deletion_pending" || detail == "Account is pending deletion")
+    }
 }
 
 // MARK: - Installation sessions (P0: per-device Matrix sessions)

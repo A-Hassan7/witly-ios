@@ -10,6 +10,8 @@ import UIKit
 protocol WitlyOnboardingFlowCoordinatorDelegate: AnyObject {
     /// Onboarding is complete and the provisioned Matrix session has been restored.
     func witlyOnboardingFlowCoordinator(didLoginWithSession userSession: UserSessionProtocol)
+    /// The user logs out of the session that the onboarding has restored, before it is complete.
+    func witlyOnboardingFlowCoordinatorWillLogOut()
 }
 
 struct WitlyOnboardingFlowCoordinatorParameters {
@@ -22,6 +24,8 @@ struct WitlyOnboardingFlowCoordinatorParameters {
     var witlySession = WitlySession()
     var urlSession: URLSession = .witly
     var unfinishedSetup = WitlyUnfinishedSetup()
+    /// How long the set-up may take before the user can leave it.
+    var usualSetupTime = Duration.seconds(120)
     /// In the place of the servers and the Matrix SDK, for tests.
     var setupSteps: WitlyOnboardingSetupSteps?
 }
@@ -42,6 +46,7 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
     
     private let parameters: WitlyOnboardingFlowCoordinatorParameters
     private let navigationStackCoordinator: NavigationStackCoordinator
+    private var firstAppFlow: WitlyFirstAppFlow?
     private var cancellables = Set<AnyCancellable>()
     
     private let witlySession: WitlySession
@@ -55,10 +60,15 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
     /// Provisioning, session restore and encryption setup, started as soon as auth succeeds. Connect
     /// is only shown once it's ready, so the bridge can share its history keys with this device.
     private var sessionGate: WitlyOnboardingSessionGate?
-    /// The page of that wait while it shows. Taken away before this flow itself closes it, so that anything else is Back.
+    /// The page of that wait, "Setting up", while it shows. Taken away before this flow itself closes it, so that anything else is Back.
     private var setupPage: WitlyOnboardingAccountSetupCoordinator?
     /// Cleans up after a set-up that was left. The next one waits for it.
     private var endingTask: Task<Void, Never>?
+    
+    private let logoutRun = WitlyLogoutRun()
+    private let logOutQuestionID = UUID()
+    /// From "Log out" in the question until it has looked once more what that costs. The set-up doesn't end with another page meanwhile.
+    private var isLogOutConfirmed = false
     
     /// Bounded window for `markIfGenuinelyVerifiedFirstInstall` to observe the restored first-install
     /// session's own cross-signing bootstrap (`ClientFactory`'s `autoEnableCrossSigning(true)`)
@@ -67,6 +77,7 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
     /// already known) rather than an indefinite wait.
     private static let firstInstallVerificationTimeout: Duration = .seconds(3)
     private static let firstInstallVerificationPollInterval: Duration = .milliseconds(150)
+    private static let loadingIndicatorID = "\(WitlyOnboardingFlowCoordinator.self)-Loading"
     
     init(parameters: WitlyOnboardingFlowCoordinatorParameters) {
         self.parameters = parameters
@@ -84,7 +95,7 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
             // Before the page shows, so that the start page doesn't flash.
             if await witlySession.userID == userID {
                 WitlyLog.info("Going on with a set-up that the app was closed in")
-                presentAccountSetup(for: beginProvisioning(), isResumed: true)
+                presentAccountSetup(waitingFor: beginProvisioning(), isResumed: true)
             }
             parameters.navigationRootCoordinator.setRootCoordinator(navigationStackCoordinator, animated: animated)
         }
@@ -144,7 +155,8 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
                 parameters.unfinishedSetup.begin(userID: userID)
             }
             
-            presentAccountSetup(for: gate)
+            guard sessionGate === gate else { return }
+            presentAccountSetup(waitingFor: gate)
         }
     }
     
@@ -158,15 +170,21 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
         var isConnected = await hasConnectedBridge()
         while isConnected == nil, sessionGate === gate {
             guard await witlySession.isAuthenticated else {
-                leaveSetupIfSignedOut()
+                await leaveSetupIfSignedOut()
                 return
             }
             try? await Task.sleep(for: .seconds(3))
             isConnected = await hasConnectedBridge()
         }
+        while isLogOutConfirmed {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
         // Left meanwhile. Another page is there now, perhaps with something typed.
         guard sessionGate === gate, let isConnected else { return }
         
+        if parameters.navigationRootCoordinator.alertInfo?.id == logOutQuestionID {
+            parameters.navigationRootCoordinator.alertInfo = nil
+        }
         if isConnected {
             WitlyLog.info("Existing connected bridge found — skipping the platform connect step")
             finishOnboarding()
@@ -197,23 +215,31 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
         return false
     }
     
-    private func presentAccountSetup(for gate: WitlyOnboardingSessionGate, isResumed: Bool = false) {
-        guard sessionGate === gate else { return }
+    /// Not private, for the tests.
+    func presentAccountSetup(waitingFor gate: WitlyOnboardingSessionGate, isResumed: Bool = false) {
+        sessionGate = gate
         let connection = WitlySetupConnection { [weak self] in await self?.isServerAnswering() ?? true }
-        let coordinator = WitlyOnboardingAccountSetupCoordinator(connection: connection)
+        let coordinator = WitlyOnboardingAccountSetupCoordinator(parameters: .init(sessionGate: gate, connection: connection,
+                                                                                   usualTime: parameters.usualSetupTime))
+        coordinator.actionsPublisher
+            // The subscription stays as long as this flow, and must not keep the session of a set-up that was left.
+            .sink { [weak self, weak gate] action in
+                switch action {
+                case .finished:
+                    guard let gate else { return }
+                    Task { await self?.finishSetup(of: gate) }
+                case .logOut: self?.logOut()
+                }
+            }
+            .store(in: &cancellables)
         setupPage = coordinator
+        // The page has no arrow and no swipe back, so this is only for what else can close it.
         navigationStackCoordinator.push(coordinator, animated: !isResumed) { [weak self, weak coordinator] in
             guard let self, let coordinator, setupPage === coordinator else { return }
             WitlyLog.info("The set-up was left with Back")
             setupPage = nil
             parameters.unfinishedSetup.end()
             endSetup()
-        }
-        
-        Task {
-            // Waits through retries; the gate shows a failure indicator on each failed attempt.
-            guard await (try? gate.readySession()) != nil else { return }
-            await finishSetup(of: gate)
         }
     }
     
@@ -226,18 +252,96 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
     }
     
     private func presentConnect() {
-        let coordinator = WitlyOnboardingConnectCoordinator(parameters: .init(witlySession: witlySession,
-                                                                              matrixDeviceID: sessionGate?.deviceID,
-                                                                              diagnostics: makeDiagnosticsReporter()))
-        coordinator.actionsPublisher.sink { [weak self] action in
-            switch action {
-            case .connected, .skipped:
-                self?.finishOnboarding()
-            }
+        let flow = WitlyFirstAppFlow(navigationStackCoordinator: navigationStackCoordinator,
+                                     parameters: .init(witlySession: witlySession,
+                                                       matrixDeviceID: sessionGate?.deviceID,
+                                                       diagnostics: makeDiagnosticsReporter())) { [weak self] in
+            self?.finishOnboarding()
         }
-        .store(in: &cancellables)
+        firstAppFlow = flow
+        flow.start()
+    }
+    
+    // MARK: - Log out of an unfinished set-up
+    
+    /// Asks only if this phone already has keys. If it had no chats before, the small question is enough, and otherwise, or if that isn't
+    /// certain, it is the one of every other log-out.
+    private func logOut() {
+        guard let gate = sessionGate else { return }
+        guard gate.holdsKeys else {
+            leaveSetup(gate)
+            return
+        }
+        guard !gate.hadNoChats else {
+            parameters.navigationRootCoordinator.alertInfo = .witlyLogOut(id: logOutQuestionID,
+                                                                          words: .init(title: UntranslatedL10n.screenWitlySetupLogOutTitle,
+                                                                                       message: UntranslatedL10n.screenWitlySetupLogOutMessage),
+                                                                          unsent: nil) { [weak self, weak gate] in
+                guard let gate else { return }
+                self?.leaveSetup(gate)
+            }
+            return
+        }
         
-        navigationStackCoordinator.push(coordinator)
+        logoutRun.start { [weak self, logOutQuestionID] in
+            var hasAsked = false
+            await WitlyLogoutCheck(clientProxy: gate.restoredSession?.clientProxy, backupTimeout: .seconds(1))
+                .ask(id: logOutQuestionID, show: { [weak self] question in
+                    self?.isLogOutConfirmed = false
+                    // The set-up can be done by now. Then only a log-out that was confirmed goes on, which asks again if it has to warn of more.
+                    guard let self, hasAsked ? sessionGate === gate : setupPage != nil else { return }
+                    hasAsked = true
+                    var question = question
+                    let logOut = question.primaryButton
+                    question.primaryButton = .init(title: logOut.title, role: logOut.role) { [weak self] in
+                        self?.isLogOutConfirmed = true
+                        logOut.action?()
+                    }
+                    parameters.navigationRootCoordinator.alertInfo = question
+                }, logOut: { [weak self] in
+                    self?.isLogOutConfirmed = false
+                    self?.leaveSetup(gate)
+                })
+        }
+    }
+    
+    /// Ends on Welcome, also without a connection, and also from "Connect your first app", if the set-up was done just after the user confirmed.
+    private func leaveSetup(_ gate: WitlyOnboardingSessionGate) {
+        guard sessionGate === gate else { return }
+        setupPage = nil
+        parameters.unfinishedSetup.end()
+        
+        // Nothing is lost then: the same account goes on with the same device, whose keys stay.
+        guard gate.holdsKeys, !gate.hadNoChats else {
+            endSetup()
+            endWitlySession()
+            navigationStackCoordinator.popToRoot()
+            return
+        }
+        
+        // As at every other log-out with chats Welcome waits for it: a new sign-in must not meet the old keys, or be ended with the old one.
+        sessionGate = nil
+        showLoadingIndicator()
+        endingTask = Task { [endingTask] in
+            await endingTask?.value
+            if let userSession = await gate.end() {
+                delegate?.witlyOnboardingFlowCoordinatorWillLogOut()
+                parameters.userSessionManager.addNewSession(userSession)
+                await parameters.userSessionManager.logout(userID: userSession.clientProxy.userID)
+            } else {
+                endWitlySession()
+            }
+            hideLoadingIndicator()
+            navigationStackCoordinator.popToRoot()
+        }
+    }
+    
+    /// The sign-in leaves this phone at once. Only the server may hear of it later.
+    private func endWitlySession() {
+        Task { [witlySession] in
+            let outcome = await witlySession.signOutCurrentSession()
+            WitlyLog.info("Logged out of an unfinished setup: server revocation \(outcome.serverRevocation), local cleared: \(outcome.localCleared)")
+        }
     }
     
     // MARK: - Provisioning & session restore
@@ -252,21 +356,24 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
         }, readiness: steps?.readiness ?? { clientProxy in
             await WitlyEncryptionReadiness().prepare(clientProxy: clientProxy)
         })
-        let gate = WitlyOnboardingSessionGate(provision: { [witlySession, provisioning, installationProvisioning, endingTask] in
+        let gate = WitlyOnboardingSessionGate(provision: { [witlySession, provisioning, installationProvisioning, endingTask, unfinishedSetup = parameters.unfinishedSetup] in
             await endingTask?.value
+            let credentials: WitlyInstallationMatrixCredentials
             if let steps {
-                return try await steps.provision()
+                credentials = try await steps.provision()
+            } else {
+                guard let userID = await witlySession.userID else { throw WitlyInstallationSessionError.missingSupabaseAccount }
+                try await provisioning.waitForHomeserverReady()
+                credentials = try await installationProvisioning.provisionInstallationSession(supabaseUserID: userID)
             }
-            guard let userID = await witlySession.userID else { throw WitlyInstallationSessionError.missingSupabaseAccount }
-            try await provisioning.waitForHomeserverReady()
-            return try await installationProvisioning.provisionInstallationSession(supabaseUserID: userID)
-        }, preparer: preparer, onFailure: { [weak self] in
-            self?.leaveSetupIfSignedOut()
-            Task { [weak self] in
-                // Without an answer the page says so itself, and there is nothing to try again.
-                guard let self, await isServerAnswering() else { return }
-                showFailureIndicator()
-            }
+            // What is saved from here on is a new sign-in, which the next start of the app must not take for the old one.
+            unfinishedSetup.forgetLeft(matrixUserID: credentials.userID)
+            return credentials
+        }, preparer: preparer, isNewDevice: { WitlyCryptoIdentityStore().isNew(deviceID: $0.deviceID) }, isServerAnswering: { [weak self] in
+            await self?.isServerAnswering() ?? true
+        }, onFailure: { [weak self] in
+            // Otherwise the page says itself what is wrong.
+            await self?.leaveSetupIfSignedOut()
         }, onReady: { [weak self] userSession, credentials in
             if credentials.isFirstInstall {
                 await self?.markIfGenuinelyVerifiedFirstInstall(userSession: userSession)
@@ -277,37 +384,50 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
         return gate
     }
     
-    /// Ends a set-up that was left, by Back or by signing in again, and removes the Matrix sign-in that it saved. Otherwise the
+    /// Ends a set-up that was left, by "Log out" or by signing in again, and removes the Matrix sign-in that it saved. Otherwise the
     /// app would open that account beside the next one.
     ///
     /// Only the sign-in goes. The device's keys stay for when the same account signs in again, see `WitlyCryptoIdentityStore`.
     private func endSetup() {
         guard let gate = sessionGate else { return }
         sessionGate = nil
+        gate.cancel()
+        // The app can be closed during the wait. Its next start then removes the sign-in.
+        let unfinishedSetup = parameters.unfinishedSetup
+        let leftUserID = gate.holdsKeys ? gate.userID : nil
+        if let leftUserID {
+            unfinishedSetup.leave(matrixUserID: leftUserID)
+        }
         endingTask = Task { [endingTask, userSessionManager = parameters.userSessionManager] in
             await endingTask?.value
-            guard let userSession = await gate.end() else { return }
+            guard let userSession = await gate.end() else {
+                // Nothing was saved.
+                if let leftUserID {
+                    unfinishedSetup.forgetLeft(matrixUserID: leftUserID)
+                }
+                return
+            }
             await userSession.clientProxy.pauseServices()
             guard let keychain = userSessionManager.clientSessionDelegate as? KeychainControllerProtocol else {
                 WitlyLog.error("Couldn't remove the sign-in of a set-up that was left")
                 return
             }
             keychain.removeRestorationTokenForUsername(userSession.clientProxy.userID)
+            if let leftUserID {
+                unfinishedSetup.forgetLeft(matrixUserID: leftUserID)
+            }
             WitlyLog.info("Removed the sign-in of a set-up that was left")
         }
     }
     
     /// Without a sign-in no further attempt can work, so the person has to get back to the start page to sign in.
-    private func leaveSetupIfSignedOut() {
-        guard let gate = sessionGate else { return }
-        Task {
-            guard await !witlySession.isAuthenticated, sessionGate === gate else { return }
-            WitlyLog.warning("The sign-in is gone; leaving the set-up")
-            setupPage = nil
-            parameters.unfinishedSetup.end()
-            endSetup()
-            navigationStackCoordinator.popToRoot()
-        }
+    private func leaveSetupIfSignedOut() async {
+        guard let gate = sessionGate, await !witlySession.isAuthenticated, sessionGate === gate else { return }
+        WitlyLog.warning("The sign-in is gone; leaving the set-up")
+        setupPage = nil
+        parameters.unfinishedSetup.end()
+        endSetup()
+        navigationStackCoordinator.popToRoot()
     }
     
     private func finishOnboarding() {
@@ -366,6 +486,14 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
     }
     
     // MARK: - Indicators
+    
+    private func showLoadingIndicator() {
+        parameters.userIndicatorController.submitIndicator(UserIndicator(id: Self.loadingIndicatorID, type: .modal, title: L10n.commonLoading, persistent: true))
+    }
+    
+    private func hideLoadingIndicator() {
+        parameters.userIndicatorController.retractIndicatorWithId(Self.loadingIndicatorID)
+    }
     
     private func showFailureIndicator() {
         parameters.userIndicatorController.submitIndicator(UserIndicator(title: "Something went wrong. Please try again.",

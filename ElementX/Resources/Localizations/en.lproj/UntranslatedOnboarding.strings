@@ -43,6 +43,9 @@
 "screen_witly_connect_picker_skip" = "Skip for now";
 "screen_witly_connect_picker_slack" = "Sign in to your workspace";
 "screen_witly_connect_picker_whatsapp" = "Link with a code";
+"screen_witly_connect_ready_message" = "Here’s what you’ll do next.";
+/* Once an app is set up and can be connected, such as WhatsApp, which is %1$@. Localazy: change %1$@ -> %1$s */
+"screen_witly_connect_ready_title" = "%1$@ is ready";
 /* The steps while WhatsApp is being prepared. */
 "screen_witly_connect_step_alert" = "Tap the alert from WhatsApp";
 "screen_witly_connect_step_code" = "Enter the code we give you";
@@ -62,9 +65,20 @@
 /* While an app is being set up, such as Slack, which is %1$@. Localazy: change %1$@ -> %1$s */
 "screen_witly_preparing_title" = "Getting %1$@ ready…";
 "screen_witly_preparing_message" = "This only takes a moment.";
+/* Somebody signed in again while their account is being deleted. */
+"screen_witly_setup_deleting_message" = "This can take a few minutes. After that, you can create a new one.";
+"screen_witly_setup_deleting_title" = "This account is being deleted";
+/* When the account couldn’t be set up, such as because our server is away. */
+"screen_witly_setup_failed_message" = "Your account is safe. Try again in a moment.";
+"screen_witly_setup_failed_title" = "Setup didn’t finish";
+/* The question before logging out of a setup that is almost done. */
+"screen_witly_setup_log_out_message" = "You can log in again at any time.";
+"screen_witly_setup_log_out_title" = "Log out?";
 /* While Witly is being set up, when there is no connection or the server doesn’t answer. */
 "screen_witly_setup_paused_message" = "Witly can’t connect right now. Nothing is lost, and setup carries on by itself once it can.";
 "screen_witly_setup_paused_title" = "Setup is paused";
+/* After two minutes, in place of the line that changes. */
+"screen_witly_setup_slow" = "This is taking longer than usual.";
 "screen_witly_setup_title" = "Setting up your Witly…";
 "screen_witly_sign_in_code_hint" = "Enter code";
 "screen_witly_sign_in_code_instead" = "Use a code instead";
@@ -74,6 +88,8 @@
 "screen_witly_sign_in_code_title" = "Enter your code";
 "screen_witly_sign_in_email_field" = "Email";
 "screen_witly_sign_in_email_title" = "Email & password";
+/* Above the fields of every form for signing in and up, when nothing answered. */
+"screen_witly_sign_in_no_connection" = "Witly can’t connect right now. Check your internet connection and try again.";
 "screen_witly_sign_in_phone_choice" = "Mobile number";
 "screen_witly_sign_in_phone_field" = "Phone";
 "screen_witly_sign_in_phone_hint" = "+1 555 555 5555";

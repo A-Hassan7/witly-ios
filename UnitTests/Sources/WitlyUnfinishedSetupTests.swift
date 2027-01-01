@@ -115,6 +115,7 @@ final class WitlyUnfinishedSetupTests {
         
         stack?.pop()
         #expect(unfinishedSetup.userID == nil)
+        #expect(unfinishedSetup.leftMatrixUserID == "@a:example.com", "For when the app is closed before the sign-in is gone")
         flow?.presentAuth(intent: .signIn)
         // The restore can't be broken off, so it still saves the sign-in.
         steps.finishRestoring()
@@ -124,6 +125,43 @@ final class WitlyUnfinishedSetupTests {
         #expect(stack?.stackCoordinators.last is WitlyOnboardingAuthCoordinator)
         #expect(stack?.stackCoordinators.count == 1)
         #expect(steps.readinessChecks == 0, "It doesn't start to sync")
+        #expect(unfinishedSetup.leftMatrixUserID == nil)
+    }
+    
+    @Test("Signing in to the same account after Back isn't undone by the next start of the app")
+    func sameAccountAfterBack() async throws {
+        unfinishedSetup.begin(userID: WitlyMadeUp.account.userId)
+        let steps = Steps(keychain: keychain)
+        try await start(steps: steps)
+        try await wait { steps.restoring.count == 1 }
+        stack?.pop()
+        flow?.handleAuthenticated()
+        steps.finishRestoring()
+        try await wait { steps.restoring == ["@a:example.com", "@a:example.com"] }
+        steps.finishRestoring()
+        try await wait { !steps.signedIn.isEmpty }
+        
+        unfinishedSetup.removeLeftSignIn(from: keychain)
+        
+        #expect(steps.saved == ["@a:example.com"])
+    }
+    
+    @Test("A new sign-in of the same account forgets an older mark before it is saved, one of another account doesn't",
+          arguments: [("@a:example.com", nil), ("@b:example.com", "@b:example.com")] as [(String, String?)])
+    func olderMark(userID: String, left: String?) async throws {
+        unfinishedSetup.leave(matrixUserID: userID)
+        unfinishedSetup.begin(userID: WitlyMadeUp.account.userId)
+        let steps = Steps(keychain: keychain)
+        try await start(steps: steps)
+        
+        try await wait { steps.restoring == ["@a:example.com"] }
+        #expect(steps.saved.isEmpty)
+        #expect(unfinishedSetup.leftMatrixUserID == left)
+        steps.finishRestoring()
+        try await wait { !steps.signedIn.isEmpty }
+        
+        unfinishedSetup.removeLeftSignIn(from: keychain)
+        #expect(steps.saved == ["@a:example.com"])
     }
     
     @Test("Signing in to another account after Back leaves only that one on the phone")
@@ -199,6 +237,8 @@ final class WitlyUnfinishedSetupTests {
         func witlyOnboardingFlowCoordinator(didLoginWithSession userSession: UserSessionProtocol) {
             signedIn.append(userSession.clientProxy.userID)
         }
+        
+        func witlyOnboardingFlowCoordinatorWillLogOut() { }
         
         func finishRestoring() {
             continuation.take()?.resume()

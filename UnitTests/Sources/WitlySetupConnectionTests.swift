@@ -52,7 +52,7 @@ struct WitlySetupConnectionTests {
         #expect(try await isAnswering(status))
     }
     
-    @Test("No connection, and what stands before a server that is away, is no answer", arguments: [nil, 502, 503, 504])
+    @Test("No connection, and what stands before a server that is away, is no answer", arguments: [nil, 502, 503, 504, 520, 521, 522, 523, 524, 530])
     func noAnswer(status: Int?) async throws {
         #expect(try await !isAnswering(status))
     }

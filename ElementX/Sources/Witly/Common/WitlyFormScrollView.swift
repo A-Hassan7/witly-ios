@@ -64,16 +64,20 @@ struct WitlyFormScrollView<Content: View>: View {
 }
 
 /// The last field of a form with the button that sends it, in a `WitlyFormScrollView`. Both stay above the keyboard while the field is typed in,
-/// with what stands between them, such as why a password was refused. Without room for all of it the field stays, with what belongs to it.
-struct WitlyFormLastField<Field: View, Send: View>: View {
+/// with what stands between them, such as why a password was refused, and so does what stands below the button, if there is room. Without room for
+/// both the field stays, with what belongs to it.
+struct WitlyFormLastField<Field: View, Send: View, More: View>: View {
     let text: String
     let isFocused: Bool
     let spacing: CGFloat
     /// With its title, and what is wrong with it.
     @ViewBuilder let field: Field
     @ViewBuilder let button: Send
+    /// Such as a second button.
+    @ViewBuilder let more: More
     
-    /// Both in the content of the form.
+    /// All in the content of the form.
+    @State private var placeWithMore: CGRect = .zero
     @State private var wholePlace: CGRect = .zero
     @State private var fieldPlace: CGRect = .zero
     /// How often something changed that can need scrolling.
@@ -81,12 +85,17 @@ struct WitlyFormLastField<Field: View, Send: View>: View {
     @Environment(\.witlyFormBottomInset) private var bottomInset
     
     var body: some View {
-        VStack(spacing: spacing) {
-            field
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(WitlyFormNote.space)) } action: { fieldPlace = $0 }
-            button
+        VStack(spacing: 0) {
+            VStack(spacing: spacing) {
+                field
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(WitlyFormNote.space)) } action: { fieldPlace = $0 }
+                button
+            }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(WitlyFormNote.space)) } action: { wholePlace = $0 }
+            more
         }
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(WitlyFormNote.space)) } action: { wholePlace = $0 }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(WitlyFormNote.space)) } action: { placeWithMore = $0 }
+        .onChange(of: placeWithMore) { changes += 1 }
         .onChange(of: wholePlace) { changes += 1 }
         .onChange(of: fieldPlace) { changes += 1 }
         .onChange(of: text) { changes += 1 }
@@ -108,7 +117,13 @@ struct WitlyFormLastField<Field: View, Send: View>: View {
     
     private func show() {
         guard isFocused, let form = UITextField.witlyFocused(with: text)?.witlyForm else { return }
-        form.witlyShow([wholePlace, fieldPlace], gap: WitlyKeepsAboveKeyboardModifier.gap)
+        form.witlyShow([placeWithMore, wholePlace, fieldPlace], gap: WitlyKeepsAboveKeyboardModifier.gap)
+    }
+}
+
+extension WitlyFormLastField where More == EmptyView {
+    init(text: String, isFocused: Bool, spacing: CGFloat, @ViewBuilder field: () -> Field, @ViewBuilder button: () -> Send) {
+        self.init(text: text, isFocused: isFocused, spacing: spacing, field: field, button: button) { EmptyView() }
     }
 }
 

@@ -20,7 +20,7 @@ final class WitlyMadeUpWelcomeScreen: WitlyMadeUpScreen {
 /// The ways to sign in. Nothing is sent before a form is filled in, or Google or Apple is chosen. `WITLY_SIGN_IN` opens
 /// another page of it: `back` for somebody who has an account, `email`, `phone`, `code`, `confirm` after an account was made, or `apple` where
 /// that isn't available. Every email has an account, and no password is right. With `WITLY_SIGN_UP=confirm` a new account has to confirm its
-/// email, and with `weak` every new password is too weak.
+/// email, with `weak` every new password is too weak, and with `offline` nothing answers on any form.
 final class WitlyMadeUpSignInScreen: WitlyMadeUpScreen {
     private static var kept: WitlyOnboardingAuthViewModel?
     
@@ -34,8 +34,13 @@ final class WitlyMadeUpSignInScreen: WitlyMadeUpScreen {
         case "weak": .init(#"{"error_code": "weak_password"}"#, status: 422)
         default: .init(#"{"error_code": "user_already_exists"}"#, status: 422)
         }
-        return super.answers.merging(["POST /auth/v1/signup": signUp,
-                                      "POST /auth/v1/token": .init(#"{"error_code": "invalid_credentials"}"#, status: 400)]) { $1 }
+        var answers = ["POST /auth/v1/signup": signUp, "POST /auth/v1/token": .init(#"{"error_code": "invalid_credentials"}"#, status: 400)]
+        if ProcessInfo.witlySetting("WITLY_SIGN_UP") == "offline" {
+            var nothing = WitlyMadeUpAnswer("")
+            nothing.isOffline = true
+            answers = ["signup", "token", "otp", "verify"].reduce(into: [:]) { $0["POST /auth/v1/\($1)"] = nothing }
+        }
+        return super.answers.merging(answers) { $1 }
     }
     
     override var view: AnyView {
@@ -55,19 +60,31 @@ final class WitlyMadeUpSignInScreen: WitlyMadeUpScreen {
     }
 }
 
-/// The wait while Witly is being set up, which never ends here. Another page is below it, as in the app, so it has the arrow back.
+/// The wait while Witly is being set up, which never ends here. Another page is below it, as in the app. `WITLY_SETUP` shows it after two
+/// minutes (`long`, and `paused` without an answer of the server), after it failed (`failed`), or while the account is being deleted (`deleting`).
 final class WitlyMadeUpSettingUpScreen: WitlyMadeUpScreen {
+    private static var kept: WitlyOnboardingAccountSetupViewModel?
+    
     override class var name: String {
         "settingUp"
     }
     
     override var view: AnyView {
-        AnyView(WitlyMadeUpPushed { WitlyOnboardingAccountSetupScreen(connection: .init { true }) })
+        let phase: WitlyAccountSetupPhase = switch ProcessInfo.witlySetting("WITLY_SETUP") {
+        case "long": .takingLong
+        case "failed": .failed(.other)
+        case "paused": .paused(isTakingLong: true)
+        case "deleting": .failed(.accountDeletion)
+        default: .working
+        }
+        let viewModel = WitlyOnboardingAccountSetupViewModel.endless(phase)
+        Self.kept = viewModel
+        return AnyView(WitlyMadeUpPushed { WitlyOnboardingAccountSetupScreen(context: viewModel.context) })
     }
 }
 
 /// The app after it was closed in the middle of the set-up, which never gets ready here. With `WITLY_SERVER=away`
-/// nothing answers.
+/// nothing answers, and with `WITLY_SETUP=long` it takes longer than usual after five seconds already.
 final class WitlyMadeUpSetupGoesOnScreen: WitlyMadeUpScreen {
     private static var kept: WitlyOnboardingFlowCoordinator?
     
@@ -95,7 +112,8 @@ final class WitlyMadeUpSetupGoesOnScreen: WitlyMadeUpScreen {
                                                                     appSettings: context.appSettings,
                                                                     appHooks: AppHooks(),
                                                                     userIndicatorController: context.userIndicatorController,
-                                                                    unfinishedSetup: setup))
+                                                                    unfinishedSetup: setup,
+                                                                    usualSetupTime: .seconds(ProcessInfo.witlySetting("WITLY_SETUP") == "long" ? 5 : 120)))
         Self.kept = flow
         flow.start(animated: false)
         return nil
@@ -105,6 +123,8 @@ final class WitlyMadeUpSetupGoesOnScreen: WitlyMadeUpScreen {
 /// The wait while Witly is being set up. `WITLY_SERVER` is `comesBack` for one that answers only after 25 seconds, and `away` for one that
 /// never does, which the page says after a second here.
 final class WitlyMadeUpSetupScreen: WitlyMadeUpScreen {
+    private static var kept: WitlyOnboardingAccountSetupViewModel?
+    
     override class var name: String {
         "setup"
     }
@@ -116,7 +136,9 @@ final class WitlyMadeUpSetupScreen: WitlyMadeUpScreen {
         case "away": .init(patience: .seconds(1)) { false }
         default: .init { true }
         }
-        return AnyView(ElementNavigationStack { WitlyOnboardingAccountSetupScreen(connection: connection) })
+        let viewModel = WitlyOnboardingAccountSetupViewModel.endless(connection: connection)
+        Self.kept = viewModel
+        return AnyView(ElementNavigationStack { WitlyOnboardingAccountSetupScreen(context: viewModel.context) })
     }
 }
 #endif

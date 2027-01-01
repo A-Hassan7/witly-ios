@@ -706,6 +706,7 @@ final class WitlySignOutCleanupTests {
         WitlyCreationMemory(userID: account.userID, defaults: defaults).asked(for: "creation")
         WitlyLeftLogins(defaults: defaults).started("login", service: .whatsapp)
         WitlyUnfinishedSetup(defaults: defaults).begin(userID: userID)
+        WitlyUnfinishedSetup(defaults: defaults).leave(matrixUserID: account.userID)
         await cleanup.sessionStarted()
         return cleanup
     }
@@ -726,6 +727,7 @@ final class WitlySignOutCleanupTests {
         #expect(WitlyAIDeviceStore(userID: account.userID, defaults: defaults).record == nil, sourceLocation: sourceLocation)
         #expect(defaults.data(forKey: WitlyLeftLogins.key) == nil, sourceLocation: sourceLocation)
         #expect(WitlyUnfinishedSetup(defaults: defaults).userID == nil, sourceLocation: sourceLocation)
+        #expect(WitlyUnfinishedSetup(defaults: defaults).leftMatrixUserID == nil, sourceLocation: sourceLocation)
         #expect(!WitlyCreationMemory(userID: account.userID, defaults: defaults).isAwaited("creation"), sourceLocation: sourceLocation)
         #expect(WitlyKeptQuestions(userID: account.userID, keychain: keptQuestions).questions.isEmpty, sourceLocation: sourceLocation)
         #expect(WitlyAskDrafts(userID: account.userID, directory: directory).text(for: .inbox).isEmpty, sourceLocation: sourceLocation)

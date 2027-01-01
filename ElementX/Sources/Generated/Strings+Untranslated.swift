@@ -2672,6 +2672,12 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyConnectPickerSlack: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_picker_slack") }
     /// Link with a code
     internal static var screenWitlyConnectPickerWhatsapp: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_picker_whatsapp") }
+    /// Here’s what you’ll do next.
+    internal static var screenWitlyConnectReadyMessage: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_ready_message") }
+    /// %1$@ is ready
+    internal static func screenWitlyConnectReadyTitle(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_ready_title", String(describing: p1))
+    }
     /// Tap the alert from WhatsApp
     internal static var screenWitlyConnectStepAlert: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_connect_step_alert") }
     /// Enter the code we give you
@@ -2708,10 +2714,24 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyPreparingTitle(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_preparing_title", String(describing: p1))
     }
+    /// This can take a few minutes. After that, you can create a new one.
+    internal static var screenWitlySetupDeletingMessage: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_setup_deleting_message") }
+    /// This account is being deleted
+    internal static var screenWitlySetupDeletingTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_setup_deleting_title") }
+    /// Your account is safe. Try again in a moment.
+    internal static var screenWitlySetupFailedMessage: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_setup_failed_message") }
+    /// Setup didn’t finish
+    internal static var screenWitlySetupFailedTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_setup_failed_title") }
+    /// You can log in again at any time.
+    internal static var screenWitlySetupLogOutMessage: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_setup_log_out_message") }
+    /// Log out?
+    internal static var screenWitlySetupLogOutTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_setup_log_out_title") }
     /// Witly can’t connect right now. Nothing is lost, and setup carries on by itself once it can.
     internal static var screenWitlySetupPausedMessage: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_setup_paused_message") }
     /// Setup is paused
     internal static var screenWitlySetupPausedTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_setup_paused_title") }
+    /// This is taking longer than usual.
+    internal static var screenWitlySetupSlow: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_setup_slow") }
     /// Setting up your Witly…
     internal static var screenWitlySetupTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_setup_title") }
     /// Enter code
@@ -2728,6 +2748,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlySignInEmailField: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_sign_in_email_field") }
     /// Email & password
     internal static var screenWitlySignInEmailTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_sign_in_email_title") }
+    /// Witly can’t connect right now. Check your internet connection and try again.
+    internal static var screenWitlySignInNoConnection: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_sign_in_no_connection") }
     /// Mobile number
     internal static var screenWitlySignInPhoneChoice: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_sign_in_phone_choice") }
     /// Phone

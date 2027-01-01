@@ -3,16 +3,24 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
-import SwiftUI
+import Combine
+import Foundation
 
 /// Whether the server answers while Witly is being set up. Without any answer for a while the page says that the set-up is paused.
 ///
 /// It asks by itself, apart from the set-up, whose own requests may just take long. So a slow server isn't called away.
-@Observable
 final class WitlySetupConnection {
-    private(set) var isPaused = false
+    private let isPausedSubject = CurrentValueSubject<Bool, Never>(false)
+    var isPausedPublisher: CurrentValuePublisher<Bool, Never> {
+        isPausedSubject.asCurrentValuePublisher()
+    }
     
-    @ObservationIgnored private var silence = Duration.zero
+    private(set) var isPaused: Bool {
+        get { isPausedSubject.value }
+        set { isPausedSubject.send(newValue) }
+    }
+    
+    private var silence = Duration.zero
     private let patience: Duration
     private let tick: Duration
     private let answers: () async -> Bool
@@ -54,9 +62,18 @@ final class WitlySetupConnection {
         return !isAway(status: response.statusCode)
     }
     
-    /// Whether that comes from what stands before a server, which itself doesn't answer.
+    /// Whether that comes from what stands before a server, which itself doesn't answer. Cloudflare has numbers of its own for it.
     nonisolated static func isAway(status: Int) -> Bool {
-        [502, 503, 504].contains(status)
+        [502, 503, 504, 520, 521, 522, 523, 524, 530].contains(status)
+    }
+    
+    /// Whether a request to sign in or up ended without an answer. What it asked for may have happened all the same.
+    nonisolated static func isUnanswered(_ error: Error) -> Bool {
+        switch error {
+        case let error as URLError: error.code != .cancelled
+        case let error as SupabaseAuthError: error.errorCode == nil && isAway(status: error.status)
+        default: false
+        }
     }
     
     // MARK: - Private
