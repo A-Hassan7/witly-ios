@@ -785,7 +785,8 @@ Witly can't connect. A device that is confirmed meanwhile goes on by itself. Dec
 **An account that nothing can open any more** has no recovery code and no other confirmed device, so this phone can't be
 confirmed. The page then says "Your messages are locked" and offers "Delete account", which opens the usual pages
 (§12) over it; closing them leads back. It only says so if the homeserver clearly does (`WitlyWayIn`): no default key, an identity,
-and no other device that this identity signed, the Witly AI device left out. The SDK can't tell, as it answers from the phone.
+and no other device that this identity signed or that made it, the Witly AI device left out. This phone counts too: signed
+already, or with a sign-up or repair to finish, it isn't locked. The SDK can't tell, as it answers from the phone.
 Whatever isn't clear leaves the page as it was, and so does a build that can't delete accounts.
 
 **An account without an identity gets a new one by itself** (`WitlyMissingIdentityRepair`): that is

@@ -60,22 +60,35 @@ nonisolated struct WitlyOwnKeys: Sendable {
     
     enum OtherDevices {
         case oneConfirmed, noneConfirmed
+        /// This one is confirmed itself or made the identity, and only has to find out.
+        case notNeeded
         /// The homeserver doesn't list this device or an identity.
         case unclear
     }
     
-    /// Whether the account's identity has signed another device, which could confirm this one. The account's Witly AI device can't.
+    /// Whether another device could confirm this one: the account's identity has signed it, or it made that identity, which shows by
+    /// its signature of the master key. Such a device has the identity's keys, also if its own confirmation got lost at the sign-up.
+    /// The account's Witly AI device can't.
     /// Nil when the homeserver doesn't say.
     func otherDevices(for session: Session) async -> OtherDevices? {
         guard case .content(let data) = await answer(session, "keys/query", method: "POST", body: ["device_keys": [session.userId: [String]()]]),
               let keys = try? JSONDecoder().decode(AccountKeys.self, from: data) else { return nil }
-        guard let devices = keys.deviceKeys[session.userId], devices[session.deviceId] != nil, keys.masterKeys?[session.userId] != nil,
+        guard let devices = keys.deviceKeys[session.userId], let ownDevice = devices[session.deviceId],
+              let identity = keys.masterKeys?[session.userId],
               let signingKeys = keys.selfSigningKeys?[session.userId]?.keys?.keys, !signingKeys.isEmpty else { return .unclear }
-        let isConfirmed = devices.contains { deviceID, device in
-            guard deviceID != session.deviceId, !WitlyOwnDevices.isWitlyAIDevice(deviceID) else { return false }
-            return signingKeys.contains { device.signatures?[session.userId]?[$0] != nil }
+        
+        func canConfirm(_ deviceID: String, _ device: AccountKeys.Key) -> Bool {
+            identity.signatures?[session.userId]?["ed25519:\(deviceID)"] != nil
+                || signingKeys.contains { device.signatures?[session.userId]?[$0] != nil }
         }
-        return isConfirmed ? .oneConfirmed : .noneConfirmed
+        
+        if canConfirm(session.deviceId, ownDevice) {
+            return .notNeeded
+        }
+        let hasAnother = devices.contains { deviceID, device in
+            deviceID != session.deviceId && !WitlyOwnDevices.isWitlyAIDevice(deviceID) && canConfirm(deviceID, device)
+        }
+        return hasAnother ? .oneConfirmed : .noneConfirmed
     }
     
     enum BackupOrigin: Equatable {

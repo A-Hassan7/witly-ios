@@ -26,6 +26,16 @@ private nonisolated func backup(signedBy keys: [String], version: String = "7", 
     return (200, #"{"version":"\#(version)","count":\#(count),"auth_data":{"public_key":"x","signatures":{"\#(user)":{\#(signatures)}}}}"#)
 }
 
+/// - Parameter devices: With the keys that have signed each.
+private nonisolated func accountKeys(devices: [String: [String]], identitySigners: [String] = []) -> (Int, String) {
+    func signatures(_ signers: [String]) -> String {
+        #""signatures":{"\#(user)":{\#(signers.map { #""ed25519:\#($0)":"x""# }.joined(separator: ","))}}"#
+    }
+    let devices = devices.map { #""\#($0)":{\#(signatures($1))}"# }.joined(separator: ",")
+    let identity = #"{"keys":{"ed25519:mine":"mine"},\#(signatures(identitySigners))}"#
+    return (200, #"{"device_keys":{"\#(user)":{\#(devices)}},"master_keys":{"\#(user)":\#(identity)},"self_signing_keys":{"\#(user)":{"keys":{"ed25519:signing":"signing"}}}}"#)
+}
+
 private nonisolated let mine = backup(signedBy: ["FIRST", "mine"])
 
 /// Every name and key is invented.
@@ -116,11 +126,26 @@ nonisolated struct WitlyOwnKeysTests {
                       (["SECOND": ["SECOND", "signing"]], .oneConfirmed),
                       (["SECOND": ["SECOND"], "THIRD": ["THIRD", "signing"]], .oneConfirmed)] as [([String: [String]], WitlyOwnKeys.OtherDevices)])
     func onlyAnotherDeviceThatTheIdentityHasSignedCounts(others: [String: [String]], outcome: WitlyOwnKeys.OtherDevices) async {
-        let devices = others.merging(["FIRST": ["FIRST"]]) { $1 }.map { device, signers in
-            #""\#(device)":{"signatures":{"\#(user)":{\#(signers.map { #""ed25519:\#($0)":"x""# }.joined(separator: ","))}}}"#
-        }
-        let answer = (200, #"{"device_keys":{"\#(user)":{\#(devices.joined(separator: ","))}},"master_keys":{"\#(user)":{"keys":{"ed25519:mine":"mine"}}},"self_signing_keys":{"\#(user)":{"keys":{"ed25519:signing":"signing"}}}}"#)
+        let answer = accountKeys(devices: others.merging(["FIRST": ["FIRST"]]) { $1 })
         #expect(await ownKeys(identity: answer, backup: mine).otherDevices(for: session) == outcome)
+    }
+    
+    /// Its own confirmation got lost at the sign-up, but it has the identity's keys.
+    @Test
+    func anotherDeviceThatMadeTheIdentityCounts() async {
+        let devices = ["FIRST": ["FIRST"], "SECOND": ["SECOND"]]
+        for (signers, outcome) in [(["SECOND"], WitlyOwnKeys.OtherDevices.oneConfirmed), (["GONE"], .noneConfirmed), (["mine"], .noneConfirmed)] {
+            let answer = accountKeys(devices: devices, identitySigners: signers)
+            #expect(await ownKeys(identity: answer, backup: mine).otherDevices(for: session) == outcome)
+        }
+    }
+    
+    /// The SDK may say so only later.
+    @Test
+    func aDeviceThatIsConfirmedItselfNeedsNoOther() async {
+        for answer in [accountKeys(devices: ["FIRST": ["FIRST", "signing"]]), accountKeys(devices: ["FIRST": ["FIRST"]], identitySigners: ["FIRST"])] {
+            #expect(await ownKeys(identity: answer, backup: mine).otherDevices(for: session) == .notNeeded)
+        }
     }
     
     @Test

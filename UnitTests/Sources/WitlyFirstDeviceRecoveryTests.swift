@@ -461,6 +461,8 @@ final class WitlyFirstDeviceRecoveryTests {
     
     @Test
     func anAccountIsLockedOnlyIfTheHomeserverSaysSo() async {
+        #expect(await recovery().wayIn() == .possible, "The identity has signed this phone. The SDK only hasn't said so yet.")
+        server.state.withLock { $0.isDeviceSigned = false }
         #expect(await recovery().wayIn() == .nothing)
         
         for remote in [WitlyMatrix4SDefaultKeyRemoteState.present, .indeterminate] {
@@ -472,6 +474,18 @@ final class WitlyFirstDeviceRecoveryTests {
             $0.hasIdentity = false
         }
         #expect(await recovery().wayIn() == .possible, "It can still get a new identity.")
+        server.state.withLock { $0.isOffline = true }
+        #expect(await recovery().wayIn() == .noAnswer)
+    }
+    
+    /// This phone has the only keys of the identity, and the next try may confirm it.
+    @Test
+    func anUnfinishedSignUpIsNotLocked() async {
+        await signUpWithoutASignature()
+        #expect(recovery().isUnfinished)
+        #expect(server.state.withLock { !$0.isDeviceSigned })
+        #expect(await recovery().wayIn() == .possible)
+        
         server.state.withLock { $0.isOffline = true }
         #expect(await recovery().wayIn() == .noAnswer)
     }

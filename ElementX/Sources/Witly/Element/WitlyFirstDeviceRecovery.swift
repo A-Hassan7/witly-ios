@@ -156,7 +156,8 @@ struct WitlyFirstDeviceRecovery {
         async let defaultKey = stores.probe.fetchDefaultKeyRemoteState(homeserverURL: session.homeserverUrl, userID: session.userId, accessToken: session.accessToken)
         return switch await (devices, defaultKey) {
         case (nil, _), (_, .indeterminate): .noAnswer
-        case (.noneConfirmed, .absent): .nothing
+        // An unfinished sign-up or repair may still work at the next try: this phone may have the only keys of the identity.
+        case (.noneConfirmed, .absent): isUnfinished || missingIdentity.isUnfinished ? .possible : .nothing
         default: .possible
         }
     }

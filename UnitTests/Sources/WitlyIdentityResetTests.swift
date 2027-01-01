@@ -357,11 +357,12 @@ struct WitlyIdentityResetTests {
         return userSession
     }
     
-    private func makePage(timeout: Duration = .seconds(10), wayIn: @escaping () async -> WitlyWayIn = { .possible }, canDelete: Bool = true,
-                          replaceMissingIdentity: @escaping () async -> WitlyMissingIdentity = { .notMissing }) -> IdentityConfirmationScreenViewModel {
+    private func makePage(timeout: Duration = .seconds(10),
+                          replaceMissingIdentity: @escaping () async -> WitlyMissingIdentity = { .notMissing },
+                          wayIn: @escaping @autoclosure () -> WitlyWayIn = .possible, canDelete: Bool = true) -> IdentityConfirmationScreenViewModel {
         IdentityConfirmationScreenViewModel(userSession: userSession, userSettings: .mock(),
                                             witlyReplaceMissingIdentity: replaceMissingIdentity, witlyReplacedTimeout: timeout,
-                                            witlyLookForWayIn: wayIn, witlyCanDeleteAccount: canDelete)
+                                            witlyLookForWayIn: { wayIn() }, witlyCanDeleteAccount: canDelete)
     }
     
     private func waitForActions(of page: IdentityConfirmationScreenViewModel) async throws {
@@ -373,7 +374,7 @@ struct WitlyIdentityResetTests {
     private func pageWithoutAWayOn(wayIn: @escaping @autoclosure () -> WitlyWayIn = .possible, canDelete: Bool = true,
                                    replaceMissingIdentity: @escaping () async -> WitlyMissingIdentity = { .notMissing }) async throws -> IdentityConfirmationScreenViewModel {
         clientProxy.hasDevicesToVerifyAgainstReturnValue = .success(false)
-        let page = makePage(wayIn: { wayIn() }, canDelete: canDelete, replaceMissingIdentity: replaceMissingIdentity)
+        let page = makePage(replaceMissingIdentity: replaceMissingIdentity, wayIn: wayIn(), canDelete: canDelete)
         try await waitForActions(of: page)
         #expect(page.context.viewState.witlyOffersCheckAgain)
         return page
