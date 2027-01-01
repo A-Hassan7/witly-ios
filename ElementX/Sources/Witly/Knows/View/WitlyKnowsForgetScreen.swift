@@ -19,9 +19,8 @@ extension View {
     }
 }
 
-/// What a Forget takes with it, to confirm. It scrolls, and its buttons stay in view. At the accessibility sizes, and on an iPhone on its side
-/// where not all of it fits, they scroll too, after the last sentence, as in `WitlyTurnOffSheet`. Also what turning Witly off takes, in today's
-/// look: the new one has that sheet.
+/// What a Forget takes with it, to confirm. It scrolls, and its buttons stay in view. At the accessibility sizes they scroll too, after the
+/// last sentence, as in `WitlyTurnOffSheet`. Also what turning Witly off takes, in today's look: the new one has that sheet.
 struct WitlyKnowsForgetScreen: View {
     let model: WitlyKnowsForgetModel
     /// Set on the pages of What Witly knows. A check from the chat or its info shows nothing from behind it.
@@ -35,11 +34,6 @@ struct WitlyKnowsForgetScreen: View {
     /// Where the text ends and the buttons start, on the display.
     @State private var textEnd = CGFloat.zero
     @State private var buttonsStart = CGFloat.zero
-    /// With all of their room around them, wherever the buttons stand.
-    @State private var textHeight = CGFloat.zero
-    @State private var buttonsHeight = CGFloat.zero
-    /// Nil until the sheet is in a window.
-    @State private var room: WitlySheetRoom?
     /// About a line and a half.
     @ScaledMetric(relativeTo: .body) private var fadeHeight = 32.0
     @Environment(\.dismiss) private var dismiss
@@ -48,8 +42,6 @@ struct WitlyKnowsForgetScreen: View {
     
     /// The small bar of a sheet is in it.
     private static let barHeight: CGFloat = 20
-    /// At least what iOS keeps free between the text and buttons that stay in place.
-    private static let spaceAboveButtons: CGFloat = 8
     
     private var isWholeChat: Bool {
         model.line == nil
@@ -57,19 +49,7 @@ struct WitlyKnowsForgetScreen: View {
     
     /// So that one passes all of the text before the red button. Above fixed ones there is room for little of it then.
     private var buttonsScroll: Bool {
-        dynamicTypeSize.isAccessibilitySize || usedRoom.cutsOnItsSide(neededHeight)
-    }
-    
-    private var usedRoom: WitlySheetRoom {
-        room ?? .current
-    }
-    
-    private var neededHeight: CGFloat {
-        (look.isNew ? Self.barHeight : 0) + textHeight + Self.spaceAboveButtons + buttonsHeight
-    }
-    
-    private var pageColor: Color {
-        look.isNew ? WitlyTokens.paper : .compound.bgCanvasDefault
+        dynamicTypeSize.isAccessibilitySize
     }
     
     /// "Keep" would promise that nothing has happened.
@@ -116,16 +96,13 @@ struct WitlyKnowsForgetScreen: View {
                 .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { textEnd = $0 }
                 .padding(24)
                 .padding(.top, look.isNew ? -Self.barHeight : 0)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { textHeight = $0 }
                 if buttonsScroll {
                     buttons
                 }
             }
             .witlySteadyButtons()
         }
-        // Always there, and only off while `fade` is above buttons that stay: as another view the page would go back to its top whenever the buttons
-        // change their place, such as when the iPhone is turned.
-        .witlyFadesWhereCut(height: usedRoom.isOnItsSide ? WitlyFadedEdges.maxHeight : fadeHeight, isOff: !buttonsScroll)
+        .modifier(FadeWhereCut(height: buttonsScroll && look.isNew ? fadeHeight : nil))
         .safeAreaInset(edge: .top, spacing: 0) {
             if look.isNew {
                 // Text that is scrolled away ends below the bar.
@@ -141,17 +118,13 @@ struct WitlyKnowsForgetScreen: View {
                     .witlySteadyButtons()
                     .witlyTakesPulls()
                     // Out here, or it would end above the home indicator and the text would show below the buttons.
-                    .background(pageColor)
+                    .background(look.isNew ? WitlyTokens.paper : .compound.bgCanvasDefault)
                     .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { buttonsStart = $0 }
                     .overlay(alignment: .top) { fade }
             }
         }
-        .background(pageColor)
+        .background(look.isNew ? WitlyTokens.paper : .compound.bgCanvasDefault)
         .modifier(Privacy(lock: lock, onClose: model.isForgetting ? nil : { dismiss() }))
-        // A large sheet, and on its side a low one with a strip of the page behind above it. There it would be a page that nothing but "Keep"
-        // closes, and that is below the text.
-        .witlySheetHeight(nil)
-        .witlyReadsSheetRoom($room)
         .presentationDragIndicator(.visible)
         .interactiveDismissDisabled(model.isForgetting)
         .task(id: lock?.isOpen) {
@@ -164,9 +137,9 @@ struct WitlyKnowsForgetScreen: View {
     /// Over the end of the text while there is more of it behind the buttons.
     @ViewBuilder
     private var fade: some View {
-        if textEnd > buttonsStart + 1 {
+        if look.isNew, textEnd > buttonsStart + 1 {
             let height = min(fadeHeight, WitlyFadedEdges.maxHeight)
-            LinearGradient(colors: [pageColor.opacity(0), pageColor], startPoint: .top, endPoint: .bottom)
+            LinearGradient(colors: [WitlyTokens.paper.opacity(0), WitlyTokens.paper], startPoint: .top, endPoint: .bottom)
                 .frame(height: height)
                 .offset(y: -height)
                 .allowsHitTesting(false)
@@ -296,6 +269,19 @@ struct WitlyKnowsForgetScreen: View {
         }
     }
     
+    /// The end of what shows, while there is more below and no buttons stand there.
+    private struct FadeWhereCut: ViewModifier {
+        let height: CGFloat?
+        
+        func body(content: Content) -> some View {
+            if let height {
+                content.witlyFadesWhereCut(height: height)
+            } else {
+                content
+            }
+        }
+    }
+    
     private struct Privacy: ViewModifier {
         let lock: WitlyKnowsLock?
         let onClose: (() -> Void)?
@@ -356,7 +342,6 @@ struct WitlyKnowsForgetScreen: View {
         .witlyIsFoot(!buttonsScroll)
         .padding(.horizontal, 24)
         .padding(.vertical, 12)
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { buttonsHeight = $0 }
     }
     
     @ViewBuilder
