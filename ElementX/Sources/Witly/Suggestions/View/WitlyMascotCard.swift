@@ -57,8 +57,9 @@ extension WitlyRoomSuggestionsViewModel {
         guard let ideaCard, ideaCard.canTakeIdea, !isOff else { return }
         closeChatMenu()
         WitlyTokens.Motion.play(UIAccessibility.isReduceMotionEnabled ? nil : WitlyTokens.Motion.menu) { ideaCard.openMenu() }
-        // It may not be known yet, if the phone was offline when the app started.
+        // They may not be known yet, if the phone was offline when the app started.
         Task { await assistant.popular.refresh() }
+        Task { await assistant.creations.loadIfNeeded() }
     }
     
     /// Straight from the mascot, as VoiceOver offers it.

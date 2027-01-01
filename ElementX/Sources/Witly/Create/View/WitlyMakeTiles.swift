@@ -11,6 +11,8 @@ struct WitlyMakeTiles: View {
     let ideas: [WitlyMakeIdea]
     /// Witly looks for the idea that comes here.
     let waitingPlace: Int?
+    /// Keeps room for two lines below the pictures, also while none needs them.
+    var hasTwoLines = false
     let isChosen: (WitlyMakeIdea) -> Bool
     let onChoose: (WitlyMakeIdea) -> Void
     /// Nil while the server has them switched off.
@@ -120,7 +122,7 @@ struct WitlyMakeTiles: View {
                 .foregroundStyle(WitlyTokens.ink)
                 .underline(isSelected && !showsPictures)
                 .multilineTextAlignment(isLarge ? .leading : .center)
-                .lineLimit(isLarge ? nil : 2)
+                .modifier(WitlyMakeCaptionLines(isLarge: isLarge, hasTwoLines: hasTwoLines))
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: isLarge ? .leading : .center)
         }
@@ -147,6 +149,19 @@ struct WitlyMakeTiles: View {
                 .scaledToFit()
                 .frame(width: 34, height: 34)
                 .foregroundStyle(WitlyTokens.Make.onGround)
+        }
+    }
+}
+
+private struct WitlyMakeCaptionLines: ViewModifier {
+    let isLarge: Bool
+    let hasTwoLines: Bool
+    
+    func body(content: Content) -> some View {
+        if isLarge {
+            content
+        } else {
+            content.lineLimit(2, reservesSpace: hasTwoLines)
         }
     }
 }

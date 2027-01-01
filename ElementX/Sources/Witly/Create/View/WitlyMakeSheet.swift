@@ -45,6 +45,7 @@ struct WitlyMakeSheet: View {
     @State private var isTextComing = false
     @State private var hasSaidLooking = false
     @State private var finger = WitlyFinger()
+    @State private var keyboard = WitlyKeyboardWatch()
     @State private var openedAt = Date.now
     @State private var page: Page
     @State private var photos: WitlyMakePhotos
@@ -147,8 +148,12 @@ struct WitlyMakeSheet: View {
             }
             .onChange(of: form.isIdeaGone) { _, isGone in
                 if isGone {
+                    // Before the wait, as the user can swipe the sheet away during it.
                     onIdeaGone()
-                    dismiss()
+                    Task {
+                        await keyboard.gone()
+                        dismiss()
+                    }
                 }
             }
             .onChange(of: form.goneIdeas) { old, new in
@@ -191,6 +196,7 @@ struct WitlyMakeSheet: View {
             }
         }
         .background { WitlyFingerMoveWatch(finger: finger).allowsHitTesting(false).accessibilityHidden(true) }
+        .witlyWatchesKeyboard(keyboard)
         .onAppear { finger.onTouch = { [weak ideas = ideas] in ideas?.settle() } }
         // For VoiceOver and a keyboard, which need no finger.
         .onChange(of: isInUse, initial: true) { _, isInUse in
@@ -215,7 +221,7 @@ struct WitlyMakeSheet: View {
     }
     
     private func formPage(_ kind: WitlyMakeKind) -> some View {
-        WitlyMakeFrame(isEditing: focus != nil) { height = $0 } head: {
+        WitlyMakeFrame(isEditing: focus != nil, hasKeyboard: keyboard.isOnScreen) { height = $0 } head: {
             WitlyMakeHead(onDone: focus == nil ? nil : { focus = nil }, onClose: close) {
                 if form.offeredKinds.count > 1 {
                     WitlyMakeKindTitle(kind: kind, isOpen: isKindMenuOpen) { isKindMenuOpen.toggle() }
@@ -232,7 +238,7 @@ struct WitlyMakeSheet: View {
                 }
                 if focus == nil {
                     // The keyboard leaves no room for them.
-                    WitlyMakeTiles(ideas: starts, waitingPlace: ideas.waitingPlace, isChosen: form.isChosen, onChoose: choose,
+                    WitlyMakeTiles(ideas: starts, waitingPlace: ideas.waitingPlace, hasTwoLines: ideas.hasLooked, isChosen: form.isChosen, onChoose: choose,
                                    onPopular: assistant.popular.isAvailable ? { showsPopular = true } : nil, isLocked: form.isLocked)
                         .padding(.top, 16)
                         .padding(.bottom, room.isShort ? 0 : 8)
@@ -356,25 +362,28 @@ struct WitlyMakeSheet: View {
     private func close() {
         Task {
             if await form.cancel() {
+                // "Done" may have been tapped just before.
+                await keyboard.gone()
                 dismiss()
             }
         }
     }
     
     private func make() {
-        close { await form.make() }
+        close(with: form.startMaking())
     }
     
     private func findOut() {
-        close { await form.findLostOrder() }
+        close(with: form.startFindingLostOrder())
     }
     
-    /// Once there is something.
-    private func close(with creation: @escaping () async -> WitlyCreation?) {
+    /// Once there is something. Nil if nothing was started.
+    private func close(with creation: Task<WitlyCreation?, Never>?) {
+        guard let creation else { return }
         let travel = assistant.making.travel
         let pillPlace = travel.expect(from: pillStart, roomID: form.scope.roomID, reduceMotion: reduceMotion)
         Task {
-            guard let creation = await creation() else {
+            guard let creation = await creation.value else {
                 if let pillPlace {
                     travel.giveUp(pillPlace)
                 }
@@ -383,6 +392,8 @@ struct WitlyMakeSheet: View {
             if let idea = form.idea {
                 onIdeaOver(idea.id)
             }
+            // The answer can be there before the keyboard has gone.
+            await keyboard.gone()
             onMade(creation)
             dismiss()
             if let pillPlace {
@@ -478,7 +489,8 @@ private struct WitlyMakeNote: View {
                     .allowsHitTesting(false)
             }
         }
-        .disabled(form.isLocked)
+        // Not before the field has given up the keyboard, as iOS may still put a correction in.
+        .disabled(form.isLocked && !isTyping)
     }
     
     // MARK: - Private

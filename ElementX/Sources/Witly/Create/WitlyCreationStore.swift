@@ -113,6 +113,12 @@ final class WitlyCreationStore {
         return creations.filter { [nil, roomID].contains(self.roomID(of: $0)) }
     }
     
+    /// For what only has to know whether anything can be made. Asks again until the backend has answered once.
+    func loadIfNeeded() async {
+        guard !hasLoaded else { return }
+        await refresh()
+    }
+    
     func refresh() async {
         if loadState == .failed {
             loadState = .loading

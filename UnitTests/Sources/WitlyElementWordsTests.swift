@@ -132,6 +132,9 @@ struct WitlyElementWordsTests {
         #expect(L10n.commonNoRoomName == "Chat without a name")
         #expect(L10n.stateEventRoomNameChanged("Ines", "Hiking") == "Ines changed the chat name to: Hiking")
         #expect(L10n.commonFavourite == "Favourite")
+        for unblock in [L10n.screenDmDetailsUnblockUser, L10n.screenRoomMemberDetailsUnblockUser, L10n.screenBlockedUsersUnblockAlertTitle] {
+            #expect(unblock == "Unblock this person")
+        }
         #expect(L10n.actionCancel == "Cancel", "Anything else is Element's.")
     }
     

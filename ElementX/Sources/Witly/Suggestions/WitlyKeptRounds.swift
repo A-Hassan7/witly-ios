@@ -57,7 +57,7 @@ final class WitlyKeptRounds {
         rounds[roomID]?.round
     }
     
-    /// Only ideas about the chat itself. Those for one message go with the reply to it, and a round without an idea doesn't take the
+    /// Only ideas about the chat itself. Those for one message go with the chat's screen, and a round without an idea doesn't take the
     /// place of the one before. What had come when the user left is all there is of a round.
     func keep(_ round: WitlyRoomSuggestionsState, ideaUsedAfter: Date? = nil, in roomID: String) {
         guard round.replyTo == nil, !round.suggestions.isEmpty, [.streaming, .ready].contains(round.phase) else { return }

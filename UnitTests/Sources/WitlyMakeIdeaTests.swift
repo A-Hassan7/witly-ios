@@ -4,7 +4,7 @@
 //
 
 @testable import ElementX
-import Foundation
+import SwiftUI
 import Testing
 
 /// The Make sheet when it was opened from an idea of Witly. What it says and does for anything else is in `WitlyMakeFormTests`.
@@ -105,6 +105,26 @@ struct WitlyMakeIdeaTests {
         settled.take([], isLooking: false)
         settled.take([.meme])
         #expect(settled.ideas.isEmpty)
+    }
+    
+    @Test("A sheet for which Witly looks is as high before as after, whatever is found")
+    func heightWhileLooking() {
+        let ideas = WitlyMakeSheetIdeas([], isLooking: true)
+        let looking = height(of: ideas)
+        ideas.take([.init(id: "long", format: .meme, emoji: "🎤", words: "A red cape flies up in the spotlight of a tiny stage", scene: "A cape")])
+        #expect(ideas.waitingPlace == nil)
+        #expect(abs(height(of: ideas) - looking) < 1)
+        
+        let nothing = WitlyMakeSheetIdeas([], isLooking: true)
+        nothing.take([], isLooking: false)
+        #expect(abs(height(of: nothing) - looking) < 1)
+        #expect(height(of: .init([])) < looking - 8, "Without a look there is room only for what is there")
+    }
+    
+    private func height(of ideas: WitlyMakeSheetIdeas) -> CGFloat {
+        let tiles = WitlyMakeTiles(ideas: WitlyMakeIdea.shown(of: ideas.ideas), waitingPlace: ideas.waitingPlace, hasTwoLines: ideas.hasLooked,
+                                   isChosen: { _ in false }, onChoose: { _ in }, onPopular: { }, isLocked: false)
+        return UIHostingController(rootView: tiles.dynamicTypeSize(.large)).sizeThatFits(in: .init(width: 362, height: 2000)).height
     }
     
     @Test("A tap on an idea fills everything in and spends nothing")

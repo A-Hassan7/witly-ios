@@ -154,7 +154,8 @@ struct WitlySettingSearchTests {
     @Test
     func otherWaysToAskForIt() {
         let asked: [(words: String, setting: WitlySetting)] = [("add whatsapp", .whatsapp), ("disconnect WhatsApp", .whatsapp), ("password", .account),
-                                                               ("take photo", .profile), ("turn off AI", .knows)]
+                                                               ("take photo", .profile), ("turn off AI", .knows),
+                                                               ("Block this person", .blocked), ("Unblock this person", .blocked)]
         for (words, setting) in asked {
             #expect(WitlySetting.matching(words).contains(setting), "\(words)")
         }

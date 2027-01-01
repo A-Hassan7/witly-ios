@@ -3162,6 +3162,14 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlySettingsBlockedUncheckedBoth(_ p1: Any, _ p2: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_blocked_unchecked_both", String(describing: p1), String(describing: p2))
     }
+    /// Couldn’t check %1$@ and %2$@.
+    internal static func screenWitlySettingsBlockedUncheckedBothFoot(_ p1: Any, _ p2: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_blocked_unchecked_both_foot", String(describing: p1), String(describing: p2))
+    }
+    /// Couldn’t check %1$@.
+    internal static func screenWitlySettingsBlockedUncheckedFoot(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_blocked_unchecked_foot", String(describing: p1))
+    }
     /// People blocked there may be missing here.
     internal static var screenWitlySettingsBlockedUncheckedNote: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_blocked_unchecked_note") }
     /// Unknown person

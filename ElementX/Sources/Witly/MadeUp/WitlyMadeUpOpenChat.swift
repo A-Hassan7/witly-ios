@@ -24,9 +24,11 @@ final class WitlyMadeUpOpenChat {
     ///   - typing: Who is typing, by what the line calls them.
     ///   - hasCall: Whether a call is running in it, which the user hasn't joined.
     ///   - suggestions: In place of the chat's own ideas, with the card for `composer` if it has one.
+    ///   - ownTimelineController: The app's own list of messages, in place of the mock with `items`. `show(_:)` doesn't reach it.
     init(_ chat: WitlyMadeUp.Chat, items: [RoomTimelineItemProtocol]? = nil, showsIdeaCard: Bool = WitlyRedesign.showsIdeaCard,
          hasMapKey: Bool = true, hasCall: Bool = false, typing: [String] = [],
-         composer: ComposerToolbarViewModel = .mock(), suggestions: WitlyRoomSuggestionsViewModel? = nil) {
+         composer: ComposerToolbarViewModel = .mock(), suggestions: WitlyRoomSuggestionsViewModel? = nil,
+         ownTimelineController: TimelineControllerProtocol? = nil) {
         self.composer = composer
         let roomProxy = chat.roomProxy
         (roomProxy.infoPublisher.value as? RoomInfoProxyMock)?.hasRoomCall = hasCall
@@ -45,7 +47,7 @@ final class WitlyMadeUpOpenChat {
         mediaProvider = userSession.mediaProvider as? MediaProviderMock
         room = RoomScreenViewModel.mock(roomProxyMock: roomProxy, userSession: userSession)
         timeline = TimelineViewModel(roomProxy: roomProxy,
-                                     timelineController: timelineController,
+                                     timelineController: ownTimelineController ?? timelineController,
                                      userSession: userSession,
                                      mediaPlayerProvider: MediaPlayerProviderMock(),
                                      userIndicatorController: UserIndicatorControllerMock(),
@@ -60,7 +62,7 @@ final class WitlyMadeUpOpenChat {
         }
         let assistant = WitlyMadeUp.assistant(clientProxy: clientProxy)
         let ownSuggestions = WitlyRoomSuggestionsViewModel(roomID: chat.id,
-                                                           timelineController: timelineController,
+                                                           timelineController: ownTimelineController ?? timelineController,
                                                            apiClient: AGChatAPIClient(session: WitlySession()),
                                                            styleControlsStore: assistant.styleControls,
                                                            assistant: assistant)

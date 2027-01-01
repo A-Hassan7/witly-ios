@@ -423,12 +423,19 @@ struct WitlyBlockingTests {
         #expect(WitlyBlockPlace.alsoOnWhatsApp.text == "Also on WhatsApp")
         #expect(WitlyBlockPlace.onlyInWhatsApp.text == "Blocked in WhatsApp")
         #expect(WitlyBlockPlace.fromWitly(since: nil).text == "Blocked from Witly")
-        #expect(WitlyBlockPlace.fromWitly(since: StandInBridge.date).text.hasPrefix("Blocked from Witly on "))
+        let since = WitlyBlockPlace.fromWitly(since: StandInBridge.date).text
+        #expect(since.hasPrefix("Blocked from Witly on "))
+        // A line can end before the date, but not inside it.
+        #expect(since.split(separator: " ").count == 5, "\(since)")
+        #expect(since.contains("2026"))
         #expect(WitlyBlockPlace.unchecked(appName: "Instagram").text == "Couldn’t check Instagram")
         #expect(WitlyBlockWords.unchecked([]) == nil)
         #expect(WitlyBlockWords.unchecked(["WhatsApp"]) == "Couldn’t check WhatsApp")
         #expect(WitlyBlockWords.unchecked(["WhatsApp", "Instagram"]) == "Couldn’t check WhatsApp and Instagram")
         #expect(UntranslatedL10n.screenWitlySettingsBlockedUncheckedNote == "People blocked there may be missing here.")
+        #expect(WitlyBlockWords.uncheckedFoot([]) == nil)
+        #expect(WitlyBlockWords.uncheckedFoot(["Instagram"]) == "Couldn’t check Instagram.\nPeople blocked there may be missing here.")
+        #expect(WitlyBlockWords.uncheckedFoot(["WhatsApp", "Instagram"]) == "Couldn’t check WhatsApp and Instagram.\nPeople blocked there may be missing here.")
         #expect(WitlyBlockPlace.alsoOnWhatsApp.unblockNote == "They won’t be able to message or call you on WhatsApp.")
         
         let refused = WitlyBlockWords.onlyInWitly(isBlocked: true, appName: "Instagram")

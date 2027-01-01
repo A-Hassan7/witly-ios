@@ -91,11 +91,7 @@ struct WitlyMakingPillContainer: View {
             assistant.making.travel.add(travelPlace)
         }
         .onDisappear { isOnScreen = false }
-        .task {
-            if !store.hasLoaded {
-                await store.refresh()
-            }
-        }
+        .task { await store.loadIfNeeded() }
     }
     
     // MARK: - Private
