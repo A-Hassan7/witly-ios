@@ -519,7 +519,7 @@ class WitlyMadeUpBlockedInAppsScreen: WitlyMadeUpScreen {
     }
 }
 
-/// The same, where a question that has just opened takes no answer for eight seconds, for a UI test that taps twice.
+/// The same, where a question takes every tap for eight seconds, once it opens and once it was answered. For UI tests that tap twice.
 final class WitlyMadeUpBlockedInAppsSlowScreen: WitlyMadeUpBlockedInAppsScreen {
     override class var name: String {
         "blockedInAppsSlow"
