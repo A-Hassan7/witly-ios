@@ -13,6 +13,8 @@ final class WitlyMadeUpOpenChat {
     let suggestions: WitlyRoomSuggestionsViewModel
     let room: RoomScreenViewModel
     private let timeline: TimelineViewModel
+    private let timelineController: TimelineControllerMock
+    private let mediaProvider: MediaProviderMock?
     
     /// - Parameters:
     ///   - chat: Who it is with.
@@ -22,9 +24,11 @@ final class WitlyMadeUpOpenChat {
     ///   - typing: Who is typing, by what the line calls them.
     ///   - hasCall: Whether a call is running in it, which the user hasn't joined.
     ///   - suggestions: In place of the chat's own ideas, with the card for `composer` if it has one.
+    ///   - ownTimelineController: The app's own list of messages, in place of the mock with `items`. `show(_:)` doesn't reach it.
     init(_ chat: WitlyMadeUp.Chat, items: [RoomTimelineItemProtocol]? = nil, showsIdeaCard: Bool = WitlyRedesign.showsIdeaCard,
          hasMapKey: Bool = true, hasCall: Bool = false, typing: [String] = [],
-         composer: ComposerToolbarViewModel = .mock(), suggestions: WitlyRoomSuggestionsViewModel? = nil) {
+         composer: ComposerToolbarViewModel = .mock(), suggestions: WitlyRoomSuggestionsViewModel? = nil,
+         ownTimelineController: TimelineControllerProtocol? = nil) {
         self.composer = composer
         let roomProxy = chat.roomProxy
         (roomProxy.infoPublisher.value as? RoomInfoProxyMock)?.hasRoomCall = hasCall
@@ -39,9 +43,11 @@ final class WitlyMadeUpOpenChat {
         let userSession = UserSessionMock(.init(clientProxy: clientProxy, userSettings: userSettings))
         let timelineController = TimelineControllerMock(.init(roomProxy: roomProxy, timelineItems: items ?? chat.timelineItems,
                                                               paginationState: .init(backward: .endReached, forward: .endReached)))
+        self.timelineController = timelineController
+        mediaProvider = userSession.mediaProvider as? MediaProviderMock
         room = RoomScreenViewModel.mock(roomProxyMock: roomProxy, userSession: userSession)
         timeline = TimelineViewModel(roomProxy: roomProxy,
-                                     timelineController: timelineController,
+                                     timelineController: ownTimelineController ?? timelineController,
                                      userSession: userSession,
                                      mediaPlayerProvider: MediaPlayerProviderMock(),
                                      userIndicatorController: UserIndicatorControllerMock(),
@@ -56,7 +62,7 @@ final class WitlyMadeUpOpenChat {
         }
         let assistant = WitlyMadeUp.assistant(clientProxy: clientProxy)
         let ownSuggestions = WitlyRoomSuggestionsViewModel(roomID: chat.id,
-                                                           timelineController: timelineController,
+                                                           timelineController: ownTimelineController ?? timelineController,
                                                            apiClient: AGChatAPIClient(session: WitlySession()),
                                                            styleControlsStore: assistant.styleControls,
                                                            assistant: assistant)
@@ -76,6 +82,34 @@ final class WitlyMadeUpOpenChat {
                            composerToolbar: ComposerToolbar(context: self.composer.context),
                            witlySuggestionsViewModel: self.suggestions)
             }
+        }
+    }
+    
+    /// Adds a message at the end, or puts it in the place of the one that is the same message.
+    func show(_ item: RoomTimelineItemProtocol) {
+        var items = timelineController.timelineItems
+        if let index = items.firstIndex(where: { $0.id.uniqueID == item.id.uniqueID }) {
+            items[index] = item
+        } else {
+            items.append(item)
+        }
+        timelineController.timelineItems = items
+        timelineController.callbacks.send(.updatedTimelineItems(timelineItems: items, isSwitchingTimelines: false))
+    }
+    
+    /// Loads these pictures in place of the mock's own. `picture` gets the address, and gives nil for one that is gone.
+    func loadPictures(_ picture: @escaping (URL) -> UIImage?) {
+        mediaProvider?.imageFromSourceSizeClosure = { _, _ in nil }
+        mediaProvider?.loadImageRetryingOnReconnectionSizeClosure = { source, _ in
+            let image = picture(source.url)
+            return Task {
+                guard let image else { throw MediaProviderError.failedRetrievingImage }
+                return image
+            }
+        }
+        mediaProvider?.loadImageDataFromSourceClosure = { source in
+            guard let image = picture(source.url) else { return .failure(.failedRetrievingImage) }
+            return .success(WitlyMadeUp.gif([image, image]))
         }
     }
     

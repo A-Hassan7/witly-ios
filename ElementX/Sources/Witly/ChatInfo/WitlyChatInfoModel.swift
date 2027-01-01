@@ -27,6 +27,7 @@ enum WitlyChatInfoA11yIdentifiers {
     static let pins = "witly-chat_info-pins"
     static let security = "witly-chat_info-security"
     static let undo = "witly-chat_info-undo"
+    static let block = "witly-chat_info-block"
     /// Also on the page of a person.
     static let openApp = "witly-chat_info-open_app"
 }
@@ -65,6 +66,8 @@ final class WitlyChatInfoModel {
     /// The bridge's own accounts in the chat, which are nobody.
     private(set) var botCount = 0
     private(set) var photos = [WitlyChatPhoto]()
+    /// Whether a poll is among the messages of the chat that are loaded. No older ones are loaded for it.
+    private(set) var hasPoll = false
     /// Whether the server said, when "Security and privacy" last opened, if Witly is on.
     private var isSwitchConfirmed = false
     
@@ -92,10 +95,9 @@ final class WitlyChatInfoModel {
         platform != .unknown || botCount > 0
     }
     
-    /// Whether a poll that is made here arrives. The same rule is for "New poll" in the + menu (step 21 of the redesign).
-    /// Slack's bridge has no polls. Instagram's takes them only in groups, and only after its Android sign-in, which Witly doesn't use.
-    var takesPolls: Bool {
-        platform == .whatsapp || !isFromAnotherApp
+    /// Whether there is a row for the polls. In a chat from another app only once it has one.
+    var showsPolls: Bool {
+        !isFromAnotherApp || hasPoll
     }
     
     /// Who can read the chat, for "Security and privacy".
@@ -126,6 +128,7 @@ final class WitlyChatInfoModel {
                 self?.botCount = members.witlyBotCount
             }
             .store(in: &cancellables)
+        lookForPolls()
     }
     
     /// Whether "Security and privacy" has something that isn't on chat info itself, as "Witly in this chat" is. Else there is no row
@@ -171,6 +174,23 @@ final class WitlyChatInfoModel {
         state.witlyIsGroup && state.canSeeSecurityAndPrivacy && !isFromAnotherApp
     }
     
+    /// Whether "Group details" has something to change: what the user may change and the app has.
+    func canChangeDetails(_ state: RoomDetailsScreenViewState) -> Bool {
+        state.canEditBaseInfo && (state.canEditRoomName || state.canEditRoomTopic && platform.witlyHasTopics
+            || state.canEditRoomAvatar && platform.witlyHasGroupPictures)
+    }
+    
+    private func lookForPolls() {
+        let messages = roomProxy.timeline.timelineItemProvider
+        hasPoll = messages.itemProxies.contains(where: \.isWitlyPoll)
+        guard !hasPoll else { return }
+        messages.updatePublisher
+            .receive(on: DispatchQueue.main)
+            .first { items, _ in items.contains(where: \.isWitlyPoll) }
+            .sink { [weak self] _ in self?.hasPoll = true }
+            .store(in: &cancellables)
+    }
+    
     /// Only looks at the messages that are on the phone, and loads no older ones for it.
     func loadPhotos() async {
         guard canShowPhotos, photoTimeline == nil, !isLoadingPhotos else { return }
@@ -197,6 +217,13 @@ final class WitlyChatInfoModel {
             .sink { items, _ in show(items) }
             .store(in: &cancellables)
         show(timeline.timelineItemProvider.itemProxies)
+    }
+}
+
+private extension TimelineItemProxy {
+    nonisolated var isWitlyPoll: Bool {
+        guard case .event(let event) = self, case .msgLike(let message) = event.content, case .poll = message.kind else { return false }
+        return true
     }
 }
 

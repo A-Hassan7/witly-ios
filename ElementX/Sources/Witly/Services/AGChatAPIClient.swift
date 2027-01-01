@@ -38,6 +38,8 @@ nonisolated struct AGChatAPIError: Error, Sendable {
     var code: String?
     /// The price to agree to first, with the code `price_first`.
     var price: WitlyCreationPrice?
+    /// Today's free questions about Witly are used up (`detail.daily_limit`).
+    var helpLimit: WitlyHelpLimit?
 }
 
 // MARK: - Installation sessions (P0: per-device Matrix sessions)
@@ -158,12 +160,15 @@ nonisolated struct WitlyCreditsResponse: Sendable, Codable, Equatable {
     /// When the allowance was last refilled, and how often it is: "month" or "day".
     var lastResetAt: Date?
     var resetPeriod: String?
+    /// Whether this server answers questions about Witly itself, for free. An older one doesn't say.
+    var helpAnswers: Bool?
     
     enum CodingKeys: String, CodingKey {
         case tokensRemaining = "tokens_remaining"
         case tokensAllocated = "tokens_allocated"
         case lastResetAt = "last_reset_at"
         case resetPeriod = "reset_period"
+        case helpAnswers = "help_answers"
     }
 }
 
@@ -492,6 +497,18 @@ nonisolated struct AGChatAPIClient: Sendable {
         return statusCode == 204 ? nil : try Self.jsonDecoder.decode(IdeasResponse.self, from: data).streamKey
     }
     
+    /// Asks for an idea because the user opened the Make sheet for this kind and Witly had none ready. It uses none of their credits. Asked
+    /// again, the server gives the same look until there is a newer message. The answer is that of `postIdeas(repliesID:isRefresh:)`.
+    func postIdeas(roomID: String, kind: WitlyCreationKind) async throws -> String? {
+        do {
+            let (data, statusCode) = try await send("/ideas", method: "POST", body: ["room_id": roomID, "kind": kind.rawValue, "asked": true])
+            return statusCode == 204 ? nil : try Self.jsonDecoder.decode(IdeasResponse.self, from: data).streamKey
+        } catch let error as AGChatAPIError where error.status == 422 {
+            // A server that only looks beside replies.
+            return nil
+        }
+    }
+    
     /// The set of active prompts (+ the features/style-controls they expose). Used to render the
     /// Witly Settings tab's style controls from backend-owned metadata rather than a hardcoded roster.
     func getCatalog() async throws -> WitlyCatalogResponse {
@@ -566,6 +583,12 @@ nonisolated struct AGChatAPIClient: Sendable {
                                  timeout: timeout)
     }
     
+    /// Ends a login that the user left, and answers how the bridge is now: `CONNECTED` if the login finished just
+    /// before. Harmless for one that is over. A server from before this route answers `404`.
+    func cancelBridgeLogin(service: BridgeService, loginId: String) async throws -> BridgeStatusResponse {
+        try await request("/bridges/\(service.rawValue)/login/\(Self.pathComponent(loginId))/cancel", method: "POST", timeout: 15)
+    }
+    
     static func loginStepBody(stepId: String, stepType: String, txnId: String?, data: [String: String]) -> [String: Any] {
         var body: [String: Any] = ["step_id": stepId, "step_type": stepType, "data": data]
         if let txnId, !txnId.isEmpty {
@@ -579,7 +602,7 @@ nonisolated struct AGChatAPIClient: Sendable {
         value.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-._~"))) ?? ""
     }
     
-    /// The path as it may be logged: the login attempt ID in `/login/{id}/step` is never written out.
+    /// The path as it may be logged: the login attempt ID in `/login/{id}/step` and `/cancel` is never written out.
     static func redactedLogPath(_ path: String) -> String {
         var components = path.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
         if let index = components.firstIndex(of: "login"), index + 2 < components.count {
@@ -655,7 +678,8 @@ nonisolated struct AGChatAPIClient: Sendable {
             WitlyLog.warning(path.contains("/login")
                 ? "← \(http.statusCode) \(method) \(loggedPath)"
                 : "← \(http.statusCode) \(method) \(loggedPath): \(detail)")
-            throw AGChatAPIError(status: http.statusCode, detail: detail, code: extractCode(data), price: extractPrice(data))
+            throw AGChatAPIError(status: http.statusCode, detail: detail, code: extractCode(data), price: extractPrice(data),
+                                 helpLimit: extractHelpLimit(data))
         }
         
         return (data, http.statusCode)
@@ -700,6 +724,17 @@ nonisolated struct AGChatAPIClient: Sendable {
             let detail: WitlyCreationPrice
         }
         return try? JSONDecoder().decode(Refusal.self, from: data).detail
+    }
+    
+    private func extractHelpLimit(_ data: Data) -> WitlyHelpLimit? {
+        struct Refusal: Decodable {
+            struct Detail: Decodable {
+                let daily_limit: WitlyHelpLimit
+            }
+            
+            let detail: Detail
+        }
+        return try? Self.jsonDecoder.decode(Refusal.self, from: data).detail.daily_limit
     }
     
     private func extractDetail(_ data: Data, fallback: String) -> String {

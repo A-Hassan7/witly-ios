@@ -11,17 +11,20 @@ import Foundation
 enum ReportContentScreenViewModelAction: Equatable {
     case cancel
     case submitStarted
+    case witlyBlockedOnlyInWitly // WITLY SEAM (real block)
     case submitFinished
     case submitFailed(message: String)
 }
 
 struct ReportContentScreenViewState: BindableState {
+    var witlyBlockHint = L10n.screenReportContentBlockUserHint // WITLY SEAM (real block)
     var bindings: ReportContentScreenViewStateBindings
 }
 
 struct ReportContentScreenViewStateBindings {
     var reasonText: String
     var ignoreUser: Bool
+    var witlyAlert: AlertInfo<String>? // WITLY SEAM (real block)
 }
 
 enum ReportContentScreenViewAction {

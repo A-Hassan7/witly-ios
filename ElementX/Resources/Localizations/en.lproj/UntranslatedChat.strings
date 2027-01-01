@@ -196,6 +196,8 @@
 "screen_witly_roles_edit_details" = "Edit group details";
 "screen_witly_details_change_picture" = "Change picture";
 "screen_witly_details_add_topic" = "Add topic";
+/* For a group from WhatsApp or Instagram, which calls the topic a description. */
+"screen_witly_details_add_description" = "Add description";
 "screen_witly_details_foot" = "Changes may also appear in %1$@.";
 "screen_witly_join_requests_empty_title" = "No requests";
 "screen_witly_join_requests_empty_message" = "Requests to join this Witly group appear here.";

@@ -282,6 +282,29 @@ struct WitlyGroupTests {
         // Also once the bridge has learned the name.
         #expect(!WitlyNamelessPicture.stands(for: "Priya", of: nameless, showsLook: true))
         #expect(!WitlyNamelessPicture.stands(for: nil, of: nameless, showsLook: true))
+        // Somebody on Matrix who asks to join.
+        #expect(WitlyNamelessPicture.stands(for: "Unknown person", of: "@omar:example.com", showsLook: true))
+        #expect(!WitlyNamelessPicture.stands(for: "Unknown person", of: "!chat:example.com", showsLook: true))
+    }
+    
+    @Test("A picture goes by the name beside it where people are invited, and today's app keeps its own")
+    func pictureOfTheInvited() {
+        let number = UserProfile(userID: "@whatsapp_447700900142:example.com")
+        #expect(number.witlyPictureName(isNewLook: true) == number.witlyName)
+        #expect(number.witlyPictureName(isNewLook: false) == nil)
+        #expect(UserProfile(userID: "@ines:example.com").witlyPictureName(isNewLook: true) == nil, "The letter of the address that shows")
+        
+        let request = KnockRequestInfo(displayName: nil, avatarURL: nil, userID: "@omar:example.com", reason: nil, eventID: "1")
+        #expect(request.witlyPictureName(isNewLook: true) == "Unknown person")
+        #expect(request.witlyPictureName(isNewLook: false) == nil)
+    }
+    
+    @Test("An address in a chip has places where a line can end without a hyphen, and none of them shows")
+    func addressInAChip() {
+        let chip = SelectedItemsCarousel.Item.witlyLines(of: "@priyanka-from-the-choir:example.com")
+        #expect(chip != "@priyanka-from-the-choir:example.com")
+        #expect(chip.replacingOccurrences(of: "\u{200B}", with: "") == "@priyanka-from-the-choir:example.com")
+        #expect(chip.split(separator: "\u{200B}").allSatisfy { $0.count <= 8 })
     }
     
     @Test("Somebody who chose the name \"Unknown user\" keeps the letter, and so does a chat whose own ID is all there is", arguments: [
@@ -367,6 +390,17 @@ struct WitlyGroupTests {
         #expect(chosen(user)?.title == shownName)
         #expect(chosen(user)?.witlyID == nil)
         #expect(question(user).witlyPerson == shownName)
+    }
+    
+    @Test("The made-up page for inviting people shows no ID, as a user has only people from other apps there")
+    func madeUpInvitePeople() {
+        let users = WitlyMadeUpGroup.suggested
+        #expect(users.map { UserProfileListRow(user: $0, membership: nil, mediaProvider: nil, kind: .label).title }
+            == ["Priya", "+44 7700 900142", "Unknown person", "Robin Vale", "Ines"])
+        for user in users {
+            #expect(UserProfileListRow(user: user, membership: nil, mediaProvider: nil, kind: .label).subtitle == nil)
+            #expect(chosen(user)?.witlyID == nil)
+        }
     }
     
     @Test("Where people are invited, those on Matrix keep their ID")
@@ -487,6 +521,15 @@ struct WitlyGroupTests {
         #expect(WitlyPlatformIdentity.whatsapp.witlyHasGroupPictures && WitlyPlatformIdentity.whatsapp.witlyHasTopics)
         #expect(WitlyPlatformIdentity.instagram.witlyHasGroupPictures && !WitlyPlatformIdentity.instagram.witlyHasTopics)
         #expect(!WitlyPlatformIdentity.slack.witlyHasGroupPictures && WitlyPlatformIdentity.slack.witlyHasTopics)
+    }
+    
+    @Test("WhatsApp and Instagram call the topic of a group a description", arguments: [
+        (.whatsapp, "Description", "Add description"), (.instagram, "Description", "Add description"),
+        (.slack, "Topic", "Add topic"), (.unknown, "Topic", "Add topic")
+    ] as [(WitlyPlatformIdentity, String, String)])
+    func topicPerApp(platform: WitlyPlatformIdentity, title: String, hint: String) {
+        #expect(platform.witlyTopicTitle == title)
+        #expect(platform.witlyTopicHint == hint)
     }
     
     @Test("A name that takes several lines has no new line in it: Return changes nothing, and in a pasted text it becomes a space", arguments: [

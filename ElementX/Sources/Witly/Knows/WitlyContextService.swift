@@ -32,6 +32,14 @@ nonisolated struct WitlyContextSections: Equatable, Sendable {
     var sections: [String: [WitlyContextLine]] = [:]
 }
 
+/// What Witly worked out about all chats. It knows nothing about a chat that is in neither.
+nonisolated struct WitlyContextBriefs: Equatable, Sendable {
+    var briefs: [String: WitlyContextSections] = [:]
+    /// Witly knows something about these too, but it isn't in this answer, as when it couldn't be checked in time.
+    /// Each has to be asked for by itself.
+    var notIncluded: Set<String> = []
+}
+
 /// What a Forget would take with it, as the backend says before it does anything.
 nonisolated struct WitlyForgetCheck: Equatable, Sendable, Decodable {
     struct Line: Equatable, Sendable, Decodable {
@@ -82,6 +90,8 @@ nonisolated protocol WitlyContextServiceProtocol: Sendable {
     func save(_ note: WitlyContextNote) async throws
     /// What Witly worked out about a chat. Empty when that is nothing.
     func brief(roomID: String) async throws -> WitlyContextSections
+    /// The same for all chats in one answer. Nil when the server is from before it could do that.
+    func allBriefs() async throws -> WitlyContextBriefs?
     /// What Witly worked out about the user. Empty when that is nothing.
     func summary() async throws -> WitlyContextSections
     /// A draft of a note, written from what Witly knows. It isn't saved. Fails with 409 when that is too little.
@@ -134,11 +144,17 @@ nonisolated struct WitlyContextService: WitlyContextServiceProtocol {
         try await emptyIfMissing {
             let path = "/context/brief?room_id=\(AGChatAPIClient.pathComponent(roomID))"
             let response: BriefResponse = try await apiClient.request(path, method: "GET")
-            return .init(sections: response.brief.sections.mapValues { $0.map { line in
-                var result = line.line { .init(roomID: roomID, eventID: $0) }
-                result.memoryID = line.id
-                return result
-            } })
+            return response.brief.lines(ofRoom: roomID)
+        }
+    }
+    
+    func allBriefs() async throws -> WitlyContextBriefs? {
+        do {
+            let response: BriefsResponse = try await apiClient.request("/context/briefs", method: "GET")
+            return .init(briefs: .init(response.briefs.map { ($0.roomID, $0.brief.lines(ofRoom: $0.roomID)) }) { first, _ in first },
+                         notIncluded: Set(response.notIncluded))
+        } catch let error as AGChatAPIError where error.status == 404 {
+            return nil
         }
     }
     
@@ -260,6 +276,26 @@ private nonisolated struct BriefResponse: Decodable {
     let brief: SectionsResponse<String>
 }
 
+private nonisolated struct BriefsResponse: Decodable {
+    struct Chat: Decodable {
+        let roomID: String
+        let brief: SectionsResponse<String>
+        
+        enum CodingKeys: String, CodingKey {
+            case brief
+            case roomID = "room_id"
+        }
+    }
+    
+    let briefs: [Chat]
+    let notIncluded: [String]
+    
+    enum CodingKeys: String, CodingKey {
+        case briefs
+        case notIncluded = "not_included"
+    }
+}
+
 private nonisolated struct SummaryResponse: Decodable {
     let summary: SectionsResponse<RoomAndEvent>
 }
@@ -299,4 +335,15 @@ private nonisolated struct SectionsResponse<Source: Decodable>: Decodable {
     }
     
     let sections: [String: [Line]]
+}
+
+private nonisolated extension SectionsResponse<String> {
+    /// The lines of one chat, which can be forgotten one by one when they have an `id`.
+    func lines(ofRoom roomID: String) -> WitlyContextSections {
+        .init(sections: sections.mapValues { $0.map { line in
+            var result = line.line { .init(roomID: roomID, eventID: $0) }
+            result.memoryID = line.id
+            return result
+        } })
+    }
 }

@@ -63,6 +63,11 @@ class WitlyMadeUpInboxScreen: WitlyMadeUpScreen {
         false
     }
     
+    /// Whether the import from WhatsApp waits for the phone.
+    var phoneWait: WitlyPhoneWait {
+        WitlyMadeUp.phoneWait(.none)
+    }
+    
     /// Whether Witly can take reports.
     var canReport: Bool {
         true
@@ -96,7 +101,7 @@ class WitlyMadeUpInboxScreen: WitlyMadeUpScreen {
         AnyView(WitlyMadeUpInboxView(chats: chats, waiting: waiting, waitingLater: waitingLater, listsWaiting: listsWaiting, selection: selection,
                                      opensAppsMenu: opensAppsMenu, showsEndOfFilters: showsEndOfFilters, hasAllChats: hasAllChats,
                                      search: search, isOffline: isOffline, canReport: canReport, opened: opened, actionsProxy: actionsProxy,
-                                     emptyInbox: .init(service: AGChatAPIClient(session: WitlySession())))
+                                     emptyInbox: .init(service: AGChatAPIClient(session: WitlySession())), phoneWait: phoneWait)
                 .background { WitlyMadeUpScroll(offset: scrolledBy) }
                 .frame(width: width))
     }
@@ -133,6 +138,23 @@ final class WitlyMadeUpInboxGroupsScreen: WitlyMadeUpInboxScreen {
     
     override var selection: WitlyInboxSelection {
         .init(filters: [.rooms], app: .whatsapp)
+    }
+}
+
+/// Drafts in a chat with new messages, in a muted one and in one that was read. The last is longer than its two lines.
+final class WitlyMadeUpInboxDraftsScreen: WitlyMadeUpInboxScreen {
+    override static var name: String {
+        "inbox_drafts"
+    }
+    
+    override var chats: [WitlyMadeUp.Chat] {
+        let drafts = ["Priya": "i’ll tell him if you", "Flat 4 (no drama)": "it was me, sorry",
+                      "Mum": "actually, can we make it nine? The meeting is running late and I still have to pick up the cake on the way home"]
+        return super.chats.map { chat in
+            var chat = chat
+            chat.draft = drafts[chat.name]
+            return chat
+        }
     }
 }
 
@@ -690,6 +712,95 @@ final class WitlyMadeUpInboxNewAppBringingInScreen: WitlyMadeUpInboxNewAppScreen
     }
 }
 
+// MARK: - Waiting for the phone
+
+/// Chats are being brought in from WhatsApp, and the phone has stopped sending them.
+class WitlyMadeUpInboxPhoneScreen: WitlyMadeUpInboxScreen {
+    override class var name: String {
+        "inbox_waiting_for_phone"
+    }
+    
+    override var bridges: KeyValuePairs<WitlyPlatform, WitlyMadeUp.Bridge> {
+        [.whatsapp: .bringingIn, .instagram: .connected]
+    }
+    
+    override var phoneWait: WitlyPhoneWait {
+        WitlyMadeUp.phoneWait(.always)
+    }
+}
+
+/// The phone goes on after some seconds.
+final class WitlyMadeUpInboxPhoneGoesOnScreen: WitlyMadeUpInboxPhoneScreen {
+    override class var name: String {
+        "inbox_waiting_for_phone_goes"
+    }
+    
+    override var phoneWait: WitlyPhoneWait {
+        WitlyMadeUp.phoneWait(.atFirst)
+    }
+}
+
+final class WitlyMadeUpInboxPhoneOfflineScreen: WitlyMadeUpInboxPhoneScreen {
+    override class var name: String {
+        "inbox_waiting_for_phone_offline"
+    }
+    
+    override var isOffline: Bool {
+        true
+    }
+}
+
+/// Chats are being caught up on for some seconds, as Element's "Syncing" says over the app.
+final class WitlyMadeUpInboxPhoneSyncingScreen: WitlyMadeUpInboxPhoneScreen {
+    override class var name: String {
+        "inbox_waiting_for_phone_syncing"
+    }
+    
+    override var phoneWait: WitlyPhoneWait {
+        WitlyMadeUp.phoneWait(.always, isSyncingAtFirst: true)
+    }
+}
+
+/// WhatsApp is chosen, and none of its chats is there yet.
+final class WitlyMadeUpInboxPhoneAppScreen: WitlyMadeUpInboxPhoneScreen {
+    override class var name: String {
+        "inbox_waiting_for_phone_app"
+    }
+    
+    override var chats: [WitlyMadeUp.Chat] {
+        super.chats.filter { $0.platform != .whatsapp }
+    }
+    
+    override var selection: WitlyInboxSelection {
+        .init(app: .whatsapp)
+    }
+}
+
+/// Without any chat. The server already calls WhatsApp connected, as it only estimates how long an import takes.
+class WitlyMadeUpInboxEmptyPhoneScreen: WitlyMadeUpInboxPhoneScreen {
+    override class var name: String {
+        "inbox_empty_waiting_for_phone"
+    }
+    
+    override var chats: [WitlyMadeUp.Chat] {
+        []
+    }
+    
+    override var bridges: KeyValuePairs<WitlyPlatform, WitlyMadeUp.Bridge> {
+        [.whatsapp: .connected]
+    }
+}
+
+final class WitlyMadeUpInboxEmptyPhoneOfflineScreen: WitlyMadeUpInboxEmptyPhoneScreen {
+    override class var name: String {
+        "inbox_empty_waiting_for_phone_offline"
+    }
+    
+    override var isOffline: Bool {
+        true
+    }
+}
+
 // MARK: - Swipe and hold
 
 class WitlyMadeUpInboxSwipedScreen: WitlyMadeUpInboxScreen {
@@ -867,13 +978,16 @@ private struct WitlyMadeUpInboxView: View {
     private let canReport: Bool
     private let opened: WitlyInboxOpened?
     @State private var chatActions: WitlyChatActions
+    @State private var drafts: WitlyDrafts
     private let isOfflineUpdates: AnyPublisher<Bool, Never>
     @State private var emptyInbox: WitlyEmptyInbox
+    @State private var phoneWait: WitlyPhoneWait
     @State private var bar: WitlyMadeUpInboxBar?
     
     init(chats: [WitlyMadeUp.Chat], waiting: [RoomSummary] = [], waitingLater: [RoomSummary]? = nil, listsWaiting: Bool = true,
          selection: WitlyInboxSelection = .init(), opensAppsMenu: Bool = false, showsEndOfFilters: Bool = false, hasAllChats: Bool = true, search: String = "", isOffline: Bool = false, canReport: Bool = true, opened: WitlyInboxOpened? = nil,
-         actionsProxy: ClientProxyMock = WitlyMadeUp.clientProxy, emptyInbox: WitlyEmptyInbox = .inert()) {
+         actionsProxy: ClientProxyMock = WitlyMadeUp.clientProxy, emptyInbox: WitlyEmptyInbox = .inert(),
+         phoneWait: WitlyPhoneWait = WitlyMadeUp.phoneWait(.none)) {
         let summaries = waiting + chats.map(\.summary)
         index = hasAllChats ? WitlyMadeUp.platformIndex(summaries) : .inert()
         self.opensAppsMenu = opensAppsMenu
@@ -884,11 +998,13 @@ private struct WitlyMadeUpInboxView: View {
         _chatActions = .init(initialValue: .init(clientProxy: actionsProxy))
         isOfflineUpdates = Just(isOffline).eraseToAnyPublisher()
         _emptyInbox = .init(initialValue: emptyInbox)
+        _phoneWait = .init(initialValue: phoneWait)
         
         let clientProxy = WitlyMadeUp.clientProxy
         clientProxy.roomSummaryProvider = WitlyMadeUp.roomList(listsWaiting ? summaries : chats.map(\.summary))
         clientProxy.staticRoomSummaryProvider = WitlyMadeUp.roomList(summaries)
         clientProxy.platformIndex = index
+        _drafts = .init(initialValue: .init(of: clientProxy.roomSummaryProvider))
         appsWithChats = clientProxy.witlyAppsWithChats
         listUpdates = clientProxy.roomSummaryProvider.witlyListUpdates
         requests = WitlyMadeUp.requests(in: summaries, later: waitingLater.map { $0 + chats.map(\.summary) })
@@ -935,6 +1051,8 @@ private struct WitlyMadeUpInboxView: View {
                              requests: requests,
                              emptyInbox: emptyInbox,
                              chatActions: chatActions,
+                             phoneWait: phoneWait,
+                             drafts: drafts,
                              isOfflineUpdates: isOfflineUpdates,
                              hasSearchField: !search.isEmpty || !WitlyRedesign.hasSearchTab,
                              opensAppsMenu: opensAppsMenu,

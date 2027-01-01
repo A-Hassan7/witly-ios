@@ -34,10 +34,18 @@ struct WitlyMakeSheet: View {
     let onMade: (WitlyCreation) -> Void
     /// Those that Witly has for the chat now. `ideas` are the ones on the sheet.
     private let latestIdeas: [WitlyIdea]
+    /// The one of `latestIdeas` that an untouched, empty sheet is filled in with when it comes.
+    private let lateIdea: WitlyIdea?
+    /// Witly looks for an idea now, as it had none when the sheet was opened.
+    private let isLooking: Bool
     
     @State private var form: WitlyMakeForm
     @State private var ideas: WitlyMakeSheetIdeas
+    /// The words of `lateIdea` were just filled in, and fade in from here.
+    @State private var isTextComing = false
+    @State private var hasSaidLooking = false
     @State private var finger = WitlyFinger()
+    @State private var keyboard = WitlyKeyboardWatch()
     @State private var openedAt = Date.now
     @State private var page: Page
     @State private var photos: WitlyMakePhotos
@@ -46,29 +54,38 @@ struct WitlyMakeSheet: View {
     @State private var showsPhotoUse = false
     @State private var openedMaking: WitlyMakePage.Start?
     @State private var showsPopular = false
-    @State private var height: CGFloat = 498
+    @State private var height = WitlyMakeSheet.startHeight(in: .current)
     @State private var room = WitlyMakeRoom.current
+    @State private var pillStart = WitlyPillStart()
     @FocusState private var focus: WitlyMakeKind.Box.Field?
     @AccessibilityFocusState private var isTickFocused: Bool
     @Environment(\.dismiss) private var dismiss
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.witlyAccent) private var accent
     
     /// - Parameters:
     ///   - draft: what is filled in already.
     ///   - chosenIdea: one of `ideas` that is filled in as if it was tapped. If it turns out to be gone the sheet stays, unlike with the idea of a draft.
+    ///   - lateIdea: one of `ideas` that comes while the sheet is open, and is filled in if nothing was tapped or typed by then. Nil where a
+    ///     late idea only takes the place of a picture.
+    ///   - isLooking: Witly looks for an idea for this sheet, and the first picture without one says so.
     ///   - ideas: those that Witly has for this chat, the best first. Without them the first two pictures are the same for everybody.
-    init(assistant: WitlyAssistant, draft: WitlyCreationDraft, chosenIdea: WitlyIdea? = nil, ideas: [WitlyIdea] = [],
+    init(assistant: WitlyAssistant, draft: WitlyCreationDraft, chosenIdea: WitlyIdea? = nil, lateIdea: WitlyIdea? = nil, isLooking: Bool = false,
+         ideas: [WitlyIdea] = [],
          onIdeaGone: @escaping () -> Void = { }, onIdeaOver: @escaping (WitlyIdea.ID) -> Void = { _ in },
          onMade: @escaping (WitlyCreation) -> Void) {
         let form = WitlyMakeForm(draft: draft, store: assistant.creations, credits: assistant.credits)
         if let chosenIdea {
             form.fillIn(chosenIdea)
         }
-        self.init(assistant: assistant, form: form, ideas: ideas,
+        self.init(assistant: assistant, form: form, lateIdea: lateIdea, isLooking: isLooking, ideas: ideas,
                   onIdeaGone: onIdeaGone, onIdeaOver: onIdeaOver, onMade: onMade)
     }
     
-    init(assistant: WitlyAssistant, form: WitlyMakeForm, ideas: [WitlyIdea] = [], quote: String? = nil, author: WitlyMakeAuthor? = nil,
+    init(assistant: WitlyAssistant, form: WitlyMakeForm, lateIdea: WitlyIdea? = nil, isLooking: Bool = false, ideas: [WitlyIdea] = [], quote: String? = nil,
+         author: WitlyMakeAuthor? = nil,
          page: Page = .form, isKindMenuOpen: Bool = false, library: WitlyPhotoLibraryProtocol = WitlyPhotoLibrary(),
          onIdeaGone: @escaping () -> Void = { }, onIdeaOver: @escaping (WitlyIdea.ID) -> Void = { _ in },
          onMade: @escaping (WitlyCreation) -> Void) {
@@ -79,11 +96,23 @@ struct WitlyMakeSheet: View {
         self.onIdeaOver = onIdeaOver
         self.onMade = onMade
         latestIdeas = ideas
+        self.lateIdea = lateIdea
+        self.isLooking = isLooking
         _form = State(initialValue: form)
-        _ideas = State(initialValue: .init(ideas))
+        _ideas = State(initialValue: .init(ideas, isLooking: isLooking))
         _page = State(initialValue: page)
         _photos = State(initialValue: .init(library: library))
         _isKindMenuOpen = State(initialValue: isKindMenuOpen)
+    }
+    
+    /// That of an empty meme with the usual text size, until the page is measured.
+    static func startHeight(in room: WitlyMakeRoom) -> CGFloat {
+        497 - room.bottomInset
+    }
+    
+    /// That it needs all of the height is known before anything is measured, so it asks for that from the start.
+    private var askedHeight: CGFloat {
+        room.isShort || WitlyMakeRoom.scrollsWhole(dynamicTypeSize, verticalSizeClass) ? .infinity : height
     }
     
     var body: some View {
@@ -91,7 +120,7 @@ struct WitlyMakeSheet: View {
             .environment(\.witlyMakeRoom, room)
             .background(WitlyTokens.input.ignoresSafeArea())
             // On its side the iPhone has no room for a low one, and the × shows at once.
-            .witlySheetHeight(height, standsLowOnItsSide: false)
+            .witlySheetHeight(askedHeight, standsLowOnItsSide: false, isChecked: true)
             // It has a × instead.
             .presentationDragIndicator(.hidden)
             .presentationCornerRadius(WitlyTokens.Make.corner)
@@ -112,11 +141,19 @@ struct WitlyMakeSheet: View {
             .onAppear {
                 countShownIdeas()
                 form.sheetCameUp()
+                if ideas.isLooking, !hasSaidLooking {
+                    hasSaidLooking = true
+                    announce(UntranslatedL10n.screenWitlyCreateSheetLookingSpoken)
+                }
             }
             .onChange(of: form.isIdeaGone) { _, isGone in
                 if isGone {
+                    // Before the wait, as the user can swipe the sheet away during it.
                     onIdeaGone()
-                    dismiss()
+                    Task {
+                        await keyboard.gone()
+                        dismiss()
+                    }
                 }
             }
             .onChange(of: form.goneIdeas) { old, new in
@@ -159,6 +196,7 @@ struct WitlyMakeSheet: View {
             }
         }
         .background { WitlyFingerMoveWatch(finger: finger).allowsHitTesting(false).accessibilityHidden(true) }
+        .witlyWatchesKeyboard(keyboard)
         .onAppear { finger.onTouch = { [weak ideas = ideas] in ideas?.settle() } }
         // For VoiceOver and a keyboard, which need no finger.
         .onChange(of: isInUse, initial: true) { _, isInUse in
@@ -166,10 +204,10 @@ struct WitlyMakeSheet: View {
                 ideas.settle()
             }
         }
-        .onChange(of: latestIdeas) { _, latest in
-            withAnimation(reduceMotion ? nil : WitlyTokens.Make.ideasCome) { ideas.take(latest) }
-            countShownIdeas()
-        }
+        .onChange(of: latestIdeas) { ideasCame() }
+        .onChange(of: lateIdea) { ideasCame() }
+        .onChange(of: isLooking) { ideasCame() }
+        .onChange(of: isTextComing) { isTextComing = false }
     }
     
     private var starts: [WitlyMakeIdea] {
@@ -183,7 +221,7 @@ struct WitlyMakeSheet: View {
     }
     
     private func formPage(_ kind: WitlyMakeKind) -> some View {
-        WitlyMakeFrame(isEditing: focus != nil) { height = $0 } head: {
+        WitlyMakeFrame(isEditing: focus != nil, hasKeyboard: keyboard.isOnScreen) { height = $0 } head: {
             WitlyMakeHead(onDone: focus == nil ? nil : { focus = nil }, onClose: close) {
                 if form.offeredKinds.count > 1 {
                     WitlyMakeKindTitle(kind: kind, isOpen: isKindMenuOpen) { isKindMenuOpen.toggle() }
@@ -200,12 +238,13 @@ struct WitlyMakeSheet: View {
                 }
                 if focus == nil {
                     // The keyboard leaves no room for them.
-                    WitlyMakeTiles(ideas: starts, isChosen: form.isChosen, onChoose: choose,
+                    WitlyMakeTiles(ideas: starts, waitingPlace: ideas.waitingPlace, hasTwoLines: ideas.hasLooked, isChosen: form.isChosen, onChoose: choose,
                                    onPopular: assistant.popular.isAvailable ? { showsPopular = true } : nil, isLocked: form.isLocked)
                         .padding(.top, 16)
                         .padding(.bottom, room.isShort ? 0 : 8)
                 }
-                WitlyMakeNote(form: form, kind: kind, focus: $focus, onAddPhoto: { isPickerPresented = true }, onOptions: { show(.options) })
+                WitlyMakeNote(form: form, kind: kind, isTextComing: isTextComing, isWaiting: ideas.isLooking && !ideas.isSettled, focus: $focus,
+                              onAddPhoto: { isPickerPresented = true }, onOptions: { show(.options) })
                     .padding(.top, focus == nil || quote != nil ? 16 : 10)
                 if !form.usedPhotos.isEmpty {
                     WitlyMakePhotoTick(form: form)
@@ -230,7 +269,7 @@ struct WitlyMakeSheet: View {
         } foot: {
             WitlyMakeFoot(form: form, kind: kind, onTap: { focus = nil }, onGap: go, onMake: make, onFindOut: findOut,
                           onBill: { show(.bill) }, onCredits: showCredits, onMaking: showMaking,
-                          onPhotoUse: { showsPhotoUse = true })
+                          onPhotoUse: { showsPhotoUse = true }, pillStart: pillStart)
         }
         .overlay {
             if isKindMenuOpen {
@@ -257,6 +296,22 @@ struct WitlyMakeSheet: View {
             }
             .padding(.top, 16)
         } foot: { }
+    }
+    
+    /// Takes them in, and fills the best one in if nobody has begun with anything here.
+    private func ideasCame() {
+        var isFilledIn = false
+        withAnimation(reduceMotion ? nil : WitlyTokens.Make.ideasCome) {
+            ideas.take(latestIdeas, isLooking: isLooking)
+            if let lateIdea, !ideas.isSettled, starts.contains(.witly(lateIdea)) {
+                isFilledIn = form.fillInLate(lateIdea)
+            }
+        }
+        countShownIdeas()
+        if isFilledIn {
+            isTextComing = !reduceMotion
+            announce(UntranslatedL10n.screenWitlyCreateSheetIdeaFilledIn)
+        }
     }
     
     // MARK: - What a tap does
@@ -307,28 +362,43 @@ struct WitlyMakeSheet: View {
     private func close() {
         Task {
             if await form.cancel() {
+                // "Done" may have been tapped just before.
+                await keyboard.gone()
                 dismiss()
             }
         }
     }
     
     private func make() {
-        close { await form.make() }
+        close(with: form.startMaking())
     }
     
     private func findOut() {
-        close { await form.findLostOrder() }
+        close(with: form.startFindingLostOrder())
     }
     
-    /// Once there is something.
-    private func close(with creation: @escaping () async -> WitlyCreation?) {
+    /// Once there is something. Nil if nothing was started.
+    private func close(with creation: Task<WitlyCreation?, Never>?) {
+        guard let creation else { return }
+        let travel = assistant.making.travel
+        let pillPlace = travel.expect(from: pillStart, roomID: form.scope.roomID, reduceMotion: reduceMotion)
         Task {
-            guard let creation = await creation() else { return }
+            guard let creation = await creation.value else {
+                if let pillPlace {
+                    travel.giveUp(pillPlace)
+                }
+                return
+            }
             if let idea = form.idea {
                 onIdeaOver(idea.id)
             }
+            // The answer can be there before the keyboard has gone.
+            await keyboard.gone()
             onMade(creation)
             dismiss()
+            if let pillPlace {
+                travel.go(from: pillStart, to: pillPlace, pill: WitlyTravellingPill(assistant: assistant, accent: accent))
+            }
         }
     }
     
@@ -362,10 +432,25 @@ struct WitlyMakeSheet: View {
     }
 }
 
+/// Gone at once, and back softly.
+private struct WitlyMakeTextFade: ViewModifier {
+    let isTextComing: Bool
+    
+    func body(content: Content) -> some View {
+        content
+            .opacity(isTextComing ? 0 : 1)
+            .animation(isTextComing ? nil : WitlyTokens.Make.ideasCome, value: isTextComing)
+    }
+}
+
 /// The one place to write in: the scene, and below it the words on a meme, or the photo and the shape.
 private struct WitlyMakeNote: View {
     @Bindable var form: WitlyMakeForm
     let kind: WitlyMakeKind
+    /// For a moment, when Witly fills it in. Then the words fade in.
+    let isTextComing: Bool
+    /// An idea that comes now will be filled in.
+    let isWaiting: Bool
     let focus: FocusState<WitlyMakeKind.Box.Field?>.Binding
     let onAddPhoto: () -> Void
     let onOptions: () -> Void
@@ -404,28 +489,36 @@ private struct WitlyMakeNote: View {
                     .allowsHitTesting(false)
             }
         }
-        .disabled(form.isLocked)
+        // Not before the field has given up the keyboard, as iOS may still put a correction in.
+        .disabled(form.isLocked && !isTyping)
     }
     
     // MARK: - Private
     
     private func scene(_ box: WitlyMakeKind.Box) -> some View {
-        TextField(text: $form.content.prompt, prompt: placeholder(scenePlaceholder), axis: .vertical) { }
+        TextField(text: $form.content.prompt,
+                  prompt: isWaiting ? nil : placeholder(UntranslatedL10n.screenWitlyCreateSheetDescribePlaceholder(kind.name.lowercased())), axis: .vertical) { }
             .font(WitlyTokens.Fonts.bodyStrong)
             .foregroundStyle(WitlyTokens.ink)
             .witlyMakeLines(2, upTo: 2)
+            .modifier(WitlyMakeTextFade(isTextComing: isTextComing))
             .focused(focus, equals: .prompt)
-            .accessibilityLabel(kind.id == .meme ? UntranslatedL10n.screenWitlyCreateSheetScene : UntranslatedL10n.screenWitlyCreateSheetDescribe(kind.name.lowercased()))
+            .accessibilityLabel(UntranslatedL10n.screenWitlyCreateSheetDescribe(kind.name.lowercased()))
             .accessibilityIdentifier("witly-make-prompt")
             .frame(maxWidth: .infinity, minHeight: 48, alignment: .topLeading)
+            .background(alignment: .topLeading) {
+                if isWaiting, form.content.prompt.isEmpty {
+                    // The field's own placeholder stays on one line, and this one needs two.
+                    placeholder(UntranslatedL10n.screenWitlyCreateSheetDescribeOrWait(kind.name.lowercased()))
+                        .font(WitlyTokens.Fonts.bodyStrong)
+                        .lineLimit(2)
+                        .accessibilityHidden(true)
+                }
+            }
             .contentShape(.rect)
             .onTapGesture { focus.wrappedValue = .prompt }
             .overlay(alignment: .bottomTrailing) { counter(box) }
             .witlyKeepsAboveKeyboard(text: form.content.prompt, isFocused: focus.wrappedValue == .prompt)
-    }
-    
-    private var scenePlaceholder: String {
-        kind.id == .meme ? UntranslatedL10n.screenWitlyCreateSheetScenePlaceholder : UntranslatedL10n.screenWitlyCreateSheetDescribePlaceholder(kind.name.lowercased())
     }
     
     private func placeholder(_ text: String) -> Text {
@@ -445,6 +538,7 @@ private struct WitlyMakeNote: View {
             TextField("", text: $form.content.lettering, axis: .vertical)
                 .foregroundStyle(WitlyTokens.ink)
                 .witlyMakeLines(1)
+                .modifier(WitlyMakeTextFade(isTextComing: isTextComing))
                 .focused(focus, equals: .lettering)
                 .submitLabel(.done)
                 // The model chooses where lines break, so the return key ends typing.

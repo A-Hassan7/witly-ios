@@ -395,9 +395,9 @@ struct WitlyChatInfoScreen: View {
     private var moreRows: some View {
         let hasImagePacks = state.hasImagePacks && model.canChangeAccess(state)
         let hasSecurity = model.hasSecurity(state)
-        if model.takesPolls || hasImagePacks || hasSecurity {
+        if model.showsPolls || hasImagePacks || hasSecurity {
             WitlyBoardGroup {
-                if model.takesPolls {
+                if model.showsPolls {
                     row(\.polls, L10n.screenPollsHistoryTitle, .processTapPolls)
                         .accessibilityIdentifier(A11yIdentifiers.roomDetailsScreen.pollsHistory)
                 }
@@ -425,7 +425,7 @@ struct WitlyChatInfoScreen: View {
             WitlyBoardGroup(title: UntranslatedL10n.screenWitlyChatInfoGroup) {
                 pageRow(\.user, L10n.commonPeople, value: peopleCount, .processTapPeople)
                     .accessibilityIdentifier(A11yIdentifiers.roomDetailsScreen.people)
-                if state.canEditBaseInfo {
+                if model.canChangeDetails(state) {
                     row(\.edit, UntranslatedL10n.screenWitlyChatInfoGroupDetails, .processTapEdit)
                 }
                 if state.canEditRolesOrPermissions {
@@ -439,7 +439,7 @@ struct WitlyChatInfoScreen: View {
         }
     }
     
-    /// Report, block and leave. Steps 25 and 26 of the redesign change them.
+    /// Report, block and leave. Step 25 of the redesign changes them.
     private var lastRows: some View {
         WitlyBoardGroup {
             if state.reportRoomEnabled {
@@ -447,9 +447,11 @@ struct WitlyChatInfoScreen: View {
                           isDanger: false, .processTapReport)
             }
             if let person = state.dmRecipientInfo?.member {
-                actionRow(\.block, person.isIgnored ? L10n.screenDmDetailsUnblockUser : L10n.screenDmDetailsBlockUser, isDanger: !person.isIgnored,
+                actionRow(\.block, person.isIgnored ? L10n.screenDmDetailsUnblockUser : L10n.screenDmDetailsBlockUser,
+                          note: state.witlyBlock.note(isBlocked: person.isIgnored), isDanger: !person.isIgnored,
                           person.isIgnored ? .processTapUnignore : .processTapIgnore)
                     .disabled(state.isProcessingIgnoreRequest)
+                    .accessibilityIdentifier(WitlyChatInfoA11yIdentifiers.block)
             }
             if leaving != .hidden {
                 actionRow(\.leave, leaving.removal == nil ? UntranslatedL10n.screenWitlyChatInfoLeaveAction : UntranslatedL10n.screenWitlyChatInfoRemoveAction,

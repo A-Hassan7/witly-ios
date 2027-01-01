@@ -17,7 +17,7 @@ nonisolated extension WitlyMadeUp {
     
     /// What `WitlyMadeUpServer` answers unless the screen has others.
     static let answers: [String: WitlyMadeUpAnswer] = [
-        "GET /auth/v1/user": .init(userAnswer),
+        "GET /auth/v1/user": .init(userAnswer()),
         "GET /ai/credits": #"{"tokens_allocated": 2000000, "tokens_used": 18184, "tokens_remaining": 1981816, "reset_period": "month", "last_reset_at": "2026-12-01T00:00:00Z"}"#,
         "GET /ai/catalog": .init(catalogAnswer),
         "GET /create": .init(createAnswer),
@@ -25,10 +25,12 @@ nonisolated extension WitlyMadeUp {
         "GET /devices": .init(devicesAnswer)
     ]
     
-    private static let userAnswer = """
-    {"id": "made-up", "email": "sam@example.com", "phone": "", "email_confirmed_at": "2026-12-01T09:00:00Z",
-     "app_metadata": {"provider": "email", "providers": ["email"]}}
-    """
+    static func userAnswer(email: String = "sam@example.com") -> String {
+        """
+        {"id": "made-up", "email": "\(email)", "phone": "", "email_confirmed_at": "2026-12-01T09:00:00Z",
+         "app_metadata": {"provider": "email", "providers": ["email"]}}
+        """
+    }
     
     /// Everything is connected.
     private static let bridgesAnswer = "[" + ["whatsapp", "instagram", "slack"].map {

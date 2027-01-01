@@ -311,6 +311,18 @@ struct WitlyBoardTests {
         }
     }
     
+    /// A code would switch the backup on again.
+    @Test(arguments: [true, false])
+    func noCodeIsOfferedWhileTheUserHasSwitchedTheBackupOff(isCodeConfirmed: Bool) {
+        let clientProxy = ClientProxyMock(.init(deviceID: "PHONE"))
+        clientProxy.secureBackupController = SecureBackupControllerMock(.init(recoveryState: .disabled, keyBackupState: .unknown, witlyIsBackupSwitchedOff: true))
+        let model = makeModel(clientProxy: clientProxy, recoveryState: .disabled, isCodeConfirmed: isCodeConfirmed)
+        
+        #expect(model.needs.isEmpty)
+        #expect(model.privacyText == "Lock on")
+        #expect(model.recoveryCodeText == nil)
+    }
+    
     // MARK: - Tiles
     
     @Test(arguments: [(UNAuthorizationStatus.authorized, true, "On"), (.provisional, true, "On"), (.denied, true, "Blocked"),
@@ -871,6 +883,10 @@ private final nonisolated class RulesService: WitlyContextServiceProtocol {
         }
         #expect(note.kind == .instructions)
         stored.withLock { $0.text = note.text }
+    }
+    
+    func allBriefs() async throws -> WitlyContextBriefs? {
+        nil
     }
     
     func brief(roomID: String) async throws -> WitlyContextSections {

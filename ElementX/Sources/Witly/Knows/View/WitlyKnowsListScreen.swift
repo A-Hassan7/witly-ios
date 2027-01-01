@@ -102,6 +102,10 @@ final class WitlyKnowsListModel {
     func load() async {
         loadCount += 1
         let load = loadCount
+        // Each opening of the page has a model of its own.
+        if load == 1 {
+            loader.listOpened()
+        }
         defer {
             if load == loadCount {
                 isCheckingAgain = false

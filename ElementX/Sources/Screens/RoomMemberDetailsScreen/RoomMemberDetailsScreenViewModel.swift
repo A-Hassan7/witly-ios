@@ -17,6 +17,7 @@ class RoomMemberDetailsScreenViewModel: RoomMemberDetailsScreenViewModelType, Ro
     private let analytics: AnalyticsServiceProtocol
     private let userIndicatorController: UserIndicatorControllerProtocol
     private let permalinkBuilder: PermalinkBuilder
+    private let witlyBlocking: WitlyBlocking // WITLY SEAM (real block)
     
     private var actionsSubject: PassthroughSubject<RoomMemberDetailsScreenViewModelAction, Never> = .init()
     
@@ -30,12 +31,14 @@ class RoomMemberDetailsScreenViewModel: RoomMemberDetailsScreenViewModelType, Ro
          roomProxy: JoinedRoomProxyProtocol,
          userSession: UserSessionProtocol,
          analytics: AnalyticsServiceProtocol,
-         userIndicatorController: UserIndicatorControllerProtocol) {
+         userIndicatorController: UserIndicatorControllerProtocol,
+         witlyBlocking: WitlyBlocking? = nil) {
         self.roomProxy = roomProxy
         self.userSession = userSession
         self.userIndicatorController = userIndicatorController
         self.analytics = analytics
         permalinkBuilder = PermalinkBuilder(userSettings: userSession.userSettings)
+        self.witlyBlocking = witlyBlocking ?? .init(clientProxy: userSession.clientProxy) // WITLY SEAM (real block)
         
         let initialViewState = RoomMemberDetailsScreenViewState(userID: userID, bindings: .init())
         
@@ -71,10 +74,12 @@ class RoomMemberDetailsScreenViewModel: RoomMemberDetailsScreenViewModelType, Ro
     override func process(viewAction: RoomMemberDetailsScreenViewAction) {
         switch viewAction {
         case .showUnignoreAlert:
-            state.bindings.ignoreUserAlert = .init(action: .unignore)
+            // WITLY SEAM (block words)
+            state.bindings.ignoreUserAlert = .init(action: .unignore, witlyUnblockMessage: state.witlyBlock.unblockQuestion)
         case .showIgnoreAlert:
             // WITLY SEAM (block words)
-            state.bindings.ignoreUserAlert = .init(action: .ignore, witlyMessage: WitlyBlockWords.message(userID: state.userID, roomID: roomProxy.id, clientProxy: userSession.clientProxy))
+            updateWitlyBlockedChat() // WITLY SEAM (real block)
+            state.bindings.ignoreUserAlert = .init(action: .ignore, witlyMessage: state.witlyBlock.question ?? WitlyBlockWords.message(userID: state.userID, roomID: roomProxy.id, clientProxy: userSession.clientProxy))
         case .ignoreConfirmed:
             Task { await ignoreUser() }
         case .unignoreConfirmed:
@@ -101,6 +106,7 @@ class RoomMemberDetailsScreenViewModel: RoomMemberDetailsScreenViewModelType, Ro
         case .success(let member):
             roomMemberProxy = member
             state.memberDetails = RoomMemberDetails(withProxy: member)
+            Task { await updateWitlyBlock() } // WITLY SEAM (real block)
             state.permalink = permalinkBuilder.fromUserID(member.userID)
             state.isOwnMemberDetails = member.userID == roomProxy.ownUserID
             switch userSession.clientProxy.directRoomForUserID(member.userID) {
@@ -131,15 +137,17 @@ class RoomMemberDetailsScreenViewModel: RoomMemberDetailsScreenViewModelType, Ro
         }
         
         state.isProcessingIgnoreRequest = true
-        let result = await userSession.clientProxy.ignoreUser(roomMemberProxy.userID)
+        // WITLY SEAM (real block)
+        let result = await witlyBlocking.block(roomMemberProxy.userID, in: witlyBlocking.chat(roomProxy.id, with: roomMemberProxy.userID))
         state.isProcessingIgnoreRequest = false
         switch result {
-        case .success:
+        case .success(let answer):
             var details = state.memberDetails
             details?.isIgnored = true
             state.memberDetails = details
             
             Task { await updateMembers() }
+            await witlyShow(answer, isBlocked: true) // WITLY SEAM (real block)
         case .failure:
             state.bindings.alertInfo = .init(id: .unknown)
         }
@@ -151,18 +159,49 @@ class RoomMemberDetailsScreenViewModel: RoomMemberDetailsScreenViewModelType, Ro
         }
         
         state.isProcessingIgnoreRequest = true
-        let result = await userSession.clientProxy.unignoreUser(roomMemberProxy.userID)
+        // WITLY SEAM (real block)
+        let result = await witlyBlocking.unblock(roomMemberProxy.userID, in: witlyBlocking.chat(roomProxy.id, with: roomMemberProxy.userID))
         state.isProcessingIgnoreRequest = false
         switch result {
-        case .success:
+        case .success(let answer):
             var details = state.memberDetails
             details?.isIgnored = false
             state.memberDetails = details
             
             Task { await updateMembers() }
+            await witlyShow(answer, isBlocked: false) // WITLY SEAM (real block)
         case .failure:
             state.bindings.alertInfo = .init(id: .unknown)
         }
+    }
+    
+    // WITLY SEAM (real block)
+    
+    private func updateWitlyBlockedChat() {
+        state.witlyBlock.isOn = witlyBlocking.isOn
+        state.witlyBlock.chat = witlyBlocking.chat(roomProxy.id, with: state.userID)
+    }
+    
+    /// Where the person is blocked, for the row and the question.
+    private func updateWitlyBlock() async {
+        guard witlyBlocking.isOn else { return }
+        updateWitlyBlockedChat()
+        guard state.memberDetails?.isIgnored == true else {
+            state.witlyBlock.place = nil
+            return
+        }
+        let place = await witlyBlocking.place(of: state.userID, in: state.witlyBlock.chat)
+        if state.memberDetails?.isIgnored == true {
+            state.witlyBlock.place = place
+        }
+    }
+    
+    private func witlyShow(_ answer: WitlyBlocking.Answer, isBlocked: Bool) async {
+        if case .onlyInWitly(let appName) = answer {
+            let words = WitlyBlockWords.onlyInWitly(isBlocked: isBlocked, appName: appName)
+            state.bindings.alertInfo = .init(id: .unknown, title: words.title, message: words.message)
+        }
+        await updateWitlyBlock()
     }
     
     private func updateMembers() async {

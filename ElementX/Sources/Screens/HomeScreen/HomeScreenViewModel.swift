@@ -73,8 +73,9 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
                 switch witlyRecoverySaveCheck.state {
                 case .settled:
                     break
-                case .settingUp:
-                    // Witly is doing it by itself, and another key would compete with it.
+                case .settingUp, .switchedOff:
+                    // Witly is doing it by itself, and another key would compete with it. Or the user has switched the backup off,
+                    // and a key would switch it on again.
                     if !state.securityBannerMode.isDismissed {
                         state.securityBannerMode = .none
                     }

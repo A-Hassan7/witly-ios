@@ -65,7 +65,7 @@ struct WitlyBoardIconView: View {
     }
 }
 
-/// Rows on one card, with lines between them that begin where the text does.
+/// Rows with lines between them that begin where the text does, mostly on one card.
 struct WitlyBoardGroup<Content: View>: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     private var iconWidth = WitlyBoardIconWidth()
@@ -74,16 +74,20 @@ struct WitlyBoardGroup<Content: View>: View {
     private let foot: String?
     private let hasIcons: Bool
     private let hasPictures: Bool
+    private let hasCard: Bool
     private let content: Content
     
     /// - Parameters:
     ///   - hasIcons: whether the text of the rows begins after an icon.
     ///   - hasPictures: whether these are pictures of chats or people, which the text always stands beside.
-    init(title: String? = nil, foot: String? = nil, hasIcons: Bool = true, hasPictures: Bool = false, @ViewBuilder content: () -> Content) {
+    ///   - hasCard: whether they are on a card. Not for lines that only say something, which would look like buttons on one.
+    init(title: String? = nil, foot: String? = nil, hasIcons: Bool = true, hasPictures: Bool = false, hasCard: Bool = true,
+         @ViewBuilder content: () -> Content) {
         self.title = title
         self.foot = foot
         self.hasIcons = hasIcons
         self.hasPictures = hasPictures
+        self.hasCard = hasCard
         self.content = content()
     }
     
@@ -114,7 +118,7 @@ struct WitlyBoardGroup<Content: View>: View {
                     }
                 }
             }
-            .background(WitlyTokens.soft, in: RoundedRectangle(cornerRadius: WitlyTokens.Radius.group))
+            .background(hasCard ? WitlyTokens.soft : .clear, in: RoundedRectangle(cornerRadius: WitlyTokens.Radius.group))
             .clipShape(RoundedRectangle(cornerRadius: WitlyTokens.Radius.group))
             if let foot {
                 WitlyBoardFoot(text: foot)
@@ -254,7 +258,8 @@ struct WitlyRowFrame: ViewModifier {
     }
 }
 
-/// An icon, a title, and what is set at the end. With the largest text sizes that goes under the title.
+/// An icon, a title, and what is set at the end. That goes under the title where it would break beside it, and with the largest text
+/// sizes.
 struct WitlyBoardRow: View {
     /// Between an icon and the text beside it.
     static let iconSpacing: CGFloat = 10
@@ -314,7 +319,8 @@ struct WitlyBoardRow: View {
     }
 }
 
-/// The words of a row: a title with a note below it, and a value at the end or, with the largest text sizes, below both.
+/// The words of a row: a title with a note below it, and a value at the end or, if it would break there and with the largest text
+/// sizes, below both.
 struct WitlyBoardRowText: View {
     @Environment(\.witlyAccent) private var accent
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -335,7 +341,7 @@ struct WitlyBoardRowText: View {
     var body: some View {
         let layout = dynamicTypeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
-            : AnyLayout(HStackLayout(spacing: 8))
+            : AnyLayout(WitlyRowTextLayout())
         layout {
             VStack(alignment: .leading, spacing: 1) {
                 Text(title)
@@ -355,7 +361,58 @@ struct WitlyBoardRowText: View {
                     .foregroundStyle(needsYou ? accent.text : WitlyTokens.muted)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .multilineTextAlignment(.leading)
+    }
+}
+
+/// The words of a row, and its value if it has one. The value stands at the end as long as it stays on one line there. Otherwise it
+/// has a line of its own below the words, as wide as they are, and only breaks if it is longer than that.
+nonisolated struct WitlyRowTextLayout: Layout {
+    static let beside: CGFloat = 8
+    static let below: CGFloat = 2
+    
+    /// A stack would offer the value only half of the row, however short the title is. Here it gets all that the title leaves. A long
+    /// title still goes on to a second line beside a value that takes less than half.
+    /// - Parameters:
+    ///   - title: how wide the title is on one line, or its note if that is wider.
+    ///   - value: how wide the value is on one line.
+    static func fitsBeside(title: CGFloat, value: CGFloat, in width: CGFloat) -> Bool {
+        let room = width - beside
+        return value <= max(room / 2, room - title)
+    }
+    
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let words = subviews.first else { return .zero }
+        guard subviews.count > 1 else { return words.sizeThatFits(proposal) }
+        let value = subviews[1].sizeThatFits(.unspecified)
+        let ideal = words.sizeThatFits(.unspecified).width + Self.beside + value.width
+        let width = proposal.width.map { $0.isFinite ? $0 : ideal } ?? ideal
+        if isBeside(subviews, in: width) {
+            let height = words.sizeThatFits(.init(width: width - Self.beside - value.width, height: nil)).height
+            return .init(width: width, height: max(height, value.height))
+        }
+        let line = ProposedViewSize(width: width, height: nil)
+        return .init(width: width, height: words.sizeThatFits(line).height + Self.below + subviews[1].sizeThatFits(line).height)
+    }
+    
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let words = subviews.first else { return }
+        guard subviews.count > 1 else { return words.place(at: bounds.origin, proposal: proposal) }
+        if isBeside(subviews, in: bounds.width) {
+            let value = subviews[1].sizeThatFits(.unspecified).width
+            words.place(at: .init(x: bounds.minX, y: bounds.midY), anchor: .leading,
+                        proposal: .init(width: bounds.width - Self.beside - value, height: nil))
+            subviews[1].place(at: .init(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: .unspecified)
+        } else {
+            let line = ProposedViewSize(width: bounds.width, height: nil)
+            words.place(at: bounds.origin, proposal: line)
+            subviews[1].place(at: .init(x: bounds.minX, y: bounds.minY + words.sizeThatFits(line).height + Self.below), proposal: line)
+        }
+    }
+    
+    private func isBeside(_ subviews: Subviews, in width: CGFloat) -> Bool {
+        Self.fitsBeside(title: subviews[0].sizeThatFits(.unspecified).width, value: subviews[1].sizeThatFits(.unspecified).width, in: width)
     }
 }
 

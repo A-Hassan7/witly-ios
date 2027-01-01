@@ -255,6 +255,21 @@ class WitlyMadeUpChatInfoAppScreen: WitlyMadeUpAppScreen {
     }
 }
 
+/// The same for a chat that has a poll.
+final class WitlyMadeUpChatInfoPollAppScreen: WitlyMadeUpChatInfoAppScreen {
+    override class var name: String {
+        "chatInfoPollApp"
+    }
+    
+    override var clientProxy: ClientProxyMock {
+        let clientProxy = super.clientProxy
+        clientProxy.roomForIdentifierClosure = { id in
+            WitlyMadeUp.chats.first { $0.id == id }.map { .joined($0.infoRoomProxy(hasPoll: true)) }
+        }
+        return clientProxy
+    }
+}
+
 /// The same for a group that the user may change.
 class WitlyMadeUpChatInfoGroupAppScreen: WitlyMadeUpChatInfoAppScreen {
     override class var name: String {

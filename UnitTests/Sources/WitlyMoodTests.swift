@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
+import Combine
 @testable import ElementX
 import Foundation
 import os
@@ -1494,6 +1495,15 @@ extension WitlyMoodTests {
         }
     }
     
+    /// The card's place on the screen, at the usual text size.
+    private func showArea(of viewModel: WitlyRoomSuggestionsViewModel, _ card: WitlyIdeaCard) throws -> UIWindow {
+        let window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.rootViewController = UIHostingController(rootView: WitlyIdeaCardArea(viewModel: viewModel, card: card)
+            .environment(\.dynamicTypeSize, .large))
+        window.isHidden = false
+        return window
+    }
+    
     /// One more idea, until its credits are counted.
     private func oneMore(_ number: Int, in viewModel: WitlyRoomSuggestionsViewModel, _ balance: Balance) async throws {
         clock.now += 1
@@ -1587,6 +1597,144 @@ extension WitlyMoodTests {
         #expect(viewModel.isIdeaShowing)
         viewModel.cardIsThere()
         #expect(card.saysCreditsAreLow)
+    }
+    
+    @Test("Without room for it when the credits are counted it isn't lost: it comes once there is room")
+    func lowOnceThereIsRoom() async throws {
+        let balance = Balance(12000)
+        let viewModel = makeViewModel(assistant: balance.assistant)
+        let card = try #require(viewModel.ideaCard)
+        // Enough for the card, which needs about 66, but not for the line above it too.
+        card.fieldHeight = 60
+        card.roomHeight = 160
+        let window = try showArea(of: viewModel, card)
+        defer { window.isHidden = true }
+        
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready && balance.loads == 1 && viewModel.isCardUp }
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(viewModel.isIdeaShowing)
+        #expect(!card.saysCreditsAreLow)
+        
+        card.roomHeight = 700
+        try await waitUntil { card.saysCreditsAreLow }
+        #expect(card.isLowCreditsLineThere)
+        #expect(balance.loads == 1)
+        
+        // Still once a day at most.
+        card.putLowCreditsAway()
+        card.roomHeight = 160
+        try await Task.sleep(for: .milliseconds(100))
+        card.roomHeight = 700
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(!card.saysCreditsAreLow)
+    }
+    
+    @Test("A balance that falls without a reply says nothing, whatever the room does, and the next reply still can")
+    func lowWithoutAReply() async throws {
+        let balance = Balance(2_000_000)
+        let viewModel = makeViewModel(assistant: balance.assistant)
+        let card = try #require(viewModel.ideaCard)
+        card.fieldHeight = 60
+        // Not enough for the card, so the idea waits.
+        card.roomHeight = 100
+        let window = try showArea(of: viewModel, card)
+        defer { window.isHidden = true }
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready && balance.loads == 1 && card.isUp && card.isWaiting }
+        #expect(!viewModel.isCardUp)
+        
+        // A card that comes says it for any low balance. It no longer waits once it has had its turn, and only then may the balance fall.
+        card.roomHeight = 700
+        try await waitUntil { viewModel.isCardUp && !card.isWaiting }
+        #expect(!card.saysCreditsAreLow)
+        
+        // As after a question to Ask Witly, or when a picture is ready.
+        balance.remaining = 12000
+        await viewModel.assistant.credits.refresh()
+        #expect(viewModel.assistant.credits.isNearlyUsedUp)
+        for height in [CGFloat(700), 160, 700] {
+            card.roomHeight = height
+            try await Task.sleep(for: .milliseconds(100))
+            #expect(!card.saysCreditsAreLow)
+        }
+        
+        try await oneMore(1, in: viewModel, balance)
+        #expect(card.saysCreditsAreLow)
+    }
+    
+    @Test("Room that comes while the chat is covered doesn't use it up, and the next reply can still say it", arguments: [true, false])
+    func lowWhileCovered(isBySheet: Bool) async throws {
+        let balance = Balance(12000)
+        let viewModel = makeViewModel(assistant: balance.assistant)
+        let card = try #require(viewModel.ideaCard)
+        card.fieldHeight = 60
+        card.roomHeight = 160
+        let window = try showArea(of: viewModel, card)
+        defer { window.isHidden = true }
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready && balance.loads == 1 && viewModel.isCardUp }
+        try await Task.sleep(for: .milliseconds(100))
+        
+        if isBySheet {
+            card.lively.isCovered = { true }
+        } else {
+            card.appeared(area: "another")
+            card.disappeared(area: "another")
+        }
+        card.roomHeight = 700
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(!card.saysCreditsAreLow)
+        
+        card.lively.isCovered = { false }
+        card.appeared(area: "another")
+        try await oneMore(1, in: viewModel, balance)
+        #expect(card.saysCreditsAreLow)
+    }
+    
+    @Test("Room that comes under another page is used on the way back")
+    func lowAfterAnotherPage() async throws {
+        let balance = Balance(12000)
+        let viewModel = makeViewModel(assistant: balance.assistant)
+        let card = try #require(viewModel.ideaCard)
+        card.fieldHeight = 60
+        card.roomHeight = 160
+        let window = try showArea(of: viewModel, card)
+        defer { window.isHidden = true }
+        let chat = try #require(window.rootViewController)
+        window.rootViewController = nil
+        let pages = UINavigationController(rootViewController: chat)
+        window.rootViewController = pages
+        viewModel.generate()
+        try await waitUntil { viewModel.state.phase == .ready && balance.loads == 1 && viewModel.isCardUp && !card.isPageGone }
+        try await Task.sleep(for: .milliseconds(100))
+        
+        pages.pushViewController(UIViewController(), animated: false)
+        try await waitUntil { card.isPageGone }
+        card.roomHeight = 700
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(!card.saysCreditsAreLow)
+        
+        pages.popViewController(animated: false)
+        try await waitUntil { card.saysCreditsAreLow }
+    }
+    
+    @Test("A chat that is built anew is there, also when its new view appears before the old one has gone")
+    func newViewBeforeTheOldOneHasGone() {
+        let card = WitlyIdeaCard(composer: composer.context)
+        #expect(!card.isChatCovered)
+        card.appeared(area: "narrow")
+        card.appeared(area: "wide")
+        card.disappeared(area: "narrow")
+        #expect(!card.isChatCovered)
+        card.disappeared(area: "wide")
+        #expect(card.isChatCovered)
+        
+        // The other order.
+        card.appeared(area: "narrow")
+        card.disappeared(area: "narrow")
+        card.appeared(area: "wide")
+        #expect(!card.isChatCovered)
     }
     
     @Test("The line about low credits takes its height from the card's room, and stays away where the card or the row would have to go")
@@ -2071,6 +2219,43 @@ extension WitlyMoodTests {
         #expect(MoodURLProtocol.server.asked.count == 1)
     }
     
+    @Test("When the row changes while the card comes up, the moods, \"Hint\", the reply and the line about low credits are all drawn",
+          arguments: [nil, 0, 20, 60, 150, 300] as [Int?])
+    func rowChangesAsTheCardComes(milliseconds: Int?) async throws {
+        let viewModel = makeViewModel()
+        let card = try #require(viewModel.ideaCard)
+        let window = try await window(of: viewModel, card, size: .init(width: 402, height: 600), textSize: .large)
+        defer { window.isHidden = true }
+        let automation = try WitlyTestAutomation()
+        defer { automation.end() }
+        #expect(!card.isUp)
+        
+        // It is called just before the card is up. Without a time the row changes right there, so in the same turn.
+        withObservationTracking { _ = card.isUp } onChange: {
+            MainActor.assumeIsolated {
+                #expect(card.row == .makeAndSuggestions)
+                guard let milliseconds else {
+                    viewModel.openMoods()
+                    return card.sayCreditsAreLow()
+                }
+                Task {
+                    try? await Task.sleep(for: .milliseconds(milliseconds))
+                    viewModel.openMoods()
+                    card.sayCreditsAreLow()
+                }
+            }
+        }
+        viewModel.generate()
+        try await waitUntil { card.row == .moods && viewModel.isCardUp && card.isLowCreditsLineThere }
+        
+        try await waitUntil { window.accessibleButton(UntranslatedL10n.screenWitlyDubHintField) != nil }
+        try await waitUntil { window.accessibleButton(UntranslatedL10n.screenWitlyDubAllMoods) != nil }
+        try await waitUntil { window.accessibleButton(UntranslatedL10n.screenWitlySuggestionsTitle) == nil }
+        try await waitUntil { window.accessibleButton(UntranslatedL10n.screenWitlyDubUse("First")) != nil }
+        try await waitUntil { window.accessibleButton(UntranslatedL10n.screenWitlyCreditsAction) != nil }
+        viewModel.stop()
+    }
+    
     // MARK: Leaving during a round
     
     /// The first idea is there and the others are still to come, when the user leaves.
@@ -2330,6 +2515,59 @@ extension WitlyMoodTests {
         viewModel.stop()
     }
     
+    @Test("With a quote only a card for that message shows, whoever wrote it, and none is paid for twice", arguments: [false, true])
+    func cardBelongsToItsQuote(isOwn: Bool) async throws {
+        let items = [message("first", at: clock.now.addingTimeInterval(-60), isOutgoing: isOwn),
+                     message("second", at: clock.now.addingTimeInterval(-30), isOutgoing: isOwn),
+                     message("newest", at: clock.now)]
+        let timeline = TimelineControllerMock(.init(timelineItems: items))
+        let viewModel = try await finishedRound(timelineController: timeline)
+        #expect(viewModel.isIdeaShowing)
+        
+        viewModel.composerReplyChanged(eventID: "first")
+        #expect(viewModel.idea == nil, "It is about the chat")
+        #expect(viewModel.fieldMascot == .rest)
+        viewModel.composerReplyChanged(eventID: nil)
+        #expect(viewModel.idea != nil)
+        #expect(MoodURLProtocol.server.asked.count == 1)
+        
+        viewModel.composerReplyChanged(eventID: "first")
+        viewModel.fieldMascotTapped()
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(viewModel.isIdeaShowing)
+        let variables = try #require(requests().last?["variables"] as? [String: Any])
+        let replyTo = try #require(variables["reply_to"] as? [String: Any])
+        #expect(replyTo["event_id"] as? String == "first")
+        #expect(replyTo["is_own"] as? Bool == isOwn)
+        
+        viewModel.composerReplyChanged(eventID: "second")
+        #expect(viewModel.idea == nil, "It is for the other message")
+        viewModel.composerReplyChanged(eventID: "first")
+        #expect(!viewModel.isIdeaShowing)
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.isIdeaShowing)
+        #expect(viewModel.state.replyTo?.eventID == "first")
+        
+        viewModel.composerReplyChanged(eventID: nil)
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.isIdeaShowing)
+        #expect(viewModel.state.replyTo == nil)
+        // Also while the one about the chat shows.
+        viewModel.composerReplyChanged(eventID: "first")
+        #expect(!viewModel.isIdeaShowing)
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.isIdeaShowing)
+        #expect(viewModel.state.replyTo?.eventID == "first")
+        viewModel.composerReplyChanged(eventID: nil)
+        #expect(MoodURLProtocol.server.asked.count == 2)
+        
+        // Those from before the user's message are out of date.
+        update(timeline, items + [message("mine", at: clock.now.addingTimeInterval(60), isOutgoing: true)])
+        viewModel.composerReplyChanged(eventID: "first")
+        #expect(viewModel.idea == nil)
+        viewModel.stop()
+    }
+    
     @Test("An idea that waited as a draft ends its round once it is sent, also with one more on its way")
     func usedIdeaOfALeftRound() async throws {
         MoodURLProtocol.server.moreDelay = 0.3
@@ -2370,6 +2608,137 @@ extension WitlyMoodTests {
         #expect(viewModel.state.cards.count == 3)
         #expect(MoodURLProtocol.server.asked.count == 1)
         viewModel.stop()
+    }
+    
+    @Test("\"Suggest a reply\" again shows the ideas that are done, and makes new ones only while they show", arguments: [true, false])
+    func suggestReplyWithADoneRound(isTakenAway: Bool) async throws {
+        let viewModel = makeViewModel(timelineController: .init(.init(timelineItems: [message("quoted", at: clock.now)])))
+        viewModel.suggestReply(toEventID: "quoted")
+        try await waitUntil { viewModel.state.phase == .ready }
+        if isTakenAway {
+            viewModel.composerReplyChanged(eventID: nil)
+            #expect(viewModel.idea == nil)
+        } else {
+            viewModel.ideaCard?.putAway()
+        }
+        #expect(!viewModel.isIdeaShowing)
+        
+        viewModel.suggestReply(toEventID: "quoted")
+        #expect(viewModel.isIdeaShowing)
+        #expect(viewModel.ideaCard?.row == .moods)
+        #expect(viewModel.state.cards.count == 3)
+        #expect(viewModel.state.phase == .ready)
+        
+        viewModel.suggestReply(toEventID: "quoted")
+        #expect(viewModel.state.phase == .generating)
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(MoodURLProtocol.server.asked.count == 2)
+        viewModel.stop()
+    }
+    
+    @Test("A done round is there again with its quote while the message isn't loaded, and not after a Forget", arguments: [false, true])
+    func doneRoundWithoutItsMessage(isForgotten: Bool) async throws {
+        let assistant = WitlyAssistant.inert()
+        let newest = message("newest", at: clock.now)
+        let timeline = TimelineControllerMock(.init(timelineItems: [message("quoted", at: clock.now.addingTimeInterval(-60)), newest]))
+        let viewModel = makeViewModel(timelineController: timeline, assistant: assistant)
+        viewModel.suggestReply(toEventID: "quoted")
+        try await waitUntil { viewModel.state.phase == .ready }
+        viewModel.composerReplyChanged(eventID: nil)
+        timeline.timelineItems = [newest]
+        if isForgotten {
+            assistant.knows.loader.forgottenRooms.send("!a:b")
+        }
+        
+        viewModel.composerReplyChanged(eventID: "quoted")
+        #expect((viewModel.idea == nil) == isForgotten)
+        #expect(viewModel.state.replyTo?.eventID == (isForgotten ? nil : "quoted"))
+        #expect(MoodURLProtocol.server.asked.count == 1)
+        viewModel.stop()
+    }
+    
+    // MARK: Ideas put away while another reply was in progress
+    
+    @Test("Ideas put away for the reply from before show again, with their own quote and without a second round", arguments: [false, true], [false, true])
+    func ideasPutAway(isDone: Bool, isTapped: Bool) async throws {
+        MoodURLProtocol.server.askDelay = isDone ? 0 : 0.3
+        let items = [message("first", at: clock.now.addingTimeInterval(-60)), message("second", at: clock.now)]
+        let viewModel = makeViewModel(timelineController: .init(.init(timelineItems: items)))
+        let cancellable = try connectField(to: viewModel)
+        defer { cancellable.cancel() }
+        composer.process(timelineAction: .setMode(mode: reply(to: "first")))
+        composer.context.plainComposerText = .init(string: "home by 8")
+        
+        suggest("second", in: viewModel)
+        try await waitUntil { MoodURLProtocol.server.asked.count == 1 && (!isDone || viewModel.state.phase == .ready) }
+        #expect(isDone ? viewModel.isIdeaShowing : viewModel.isThinkingShowing)
+        clock.now += 1
+        
+        viewModel.fieldMascotTapped()
+        #expect(composer.state.composerMode == reply(to: "first"))
+        #expect(viewModel.idea == nil, "It would answer the wrong message")
+        composer.process(timelineAction: .removeFocus)
+        
+        if isTapped {
+            // At once, as the second of two quick taps.
+            viewModel.fieldMascotTapped()
+            #expect(!composer.state.bindings.composerFocused)
+        } else {
+            suggest("second", in: viewModel)
+        }
+        #expect(composer.state.composerMode == reply(to: "second"))
+        try await waitUntil { viewModel.state.phase == .ready }
+        #expect(viewModel.isIdeaShowing)
+        #expect(viewModel.state.cards.count == 3)
+        #expect(MoodURLProtocol.server.asked.count == 1)
+        
+        viewModel.ideaCard?.putAway()
+        #expect(composer.state.composerMode == reply(to: "first"))
+        #expect(composer.context.plainComposerText.string == "home by 8")
+        viewModel.stop()
+    }
+    
+    @Test("Once the user has written on, a tap on the mascot is about the reply in progress, not the ideas that were put away")
+    func ideasPutAwayThenWritten() async throws {
+        let items = [message("first", at: clock.now.addingTimeInterval(-60)), message("second", at: clock.now)]
+        let viewModel = makeViewModel(timelineController: .init(.init(timelineItems: items)))
+        let cancellable = try connectField(to: viewModel)
+        defer { cancellable.cancel() }
+        composer.process(timelineAction: .setMode(mode: reply(to: "first")))
+        composer.context.plainComposerText = .init(string: "home by 8")
+        suggest("second", in: viewModel)
+        try await waitUntil { viewModel.state.phase == .ready }
+        viewModel.ideaCard?.putAway()
+        
+        composer.context.plainComposerText = .init(string: "home by 8, promise")
+        clock.now += 1
+        viewModel.fieldMascotTapped()
+        try await waitUntil { MoodURLProtocol.server.asked.count == 2 && viewModel.state.phase == .ready }
+        #expect(composer.state.composerMode == reply(to: "first"))
+        #expect(composer.context.plainComposerText.string == "home by 8, promise")
+        #expect(viewModel.state.replyTo?.eventID == "first")
+        viewModel.stop()
+    }
+    
+    /// As `RoomScreenCoordinator` does.
+    private func connectField(to viewModel: WitlyRoomSuggestionsViewModel) throws -> AnyCancellable {
+        let card = try #require(viewModel.ideaCard)
+        card.onPutAway = { [composer] in composer.process(timelineAction: .witlyIdeasPutAway) }
+        card.onBringBack = { [composer] in composer.process(timelineAction: .witlyIdeasBroughtBack) }
+        return composer.context.$viewState
+            .map(\.composerMode.replyEventID)
+            .removeDuplicates()
+            .sink { [weak viewModel] in viewModel?.composerReplyChanged(eventID: $0) }
+    }
+    
+    /// As the menu of a message does.
+    private func suggest(_ eventID: String, in viewModel: WitlyRoomSuggestionsViewModel) {
+        composer.process(timelineAction: .witlyReplyForIdeas(mode: reply(to: eventID)))
+        viewModel.suggestReply(toEventID: eventID)
+    }
+    
+    private func reply(to eventID: String) -> ComposerMode {
+        .reply(eventID: eventID, replyDetails: .loaded(sender: .init(id: "@sam:b"), eventID: eventID, eventContent: .message(.text(.init(body: eventID)))), isThread: false)
     }
     
     @Test("Make opens one empty sheet of that kind, and asks for nothing")

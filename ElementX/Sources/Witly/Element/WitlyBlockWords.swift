@@ -5,9 +5,10 @@
 
 import Foundation
 
-/// What the question before blocking somebody says. Element's says that they can't send messages any more, which isn't true for
-/// somebody from another app: blocking only hides them here.
+/// What Witly says about blocking somebody. Element's says that they can't send messages any more, which isn't true for
+/// somebody from another app: Witly's own block only hides them here.
 enum WitlyBlockWords {
+    /// The question before it.
     /// - Parameter roomID: a chat with them, which says what app they are from.
     static func message(userID: String, roomID: String, clientProxy: ClientProxyProtocol) -> String {
         let chat = clientProxy.roomSummaryForIdentifier(roomID)?.platform ?? .unknown
@@ -16,5 +17,106 @@ enum WitlyBlockWords {
     
     static func message(platform: WitlyPlatformIdentity) -> String {
         platform.displayName.map(UntranslatedL10n.screenWitlyBlockMessageApp) ?? UntranslatedL10n.screenWitlyBlockMessage
+    }
+    
+    /// The same where it also blocks them in the other app.
+    static func message(alsoIn appName: String) -> String {
+        [UntranslatedL10n.screenWitlyBlockMessage, UntranslatedL10n.screenWitlyBlockAlso(appName)].joined(separator: " ")
+    }
+    
+    /// The question before unblocking them.
+    static func unblockMessage(alsoIn appName: String?) -> String {
+        [UntranslatedL10n.screenWitlyUnblockMessage, appName.map { UntranslatedL10n.screenWitlyUnblockAlso($0) }].compactMap(\.self).joined(separator: " ")
+    }
+    
+    /// Below the switch on the page that reports a message.
+    static func reportHint(alsoIn appName: String?) -> String {
+        [L10n.screenReportContentBlockUserHint, appName.map { UntranslatedL10n.screenWitlyBlockAlso($0) }].compactMap(\.self).joined(separator: " ")
+    }
+    
+    /// The title of "Blocked people" without anybody. Nil if every app could be asked.
+    static func unchecked(_ appNames: [String]) -> String? {
+        switch appNames.count {
+        case 0: nil
+        case 1: UntranslatedL10n.screenWitlySettingsBlockedUnchecked(appNames[0])
+        default: UntranslatedL10n.screenWitlySettingsBlockedUncheckedBoth(appNames[0], appNames[1])
+        }
+    }
+    
+    /// The same below the list, with the sentence that follows.
+    static func uncheckedFoot(_ appNames: [String]) -> String? {
+        let unchecked: String? = switch appNames.count {
+        case 0: nil
+        case 1: UntranslatedL10n.screenWitlySettingsBlockedUncheckedFoot(appNames[0])
+        default: UntranslatedL10n.screenWitlySettingsBlockedUncheckedBothFoot(appNames[0], appNames[1])
+        }
+        return unchecked.map { [$0, UntranslatedL10n.screenWitlySettingsBlockedUncheckedNote].joined(separator: "\n") }
+    }
+    
+    /// When the bridge hasn't confirmed it.
+    static func onlyInWitly(isBlocked: Bool, appName: String) -> (title: String, message: String) {
+        if isBlocked {
+            (UntranslatedL10n.screenWitlyBlockOnlyWitlyTitle, UntranslatedL10n.screenWitlyBlockOnlyWitlyMessage(appName))
+        } else {
+            (UntranslatedL10n.screenWitlyUnblockOnlyWitlyTitle, UntranslatedL10n.screenWitlyUnblockOnlyWitlyMessage(appName))
+        }
+    }
+}
+
+extension WitlyBlockPlace {
+    /// In "Blocked people".
+    var text: String {
+        switch self {
+        case .onlyInWitly: UntranslatedL10n.screenWitlySettingsUnblockNote
+        case .alsoOnWhatsApp: UntranslatedL10n.screenWitlySettingsBlockedAlso(whatsApp)
+        case .onlyInWhatsApp: UntranslatedL10n.screenWitlySettingsBlockedInApp(whatsApp)
+        case .fromWitly(let date?): UntranslatedL10n.screenWitlySettingsBlockedSince(Self.whole(date))
+        case .fromWitly(nil): UntranslatedL10n.screenWitlySettingsBlockedFromWitly
+        case .unchecked(let appName): UntranslatedL10n.screenWitlySettingsBlockedUnchecked(appName)
+        }
+    }
+    
+    /// Below "Unblock" in a chat's info and on a person's page. Nil if there is nothing to say.
+    var unblockNote: String? {
+        switch self {
+        case .alsoOnWhatsApp: UntranslatedL10n.screenWitlyBlockDoneApp(whatsApp)
+        case .onlyInWitly, .fromWitly: text
+        case .onlyInWhatsApp, .unchecked: nil
+        }
+    }
+    
+    /// A line never ends at a space inside it.
+    private static func whole(_ date: Date) -> String {
+        String(date.formatted(date: .abbreviated, time: .omitted).map { $0.isWhitespace ? "\u{00A0}" : $0 })
+    }
+    
+    private var whatsApp: String {
+        WitlyPlatformIdentity.whatsapp.displayName ?? ""
+    }
+}
+
+/// What a page with "Block" and "Unblock" knows about the person.
+struct WitlyBlockState: Equatable {
+    /// Nil if it only concerns Witly.
+    var chat: WitlyBlocking.Chat?
+    /// Where they are blocked. Nil if they aren't, or if that isn't known yet.
+    var place: WitlyBlockPlace?
+    var isOn = false
+    
+    var question: String? {
+        chat.map { WitlyBlockWords.message(alsoIn: $0.appName) }
+    }
+    
+    var unblockQuestion: String {
+        WitlyBlockWords.unblockMessage(alsoIn: place?.isInOtherApp == true ? chat?.appName : nil)
+    }
+    
+    /// Below the row. Nil while the switch is off, as today.
+    func note(isBlocked: Bool) -> String? {
+        guard isOn else { return nil }
+        if isBlocked {
+            return place?.unblockNote
+        }
+        return chat.map { UntranslatedL10n.screenWitlyBlockAlso($0.appName) } ?? UntranslatedL10n.screenWitlySettingsUnblockNote
     }
 }

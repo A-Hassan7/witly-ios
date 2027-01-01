@@ -4,7 +4,7 @@
 //
 
 @testable import ElementX
-import Foundation
+import SwiftUI
 import Testing
 
 /// The Make sheet when it was opened from an idea of Witly. What it says and does for anything else is in `WitlyMakeFormTests`.
@@ -73,6 +73,60 @@ struct WitlyMakeIdeaTests {
         #expect(ideas.ideas == [.video])
     }
     
+    @Test("The first place without an idea waits while Witly looks, also after a tap elsewhere, and then has what it found")
+    func waitingPlace() {
+        let ideas = WitlyMakeSheetIdeas([], isLooking: true)
+        #expect(ideas.waitingPlace == 0)
+        ideas.settle()
+        ideas.take([], isLooking: true)
+        #expect(ideas.waitingPlace == 0)
+        ideas.take([.video, .meme], isLooking: true)
+        #expect(ideas.ideas == [.video], "The other place can be under the finger")
+        #expect(ideas.waitingPlace == nil)
+        ideas.take([.video, .meme], isLooking: true)
+        #expect(ideas.ideas == [.video])
+        
+        #expect(WitlyMakeSheetIdeas([.video], isLooking: true).waitingPlace == 1)
+        #expect(WitlyMakeSheetIdeas([.video, .image], isLooking: true).waitingPlace == nil)
+    }
+    
+    @Test("When Witly has found nothing the usual one is back, and the place doesn't wait again")
+    func nothingFound() {
+        let ideas = WitlyMakeSheetIdeas([], isLooking: true)
+        ideas.take([], isLooking: false)
+        #expect(ideas.waitingPlace == nil)
+        ideas.take([], isLooking: true)
+        #expect(ideas.waitingPlace == nil)
+        ideas.take([.meme])
+        #expect(ideas.ideas == [.meme], "Late, but nobody has begun with anything")
+        
+        let settled = WitlyMakeSheetIdeas([], isLooking: true)
+        settled.settle()
+        settled.take([], isLooking: false)
+        settled.take([.meme])
+        #expect(settled.ideas.isEmpty)
+    }
+    
+    @Test("A sheet for which Witly looks is as high before as after, whatever is found")
+    func heightWhileLooking() {
+        let ideas = WitlyMakeSheetIdeas([], isLooking: true)
+        let looking = height(of: ideas)
+        ideas.take([.init(id: "long", format: .meme, emoji: "🎤", words: "A red cape flies up in the spotlight of a tiny stage", scene: "A cape")])
+        #expect(ideas.waitingPlace == nil)
+        #expect(abs(height(of: ideas) - looking) < 1)
+        
+        let nothing = WitlyMakeSheetIdeas([], isLooking: true)
+        nothing.take([], isLooking: false)
+        #expect(abs(height(of: nothing) - looking) < 1)
+        #expect(height(of: .init([])) < looking - 8, "Without a look there is room only for what is there")
+    }
+    
+    private func height(of ideas: WitlyMakeSheetIdeas) -> CGFloat {
+        let tiles = WitlyMakeTiles(ideas: WitlyMakeIdea.shown(of: ideas.ideas), waitingPlace: ideas.waitingPlace, hasTwoLines: ideas.hasLooked,
+                                   isChosen: { _ in false }, onChoose: { _ in }, onPopular: { }, isLocked: false)
+        return UIHostingController(rootView: tiles.dynamicTypeSize(.large)).sizeThatFits(in: .init(width: 362, height: 2000)).height
+    }
+    
     @Test("A tap on an idea fills everything in and spends nothing")
     func chooseIdea() async {
         let form = await emptyForm(.meme)
@@ -107,6 +161,22 @@ struct WitlyMakeIdeaTests {
         #expect(await form.make()?.ideaID == "i1")
     }
     
+    @Test("A picture and a video take the scene of a meme as if it was tapped, and are ordered as their own", arguments: [WitlyCreationKind.image, .video])
+    func fillInIdeaOfAnotherKind(kind: WitlyCreationKind) async {
+        let form = await emptyForm(kind)
+        form.fillIn(.meme)
+        form.sheetCameUp()
+        #expect(form.kind?.id == kind)
+        #expect(form.content.prompt == "A singer takes the stage ")
+        #expect(form.isChosen(.witly(.meme)))
+        #expect(form.canMake)
+        #expect(await form.make() != nil)
+        #expect(await service.ideaOrders.isEmpty, "By its ID the server would make the meme")
+        let orders = await service.orders
+        #expect(orders.map(\.kind) == [kind])
+        #expect(orders.first?.lettering == nil)
+    }
+    
     @Test("A second tap on the kind that lands on Make orders nothing")
     func doubleTapOnKind() async {
         let form = await emptyForm(.meme, priceReadingTime: .seconds(60))
@@ -124,6 +194,35 @@ struct WitlyMakeIdeaTests {
         #expect(await empty.make()?.ideaID == "i1")
     }
     
+    @Test("An idea that comes late fills an empty sheet, and a tap on Make that lands just then orders nothing")
+    func fillInLateIdea() async {
+        let form = await emptyForm(.meme, priceReadingTime: .seconds(60))
+        #expect(form.fillInLate(.meme))
+        #expect(form.content.prompt == "A singer takes the stage ")
+        #expect(form.content.lettering == "JUST ONE SONG")
+        #expect(form.isChosen(.witly(.meme)))
+        #expect(form.canMake, "The button doesn't change")
+        #expect(await form.make() == nil)
+        #expect(await service.ideaOrders.isEmpty)
+        
+        let read = await emptyForm(.meme)
+        #expect(read.fillInLate(.meme))
+        #expect(await read.make()?.ideaID == "i1")
+    }
+    
+    @Test("It never takes the place of anything that is there", arguments: ["scene", "words", "idea"])
+    func lateIdeaIsNoReplacement(filled: String) async {
+        let form = await emptyForm(.meme)
+        switch filled {
+        case "scene": form.content.prompt = "Nobody claps"
+        case "words": form.content.lettering = "TWO SONGS"
+        default: form.choose(.cat)
+        }
+        let before = form.content
+        #expect(!form.fillInLate(.meme))
+        #expect(form.content == before)
+    }
+    
     @Test("An idea that is filled in from the chat counts as tapped once, and only when the sheet is there")
     func filledInIdeaCountsAsTapped() async throws {
         let (events, continuation) = AsyncStream.makeStream(of: WitlyIdeaEvent.self)
@@ -136,6 +235,8 @@ struct WitlyMakeIdeaTests {
         // Back from a sheet on top of it, and a tap on the same idea in the sheet.
         form.sheetCameUp()
         store.counts.tapped(.meme)
+        // One that came by itself was tapped by nobody.
+        _ = await emptyForm(.video, store: store).fillInLate(.video)
         try await Task.sleep(for: .milliseconds(100))
         continuation.finish()
         var counted: [WitlyIdeaEvent] = []

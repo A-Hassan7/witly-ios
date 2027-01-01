@@ -79,6 +79,16 @@
 "screen_witly_ask_no_credits_message" = "Reply ideas and Ask Witly share the same balance.";
 /* Localazy: change %x$@ -> %x$s */
 "screen_witly_ask_no_credits_message_date" = "More on %1$@. Reply ideas and Ask Witly share the same balance.";
+/* Below that, where questions about Witly itself are answered for free. */
+"screen_witly_ask_help_hint" = "You can still ask how Witly works.";
+/* In its place once those are used up for today. The number is how many there are in a day. Localazy: change %x$@ -> %x$s */
+"screen_witly_ask_help_limit_title" = "That’s today’s %1$@ free help questions";
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_ask_help_limit_tomorrow" = "You’ll get %1$@ more tomorrow.";
+/* A number and a time of today, such as "You’ll get 30 more at 19:00." Localazy: change %x$@ -> %x$s */
+"screen_witly_ask_help_limit_today" = "You’ll get %1$@ more at %2$@.";
+/* A number and a time of tomorrow. Localazy: change %x$@ -> %x$s */
+"screen_witly_ask_help_limit_tomorrow_at" = "You’ll get %1$@ more tomorrow at %2$@.";
 "screen_witly_ask_past_title" = "Past questions";
 "screen_witly_ask_past_this_chat" = "Only this chat";
 "screen_witly_ask_past_empty_title" = "No past questions";

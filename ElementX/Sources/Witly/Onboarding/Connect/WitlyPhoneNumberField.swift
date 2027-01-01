@@ -125,7 +125,7 @@ struct WitlyPhoneNumberField: View {
     
     var body: some View {
         HStack(spacing: 8) {
-            Button {
+            WitlySteadyButton {
                 isPickerPresented = true
             } label: {
                 HStack(spacing: 4) {

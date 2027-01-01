@@ -31,6 +31,11 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
         WitlyMadeUp.clientProxy
     }
     
+    /// How the recovery of the account is. Set up, unless a screen is about that.
+    var recoveryState: SecureBackupRecoveryState {
+        .enabled
+    }
+    
     /// The words that "Ask Witly instead" takes from the search in `route`, and what Ask Witly had in its field before.
     var askedInstead: (words: String, draft: String)? {
         nil
@@ -39,6 +44,11 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
     /// The questions to Ask Witly whose answers were still to come when the app was closed.
     var keptQuestions: [WitlyKeptQuestion] {
         []
+    }
+    
+    /// What was typed to Ask Witly and not sent.
+    var askDrafts: WitlyAskDrafts {
+        .init()
     }
     
     /// How long the made-up Face ID looks before it passes. What Witly knows shows its lock until then.
@@ -75,12 +85,14 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
         let clientProxy = clientProxy
         clientProxy.roomSummaryForIdentifierClosure = { id in WitlyMadeUp.chats.first { $0.id == id }?.summary }
         let assistant = WitlyMadeUp.assistant(clientProxy: clientProxy, checkDuration: checkDuration,
-                                              showsFlirting: appSettings.witlyFlirtingEnabledPublisher, keptQuestions: keptQuestions)
+                                              showsFlirting: appSettings.witlyFlirtingEnabledPublisher, keptQuestions: keptQuestions,
+                                              askDrafts: askDrafts)
         // With what Witly adds to Element's screens, as `UserSessionStore` does it.
         let appHooks = AppHooks()
         WitlyAppHooks.install(into: appHooks)
         let userSession = UserSessionMock(.init(clientProxy: clientProxy, userSettings: appSettings.userSettings(for: WitlyMadeUp.me.id),
                                                 userHooks: appHooks.userSessionHook.makeUserHooks(for: clientProxy)))
+        userSession.sessionSecurityStatePublisher = .init(SessionSecurityState(verificationState: .verified, recoveryState: recoveryState))
         userSession.userSettings.account.hasRunIdentityConfirmationOnboarding = true
         let flowParameters = CommonFlowParameters(userSession: userSession,
                                                   availableSessionsPublisher: .init([.init(userSession: userSession)]),
@@ -165,7 +177,7 @@ extension WitlyMadeUp {
     /// user, which always passes, the user's place, pictures from the web, and the messages behind an answer.
     static func assistant(clientProxy: ClientProxyProtocol, checkDuration: Duration = .zero,
                           showsFlirting: AnyPublisher<Bool, Never> = Just(false).eraseToAnyPublisher(),
-                          keptQuestions: [WitlyKeptQuestion] = []) -> WitlyAssistant {
+                          keptQuestions: [WitlyKeptQuestion] = [], askDrafts: WitlyAskDrafts = .init()) -> WitlyAssistant {
         let apiClient = AGChatAPIClient(session: WitlySession())
         let appLockService = AppLockServiceMock.mock(pinCode: nil)
         appLockService.verifyDeviceOwnerReasonClosure = { _ in
@@ -187,7 +199,8 @@ extension WitlyMadeUp {
                                        creationMemory: creationMemory,
                                        // Off unless the screen has an answer for `GET /klipy`.
                                        popular: .init(client: WitlyKlipyClient()),
-                                       keptQuestions: .init(questions: keptQuestions))
+                                       keptQuestions: .init(questions: keptQuestions),
+                                       askDrafts: askDrafts)
         // As the app does: at the start, and when it comes to the front.
         knows.loader.chatsOff.keepCurrent()
         // For a page by itself. In the whole app `WitlyAssistantNavigator` sets the app's own.
@@ -252,6 +265,8 @@ extension WitlyMadeUp {
         for (roomID, sections) in briefs {
             all["GET /context/brief?room_id=\(roomID)"] = .init(#"{"brief": {"sections": \#(sections)}}"#)
         }
+        let allBriefs = briefs.map { #"{"room_id": "\#($0.key)", "brief": {"sections": \#($0.value)}}"# }
+        all["GET /context/briefs"] = .init(#"{"briefs": [\#(allBriefs.joined(separator: ", "))], "not_included": []}"#)
         return all
     }
     

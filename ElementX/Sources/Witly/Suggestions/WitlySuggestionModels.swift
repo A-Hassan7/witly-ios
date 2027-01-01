@@ -83,16 +83,24 @@ nonisolated struct WitlyRoomSuggestionsState: Equatable, Sendable {
         ideaCount += 1
         ideas.append(idea)
     }
+    
+    /// Those of the replies that these take the place of, as far as the user asked for them. They keep their colour.
+    mutating func keepAsked(_ old: [WitlyIdea]) {
+        ideas = old.filter(\.isAsked)
+        ideaCount = ideas.map { $0.place + 1 }.max() ?? 0
+    }
 }
 
-/// Someone else's message that the user is replying to. Its text is never logged.
+/// The message that the user is replying to. Its text is never logged.
 nonisolated struct WitlyReplyTarget: Equatable, Sendable {
     let eventID: String
     let senderID: String
     let body: String
+    /// The user wrote it.
+    var isOwn = false
     
     var jsonObject: [String: Any] {
-        ["event_id": eventID, "sender_id": senderID, "is_own": false, "body": body]
+        ["event_id": eventID, "sender_id": senderID, "is_own": isOwn, "body": body]
     }
 }
 

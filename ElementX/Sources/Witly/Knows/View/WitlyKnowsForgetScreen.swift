@@ -90,6 +90,7 @@ struct WitlyKnowsForgetScreen: View {
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { textEnd = $0 }
             .padding(24)
             .padding(.top, look.isNew ? -Self.barHeight : 0)
+            .witlySteadyButtons()
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             if look.isNew {
@@ -224,7 +225,7 @@ struct WitlyKnowsForgetScreen: View {
                             .foregroundStyle(look.ink)
                     }
                     if isShort {
-                        Button { openLists.insert(heading) } label: {
+                        WitlySteadyButton { openLists.insert(heading) } label: {
                             Text(UntranslatedL10n.screenWitlyKnowsForgetShowAll(rows.count))
                                 .font(.compound.bodyMDSemibold)
                                 .foregroundStyle(look.accentText)

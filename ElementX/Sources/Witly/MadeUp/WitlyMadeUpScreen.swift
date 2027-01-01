@@ -107,6 +107,13 @@ private final class WitlyMadeUpCoordinator: CoordinatorProtocol {
     }
 }
 
+extension View {
+    /// With `WITLY_SHEET=1` this page is in a sheet, as the app also shows it. Only there a slow drag presses a button that isn't steady.
+    func witlyMadeUpSheetIfAsked() -> AnyView {
+        ProcessInfo.witlySetting("WITLY_SHEET") == "1" ? AnyView(WitlyMadeUpSheet { _ in self }) : AnyView(self)
+    }
+}
+
 /// A sheet by itself, which a button in it closes, so that a test sees when one was pressed.
 struct WitlyMadeUpSheet<Content: View>: View {
     var background = WitlyTokens.paper

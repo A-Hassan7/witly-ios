@@ -109,7 +109,8 @@ class TimelineController: TimelineControllerProtocol {
         MXLog.info("Started back pagination request")
         switch await activeTimeline.paginateBackwards(requestSize: requestSize) {
         case .success:
-            MXLog.info("Finished back pagination request")
+            // WITLY SEAM (newest update): both states, as a chat that stays short is one whose list didn't get the last update.
+            MXLog.info("Finished back pagination request, loaded: \(activeTimelineItemProvider.itemProxies.count) \(activeTimelineItemProvider.paginationState.backward), in the list: \(timelineItems.count) \(paginationState.backward)")
             return .success(())
         case .failure(let error):
             MXLog.error("Failed back pagination request with error: \(error)")
@@ -454,6 +455,7 @@ class TimelineController: TimelineControllerProtocol {
     
     /// The cancellable used to update the timeline items.
     private var updateTimelineItemsCancellable: AnyCancellable?
+    private var witlyUpdatesSubscription: AnyCancellable? // WITLY SEAM (newest update)
     private var fullyReadEventIDCancellable: AnyCancellable?
     /// The controller is switching the `activeTimelineItemProvider`.
     private var isSwitchingTimelines = false
@@ -462,6 +464,7 @@ class TimelineController: TimelineControllerProtocol {
     /// - Parameter clearExistingItems: Whether or not to clear any existing items before loading the timeline's contents.
     private func configureActiveTimelineItemProvider() {
         updateTimelineItemsCancellable = nil
+        witlyUpdatesSubscription = nil // WITLY SEAM (newest update)
         
         fullyReadEventIDCancellable = activeTimeline.fullyReadEventIDPublisher
             .prepend(activeTimeline.fullyReadEventID)
@@ -486,8 +489,14 @@ class TimelineController: TimelineControllerProtocol {
             return (activeTimelineProvider.itemProxies, activeTimelineProvider.paginationState)
         })
         
+        // WITLY SEAM (newest update): with `timelineUpdates.values`, `combineLatest` drops what comes while the list is still
+        // being made, and the last update may be among that. The chat then stays as it was before, until something else happens.
+        let (newestUpdates, continuation) = AsyncStream<([TimelineItemProxy], TimelinePaginationState)>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        witlyUpdatesSubscription = timelineUpdates.sink { continuation.yield($0) }
         updateTimelineItemsCancellable = Task { [weak self] in
-            for await (items, paginationState) in timelineUpdates.values {
+            for await (items, paginationState) in newestUpdates {
+                // The stream still hands out what waits in it after the switch to another timeline.
+                guard !Task.isCancelled else { return }
                 await self?.updateTimelineItems(itemProxies: items, paginationState: paginationState)
             }
         }.asCancellable()
@@ -557,6 +566,7 @@ class TimelineController: TimelineControllerProtocol {
             let undelivered = WitlyUndeliveredNotices(in: itemProxies, ownUserID: ownUserID, unanswered: unanswered, answered: answered)
             return (WitlyTimelineRules.withoutEmptyDays(undelivered.marked(newTimelineItems)), undelivered) // WITLY SEAM (hidden rows)
         }.value
+        guard !Task.isCancelled else { return } // WITLY SEAM (newest update): the chat has switched to another timeline meanwhile.
         var newTimelineItems = builtItems
         
         // Kept while idle too, so the indicator doesn't flash between pages until the start of the timeline.

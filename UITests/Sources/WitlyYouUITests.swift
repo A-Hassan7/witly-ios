@@ -66,6 +66,33 @@ final class WitlyYouUITests: XCTestCase {
         }
     }
     
+    /// In the whole app, as the page has to slide in first. The words are typed without a tap on the field.
+    func testFindASettingOpensWithTheKeyboard() {
+        for appearance in Appearance.allCases {
+            let app = launch("settings", appearance, ["WITLY_BAR": "1"])
+            let find = app.buttons["witly-board-find"].firstMatch
+            XCTAssertTrue(find.waitForExistence(timeout: 20))
+            find.tap()
+            let field = app.textFields["witly-board-search"].firstMatch
+            XCTAssertTrue(field.waitForExistence(timeout: 10))
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the simulator needs its own keyboard, without a hardware one")
+            attach(app, "find", appearance)
+            app.typeText("mute")
+            XCTAssertEqual(field.value as? String, "mute")
+            let found = button("notifications", in: app)
+            XCTAssertTrue(found.waitForExistence(timeout: 5))
+            
+            // Back from what was found, the words are still there, and the keyboard doesn't cover the rest.
+            found.tap()
+            XCTAssertTrue(field.waitForNonExistence(timeout: 10))
+            app.navigationBars.buttons.firstMatch.tap()
+            XCTAssertTrue(field.waitForExistence(timeout: 10))
+            attach(app, "find-back", appearance)
+            XCTAssertEqual(field.value as? String, "mute")
+            XCTAssertFalse(app.keyboards.firstMatch.exists)
+        }
+    }
+    
     /// One tile in each row, from the top and from the end of the page. Look at the pictures: no word may break.
     func testLargeText() {
         for (name, size) in [("large", "AccessibilityM"), ("largest", "AccessibilityXXXL")] {
@@ -88,6 +115,39 @@ final class WitlyYouUITests: XCTestCase {
             app = launch("account", .light, size: size)
             XCTAssertTrue(button("profile", in: app).waitForExistence(timeout: 20))
             attach(app, "account-\(name)", .light)
+        }
+    }
+    
+    /// The address stands beside its label, then below it, and breaks only if it is longer than the row. Run it on an iPhone SE, which
+    /// has the least room. Look at the pictures too, those with the largest text most of all: nothing may be cut.
+    func testTheAddressBreaksOnlyWhenItMust() {
+        func rows(_ email: String, _ appearance: Appearance = .light, size: String = "L") -> (method: CGRect, email: CGRect) {
+            let app = launch("account", appearance, ["WITLY_EMAIL": email], size: size)
+            let row = app.descendants(matching: .any)["witly-account-email"].firstMatch
+            XCTAssertTrue(row.waitForExistence(timeout: 20))
+            attach(app, "account-email-\(email)-\(size)", appearance)
+            return (app.descendants(matching: .any)["witly-account-sign_in_method"].firstMatch.frame, row.frame)
+        }
+        
+        for appearance in Appearance.allCases {
+            let usual = rows("usual", appearance)
+            XCTAssertEqual(usual.email.height, usual.method.height, accuracy: 0.5, "It fits beside the label")
+        }
+        let wide = rows("wide")
+        let long = rows("long")
+        XCTAssertGreaterThan(long.email.height, wide.email.height + 10, "It is longer than the row, so it has to break")
+        for email in ["short", "usual", "wide", "long"] {
+            _ = rows(email, size: "AccessibilityXXXL")
+        }
+    }
+    
+    /// Look at the pictures: what uses credits is four lines without a card, as nothing there can be tapped.
+    func testWhatUsesCreditsIsNoButton() {
+        for appearance in Appearance.allCases {
+            let app = launch("credits", appearance)
+            let heading = app.staticTexts["What uses credits"].firstMatch
+            XCTAssertTrue(heading.waitForExistence(timeout: 20))
+            attach(app, "credits", appearance)
         }
     }
     

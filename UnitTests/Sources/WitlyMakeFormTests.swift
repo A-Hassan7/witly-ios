@@ -10,6 +10,73 @@ import Testing
 /// What the Make sheet says and sends.
 @MainActor
 struct WitlyMakeFormTests {
+    // MARK: - The keyboard, for which the sheet waits before it closes
+    
+    @Test
+    func nothingCanBeChangedOnceItIsBeingMade() async {
+        let service = FakeMakeService()
+        let form = await form(.init(scope: .inbox, prompt: "Moon"), service: service)
+        #expect(!form.isLocked)
+        #expect(await form.make() != nil)
+        #expect(form.isLocked)
+        #expect(form.isDone)
+        #expect(!form.isUnsettled, "It can be swiped away")
+        #expect(await form.make() == nil)
+        #expect(await service.orders.count == 1)
+    }
+    
+    @Test
+    func theSheetWaitsUntilTheKeyboardHasGone() async throws {
+        let keyboard = WitlyKeyboardWatch()
+        // There is none.
+        await keyboard.gone(within: .seconds(600))
+        keyboard.comes(isLocal: false)
+        await keyboard.gone(within: .seconds(600))
+        
+        keyboard.comes()
+        var isClosed = false
+        let closing = Task {
+            await keyboard.gone(within: .seconds(600))
+            isClosed = true
+        }
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(!isClosed)
+        keyboard.hasGone()
+        await closing.value
+        #expect(isClosed)
+        await keyboard.gone(within: .seconds(600))
+    }
+    
+    @Test
+    func theSheetDoesNotWaitForGoodForTheKeyboard() async {
+        let keyboard = WitlyKeyboardWatch()
+        keyboard.comes()
+        await keyboard.gone(within: .milliseconds(20))
+        // It isn't asked about again.
+        await keyboard.gone(within: .seconds(600))
+    }
+    
+    // MARK: - The row of shapes
+    
+    /// The widths of the words are about those on an iPhone SE and an iPhone 17 at the usual text size.
+    @Test(arguments: [335, 362] as [CGFloat])
+    func aLongChoiceGetsTheRoomForItsWords(width: CGFloat) {
+        let needed: [CGFloat] = [121, 67, 43, 53]
+        let widths = WitlyMakeChoicesLayout.widths(needed: needed, in: width, spacing: 7)
+        #expect(zip(widths, needed).allSatisfy { $0 >= $1 })
+        #expect(widths[0] == 121)
+        #expect(widths[2] == widths[3])
+        #expect(abs(widths.reduce(0, +) + 21 - width) < 0.01)
+    }
+    
+    @Test
+    func choicesWithRoomForAllAreEquallyWide() {
+        #expect(WitlyMakeChoicesLayout.widths(needed: [67, 43, 53], in: 314, spacing: 7) == [100, 100, 100])
+        #expect(WitlyMakeChoicesLayout.widths(needed: [], in: 300, spacing: 7).isEmpty)
+        // Whatever the order: the last one is the widest here, and the row stays as wide as it is.
+        #expect(WitlyMakeChoicesLayout.widths(needed: [40, 60, 90], in: 204, spacing: 7) == [40, 60, 90])
+    }
+    
     // MARK: - What is offered
     
     @Test
@@ -1246,6 +1313,70 @@ extension WitlyMakeFormTests {
         #expect(form.content.photos.count == 2)
         #expect(form.usedPhotos.count == 1)
         #expect(!form.content.isAgreed)
+    }
+}
+
+// MARK: - The moment of the tap on Make
+
+extension WitlyMakeFormTests {
+    @Test("Locked when the tap returns, so that the page drawn after it has Make grey from the start")
+    func lockedAtOnce() async {
+        let service = FakeMakeService()
+        let form = await form(.init(scope: .inbox, prompt: "Moon"), service: service)
+        let making = form.startMaking()
+        #expect(form.isLocked)
+        #expect(form.startMaking() == nil)
+        #expect(await making?.value != nil)
+        #expect(await service.orders.count == 1)
+    }
+    
+    @Test("iOS puts a waiting correction into the field only after the tap, and that is what is ordered")
+    func correctedAfterTheTap() async {
+        let service = FakeMakeService()
+        let form = await form(.init(scope: .inbox, kind: .meme, prompt: "Moon", lettering: "ONE SNOG"), service: service)
+        let making = form.startMaking()
+        form.content.lettering = "ONE SONG"
+        #expect(await making?.value != nil)
+        #expect(await service.orders.map(\.lettering) == ["ONE SONG"])
+    }
+    
+    @Test("A correction that makes the words too long orders nothing, and the form can be changed again")
+    func correctedTooLong() async {
+        let service = FakeMakeService()
+        let form = await form(.init(scope: .inbox, kind: .meme, prompt: "Moon", lettering: "ONE SONG"), service: service)
+        let making = form.startMaking()
+        form.content.lettering = String(repeating: "A", count: 71)
+        #expect(await making?.value == nil)
+        #expect(await service.orders.isEmpty)
+        #expect(!form.isLocked)
+        #expect(form.quietLine != nil)
+    }
+    
+    @Test("Closed right after the tap, nothing is uploaded or ordered")
+    func cancelledAtOnce() async {
+        let service = FakeMakeService()
+        let form = await form(.init(scope: .inbox, prompt: "Moon", photos: [.preview(.red)]), service: service)
+        form.content.isAgreed = true
+        let making = form.startMaking()
+        #expect(making != nil)
+        #expect(await form.cancel())
+        #expect(await making?.value == nil)
+        #expect(await service.uploads == 0)
+        #expect(await service.orders.isEmpty)
+    }
+    
+    @Test("The bar with shortcuts of a hardware keyboard is no keyboard on the screen")
+    func keyboardOnScreen() {
+        let keyboard = WitlyKeyboardWatch()
+        #expect(!keyboard.isOnScreen)
+        keyboard.comes(height: 69)
+        #expect(!keyboard.isOnScreen)
+        keyboard.comes(height: 336)
+        #expect(keyboard.isOnScreen)
+        keyboard.comes(isLocal: false, height: 69)
+        #expect(keyboard.isOnScreen)
+        keyboard.hasGone()
+        #expect(!keyboard.isOnScreen)
     }
 }
 

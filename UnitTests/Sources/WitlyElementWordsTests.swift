@@ -16,6 +16,9 @@ struct WitlyElementWordsTests {
     /// Element's British text says "wifi" and the American one "Wi-Fi", which isn't a matter of spelling.
     private static let keptAmerican: Set = ["screen_qr_code_login_connection_note_secure_state_list_item_2"]
     
+    /// Element's plural goes by the first placeholder, which is a name here, and so says "+1 others". `thePluralsAreOurs` checks ours.
+    private static let countsSecond: Set = ["screen_room_multiple_knock_requests_title"]
+    
     private let ours: Table
     private let element: Table
     private let american: Table
@@ -34,7 +37,7 @@ struct WitlyElementWordsTests {
     
     @Test
     func thePlaceholdersAreElements() {
-        for (key, text) in ours {
+        for (key, text) in ours where !Self.countsSecond.contains(key) {
             guard let original = element[key] else { continue }
             #expect(Self.placeholders(text) == Self.placeholders(original), "\(key): \(original)")
         }
@@ -62,6 +65,16 @@ struct WitlyElementWordsTests {
         let text = ours["screen_recovery_key_setup_confirmation_description"]
         #expect(text == "Keep it somewhere safe. You’ll need it to open your old messages on a new phone.")
         #expect(L10n.screenRecoveryKeySetupConfirmationDescription == text)
+    }
+    
+    /// The card in the list of chats also shows when nobody can tell whether there is a backup. Its text is that of the recovery page.
+    @Test
+    func theCardAboutACodeDoesNotSayThatChatsAreBackedUp() {
+        Bundle.overrideLocalizations = ["en"]
+        defer { Bundle.overrideLocalizations = nil }
+        #expect(L10n.bannerSetUpRecoveryTitle == "Get a recovery code")
+        #expect(L10n.bannerSetUpRecoveryContent == "Use it to open old messages on a new phone. Keep it somewhere safe.")
+        #expect(L10n.bannerSetUpRecoveryContent == UntranslatedL10n.screenWitlySecurityMessage)
     }
     
     /// The two that are left name a setting of Element's older app, on another phone.
@@ -119,6 +132,9 @@ struct WitlyElementWordsTests {
         #expect(L10n.commonNoRoomName == "Chat without a name")
         #expect(L10n.stateEventRoomNameChanged("Ines", "Hiking") == "Ines changed the chat name to: Hiking")
         #expect(L10n.commonFavourite == "Favourite")
+        for unblock in [L10n.screenDmDetailsUnblockUser, L10n.screenRoomMemberDetailsUnblockUser, L10n.screenBlockedUsersUnblockAlertTitle] {
+            #expect(unblock == "Unblock this person")
+        }
         #expect(L10n.actionCancel == "Cancel", "Anything else is Element's.")
     }
     
@@ -129,7 +145,8 @@ struct WitlyElementWordsTests {
         #expect(L10n.screenRoomTimelineStateChanges(1) == "1 chat change")
         #expect(L10n.screenRoomTimelineStateChanges(3) == "3 chat changes")
         // As `KnockRequestsBannerView` asks for it.
-        #expect(L10n.tr("Localizable", "screen_room_multiple_knock_requests_title", "Ines", 2) == "Ines +2 others want to join this chat")
+        #expect(L10n.tr("Localizable", "screen_room_multiple_knock_requests_title", "Ines", 2) == "Ines and 2 others want to join this chat")
+        #expect(L10n.tr("Localizable", "screen_room_multiple_knock_requests_title", "Unknown person", 1) == "Unknown person and 1 other want to join this chat")
     }
     
     @Test
@@ -150,6 +167,7 @@ struct WitlyElementWordsTests {
         #expect(UntranslatedL10n.screenWitlyLogOutNoCode == "You don’t have a recovery code yet. If you log out now, you’ll lose access to your encrypted messages, even if you sign back in.")
         #expect(WitlyBlockWords.message(platform: .whatsapp) == "You won’t see their messages in Witly. They can still message and call you on WhatsApp.")
         #expect(WitlyBlockWords.message(platform: .unknown) == "You won’t see their messages in Witly.")
+        #expect(WitlyBlockWords.unblockMessage(alsoIn: nil) == "You’ll see new messages from them again.")
         #expect(UntranslatedL10n.screenWitlyDeclineAndBlockMessage == "Are you sure you want to decline the invite to join this chat? You won’t see messages or invitations from this person.")
     }
     

@@ -436,6 +436,8 @@ actor MakingServer: WitlyCreationServiceProtocol {
     private var isOffline = false
     private let picture: Data
     private(set) var isAskedForList = false
+    private(set) var listCount = 0
+    private var losesLists = false
     /// How often something was to be cancelled or deleted.
     private(set) var stopCount = 0
     
@@ -447,6 +449,10 @@ actor MakingServer: WitlyCreationServiceProtocol {
     /// A list is the one from when it was asked for, and arrives only after this.
     func holdLists(_ holds: Bool) {
         holdsLists = holds
+    }
+    
+    func loseLists(_ loses: Bool = true) {
+        losesLists = loses
     }
     
     func goOffline(_ isOffline: Bool = true) {
@@ -472,6 +478,8 @@ actor MakingServer: WitlyCreationServiceProtocol {
     
     func creations() async throws -> WitlyCreationList {
         isAskedForList = true
+        listCount += 1
+        guard !losesLists else { throw URLError(.notConnectedToInternet) }
         let list = WitlyCreationList(creations: made)
         while holdsLists {
             try await Task.sleep(for: .milliseconds(5))

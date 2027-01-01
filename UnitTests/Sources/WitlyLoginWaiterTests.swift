@@ -61,6 +61,10 @@ private actor FakeWaitingAPI: WitlyBridgeLoginAPI {
         return afterFirst
     }
     
+    func cancelBridgeLogin(service: BridgeService, loginId: String) async throws -> BridgeStatusResponse {
+        throw AGChatAPIError(status: 404, detail: "Not Found")
+    }
+    
     func bridgeStatus(service: BridgeService) async throws -> BridgeStatusResponse {
         statusReads += 1
         let status = statuses.count > 1 ? statuses.removeFirst() : statuses[0]
@@ -469,31 +473,57 @@ struct WitlyLoginWaitingPageTests {
     @Test("Leaving the page ends the waiting")
     func leavingThePage() async {
         let api = FakeWaitingAPI(first: credentialsStep)
-        var viewModel: WitlyOnboardingConnectViewModel? = makeViewModel(api)
-        if let viewModel {
-            await waitForApproval(viewModel, api)
-        }
+        let viewModel = makeViewModel(api)
+        await waitForApproval(viewModel, api)
         
-        viewModel = nil
+        viewModel.stop()
         
         #expect(await eventually { await api.openWaits == 0 })
         #expect(await api.waits.count == 1)
     }
     
-    @Test("Instagram ending the approval is still an error")
-    func instagramStops() async {
-        let stopped = AGChatAPIError(status: 400, detail: "x", code: "FI.MAU.META_AFAD_STOPPED")
+    @Test("The approval was refused or ran out: the page says that Instagram didn't let the login through", arguments: [
+        .failure(AGChatAPIError(status: 400, detail: "x", code: "FI.MAU.META_AFAD_STOPPED")),
+        .failure(AGChatAPIError(status: 400, detail: "x", code: "FI.MAU.META_UNSUPPORTED_WEB_CHECKPOINT")),
+        .failure(AGChatAPIError(status: 400, detail: "x")),
+        .success(credentialsStep)
+    ] as [Result<LoginStep, any Error>])
+    func instagramStops(reply: Result<LoginStep, any Error>) async {
         let api = FakeWaitingAPI(first: credentialsStep, replies: [.failure(dropped)])
         let viewModel = makeViewModel(api)
         await waitForApproval(viewModel, api)
         
-        await api.addReply(.failure(stopped))
+        await api.addReply(reply)
         viewModel.process(viewAction: .enteredBackground)
         viewModel.process(viewAction: .becameActive)
         
         #expect(await eventually { viewModel.state.phase == .instagramLogin })
-        #expect(viewModel.state.errorMessage == WitlyOnboardingConnectViewModel.instagramMessage(for: .expired, verifying: false))
+        #expect(viewModel.state.errorMessage == WitlyOnboardingConnectViewModel.instagramMessage(for: .notApproved, verifying: false))
         #expect(await api.starts == 1)
+    }
+    
+    @Test("The bridge fails while the page waits: the internet isn't blamed", arguments: ["M_UNKNOWN", "M_FORBIDDEN"])
+    func bridgeFailsWhileWaiting(code: String) async {
+        let api = FakeWaitingAPI(first: credentialsStep, replies: [.failure(AGChatAPIError(status: 502, detail: "x", code: code))])
+        let viewModel = makeViewModel(api)
+        await logInToInstagram(viewModel)
+        
+        #expect(await eventually { viewModel.state.errorMessage != nil })
+        #expect(viewModel.state.phase == .instagramLogin)
+        #expect(viewModel.state.errorMessage == WitlyOnboardingConnectViewModel.instagramMessage(for: .stepFailed, verifying: false))
+        #expect(await api.waits.count == 1)
+    }
+    
+    @Test("Our own server is away while the page waits: Instagram isn't blamed")
+    func instagramServerAway() async {
+        let api = FakeWaitingAPI(first: credentialsStep, replies: Array(repeating: .failure(AGChatAPIError(status: 502, detail: "x")), count: 3))
+        let viewModel = makeViewModel(api, timing: quickTiming(serverFailures: 3))
+        await logInToInstagram(viewModel)
+        
+        #expect(await eventually { viewModel.state.errorMessage != nil })
+        #expect(viewModel.state.phase == .instagramLogin)
+        #expect(viewModel.state.errorMessage == UntranslatedL10n.screenWitlyConnectErrorUnfinished)
+        #expect(await api.waits.count == 3)
     }
     
     @Test("Entering the code in WhatsApp: the code stays, and the page then connects")
@@ -528,5 +558,21 @@ struct WitlyLoginWaitingPageTests {
         
         #expect(await eventually { viewModel.state.errorMessage != nil })
         #expect(viewModel.state.phase == .pairing)
+        #expect(viewModel.state.errorMessage != UntranslatedL10n.screenWitlyConnectErrorUnfinished)
+    }
+    
+    @Test("Our own server is away while the code shows: WhatsApp isn't blamed")
+    func whatsAppServerAway() async {
+        let api = FakeWaitingAPI(first: phoneStep, afterFirst: pairingStep)
+        let viewModel = makeViewModel(api, timing: quickTiming(serverFailures: 1))
+        await waitForPairing(viewModel, api)
+        
+        await api.addReply(.failure(AGChatAPIError(status: 502, detail: "x")))
+        viewModel.process(viewAction: .enteredBackground)
+        viewModel.process(viewAction: .becameActive)
+        
+        #expect(await eventually { viewModel.state.errorMessage != nil })
+        #expect(viewModel.state.phase == .pairing)
+        #expect(viewModel.state.errorMessage == UntranslatedL10n.screenWitlyConnectErrorUnfinished)
     }
 }

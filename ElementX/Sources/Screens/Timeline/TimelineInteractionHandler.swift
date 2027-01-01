@@ -199,11 +199,14 @@ class TimelineInteractionHandler {
             let replyInfo = buildReplyInfo(for: eventTimelineItem)
             let replyDetails = TimelineItemReplyDetails.loaded(sender: eventTimelineItem.sender, eventID: eventID, eventContent: replyInfo.type)
             
-            actionsSubject.send(.composer(action: .setMode(mode: .reply(eventID: eventID, replyDetails: replyDetails, isThread: replyInfo.isThread))))
+            let replyMode = ComposerMode.reply(eventID: eventID, replyDetails: replyDetails, isThread: replyInfo.isThread)
             
             // WITLY SEAM (suggestions)
             if action == .suggestReply {
+                actionsSubject.send(.composer(action: .witlyReplyForIdeas(mode: replyMode))) // WITLY SEAM (reply stays)
                 actionsSubject.send(.suggestReply(eventID: eventID))
+            } else {
+                actionsSubject.send(.composer(action: .setMode(mode: replyMode)))
             }
         case .replyInThread:
             actionsSubject.send(.displayThread(itemID: eventTimelineItem.id))
@@ -243,10 +246,7 @@ class TimelineInteractionHandler {
             guard let messageTimelineItem = timelineItem as? EventBasedMessageTimelineItemProtocol else { return }
             actionsSubject.send(.showTranslation(text: messageTimelineItem.body))
         }
-        
-        if action.switchToDefaultComposer {
-            actionsSubject.send(.composer(action: .setMode(mode: .default)))
-        }
+        // WITLY SEAM (reply stays): Element ends a reply or edit in progress here, whose text would then go out as a new message.
     }
     
     private func processEditMessageEvent(_ messageTimelineItem: EventBasedMessageTimelineItemProtocol) {

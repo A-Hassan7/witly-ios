@@ -45,6 +45,7 @@ struct SecureBackupRecoveryKeyScreenViewState: BindableState {
     /// Whether the new recovery key is saved and the screen is showing that it is now active.
     var isCompleted = false
     var keyValidity = SecureBackupRecoveryKeyValidity.unchecked
+    var witlyIsRedesigned = WitlyRedesign.showsBoard // WITLY SEAM (backup-off)
     
     var recoveryKey: String?
     var doneButtonEnabled = false
@@ -132,7 +133,9 @@ struct SecureBackupRecoveryKeyScreenViewState: BindableState {
     
     /// Where to change the recovery key later, shown when the backup has only just been set up.
     var completionNotice: String? {
-        isCompleted && mode == .setupRecovery ? L10n.screenCustomRecoveryKeySuccessNotice : nil
+        guard isCompleted, mode == .setupRecovery else { return nil }
+        // WITLY SEAM (backup-off): the redesign has other pages.
+        return witlyIsRedesigned ? UntranslatedL10n.screenWitlySecurityNewCodePlace : L10n.screenCustomRecoveryKeySuccessNotice
     }
     
     var recoveryKeySubtitle: String? {

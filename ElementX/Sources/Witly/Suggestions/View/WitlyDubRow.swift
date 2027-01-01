@@ -18,6 +18,8 @@ struct WitlyDubRow: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @ObservedObject var viewModel: WitlyRoomSuggestionsViewModel
     let card: WitlyIdeaCard
+    /// What is in it, from whoever draws the card, so that the two can't show different states.
+    let row: WitlyIdeaCard.Row
     let isNarrow: Bool
     
     @AccessibilityFocusState private var focused: WitlyIdeaCard.Row?
@@ -25,7 +27,7 @@ struct WitlyDubRow: View {
     var body: some View {
         ZStack(alignment: .bottomTrailing) {
             HStack(spacing: isNarrow ? 5 : 7) {
-                switch card.row {
+                switch row {
                 case .makeAndSuggestions: makeAndSuggestions
                 case .moods: moods
                 case .make: kinds
@@ -33,13 +35,13 @@ struct WitlyDubRow: View {
                 }
             }
             .frame(maxWidth: .infinity, minHeight: Self.height, alignment: .trailing)
-            .id(card.row)
+            .id(row)
             .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.97)))
         }
-        .animation(WitlyTokens.Motion.dubRow(reduceMotion: reduceMotion), value: card.row)
+        .animation(WitlyTokens.Motion.dubRow(reduceMotion: reduceMotion), value: row)
         // As the filters over the chats. Holding a button shows its words large.
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        .onChange(of: card.row) { focused = card.row }
+        .onChange(of: row) { focused = row }
         .accessibilityElement(children: .contain)
         // As on the card. Without it the gesture would leave the chat.
         .accessibilityAction(.escape, card.putAway)
@@ -148,6 +150,7 @@ private struct WitlyDubHint: View {
     let onSend: (String) -> Void
     
     @FocusState private var isFocused: Bool
+    @State private var hasAppeared = false
     
     private var isHeld: Bool {
         !canSend || card.hint.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -197,7 +200,12 @@ private struct WitlyDubHint: View {
         }
         .modifier(WitlyDubKeyBackground(shape: .rect(cornerRadius: 24)))
         .witlyFieldMark(isInUse: isFocused, in: .rect(cornerRadius: 24))
-        .onAppear { isFocused = true }
+        .onAppear {
+            // Not again after Back from a page over the chat, see `WitlyCoveredPage`.
+            guard !hasAppeared else { return }
+            hasAppeared = true
+            isFocused = true
+        }
         .onChange(of: isFocused) { card.isRowHintFocused = isFocused && card.row == .hint }
     }
     

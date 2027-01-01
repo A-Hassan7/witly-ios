@@ -14,7 +14,9 @@ extension WitlyMadeUp.Chat {
     var summary: RoomSummary {
         let last = messages.last
         let sender = last?.sender.map { isGroup ? $0.name : nil } ?? "You"
-        return RoomSummary(room: RoomSDKMock(),
+        let room = RoomSDKMock()
+        room.loadComposerDraftThreadRootReturnValue = draft.map { ComposerDraft(plainText: $0, htmlText: nil, draftType: .newMessage, attachments: []) }
+        return RoomSummary(room: room,
                            id: id,
                            joinRequestType: nil,
                            isJoined: true,
@@ -63,8 +65,9 @@ extension WitlyMadeUp.Chat {
     ///   - isAdmin: whether the user may change the chat, which anyone can ask to join.
     ///   - hasPins: whether the first messages are pinned.
     ///   - hasPhotos: whether somebody sent some.
+    ///   - hasPoll: whether somebody made one.
     ///   - canWrite: whether the user may send messages.
-    func infoRoomProxy(isAdmin: Bool = false, hasPins: Bool = false, hasPhotos: Bool = true, canWrite: Bool = true) -> JoinedRoomProxyMock {
+    func infoRoomProxy(isAdmin: Bool = false, hasPins: Bool = false, hasPhotos: Bool = true, hasPoll: Bool = false, canWrite: Bool = true) -> JoinedRoomProxyMock {
         let me = RoomMemberProxyMock(with: .init(userID: WitlyMadeUp.me.id, displayName: WitlyMadeUp.me.name, membership: .join,
                                                  powerLevel: .init(value: isAdmin ? 100 : 0)))
         let members = [me] + people.map { RoomMemberProxyMock(with: .init(userID: $0.id, displayName: $0.name, membership: .join)) }
@@ -84,6 +87,9 @@ extension WitlyMadeUp.Chat {
         // Nor for this one, which is asked before a chat opens at a message. `ClientProxyMock` gives its own chats the same.
         roomProxy.loadOrFetchEventDetailsForReturnValue = .success(TimelineEventSDKMock())
         roomProxy.answerChatInfo(pins: Array(pinned), hasPhotos: hasPhotos)
+        if hasPoll {
+            roomProxy.timeline = TimelineProxyMock(.init(timelineItemProvider: SignallingTimelineItemProviderMock(itemProxies: [WitlyMadeUp.pollMessage])))
+        }
         return roomProxy
     }
 }
@@ -108,6 +114,25 @@ extension WitlyMadeUp.Message {
 }
 
 extension WitlyMadeUp {
+    /// As on the phone, what was typed in a chat is there again when it is opened the next time.
+    private final class KeptDrafts {
+        private var drafts: [String: ComposerDraft] = [:]
+        
+        func keep(for roomProxy: JoinedRoomProxyMock) -> JoinedRoomProxyMock {
+            let id = roomProxy.id
+            roomProxy.saveDraftThreadRootEventIDClosure = { draft, _ in
+                self.drafts[id] = draft
+                return .success(())
+            }
+            roomProxy.loadDraftThreadRootEventIDClosure = { _ in .success(self.drafts[id]) }
+            roomProxy.clearDraftThreadRootEventIDClosure = { _ in
+                self.drafts[id] = nil
+                return .success(())
+            }
+            return roomProxy
+        }
+    }
+    
     static var clientProxy: ClientProxyMock {
         let provider = { RoomSummaryProviderMock(.init(state: .loaded(chats.map(\.summary)))) }
         let clientProxy = ClientProxyMock(.init(userID: me.id, deviceID: "MADEUP", displayName: me.name, roomSummaryProvider: provider()))
@@ -116,7 +141,8 @@ extension WitlyMadeUp {
         clientProxy.globalSearchSummaryProvider = roomList(chats.map(\.summary))
         // The mock's own never finishes, as if chats were still coming in.
         clientProxy.platformIndex = platformIndex(chats.map(\.summary))
-        clientProxy.roomForIdentifierClosure = { id in chats.first { $0.id == id }.map { .joined($0.roomProxy) } }
+        let drafts = KeptDrafts()
+        clientProxy.roomForIdentifierClosure = { id in chats.first { $0.id == id }.map { .joined(drafts.keep(for: $0.roomProxy)) } }
         return clientProxy
     }
     

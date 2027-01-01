@@ -1,0 +1,292 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+@testable import ElementX
+import Foundation
+import Testing
+
+/// A made-up backend with one login that waits for the user, in Instagram or for a code in WhatsApp.
+private actor FakeBridge: WitlyBridgeLoginAPI {
+    /// What ending a login answers: a `login_status`, or `nil` for a server that has no such route yet.
+    private let statusAfterCancel: String?
+    private var isStartHeld: Bool
+    private var isCancelHeld: Bool
+    private let isApproved: Bool
+    
+    private(set) var starts = 0
+    private(set) var submits = 0
+    private(set) var cancelled: [String] = []
+    
+    init(statusAfterCancel: String? = "LOGGED_OUT", isStartHeld: Bool = false, isCancelHeld: Bool = false, isApproved: Bool = false) {
+        self.statusAfterCancel = statusAfterCancel
+        self.isStartHeld = isStartHeld
+        self.isCancelHeld = isCancelHeld
+        self.isApproved = isApproved
+    }
+    
+    func letGo() {
+        isStartHeld = false
+        isCancelHeld = false
+    }
+    
+    func bridgeLoginFlows(service: BridgeService) async throws -> [BridgeLoginFlow] {
+        [BridgeLoginFlow(id: "instagram-password", name: nil, description: nil)]
+    }
+    
+    func startBridgeLogin(service: BridgeService, flowId: String) async throws -> LoginStep {
+        starts += 1
+        let loginID = "l\(starts)"
+        while isStartHeld {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        let types = service == .instagram ? ["username", "password"] : ["phone_number"]
+        return LoginStep(loginId: loginID, stepId: "first", type: "user_input", instructions: nil, displayAndWait: nil,
+                         userInput: .init(fields: types.map { LoginStepField(type: $0, id: $0, name: $0, description: nil) }), cookies: nil)
+    }
+    
+    func submitBridgeLoginStep(service: BridgeService, loginId: String, stepId: String, stepType: String,
+                               txnId: String?, data: [String: String]) async throws -> LoginStep {
+        submits += 1
+        if stepType == "display_and_wait" {
+            guard isApproved else {
+                try await Task.sleep(for: .seconds(60))
+                throw URLError(.timedOut)
+            }
+            return LoginStep(loginId: loginId, stepId: "done", type: "complete", instructions: nil, displayAndWait: nil,
+                             userInput: nil, cookies: nil)
+        }
+        let isCode = service == .whatsapp
+        return LoginStep(loginId: loginId, stepId: "wait", type: "display_and_wait", instructions: nil,
+                         displayAndWait: .init(type: isCode ? "code" : "nothing", data: isCode ? "ABCD-EFGH" : nil, imageUrl: nil),
+                         userInput: nil, cookies: nil)
+    }
+    
+    func cancelBridgeLogin(service: BridgeService, loginId: String) async throws -> BridgeStatusResponse {
+        cancelled.append(loginId)
+        while isCancelHeld {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        guard let statusAfterCancel else { throw AGChatAPIError(status: 404, detail: "Not Found") }
+        return try status(statusAfterCancel, of: service)
+    }
+    
+    func bridgeStatus(service: BridgeService) async throws -> BridgeStatusResponse {
+        try status("CONNECTED", of: service)
+    }
+    
+    private func status(_ loginStatus: String, of service: BridgeService) throws -> BridgeStatusResponse {
+        try JSONDecoder().decode(BridgeStatusResponse.self, from: Data("""
+        {"bridge_id": "b", "service": "\(service.rawValue)", "deploy_status": "READY", "registration_status": "REGISTERED",
+         "login_status": "\(loginStatus)", "remote_state": "\(loginStatus == "CONNECTED" ? "CONNECTED" : "LOGGED_OUT")",
+         "remote_state_checked_at": null, "status_stale": false}
+        """.utf8))
+    }
+}
+
+nonisolated enum Way: CaseIterable {
+    case startOver
+    case skip
+    case leavePage
+}
+
+/// Leaving a sign-in that isn't finished ends it in the bridge, so that a late approval connects nothing.
+@MainActor
+struct WitlyOpenLoginsTests {
+    private let recentConnections = WitlyRecentConnections()
+    
+    @Test("Each way out ends the login in the bridge, once", arguments: Way.allCases, [WitlyConnectPlatform.instagram, .whatsapp])
+    func ends(way: Way, platform: WitlyConnectPlatform) async {
+        let bridge = FakeBridge()
+        let viewModel = await waitingPage(bridge, platform: platform)
+        
+        leave(viewModel, by: way)
+        
+        #expect(await eventually { await bridge.cancelled == ["l1"] })
+        viewModel.stop()
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(await bridge.cancelled == ["l1"])
+        #expect(viewModel.state.phase != .connected)
+        #expect(viewModel.state.errorMessage == nil)
+        #expect(!isConnected(platform))
+    }
+    
+    @Test("The user doesn't wait for it, only the next login does")
+    func nobodyWaits() async {
+        let bridge = FakeBridge(isCancelHeld: true)
+        let viewModel = await waitingPage(bridge, platform: .instagram)
+        
+        viewModel.process(viewAction: .startOver)
+        #expect(viewModel.state.phase == .instagramLogin)
+        #expect(!viewModel.state.isLoading)
+        
+        submit(viewModel, platform: .instagram)
+        #expect(await eventually { await bridge.cancelled == ["l1"] })
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(await bridge.starts == 1)
+        
+        await bridge.letGo()
+        #expect(await eventually { isWaiting(viewModel) })
+        #expect(await bridge.starts == 2)
+        #expect(await bridge.cancelled == ["l1"])
+        viewModel.stop()
+    }
+    
+    @Test("A login that finished in the same moment is shown as connected", arguments: Way.allCases)
+    func finishedJustBefore(way: Way) async {
+        let bridge = FakeBridge(statusAfterCancel: "CONNECTED")
+        let viewModel = await waitingPage(bridge, platform: .instagram)
+        
+        leave(viewModel, by: way)
+        
+        #expect(await eventually { isConnected(.instagram) })
+        // Only who stays on the page sees it there.
+        #expect((viewModel.state.phase == .connected) == (way == .startOver))
+        #expect(viewModel.state.errorMessage == nil)
+    }
+    
+    @Test("It finished, and the user has already sent the form again: connected, and no second login")
+    func finishedBeforeTheNextLogin() async {
+        let bridge = FakeBridge(statusAfterCancel: "CONNECTED", isCancelHeld: true)
+        let viewModel = await waitingPage(bridge, platform: .instagram)
+        
+        viewModel.process(viewAction: .startOver)
+        submit(viewModel, platform: .instagram)
+        #expect(await eventually { await bridge.cancelled == ["l1"] })
+        await bridge.letGo()
+        
+        #expect(await eventually { viewModel.state.phase == .connected })
+        try? await Task.sleep(for: .milliseconds(50))
+        #expect(viewModel.state.phase == .connected)
+        #expect(viewModel.state.errorMessage == nil)
+        #expect(!viewModel.state.isLoading)
+        #expect(await bridge.starts == 1)
+    }
+    
+    @Test("A server that can't end a login yet: the user notices nothing and can log in again")
+    func olderServer() async {
+        let bridge = FakeBridge(statusAfterCancel: nil)
+        let viewModel = await waitingPage(bridge, platform: .instagram)
+        
+        viewModel.process(viewAction: .startOver)
+        #expect(await eventually { await bridge.cancelled == ["l1"] })
+        #expect(viewModel.state.phase == .instagramLogin)
+        #expect(viewModel.state.errorMessage == nil)
+        
+        submit(viewModel, platform: .instagram)
+        #expect(await eventually { isWaiting(viewModel) })
+        #expect(await bridge.starts == 2)
+        viewModel.stop()
+    }
+    
+    @Test("Going to the background ends nothing", arguments: [WitlyConnectPlatform.instagram, .whatsapp])
+    func background(platform: WitlyConnectPlatform) async {
+        let bridge = FakeBridge()
+        let viewModel = await waitingPage(bridge, platform: platform)
+        let phase = viewModel.state.phase
+        
+        viewModel.process(viewAction: .enteredBackground)
+        viewModel.process(viewAction: .becameActive)
+        try? await Task.sleep(for: .milliseconds(50))
+        
+        #expect(await bridge.cancelled.isEmpty)
+        #expect(viewModel.state.phase == phase)
+        viewModel.stop()
+    }
+    
+    @Test("Leaving while the login only starts: it is ended as soon as its ID is known, and gets no password", arguments: Way.allCases)
+    func leavingDuringTheStart(way: Way) async {
+        let bridge = FakeBridge(isStartHeld: true)
+        let viewModel = makeViewModel(bridge)
+        await openForm(viewModel, platform: .instagram)
+        submit(viewModel, platform: .instagram)
+        #expect(await eventually { await bridge.starts == 1 })
+        
+        leave(viewModel, by: way)
+        await bridge.letGo()
+        
+        #expect(await eventually { await bridge.cancelled == ["l1"] })
+        #expect(await bridge.submits == 0)
+    }
+    
+    @Test("A finished login is left alone")
+    func connected() async {
+        let bridge = FakeBridge(isApproved: true)
+        let viewModel = makeViewModel(bridge)
+        await openForm(viewModel, platform: .instagram)
+        submit(viewModel, platform: .instagram)
+        #expect(await eventually { viewModel.state.phase == .connected })
+        
+        viewModel.process(viewAction: .finish)
+        viewModel.stop()
+        try? await Task.sleep(for: .milliseconds(50))
+        
+        #expect(await bridge.cancelled.isEmpty)
+    }
+    
+    // MARK: - Helpers
+    
+    private func makeViewModel(_ bridge: FakeBridge) -> WitlyOnboardingConnectViewModel {
+        WitlyOnboardingConnectViewModel(witlySession: WitlySession(), prepareBridge: { }, prepareInstagramBridge: { },
+                                        whatsAppLogin: bridge, instagramLogin: WitlyInstagramLogin(api: bridge),
+                                        recentConnections: recentConnections)
+    }
+    
+    /// A page whose login waits for the user.
+    private func waitingPage(_ bridge: FakeBridge, platform: WitlyConnectPlatform) async -> WitlyOnboardingConnectViewModel {
+        let viewModel = makeViewModel(bridge)
+        await openForm(viewModel, platform: platform)
+        submit(viewModel, platform: platform)
+        #expect(await eventually { isWaiting(viewModel) })
+        return viewModel
+    }
+    
+    private func openForm(_ viewModel: WitlyOnboardingConnectViewModel, platform: WitlyConnectPlatform) async {
+        viewModel.process(viewAction: platform == .instagram ? .connectInstagram : .connectWhatsApp)
+        #expect(await eventually { viewModel.state.phase == (platform == .instagram ? .instagramLogin : .ready) })
+        if platform == .whatsapp {
+            viewModel.process(viewAction: .confirmReady)
+        }
+    }
+    
+    private func submit(_ viewModel: WitlyOnboardingConnectViewModel, platform: WitlyConnectPlatform) {
+        if platform == .instagram {
+            viewModel.context.instagramUsername = "someone"
+            viewModel.context.instagramPassword = "pw"
+            viewModel.process(viewAction: .submitInstagramCredentials)
+        } else {
+            viewModel.context.phoneNumber = "+15550100"
+            viewModel.process(viewAction: .submitPhone)
+        }
+    }
+    
+    private func leave(_ viewModel: WitlyOnboardingConnectViewModel, by way: Way) {
+        switch way {
+        case .startOver: viewModel.process(viewAction: .startOver)
+        case .skip: viewModel.process(viewAction: .skip)
+        case .leavePage: viewModel.stop()
+        }
+    }
+    
+    private func isWaiting(_ viewModel: WitlyOnboardingConnectViewModel) -> Bool {
+        switch viewModel.state.phase {
+        case .instagramWaiting, .pairing: true
+        default: false
+        }
+    }
+    
+    private func isConnected(_ platform: WitlyConnectPlatform) -> Bool {
+        recentConnections.apply(to: .unknown, of: platform.settingsPlatform) == .connectedImportingHistory
+    }
+    
+    private func eventually(_ condition: @MainActor () async -> Bool) async -> Bool {
+        for _ in 0..<500 {
+            if await condition() {
+                return true
+            }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        return false
+    }
+}

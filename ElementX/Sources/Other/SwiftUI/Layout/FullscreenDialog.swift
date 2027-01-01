@@ -97,6 +97,7 @@ struct FullscreenDialog<Content: View, BottomContent: View>: View {
                 .witlyShowsDialogField(in: geometry.size.height, above: witlyButtonsHeight, scrollView: witlyScrollView) // WITLY SEAM (dialog buttons)
             }
             .scrollBounceBehavior(.automatic) // WITLY SEAM (sheet height)
+            .witlyFollowsDialogField() // WITLY SEAM (dialog buttons)
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 0) {
                     bottomContent()
@@ -136,7 +137,7 @@ struct FullscreenDialog<Content: View, BottomContent: View>: View {
                         .readableFrame()
                         .padding(.horizontal, bottomHorizontalPadding)
                         .padding(.bottom, UIConstants.actionButtonBottomPadding)
-                        .id(WitlyDialogFieldPlace.buttons) // WITLY SEAM (dialog buttons)
+                        .witlyScrollingDialogButtons() // WITLY SEAM (dialog buttons)
                     
                     Spacer()
                         .frame(height: UIConstants.spacerHeight(in: geometry))
@@ -146,6 +147,7 @@ struct FullscreenDialog<Content: View, BottomContent: View>: View {
                 .witlySteadyButtons() // WITLY SEAM (slow scroll): here the buttons scroll too.
             }
             .scrollBounceBehavior(.automatic) // WITLY SEAM (sheet height)
+            .witlyFollowsDialogField() // WITLY SEAM (dialog buttons)
         }
     }
     

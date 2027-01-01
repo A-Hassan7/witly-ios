@@ -97,9 +97,11 @@ struct WitlyAccountScreen: View {
             WitlyBoardGroup(title: UntranslatedL10n.screenWitlyAccountSignInTitle, foot: UntranslatedL10n.screenWitlyAccountSignInFoot) {
                 if let provider = identity.provider {
                     WitlyBoardRow(icon: .compound(\.user), title: UntranslatedL10n.screenWitlyProfileIdentityMethod, value: provider.displayName)
+                        .accessibilityIdentifier(WitlyAccountManagementA11yIdentifiers.signInMethod)
                 }
                 if let email = identity.verifiedEmail {
                     WitlyBoardRow(icon: .compound(\.email), title: UntranslatedL10n.screenWitlyAccountIdentityEmail, value: email)
+                        .accessibilityIdentifier(WitlyAccountManagementA11yIdentifiers.email)
                 }
                 if let phone = identity.verifiedPhone {
                     WitlyBoardRow(icon: .compound(\.voiceCall), title: UntranslatedL10n.screenWitlyAccountIdentityPhone, value: WitlyContactText.phone(phone))

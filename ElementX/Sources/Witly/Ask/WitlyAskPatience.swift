@@ -37,8 +37,9 @@ nonisolated struct WitlyAskPatience: Sendable {
     }
     
     /// The server doesn't know the question, which may still be on its way there.
-    func canStillArrive(askedAt: Date) -> Bool {
-        (-60...Self.arrivalLimit).contains(age(since: askedAt))
+    /// - Parameter sentAt: the last time.
+    func canStillArrive(sentAt: Date) -> Bool {
+        (-60...Self.arrivalLimit).contains(age(since: sentAt))
     }
     
     /// The server would have something by now, if it still has anything.

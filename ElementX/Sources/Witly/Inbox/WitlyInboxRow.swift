@@ -137,7 +137,24 @@ struct WitlyInboxRow: View {
         }
     }
     
+    @ViewBuilder
     private var preview: some View {
+        if let draft = room.witlyDraft {
+            Text(draftLine(draft))
+                .font(WitlyTokens.Fonts.preview)
+                .foregroundStyle(isUnread ? WitlyTokens.ink : WitlyTokens.muted)
+                .lineLimit(previewLines)
+                .multilineTextAlignment(.leading)
+        } else {
+            lastMessage
+        }
+    }
+    
+    private var previewLines: Int {
+        isShort ? 1 : isTextHuge ? 3 : 2
+    }
+    
+    private var lastMessage: some View {
         HStack(alignment: .top, spacing: 4) {
             switch room.lastMessageState {
             case .sending:
@@ -157,7 +174,7 @@ struct WitlyInboxRow: View {
                 Text(message)
                     .font(WitlyTokens.Fonts.preview)
                     .foregroundStyle(room.lastMessageState == .failed ? WitlyTokens.danger : isUnread ? WitlyTokens.ink : WitlyTokens.muted)
-                    .lineLimit(isShort ? 1 : isTextHuge ? 3 : 2)
+                    .lineLimit(previewLines)
                     .multilineTextAlignment(.leading)
             }
         }
@@ -182,6 +199,12 @@ struct WitlyInboxRow: View {
                 .frame(width: dotSize, height: dotSize)
                 .accessibilityLabel(L10n.a11yNotificationsNewMessages)
         }
+    }
+    
+    private func draftLine(_ draft: String) -> AttributedString {
+        var line = AttributedString(UntranslatedL10n.screenWitlyInboxDraft)
+        line.foregroundColor = accent.text
+        return line + AttributedString(" \(draft)")
     }
 }
 

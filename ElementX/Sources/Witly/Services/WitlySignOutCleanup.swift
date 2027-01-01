@@ -37,6 +37,7 @@ final class WitlySignOutCleanup {
     private let pendingIndicator: WitlyRecoveryStoragePendingIndicatorStore
     private let recoveryCodes: WitlyRecoveryCodeStore
     private let keptQuestions: Keychain
+    private let askDrafts: URL
     private let defaults: UserDefaults
     private let forgetSentFiles: () -> Void
     
@@ -52,6 +53,7 @@ final class WitlySignOutCleanup {
          pendingIndicator: WitlyRecoveryStoragePendingIndicatorStore = WitlyRecoveryStoragePendingIndicatorStore(),
          recoveryCodes: WitlyRecoveryCodeStore = WitlyRecoveryCodeStore(),
          keptQuestions: Keychain = WitlyKeptQuestions.keychain,
+         askDrafts: URL = WitlyAskDrafts.directory,
          defaults: UserDefaults = .standard,
          forgetSentFiles: @escaping () -> Void = { WitlySentFiles.forgetAll() }) {
         self.session = session
@@ -66,6 +68,7 @@ final class WitlySignOutCleanup {
         self.pendingIndicator = pendingIndicator
         self.recoveryCodes = recoveryCodes
         self.keptQuestions = keptQuestions
+        self.askDrafts = askDrafts
         self.defaults = defaults
         self.forgetSentFiles = forgetSentFiles
     }
@@ -91,6 +94,7 @@ final class WitlySignOutCleanup {
         WitlyAIDeviceStore(userID: departure.account.userID, defaults: defaults).forget()
         WitlyCreationMemory.remove(userID: departure.account.userID, from: defaults)
         WitlyKeptQuestions.remove(userID: departure.account.userID, from: keptQuestions)
+        WitlyAskDrafts.remove(userID: departure.account.userID, from: askDrafts)
         forgetSentFiles()
         
         let currentUserID = await session.userID

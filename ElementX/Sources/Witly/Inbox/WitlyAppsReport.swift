@@ -75,6 +75,14 @@ struct WitlyAppsReport: Equatable {
         statuses.first { $0.key.identity == app }?.value
     }
     
+    /// Whether chats of this app can still come in. Also true if nothing certain is known about it.
+    func canBringIn(_ app: WitlyPlatformIdentity) -> Bool {
+        switch status(of: app) {
+        case .connected, .connectedImportingHistory, .interrupted, .checking, .unknown, nil: true
+        case .notConfigured, .settingUp, .needsAttention, .readyToLink, .disconnected, .removing: false
+        }
+    }
+    
     /// In the order that apps always have.
     fileprivate func apps(_ isIncluded: (WitlyPlatformStatus) -> Bool) -> [WitlyPlatform] {
         WitlyPlatform.allCases.filter { isIncluded(statuses[$0] ?? .unknown) }
@@ -182,7 +190,11 @@ enum WitlyEmptyInboxPage: Equatable {
     
     /// The first that fits wins, and of several apps the first in the usual order. If nothing is certain about any app, none of
     /// them fits and it is `unknown`. What is certain about one app goes before not knowing about another.
-    init(_ report: WitlyAppsReport) {
+    /// - Parameters:
+    ///   - report: how the apps are doing.
+    ///   - isWaitingForPhone: whether the bridge says that an import waits for the phone. The server only estimates how long one takes,
+    ///     and can call the app connected before that.
+    init(_ report: WitlyAppsReport, isWaitingForPhone: Bool = false) {
         func first(_ status: WitlyPlatformStatus) -> WitlyPlatform? {
             report.apps { $0 == status }.first
         }
@@ -195,7 +207,7 @@ enum WitlyEmptyInboxPage: Equatable {
             .setupUnfinished(app, canRetry: report.retryable.contains(app) && report.connectable.contains(app))
         } else if let app = first(.interrupted) {
             .reconnecting(app)
-        } else if first(.connectedImportingHistory) != nil {
+        } else if first(.connectedImportingHistory) != nil || isWaitingForPhone && first(.connected) != nil {
             .bringingIn
         } else if first(.connected) != nil {
             // An app that is being set up is only being prepared: nobody is logged in to it yet.

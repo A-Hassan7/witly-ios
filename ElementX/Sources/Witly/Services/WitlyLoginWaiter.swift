@@ -119,6 +119,11 @@ final class WitlyLoginWaiter {
         cancelRequest()
     }
     
+    /// Whether no answer of the bridge arrived, because the connection or our own server is away.
+    static func isInterruption(_ error: Error) -> Bool {
+        Interruption(error) != nil
+    }
+    
     // MARK: - Private
     
     private enum Interruption {

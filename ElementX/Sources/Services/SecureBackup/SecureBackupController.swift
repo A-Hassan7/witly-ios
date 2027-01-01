@@ -45,6 +45,7 @@ class SecureBackupController: SecureBackupControllerProtocol {
         self.witlyKeepCode = witlyKeepCode
         self.witlyBackupIsCertain = witlyBackupIsCertain
         self.witlyBackupChoice = witlyBackupChoice
+        witlyIsBackupSwitchedOff = witlyBackupChoice == nil ? nil : true
         
         backupStateListenerTaskHandle = encryption.backupStateListener(listener: SDKListener.onMainActor { [weak self] state in
             guard let self else { return }
@@ -84,6 +85,7 @@ class SecureBackupController: SecureBackupControllerProtocol {
                 recoveryStateSubject.send(.enabled)
             case .disabled:
                 recoveryStateSubject.send(.disabled)
+                witlyAskForChoice() // WITLY SEAM (backup-off)
             case .incomplete:
                 recoveryStateSubject.send(.incomplete)
             }
@@ -119,6 +121,9 @@ class SecureBackupController: SecureBackupControllerProtocol {
     /// A backup that is made or opened passes through other states first. One that comes out of nothing is only remembered.
     private func witlyCheckResumedBackup(_ state: BackupState) {
         let isResumed = state == .enabled && [.unknown, .resuming].contains(witlyLastBackupState)
+        if state == .enabled, [.creating, .enabling].contains(witlyLastBackupState) {
+            witlyChoose(isOff: false)
+        }
         witlyLastBackupState = state
         witlyIsBackupLeftOver = false
         remoteBackupStateTask = nil // Its answer would be about the state before.
@@ -137,6 +142,44 @@ class SecureBackupController: SecureBackupControllerProtocol {
         }
     }
     
+    private(set) var witlyIsBackupSwitchedOff: Bool?
+    private var witlyKnowsChoice = false
+    @CancellableTask private var witlyChoiceTask: Task<Void, Never>?
+    
+    /// Whenever there is no recovery: that is so after switching the backup off, also on another device, and for an account without a code.
+    private func witlyAskForChoice() {
+        guard let witlyBackupChoice else { return }
+        
+        witlyChoiceTask = Task { [weak self] in
+            // As above. What the phone holds is older than what was done here since, so it only counts at first.
+            let isOffOnPhone = await witlyBackupChoice.isOffOnPhone()
+            guard !Task.isCancelled else { return }
+            if let isOffOnPhone, self?.witlyKnowsChoice == false {
+                self?.witlySetChoice(isOffOnPhone && !witlyBackupChoice.isRepairUnfinished())
+            }
+            let isOffOnServer = await witlyBackupChoice.isOffOnServer()
+            guard !Task.isCancelled else { return }
+            if isOffOnServer != nil || self?.witlyKnowsChoice == false {
+                self?.witlySetChoice(isOffOnServer.map { $0 && !witlyBackupChoice.isRepairUnfinished() })
+            }
+        }
+    }
+    
+    /// The user did it here, so nobody has to be asked any more.
+    private func witlyChoose(isOff: Bool) {
+        guard witlyBackupChoice != nil else { return }
+        witlyChoiceTask = nil
+        witlySetChoice(isOff)
+    }
+    
+    private func witlySetChoice(_ isOff: Bool?) {
+        witlyKnowsChoice = isOff != nil
+        guard isOff != witlyIsBackupSwitchedOff else { return }
+        MXLog.info("The key backup is switched off by choice: \(isOff.map { "\($0)" } ?? "unknown")")
+        witlyIsBackupSwitchedOff = isOff
+        recoveryStateSubject.send(recoveryStateSubject.value) // Whoever offers a code looks again.
+    }
+    
     /// WITLY SEAM (first-device): while Witly sets recovery up by itself, a key the user makes would compete with it.
     private var witlyIsSettingUp = false
     /// Meanwhile `WitlyRecoverySaveCheck` doesn't say yet that the code isn't confirmed.
@@ -153,6 +196,9 @@ class SecureBackupController: SecureBackupControllerProtocol {
             witlyIsOnFirstTry = false
             // The home screen's banner also depends on what the set-up left behind.
             recoveryStateSubject.send(WitlyFirstDeviceRecovery.map(encryption.recoveryState()))
+            if recoveryStateSubject.value == .disabled {
+                witlyAskForChoice() // WITLY SEAM (backup-off)
+            }
         }
         return await setUp()
     }
@@ -182,6 +228,7 @@ class SecureBackupController: SecureBackupControllerProtocol {
         }
         
         witlyBackupChoice?.switchedOff() // WITLY SEAM (backup-off)
+        witlyChoose(isOff: true)
         return .success(())
     }
     
