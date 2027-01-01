@@ -773,10 +773,12 @@ final class WitlyAskUITests: XCTestCase {
     private func checkBill(in app: XCUIApplication, _ name: String) -> (bill: CGFloat, back: CGFloat) {
         _ = checkMakeSheet(in: app, "\(name)-Before")
         app.buttons["witly-make-price"].firstMatch.tap()
-        let back = app.buttons["Back"].firstMatch
-        XCTAssertTrue(back.waitForExistence(timeout: 5), name)
+        let backs = app.buttons.matching(identifier: "Back")
+        XCTAssertTrue(backs.firstMatch.waitForExistence(timeout: 5), name)
         Thread.sleep(forTimeInterval: 1.5)
         attach(app, name)
+        // A chat has a Back of its own, behind the sheet.
+        let back = backs.allElementsBoundByIndex.first { $0.isHittable } ?? backs.firstMatch
         let bill = back.frame.minY
         back.tap()
         return (bill, checkMakeSheet(in: app, "\(name)-Back").top)
