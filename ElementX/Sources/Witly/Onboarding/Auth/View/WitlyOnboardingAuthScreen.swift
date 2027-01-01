@@ -82,7 +82,7 @@ struct WitlyOnboardingAuthScreen: View {
     // Header and form sit together as one block, vertically centered (scrolls if it overflows).
     private var formDialog: some View {
         GeometryReader { geometry in
-            ScrollView {
+            WitlyFormScrollView(dismissesKeyboard: .immediately) {
                 VStack(spacing: 24) {
                     header(alignment: .center)
                         .allowsHitTesting(false)
@@ -106,7 +106,6 @@ struct WitlyOnboardingAuthScreen: View {
             }
             // A form that fits takes no drag with `.basedOnSize`, so it couldn't put the keyboard away either.
             .scrollBounceBehavior(focus == nil ? .basedOnSize : .always) // swiftlint:disable:this witly_sheet_bounce
-            .scrollDismissesKeyboard(.immediately)
         }
     }
     
@@ -261,34 +260,36 @@ struct WitlyOnboardingAuthScreen: View {
                     .autocorrectionDisabled()
             }
             
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Password")
-                    .font(.compound.bodySMSemibold)
-                    .foregroundColor(.compound.textPrimary)
-                    .allowsHitTesting(false)
-                SecureField("At least 8 characters", text: $context.password)
-                    .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default,
-                                              accessibilityIdentifier: "witlyPasswordField"))
-                    .focused($focus, equals: .password)
-                if let passwordError = context.viewState.passwordError {
-                    Text(passwordError)
-                        .font(.compound.bodySM)
-                        .foregroundColor(.compound.textCriticalPrimary)
+            WitlyFormLastField(text: context.password, isFocused: focus == .password, spacing: 16) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(UntranslatedL10n.screenWitlySignUpPasswordTitle)
+                        .font(.compound.bodySMSemibold)
+                        .foregroundColor(.compound.textPrimary)
                         .allowsHitTesting(false)
-                        .accessibilityIdentifier("witlyPasswordErrorMessage")
+                    SecureField(UntranslatedL10n.screenWitlySignUpPasswordHint, text: $context.password)
+                        .textFieldStyle(.compound(labelText: nil, footerText: nil, state: .default,
+                                                  accessibilityIdentifier: "witlyPasswordField"))
+                        .focused($focus, equals: .password)
+                    if let passwordError = context.viewState.passwordError {
+                        Text(passwordError)
+                            .font(.compound.bodySM)
+                            .foregroundColor(.compound.textCriticalPrimary)
+                            .allowsHitTesting(false)
+                            .accessibilityIdentifier("witlyPasswordErrorMessage")
+                    }
                 }
+            } button: {
+                Button(emailPasswordSubmitTitle) {
+                    context.send(viewAction: .submitEmailPassword)
+                }
+                .buttonStyle(.compound(.primary))
+                .accessibilityIdentifier("witlySubmitEmailPasswordButton")
             }
             .onChange(of: context.viewState.passwordError) { _, error in
                 // Once the form takes taps again.
                 guard error != nil else { return }
                 Task { focus = .password }
             }
-            
-            Button(emailPasswordSubmitTitle) {
-                context.send(viewAction: .submitEmailPassword)
-            }
-            .buttonStyle(.compound(.primary))
-            .accessibilityIdentifier("witlySubmitEmailPasswordButton")
             
             Button("Use a code instead") {
                 context.send(viewAction: .useEmailCodeInstead)

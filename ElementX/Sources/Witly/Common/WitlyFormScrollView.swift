@@ -38,6 +38,8 @@ final class WitlyFormNote {
 /// A form with a text field that can grow, which stays above the keyboard with `witlyKeepsAboveKeyboard`. With a `witlyFormNote` its content
 /// has to be a single view.
 struct WitlyFormScrollView<Content: View>: View {
+    /// How a drag puts the keyboard away.
+    var dismissesKeyboard: ScrollDismissesKeyboardMode = .interactively
     @ViewBuilder let content: Content
     
     @State private var bottomInset: CGFloat = 0
@@ -50,7 +52,7 @@ struct WitlyFormScrollView<Content: View>: View {
                 content
                     .coordinateSpace(.named(WitlyFormNote.space))
             }
-            .scrollDismissesKeyboard(.interactively)
+            .scrollDismissesKeyboard(dismissesKeyboard)
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentInsets.bottom } action: { bottomInset = $1 }
             .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.height - $0.contentInsets.top - $0.contentInsets.bottom } action: { room = $1 }
             .environment(\.witlyScrollTo) { proxy.scrollTo($0) }
@@ -58,6 +60,35 @@ struct WitlyFormScrollView<Content: View>: View {
             .environment(\.witlyFormRoom, room)
             .environment(\.witlyFormNote, note)
         }
+    }
+}
+
+/// The last field of a form with the button that sends it, in a `WitlyFormScrollView`. Both stay above the keyboard while the field is typed in,
+/// with what stands between them, such as why a password was refused. Without room for all of it the field stays, with what belongs to it.
+struct WitlyFormLastField<Field: View, Send: View>: View {
+    let text: String
+    let isFocused: Bool
+    let spacing: CGFloat
+    /// With its title, and what is wrong with it.
+    @ViewBuilder let field: Field
+    @ViewBuilder let button: Send
+    
+    @State private var height: CGFloat = 0
+    @Environment(\.witlyFormRoom) private var room
+    
+    private var fits: Bool {
+        height + WitlyKeepsAboveKeyboardModifier.gap <= room
+    }
+    
+    var body: some View {
+        // Only one of the two scrolls at a time, or they would undo each other.
+        VStack(spacing: spacing) {
+            field
+                .modifier(WitlyKeepsAboveKeyboardModifier(text: text, isFocused: isFocused && !fits, scrollsOnFocus: true))
+            button
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        .modifier(WitlyKeepsAboveKeyboardModifier(text: text, isFocused: isFocused && fits, scrollsOnFocus: true))
     }
 }
 
@@ -147,6 +178,8 @@ private struct WitlyKeepsAboveKeyboardModifier: ViewModifier {
     
     let text: String
     let isFocused: Bool
+    /// SwiftUI only scrolls to the field itself then, and not to what has to be in sight with it.
+    var scrollsOnFocus = false
     
     @State private var id = UUID()
     @State private var height: CGFloat = 0
@@ -174,7 +207,7 @@ private struct WitlyKeepsAboveKeyboardModifier: ViewModifier {
             }
             .onChange(of: isFocused) {
                 // From one field to the next, when the keyboard is up already.
-                if note?.frame != nil, bottomInset > UIScrollView.witlyLeastKeyboard {
+                if scrollsOnFocus || note?.frame != nil && bottomInset > UIScrollView.witlyLeastKeyboard {
                     scroll()
                 }
             }

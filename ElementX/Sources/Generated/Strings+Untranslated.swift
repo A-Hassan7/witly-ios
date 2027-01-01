@@ -2600,6 +2600,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlySignUpEmailRefused: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_sign_up_email_refused") }
     /// No email? Check your spam folder. If you’ve used Witly before, sign in instead.
     internal static var screenWitlySignUpNoEmail: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_sign_up_no_email") }
+    /// At least 8 characters
+    internal static var screenWitlySignUpPasswordHint: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_sign_up_password_hint") }
+    /// Password
+    internal static var screenWitlySignUpPasswordTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_sign_up_password_title") }
     /// That password is too long. Use 72 characters or fewer.
     internal static var screenWitlySignUpPasswordTooLong: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_sign_up_password_too_long") }
     /// That password is too long. Accents and emoji count extra, so try a shorter one.

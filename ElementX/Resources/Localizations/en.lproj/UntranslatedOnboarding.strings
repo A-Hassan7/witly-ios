@@ -22,6 +22,8 @@
 "screen_witly_sign_up_email_refused" = "We couldn’t create an account with this email. If you’ve used Witly before, sign in instead.";
 /* Under "Check your email", for everybody. It never says whether the email has an account. */
 "screen_witly_sign_up_no_email" = "No email? Check your spam folder. If you’ve used Witly before, sign in instead.";
+"screen_witly_sign_up_password_hint" = "At least 8 characters";
+"screen_witly_sign_up_password_title" = "Password";
 "screen_witly_sign_up_password_too_long" = "That password is too long. Use 72 characters or fewer.";
 /* For a password of 72 characters or fewer that is still too long for the server. */
 "screen_witly_sign_up_password_too_many_bytes" = "That password is too long. Accents and emoji count extra, so try a shorter one.";

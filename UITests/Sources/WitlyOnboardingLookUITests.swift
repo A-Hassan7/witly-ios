@@ -97,8 +97,17 @@ final class WitlyOnboardingLookUITests: XCTestCase {
         let password = app.secureTextFields["witlyPasswordField"].firstMatch
         XCTAssertGreaterThanOrEqual(message.frame.minY, password.frame.maxY - 0.5)
         XCTAssertEqual((password.value as? String)?.count, "example-password".count, "It stays typed")
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "The cursor is in the field again")
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "The cursor is in the field again")
+        Thread.sleep(forTimeInterval: 1) // The page moves with the keyboard.
         attach(app, "Weak-Password")
+        // With the row above the keys, which isn't a part of the keyboard for a test.
+        let row = app.otherElements["SystemInputAssistantView"].firstMatch
+        let top = row.exists && row.frame.height > 0 ? min(row.frame.minY, keyboard.frame.minY) : keyboard.frame.minY
+        let submit = app.buttons["witlySubmitEmailPasswordButton"].firstMatch
+        XCTAssertLessThanOrEqual(message.frame.maxY, top + 0.5, "Why it was refused can be read")
+        XCTAssertLessThanOrEqual(submit.frame.maxY, top + 0.5, "The button is above the keyboard too")
+        XCTAssertGreaterThanOrEqual(password.frame.minY, app.navigationBars.firstMatch.frame.maxY - 0.5)
     }
     
     /// The app is opened again after it was closed during the set-up.
