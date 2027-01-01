@@ -247,6 +247,10 @@ extension HomeScreenRoom {
 }
 
 private struct WitlyRequestsGroup<Row: View>: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    /// Where the line between two rows starts. It moves with the picture.
+    @ScaledMetric(relativeTo: .body) private var lineInset: CGFloat = 50
+    
     let heading: String
     var footnote: String?
     let rooms: [HomeScreenRoom]
@@ -266,7 +270,7 @@ private struct WitlyRequestsGroup<Row: View>: View {
                             if room.id != rooms.first?.id {
                                 WitlyTokens.edge
                                     .frame(height: 1)
-                                    .padding(.leading, 50)
+                                    .padding(.leading, dynamicTypeSize.isAccessibilitySize ? WitlyRequestRow.largeNameInset : lineInset)
                                     .padding(.trailing, WitlyTokens.Space.insideRowHorizontal)
                             }
                         }
@@ -285,7 +289,10 @@ private struct WitlyRequestsGroup<Row: View>: View {
 }
 
 /// The whole row is one button.
-private struct WitlyRequestRow: View {
+struct WitlyRequestRow: View {
+    /// Where the name starts at the accessibility text sizes.
+    static let largeNameInset = WitlyTokens.Space.insideRowHorizontal + WitlyRowPicture.largeSize + WitlyRowPicture.largeSpacing
+    
     @Environment(\.witlyAccent) private var accent
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
@@ -298,11 +305,9 @@ private struct WitlyRequestRow: View {
     
     var body: some View {
         Button(action: action) {
-            HStack(alignment: dynamicTypeSize.isAccessibilitySize ? .top : .center, spacing: 11) {
-                RoomAvatarImage(avatar: avatar, avatarSize: .custom(34), mediaProvider: mediaProvider)
-                    // The words need the room when they are large.
-                    .dynamicTypeSize(.large)
-                    .accessibilityHidden(true)
+            HStack(alignment: dynamicTypeSize.isAccessibilitySize ? .top : .center,
+                   spacing: dynamicTypeSize.isAccessibilitySize ? WitlyRowPicture.largeSpacing : 11) {
+                WitlyRowPicture(avatar: avatar, size: 34, grows: true, mediaProvider: mediaProvider)
                 // With large text the button goes below the words.
                 let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 11))
                 layout {
@@ -326,9 +331,15 @@ private struct WitlyRequestRow: View {
     
     private var words: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(name)
-                .font(WitlyTokens.Fonts.body)
-                .foregroundStyle(WitlyTokens.ink)
+            Group {
+                if dynamicTypeSize.isAccessibilitySize {
+                    WitlyWholeWords(text: name)
+                } else {
+                    Text(name)
+                }
+            }
+            .font(WitlyTokens.Fonts.body)
+            .foregroundStyle(WitlyTokens.ink)
             if let message {
                 Text(message)
                     .font(WitlyTokens.Fonts.note)

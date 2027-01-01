@@ -8,12 +8,40 @@ import Combine
 @testable import ElementX
 import Foundation
 import MatrixRustSDKMocks
+import SwiftUI
 import Testing
 
 /// Every person, chat and note is invented.
 struct WitlyRequestsTests {
     private static let ines = "!request-ines:example.com"
     private static let theo = "!request-theo:example.com"
+    
+    // MARK: - The rows
+    
+    /// Between the usual size and 54 it grows as the text does.
+    @Test("The round picture of a row grows with the text, up to 54", arguments: [(.large, 33...35), (.xxxLarge, 42...50), (.accessibility1, 53...55),
+                                                                                  (.accessibility5, 53...55)] as [(DynamicTypeSize, ClosedRange<Int>)])
+    func pictureGrows(size: DynamicTypeSize, expected: ClosedRange<Int>) throws {
+        let row = WitlyRequestRow(name: "Ines", message: nil, avatar: .room(id: Self.ines, name: "Ines", avatarURL: nil), button: "Answer",
+                                  mediaProvider: nil) { }
+            .frame(width: 370)
+            .environment(\.dynamicTypeSize, size)
+        let renderer = ImageRenderer(content: row)
+        renderer.scale = 1
+        let image = try #require(renderer.cgImage)
+        // At the accessibility sizes it stands at the top, else in the middle.
+        let middle = size.isAccessibilitySize ? Int(WitlyTokens.Space.insideRowVertical) + 27 : image.height / 2
+        let line = try #require(image.cropping(to: .init(x: 0, y: middle, width: image.width, height: 1)))
+        var bytes = [UInt8](repeating: 0, count: image.width * 4)
+        try bytes.withUnsafeMutableBytes { buffer in
+            let context = try #require(CGContext(data: buffer.baseAddress, width: image.width, height: 1, bitsPerComponent: 8, bytesPerRow: image.width * 4,
+                                                 space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(line, in: .init(x: 0, y: 0, width: image.width, height: 1))
+        }
+        // Nothing is drawn between the picture and the name.
+        let isDrawn = (0..<image.width).map { bytes[$0 * 4 + 3] > 100 }
+        #expect(expected.contains(isDrawn.drop { !$0 }.prefix { $0 }.count))
+    }
     
     // MARK: - Which chats wait
     
