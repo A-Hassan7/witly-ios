@@ -300,17 +300,24 @@ final class WitlyAskUITests: XCTestCase {
     
     /// The texts answer their titles, so without them they can begin with "Not all of it.".
     func testATextFromTheHelpHasItsTitle() {
-        let app = launch("ask-help")
+        checkTheTextHasItsTitle("Help-Title", in: launch("ask-help", settings: ["WITLY_DARK": "0"]))
+    }
+    
+    func testATextFromTheHelpHasItsTitleInTheDark() {
+        checkTheTextHasItsTitle("Help-Title-Dark", in: launch("ask-help", settings: ["WITLY_DARK": "1"]))
+    }
+    
+    private func checkTheTextHasItsTitle(_ name: String, in app: XCUIApplication) {
         let title = app.staticTexts["How do I add a chat app to Witly?"].firstMatch
         XCTAssertTrue(title.waitForExistence(timeout: 20))
-        attach(app, "Help-Title")
+        attach(app, name)
         let words = text("In Witly, open Settings.", in: app)
         XCTAssertEqual(words.frame.minY - title.frame.maxY, 4, accuracy: 2)
         XCTAssertEqual(words.frame.minX, title.frame.minX, accuracy: 1)
     }
     
     func testEachTextFromTheHelpHasItsTitle() {
-        checkEachTextHasItsTitle("Help-Titles", in: launch("ask-help-two"))
+        checkEachTextHasItsTitle("Help-Titles", in: launch("ask-help-two", settings: ["WITLY_DARK": "0"]))
     }
     
     func testEachTextFromTheHelpHasItsTitleInTheDark() {
