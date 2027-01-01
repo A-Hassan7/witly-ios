@@ -232,10 +232,7 @@ final class WitlyInboxUITests: XCTestCase {
                 attach(app, "\(screen)\(hasLargeText ? "-Large" : "")")
                 let button = app.buttons["witly-inbox-requests_only"].firstMatch
                 XCTAssertEqual(button.label, "Requests")
-                for _ in 0..<3 where !button.isHittable {
-                    app.swipeUp()
-                }
-                XCTAssertTrue(button.isHittable)
+                XCTAssertTrue(app.scroll(toAllOf: button))
             }
         }
         
@@ -687,12 +684,10 @@ final class WitlyInboxUITests: XCTestCase {
             
             if hasLargeText {
                 let info = app.buttons["Chat info"].firstMatch
-                for _ in 0..<3 where !info.isHittable {
-                    app.swipeUp()
-                }
+                let isReached = app.scroll(toAllOf: info)
                 Thread.sleep(forTimeInterval: 1)
                 attach(app, "Hold-Open-Large-End")
-                XCTAssertTrue(info.isHittable)
+                XCTAssertTrue(isReached)
             }
             // The edge of the screen, which neither the chat nor its menu reaches.
             app.coordinate(withNormalizedOffset: .init(dx: 0, dy: 0.5)).withOffset(.init(dx: 5, dy: 0)).tap()

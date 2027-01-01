@@ -54,6 +54,7 @@ struct WitlySheetHeightTests {
         #expect(smallOnItsSide.detents(for: 200, or: [], standsLowOnItsSide: true) == [.height(200)])
         #expect(smallOnItsSide.detents(for: 900, or: [], standsLowOnItsSide: true) == [.height(331)])
         #expect(smallOnItsSide.detents(for: nil, or: [.medium, .large], standsLowOnItsSide: true) == [.height(331)])
+        #expect(smallOnItsSide.detents(for: nil, or: [], standsLowOnItsSide: true) == [.height(331)], "Forget, a large sheet upright")
         let withoutButton = WitlySheetRoom(windowHeight: 402, bottomInset: 20, isOnItsSide: true)
         #expect(withoutButton.detents(for: 900, or: [], standsLowOnItsSide: true) == [.height(338)])
     }
@@ -64,20 +65,16 @@ struct WitlySheetHeightTests {
         #expect(smallOnItsSide.detents(for: 900, or: [], standsLowOnItsSide: false) == [.large])
     }
     
-    /// Then the buttons of Turn off and Forget scroll with the text. As high as the sheet is at most: a low one, or a page.
+    /// Then the buttons of Turn off and Forget scroll with the text.
     @Test
     func onItsSideNotAllOfASheetMayFit() {
         #expect(!smallOnItsSide.cutsOnItsSide(331))
         #expect(smallOnItsSide.cutsOnItsSide(331.2))
-        #expect(!smallOnItsSide.cutsOnItsSide(375, isPage: true))
-        #expect(smallOnItsSide.cutsOnItsSide(376, isPage: true))
         let withoutButton = WitlySheetRoom(windowHeight: 402, bottomInset: 20, isOnItsSide: true)
         #expect(!withoutButton.cutsOnItsSide(338))
         #expect(withoutButton.cutsOnItsSide(339))
-        #expect(!withoutButton.cutsOnItsSide(382, isPage: true))
-        #expect(withoutButton.cutsOnItsSide(383, isPage: true))
         #expect(!small.cutsOnItsSide(1400), "Upright they stay as they are")
-        #expect(!usual.cutsOnItsSide(1400, isPage: true))
+        #expect(!usual.cutsOnItsSide(1400))
     }
     
     // MARK: - The bar at the top

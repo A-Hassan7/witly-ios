@@ -366,7 +366,7 @@ UNTIL_HITTABLE = re.compile(r"\b(?:for\b[^{\n]*\bwhere\b|while\b)(?P<until>[^{\n
 SCROLLS = re.compile(r"\.swipe(?:Up|Down)?\(|thenDragTo:|\b(?:drag|scroll|swipe)\w*\(")
 
 
-@rule("hittable-loop", "409, and three places in WitlyInboxUITests and WitlyKnowsWordsUITests")
+@rule("hittable-loop", "409, with three older places")
 def hittable_loop(change):
     for file in change.present(".swift"):
         if not file.path.startswith("UITests/"):

@@ -134,12 +134,10 @@ nonisolated struct WitlySheetRoom: Equatable {
     }
     
     /// Whether an iPhone on its side can't show all of a sheet at once. Its buttons then come after the last sentence and scroll with the text, as
-    /// above fixed ones there is room for little of it. Never so upright and on an iPad.
-    /// - Parameters:
-    ///   - height: what the content needs, with its buttons.
-    ///   - isPage: for a sheet that takes the whole screen there, without the strip above.
-    func cutsOnItsSide(_ height: CGFloat, isPage: Bool = false) -> Bool {
-        isOnItsSide && height.rounded(.up) > (isPage ? max(0, windowHeight - topInset - bottomInset) : highestOnItsSide)
+    /// above fixed ones there is room for little of it. Never so upright and on an iPad. Only for a sheet that stands low there.
+    /// - Parameter height: what the content needs, with its buttons.
+    func cutsOnItsSide(_ height: CGFloat) -> Bool {
+        isOnItsSide && height.rounded(.up) > highestOnItsSide
     }
     
     /// - Parameter height: what the content needs, or nil if it doesn't matter.

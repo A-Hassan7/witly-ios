@@ -47,10 +47,15 @@ extension XCUIApplication {
     }
     
     /// `isHittable` alone is true as soon as an edge of it shows.
-    func shows(allOf element: XCUIElement) -> Bool {
+    /// - Parameter keyboard: if it is open, all of the element has to be above it.
+    func shows(allOf element: XCUIElement, above keyboard: XCUIElement? = nil) -> Bool {
         guard element.exists, element.isHittable else { return false }
         let (window, place) = (windows.firstMatch.frame, element.frame)
-        return place.minY >= window.minY - 0.5 && place.maxY <= window.maxY + 0.5
+        var end = window.maxY
+        if let keyboard, keyboard.exists {
+            end = min(end, keyboard.frame.minY)
+        }
+        return place.minY >= window.minY - 0.5 && place.maxY <= end + 0.5
     }
 }
 

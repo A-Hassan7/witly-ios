@@ -57,7 +57,7 @@ struct WitlyKnowsForgetScreen: View {
     
     /// So that one passes all of the text before the red button. Above fixed ones there is room for little of it then.
     private var buttonsScroll: Bool {
-        dynamicTypeSize.isAccessibilitySize || usedRoom.cutsOnItsSide(neededHeight, isPage: true)
+        dynamicTypeSize.isAccessibilitySize || usedRoom.cutsOnItsSide(neededHeight)
     }
     
     private var usedRoom: WitlySheetRoom {
@@ -148,6 +148,9 @@ struct WitlyKnowsForgetScreen: View {
         }
         .background(look.isNew ? WitlyTokens.paper : .compound.bgCanvasDefault)
         .modifier(Privacy(lock: lock, onClose: model.isForgetting ? nil : { dismiss() }))
+        // A large sheet, and on its side a low one with a strip of the page behind above it. There it would be a page that nothing but "Keep"
+        // closes, and that is below the text.
+        .witlySheetHeight(nil)
         .witlyReadsSheetRoom($room)
         .presentationDragIndicator(.visible)
         .interactiveDismissDisabled(model.isForgetting)
