@@ -120,6 +120,13 @@ struct WitlyOnboardingAuthScreen: View {
                 .allowsHitTesting(false)
                 .accessibilityIdentifier("witlyAuthErrorMessage")
         }
+        if context.viewState.canSignInInstead {
+            Button(UntranslatedL10n.screenWitlySignUpSignInInstead) {
+                context.send(viewAction: .signInInstead)
+            }
+            .buttonStyle(.compound(.secondary, size: .medium))
+            .accessibilityIdentifier("witlySignInInsteadButton")
+        }
     }
     
     @ViewBuilder

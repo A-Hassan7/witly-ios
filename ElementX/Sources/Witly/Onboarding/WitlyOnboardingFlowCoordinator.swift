@@ -19,6 +19,9 @@ struct WitlyOnboardingFlowCoordinatorParameters {
     let appSettings: AppSettings
     let appHooks: AppHooks
     let userIndicatorController: UserIndicatorControllerProtocol
+    var witlySession = WitlySession()
+    var urlSession: URLSession = .witly
+    var unfinishedSetup = WitlyUnfinishedSetup()
 }
 
 /// Drives Witly's onboarding — intro → auth → connect — replacing Element's own
@@ -34,8 +37,8 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
     private let navigationStackCoordinator: NavigationStackCoordinator
     private var cancellables = Set<AnyCancellable>()
     
-    private let witlySession = WitlySession()
-    private lazy var apiClient = AGChatAPIClient(session: witlySession)
+    private let witlySession: WitlySession
+    private lazy var apiClient = AGChatAPIClient(session: witlySession, urlSession: parameters.urlSession)
     private lazy var provisioning = WitlyProvisioning(api: apiClient)
     private lazy var installationProvisioning = WitlyInstallationSessionProvisioning(api: apiClient)
     private lazy var sessionRestorer = WitlySessionRestorer(userSessionManager: parameters.userSessionManager,
@@ -56,12 +59,25 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
     
     init(parameters: WitlyOnboardingFlowCoordinatorParameters) {
         self.parameters = parameters
+        witlySession = parameters.witlySession
         navigationStackCoordinator = NavigationStackCoordinator()
     }
     
     func start(animated: Bool) {
         presentIntro()
-        parameters.navigationRootCoordinator.setRootCoordinator(navigationStackCoordinator, animated: animated)
+        guard let userID = parameters.unfinishedSetup.userID else {
+            parameters.navigationRootCoordinator.setRootCoordinator(navigationStackCoordinator, animated: animated)
+            return
+        }
+        Task {
+            // Before the page shows, so that the start page doesn't flash.
+            if await witlySession.userID == userID {
+                WitlyLog.info("Going on with a set-up that the app was closed in")
+                beginProvisioning()
+                presentAccountSetup(isResumed: true)
+            }
+            parameters.navigationRootCoordinator.setRootCoordinator(navigationStackCoordinator, animated: animated)
+        }
     }
     
     func handleAppRoute(_ appRoute: AppRoute, animated: Bool) {
@@ -114,6 +130,10 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
         beginProvisioning()
         
         Task {
+            if let userID = await witlySession.userID {
+                parameters.unfinishedSetup.begin(userID: userID)
+            }
+            
             // Re-login (e.g. after signing out) re-provisions the *same* homeserver and leaves any
             // previously connected bridge in place server-side — the user already did platform
             // setup, so don't make them repeat it. Checked here rather than inside
@@ -147,13 +167,18 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
         return false
     }
     
-    private func presentAccountSetup() {
+    /// - Parameter isResumed: whether the app was closed in an earlier set-up, so that nobody has looked for a connected app yet.
+    private func presentAccountSetup(isResumed: Bool = false) {
         let coordinator = WitlyOnboardingAccountSetupCoordinator()
-        navigationStackCoordinator.push(coordinator)
+        navigationStackCoordinator.push(coordinator, animated: !isResumed)
         
         Task {
             // Waits through retries; the gate shows a failure indicator on each failed attempt.
             guard await (try? sessionGate?.readySession()) != nil else { return }
+            if isResumed, await hasConnectedBridge() {
+                finishOnboarding()
+                return
+            }
             navigationStackCoordinator.pop()
             presentConnect()
         }
@@ -191,6 +216,7 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
             return try await installationProvisioning.provisionInstallationSession(supabaseUserID: userID)
         }, preparer: preparer, onFailure: { [weak self] in
             self?.showFailureIndicator()
+            self?.leaveSetupIfSignedOut()
         }, onReady: { [weak self] userSession, credentials in
             if credentials.isFirstInstall {
                 await self?.markIfGenuinelyVerifiedFirstInstall(userSession: userSession)
@@ -198,6 +224,17 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
         })
         sessionGate = gate
         gate.start()
+    }
+    
+    /// Without a sign-in no further attempt can work, so the person has to get back to the start page to sign in.
+    private func leaveSetupIfSignedOut() {
+        Task {
+            guard await !witlySession.isAuthenticated else { return }
+            WitlyLog.warning("The sign-in is gone; leaving the set-up")
+            sessionGate?.cancel()
+            parameters.unfinishedSetup.end()
+            navigationStackCoordinator.popToRoot()
+        }
     }
     
     /// Waits out a short grace period so an already-ready session never flashes the account-setup screen.

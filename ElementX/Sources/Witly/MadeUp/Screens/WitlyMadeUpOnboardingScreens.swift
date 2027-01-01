@@ -17,7 +17,8 @@ final class WitlyMadeUpWelcomeScreen: WitlyMadeUpScreen {
     }
 }
 
-/// The ways to sign in. Nothing is sent before a form is filled in, or Google or Apple is chosen.
+/// The ways to sign in. Nothing is sent before a form is filled in, or Google or Apple is chosen. Every email has an account, and no
+/// password is right.
 final class WitlyMadeUpSignInScreen: WitlyMadeUpScreen {
     private static var kept: WitlyOnboardingAuthViewModel?
     
@@ -25,11 +26,45 @@ final class WitlyMadeUpSignInScreen: WitlyMadeUpScreen {
         "signIn"
     }
     
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(["POST /auth/v1/signup": .init(#"{"error_code": "user_already_exists"}"#, status: 422),
+                               "POST /auth/v1/token": .init(#"{"error_code": "invalid_credentials"}"#, status: 400)]) { $1 }
+    }
+    
     override var view: AnyView {
         let viewModel = WitlyOnboardingAuthViewModel(witlySession: WitlySession(keychainService: "witly.madeup.session"),
                                                      presentationAnchor: UIWindow(), intent: .signUp)
         Self.kept = viewModel
         return AnyView(ElementNavigationStack { WitlyOnboardingAuthScreen(context: viewModel.context) })
+    }
+}
+
+/// The app after it was closed in the middle of the set-up, which never gets ready here.
+final class WitlyMadeUpSetupGoesOnScreen: WitlyMadeUpScreen {
+    private static var kept: WitlyOnboardingFlowCoordinator?
+    
+    override class var name: String {
+        "setupGoesOn"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        let isSettingUp: WitlyMadeUpAnswer = #"{"homeserver_id": "made-up", "status": "PROVISIONING", "doublepuppet_registered": false}"#
+        return super.answers.merging(["POST /provision": isSettingUp, "GET /provision/status": isSettingUp]) { $1 }
+    }
+    
+    override func start(in context: Context) -> CoordinatorProtocol? {
+        let setup = WitlyUnfinishedSetup(defaults: UserDefaults(suiteName: "witly-made-up-setup") ?? .standard)
+        setup.begin(userID: WitlyMadeUp.account.userId)
+        let flow = WitlyOnboardingFlowCoordinator(parameters: .init(navigationRootCoordinator: context.navigationRootCoordinator,
+                                                                    presentationAnchor: UIWindow(),
+                                                                    userSessionManager: UserSessionManagerMock(),
+                                                                    appSettings: context.appSettings,
+                                                                    appHooks: AppHooks(),
+                                                                    userIndicatorController: context.userIndicatorController,
+                                                                    unfinishedSetup: setup))
+        Self.kept = flow
+        flow.start(animated: false)
+        return nil
     }
 }
 

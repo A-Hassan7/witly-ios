@@ -2592,6 +2592,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyPreparingTitle(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_preparing_title", String(describing: p1))
     }
+    /// We couldn’t create an account with this email. If you’ve used Witly before, sign in instead.
+    internal static var screenWitlySignUpEmailRefused: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_sign_up_email_refused") }
+    /// Sign in
+    internal static var screenWitlySignUpSignInInstead: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_sign_up_sign_in_instead") }
     /// Signing in with a provider or a browser check can't be finished in the app. Your existing chats and connections aren't affected.
     internal static var screenWitlySlackBrowserRequiredMessage: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_slack_browser_required_message") }
     /// Slack needs a sign-in step Witly can't do yet

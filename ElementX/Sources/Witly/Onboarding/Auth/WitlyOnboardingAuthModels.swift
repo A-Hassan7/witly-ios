@@ -9,8 +9,8 @@ import Foundation
 /// Both sign-in paths (Google/Apple OAuth, email + phone OTP) behave identically either
 /// way — Supabase OAuth/OTP upsert the account regardless — so this only changes the email +
 /// password screen's copy and which Supabase endpoint it calls (`signUpWithPassword` vs
-/// `signInWithPassword`): a password *sign-up* must never silently log an existing user in, and a
-/// password *sign-in* must never silently create a new account.
+/// `signInWithPassword`): a password *sign-in*
+/// must never silently create a new account.
 enum WitlyOnboardingAuthIntent: Equatable {
     case signUp
     case signIn
@@ -68,14 +68,15 @@ struct WitlyAuthCapabilities: Equatable {
 }
 
 struct WitlyOnboardingAuthViewState: BindableState {
-    /// Fixed for the lifetime of the screen — set once from how the user reached it (`"Get
-    /// started"` vs `"Sign in"`, see `WitlyOnboardingAuthIntent`) and never flipped by anything in
-    /// the chooser itself.
-    let intent: WitlyOnboardingAuthIntent
+    /// From how the user reached the screen (`"Get started"` vs `"Sign in"`, see `WitlyOnboardingAuthIntent`). Only
+    /// `signInInstead` changes it.
+    var intent: WitlyOnboardingAuthIntent
     var mode: WitlyOnboardingAuthMode = .chooser
     var capabilities = WitlyAuthCapabilities.current
     var isLoading = false
     var errorMessage: String?
+    /// Whether a sign-up was refused because of the email, so that "Sign in" stands under the error.
+    var canSignInInstead = false
     var diagnosticsPrompt: WitlyDiagnosticsPrompt?
     
     var bindings: WitlyOnboardingAuthViewStateBindings
@@ -96,6 +97,7 @@ enum WitlyOnboardingAuthViewAction {
     case showEmailPassword
     case showMobileNumber
     case submitEmailPassword
+    case signInInstead
     case useEmailCodeInstead
     case sendEmailCode
     case verifyEmailCode

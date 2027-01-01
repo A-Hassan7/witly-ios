@@ -60,6 +60,73 @@ final class WitlyOnboardingLookUITests: XCTestCase {
         }
     }
     
+    /// Somebody who signed up before, closed the app and doesn't think of "Sign in".
+    func testSigningUpWithAnEmailThatHasAnAccount() {
+        inBothAppearances { appearance in
+            signUpAgain(textSize: "UICTContentSizeCategoryL", picture: "Sign-Up-Refused-\(appearance)")
+        }
+    }
+    
+    func testSigningUpWithAnEmailThatHasAnAccountAtTheLargestTextSize() {
+        signUpAgain(textSize: "UICTContentSizeCategoryAccessibilityXXXL", picture: "Sign-Up-Refused-Largest-Text")
+    }
+    
+    /// The app is opened again after it was closed during the set-up.
+    func testTheSetupGoesOn() {
+        let app = open("setupGoesOn")
+        XCTAssertTrue(app.staticTexts["Setting up your Witly…"].firstMatch.waitForExistence(timeout: 20))
+        XCTAssertFalse(app.buttons["Get started"].firstMatch.isHittable)
+        attach(app, "Setup-Goes-On")
+        
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["Get started"].firstMatch.waitForExistence(timeout: 5), "Back leads to the start page")
+    }
+    
+    private func signUpAgain(textSize: String, picture: String) {
+        let app = open("signIn", textSize: textSize)
+        let row = app.buttons["witlyEmailPasswordRow"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 20))
+        scroll(app, to: row)
+        row.tap()
+        
+        let email = app.textFields["witlyEmailField"].firstMatch
+        XCTAssertTrue(email.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1) // The form slides in.
+        scroll(app, to: email)
+        email.tap()
+        email.typeText("sam@example.com")
+        let password = app.secureTextFields["witlyPasswordField"].firstMatch
+        scroll(app, to: password)
+        password.tap()
+        password.typeText("example-password")
+        let submit = app.buttons["witlySubmitEmailPasswordButton"].firstMatch
+        scroll(app, to: submit)
+        submit.tap()
+        
+        let signIn = app.buttons["witlySignInInsteadButton"].firstMatch
+        XCTAssertTrue(signIn.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["We couldn’t create an account with this email. If you’ve used Witly before, sign in instead."].exists)
+        XCTAssertTrue(app.staticTexts["Create your account"].exists, "It doesn't switch by itself")
+        for _ in 0..<8 where !signIn.isHittable {
+            app.swipeDown()
+        }
+        attach(app, picture)
+        signIn.tap()
+        
+        XCTAssertTrue(app.staticTexts["Welcome back"].waitForExistence(timeout: 5))
+        XCTAssertEqual(email.value as? String, "sam@example.com")
+        XCTAssertNotEqual((password.value as? String)?.count, "example-password".count, "The password is gone")
+        XCTAssertFalse(signIn.exists)
+        attach(app, "\(picture)-Sign-In")
+    }
+    
+    private func scroll(_ app: XCUIApplication, to element: XCUIElement) {
+        for _ in 0..<8 where !element.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(element.isHittable)
+    }
+    
     func testWhatsAppReady() {
         inBothAppearances { appearance in
             let app = open("connect")

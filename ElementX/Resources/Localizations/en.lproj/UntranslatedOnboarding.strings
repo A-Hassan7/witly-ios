@@ -15,6 +15,9 @@
 /* While an app is being set up, such as Slack, which is %1$@. Localazy: change %1$@ -> %1$s */
 "screen_witly_preparing_title" = "Getting %1$@ ready…";
 "screen_witly_preparing_message" = "This only takes a moment.";
+/* When an account couldn’t be created. It never says whether the email has an account. */
+"screen_witly_sign_up_email_refused" = "We couldn’t create an account with this email. If you’ve used Witly before, sign in instead.";
+"screen_witly_sign_up_sign_in_instead" = "Sign in";
 "screen_witly_slack_browser_required_message" = "Signing in with a provider or a browser check can't be finished in the app. Your existing chats and connections aren't affected.";
 "screen_witly_slack_browser_required_title" = "Slack needs a sign-in step Witly can't do yet";
 "screen_witly_slack_captcha_button" = "Start Slack check";

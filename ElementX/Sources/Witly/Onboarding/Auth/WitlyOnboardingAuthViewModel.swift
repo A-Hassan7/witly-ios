@@ -55,6 +55,7 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
         // Any new attempt or navigation drops a pending diagnostics draft.
         clearDiagnostics()
         state.errorMessage = nil
+        state.canSignInInstead = false
         
         switch viewAction {
         case .continueWithGoogle:
@@ -71,6 +72,9 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
             state.mode = .mobileNumber
         case .submitEmailPassword:
             Task { await submitEmailPassword() }
+        case .signInInstead:
+            state.bindings.password = ""
+            state.intent = .signIn
         case .useEmailCodeInstead:
             Task { await sendEmailCode() }
         case .sendEmailCode:
@@ -175,7 +179,7 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
         let email = state.bindings.emailAddress.trimmingCharacters(in: .whitespacesAndNewlines)
         let password = state.bindings.password
         guard email.contains("@") else {
-            state.errorMessage = "Enter a valid email address."
+            state.errorMessage = Self.invalidEmail
             return
         }
         guard password.count >= 8 else {
@@ -199,6 +203,8 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
                 await witlySession.establish(from: session)
                 actionsSubject.send(.authenticated)
             case .confirmationRequired:
+                // The server answers the same for an email that has an account already.
+                guard await !signInToExistingAccount(email: email, password: password) else { return }
                 // No session yet — nothing to provision. The flow coordinator only proceeds once
                 // `.authenticated` fires, so this deliberately leaves the user here.
                 state.mode = .emailPasswordConfirmationSent(email: email)
@@ -207,15 +213,35 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
             // Only the HTTP status is logged — `error.message` may be a server string that embeds
             // the submitted email.
             WitlyLog.error("Email/password sign-up failed (status \(error.status))")
-            state.errorMessage = "Couldn't create your account. Please try again."
+            if error.refusesEmail {
+                guard await !signInToExistingAccount(email: email, password: password) else { return }
+                state.errorMessage = UntranslatedL10n.screenWitlySignUpEmailRefused
+                state.canSignInInstead = true
+            } else {
+                state.errorMessage = error.refusesEmailAsMistyped ? Self.invalidEmail : Self.signUpFailed
+            }
             reportFailure(error, stage: .emailPassword, startedAt: startedAt)
         } catch {
             WitlyLog.error("Email/password sign-up failed with an unexpected error")
-            state.errorMessage = "Couldn't create your account. Please try again."
+            let isOffline = (error as? URLError)?.isWitlyOffline == true
+            state.errorMessage = isOffline ? UntranslatedL10n.screenWitlyDevicesOffline : Self.signUpFailed
             reportFailure(error, stage: .emailPassword, startedAt: startedAt)
         }
     }
     
+    /// For somebody who signed up before, and whose app was closed or got no answer. Only the right password does anything, so a
+    /// stranger learns nothing.
+    /// - Returns: Whether they are signed in now.
+    private func signInToExistingAccount(email: String, password: String) async -> Bool {
+        guard let session = try? await authService.signInWithPassword(email: email, password: password) else { return false }
+        WitlyLog.info("Signed in to an existing account from the sign-up page")
+        await witlySession.establish(from: session)
+        actionsSubject.send(.authenticated)
+        return true
+    }
+    
+    private static let invalidEmail = "Enter a valid email address."
+    private static let signUpFailed = "Couldn't create your account. Please try again."
     private static let signInFailed = "Sign-in failed. Please try again."
     
     /// Nobody should doubt a password or a code that was never looked at.

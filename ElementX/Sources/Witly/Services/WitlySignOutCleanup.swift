@@ -91,6 +91,7 @@ final class WitlySignOutCleanup {
         WitlyLowCreditsMemory.forget(userID: departure.account.userID, defaults: defaults)
         WitlySwipeHintMemory.forget(userID: departure.account.userID, defaults: defaults)
         WitlyLeftLogins.forget(defaults: defaults)
+        WitlyUnfinishedSetup(defaults: defaults).end()
         WitlySentAgain.forget(userID: departure.account.userID, defaults: defaults)
         WitlyAIDeviceStore(userID: departure.account.userID, defaults: defaults).forget()
         WitlyCreationMemory.remove(userID: departure.account.userID, from: defaults)

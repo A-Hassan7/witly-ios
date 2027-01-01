@@ -67,6 +67,19 @@ nonisolated struct SupabaseAuthError: Error, Sendable {
         guard let errorCode else { return status == 400 }
         return ["invalid_credentials", "otp_expired", "user_banned", "validation_failed"].contains(errorCode)
     }
+    
+    /// Whether a sign-up was refused because of its email, mistyped ones aside. Mostly the email has an account already.
+    var refusesEmail: Bool {
+        guard let errorCode else { return false }
+        return ["user_already_exists", "email_exists", "identity_already_exists", "user_banned", "email_not_confirmed",
+                "email_address_not_authorized", "over_email_send_rate_limit"].contains(errorCode)
+    }
+    
+    /// Whether the email isn't one.
+    var refusesEmailAsMistyped: Bool {
+        guard let errorCode else { return false }
+        return ["email_address_invalid", "validation_failed"].contains(errorCode)
+    }
 }
 
 /// Result of an email + password sign-up attempt. See `SupabaseAuthService.signUpWithPassword`.

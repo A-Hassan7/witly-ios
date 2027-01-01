@@ -107,7 +107,7 @@ struct WitlyOnboardingAuthViewModelTests {
         }
     }
     
-    // MARK: - Intent is fixed for the screen's lifetime
+    // MARK: - Intent
     
     @Test
     func intentIsPreservedFromInitialization() {
@@ -116,7 +116,7 @@ struct WitlyOnboardingAuthViewModelTests {
     }
 }
 
-/// What the page says when signing in with a password or a code fails.
+/// What the page says when signing in with a password or a code fails, and when signing up does.
 @MainActor
 @Suite(.serialized)
 struct WitlySignInFailureTests {
@@ -165,7 +165,99 @@ struct WitlySignInFailureTests {
         #expect(try await message(way, after: .answer(200, errorCode: nil)) == Self.failed)
     }
     
+    // MARK: - Signing up
+    
+    @Test("Signing up again with the right password signs in, whatever the server says about the email",
+          arguments: [SignInURLProtocol.Outcome.answer(422, errorCode: "user_already_exists"), .user])
+    func signUpWithTheRightPassword(signUp: SignInURLProtocol.Outcome) async throws {
+        let (viewModel, session) = makeSignUp(signUp, signIn: .session)
+        #expect(await !session.isAuthenticated)
+        let deferred = deferFulfillment(viewModel.actionsPublisher) { _ in true }
+        
+        viewModel.process(viewAction: .submitEmailPassword)
+        
+        try await deferred.fulfill()
+        #expect(await session.isAuthenticated)
+        #expect(viewModel.state.errorMessage == nil)
+        #expect(viewModel.state.mode == .emailPassword)
+    }
+    
+    @Test("An email that can't sign up leads to signing in, and stays typed",
+          arguments: ["user_already_exists", "email_exists", "user_banned", "email_address_not_authorized", "over_email_send_rate_limit"])
+    func signUpWithARefusedEmail(errorCode: String) async throws {
+        let (viewModel, session) = makeSignUp(.answer(422, errorCode: errorCode), signIn: .answer(400, errorCode: "invalid_credentials"))
+        #expect(!viewModel.state.canSignInInstead)
+        
+        #expect(try await message(after: .submitEmailPassword, in: viewModel) == UntranslatedL10n.screenWitlySignUpEmailRefused)
+        #expect(viewModel.state.canSignInInstead)
+        #expect(viewModel.state.intent == .signUp, "It doesn't switch by itself, which would say that the email has an account")
+        #expect(viewModel.state.diagnosticsPrompt == nil)
+        #expect(await !session.isAuthenticated)
+        
+        viewModel.state.bindings.password = "another"
+        viewModel.process(viewAction: .signInInstead)
+        
+        #expect(viewModel.state.intent == .signIn)
+        #expect(viewModel.state.mode == .emailPassword)
+        #expect(viewModel.state.bindings.emailAddress == "user@example.com")
+        #expect(viewModel.state.bindings.password.isEmpty)
+        #expect(viewModel.state.errorMessage == nil)
+        #expect(!viewModel.state.canSignInInstead)
+    }
+    
+    /// Where emails are confirmed, the server answers the same for one that has an account. The page mustn't say more.
+    @Test("Without the right password, the page asks to confirm the email as for a new account")
+    func signUpThatNeedsConfirmation() async throws {
+        let (viewModel, _) = makeSignUp(.user, signIn: .answer(400, errorCode: "invalid_credentials"))
+        let deferred = deferFulfillment(viewModel.context.observe(\.viewState.mode)) { $0 == .emailPasswordConfirmationSent(email: "user@example.com") }
+        
+        viewModel.process(viewAction: .submitEmailPassword)
+        
+        try await deferred.fulfill()
+        #expect(viewModel.state.errorMessage == nil)
+        #expect(!viewModel.state.canSignInInstead)
+    }
+    
+    @Test("A sign-up that fails for another reason doesn't blame the email", arguments: [
+        (SignInURLProtocol.Outcome.answer(422, errorCode: "weak_password"), "Couldn't create your account. Please try again."),
+        (.answer(500, errorCode: nil), "Couldn't create your account. Please try again."),
+        (.answer(429, errorCode: "over_request_rate_limit"), "Couldn't create your account. Please try again."),
+        (.answer(400, errorCode: "email_address_invalid"), "Enter a valid email address."),
+        (.answer(400, errorCode: "validation_failed"), "Enter a valid email address."),
+        (.noAnswer(.notConnectedToInternet), UntranslatedL10n.screenWitlyDevicesOffline)
+    ])
+    func signUpThatFails(signUp: SignInURLProtocol.Outcome, words: String) async throws {
+        // The password would be right, but nobody asked.
+        let (viewModel, session) = makeSignUp(signUp, signIn: .session)
+        
+        #expect(try await message(after: .submitEmailPassword, in: viewModel) == words)
+        #expect(!viewModel.state.canSignInInstead)
+        #expect(await !session.isAuthenticated)
+    }
+    
     // MARK: - Helpers
+    
+    private func makeSignUp(_ signUp: SignInURLProtocol.Outcome, signIn: SignInURLProtocol.Outcome) -> (WitlyOnboardingAuthViewModel, WitlySession) {
+        SignInURLProtocol.signUp.withLock { $0 = signUp }
+        SignInURLProtocol.outcome.withLock { $0 = signIn }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [SignInURLProtocol.self]
+        let authService = SupabaseAuthService(urlSession: URLSession(configuration: configuration))
+        let persistence = WitlyMemorySessionPersistence(identifier: "witly.tests.\(UUID().uuidString)", initial: nil)
+        let session = WitlySession(authService: authService, persistence: persistence)
+        let viewModel = WitlyOnboardingAuthViewModel(witlySession: session, presentationAnchor: UIWindow(), intent: .signUp, authService: authService)
+        viewModel.state.mode = .emailPassword
+        viewModel.state.bindings.emailAddress = "user@example.com"
+        viewModel.state.bindings.password = "password"
+        return (viewModel, session)
+    }
+    
+    private func message(after action: WitlyOnboardingAuthViewAction, in viewModel: WitlyOnboardingAuthViewModel) async throws -> String? {
+        let deferred = deferFulfillment(viewModel.context.observe(\.viewState.errorMessage)) { $0 != nil }
+        viewModel.process(viewAction: action)
+        try await deferred.fulfill()
+        return viewModel.state.errorMessage
+    }
     
     private func message(_ way: Way, after outcome: SignInURLProtocol.Outcome) async throws -> String? {
         SignInURLProtocol.outcome.withLock { $0 = outcome }
@@ -196,13 +288,17 @@ struct WitlySignInFailureTests {
     }
 }
 
-private final nonisolated class SignInURLProtocol: URLProtocol {
+final nonisolated class SignInURLProtocol: URLProtocol {
     enum Outcome {
         case answer(Int, errorCode: String?)
         case noAnswer(URLError.Code)
+        case session
+        /// The account without a sign-in, as its email has to be confirmed first.
+        case user
     }
     
     static let outcome = OSAllocatedUnfairLock(initialState: Outcome.answer(500, errorCode: nil))
+    static let signUp = OSAllocatedUnfairLock(initialState: Outcome.answer(500, errorCode: nil))
     
     override static func canInit(with request: URLRequest) -> Bool {
         true
@@ -213,18 +309,27 @@ private final nonisolated class SignInURLProtocol: URLProtocol {
     }
     
     override func startLoading() {
-        switch Self.outcome.withLock({ $0 }) {
+        let isSignUp = request.url?.path() == "/auth/v1/signup"
+        switch (isSignUp ? Self.signUp : Self.outcome).withLock({ $0 }) {
         case .answer(let status, let errorCode):
-            guard let url = request.url, let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil) else { return }
-            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-            client?.urlProtocol(self, didLoad: Data((errorCode.map { #"{"error_code":"\#($0)"}"# } ?? "{}").utf8))
-            client?.urlProtocolDidFinishLoading(self)
+            send(errorCode.map { #"{"error_code":"\#($0)"}"# } ?? "{}", status: status)
+        case .session:
+            send(#"{"access_token": "example", "refresh_token": "example", "expires_in": 3600, "user": {"id": "example"}}"#, status: 200)
+        case .user:
+            send(#"{"id": "example"}"#, status: 200)
         case .noAnswer(let code):
             client?.urlProtocol(self, didFailWithError: URLError(code))
         }
     }
     
     override func stopLoading() { }
+    
+    private func send(_ json: String, status: Int) {
+        guard let url = request.url, let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil) else { return }
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(json.utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
 }
 
 /// Pins the exact Supabase provider IDs/scopes `WitlySupportedOAuthProvider` maps to — these are the
