@@ -277,7 +277,8 @@ class OnboardingFlowCoordinator: FlowCoordinatorProtocol {
     }
     
     private func presentIdentityConfirmationScreen() {
-        let parameters = IdentityConfirmationScreenCoordinatorParameters(userSession: userSession, userSettings: userSettings)
+        let parameters = IdentityConfirmationScreenCoordinatorParameters(userSession: userSession, userSettings: userSettings,
+                                                                         witlyIndicators: userIndicatorController) // WITLY SEAM (log-out question)
         
         let coordinator = IdentityConfirmationScreenCoordinator(parameters: parameters)
         coordinator.actionsPublisher.sink { [weak self] action in

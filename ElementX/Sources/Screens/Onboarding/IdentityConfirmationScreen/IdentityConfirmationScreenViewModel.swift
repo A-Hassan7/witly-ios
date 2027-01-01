@@ -29,6 +29,7 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
     
     // WITLY SEAM (log-out question)
     private let witlyLogoutCheck: WitlyLogoutCheck
+    private let witlyIndicators: UserIndicatorControllerProtocol?
     @CancellableTask private var witlyLogoutTask: Task<Void, Never>?
     
     private let actionsSubject: PassthroughSubject<IdentityConfirmationScreenViewModelAction, Never> = .init()
@@ -40,13 +41,14 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
          witlySavedCode: WitlySavedRecoveryCode? = nil, witlySavedCodeTimeout: Duration = .seconds(30),
          witlyNotificationCenter: NotificationCenter = .default,
          witlyReplaceMissingIdentity: @escaping () async -> WitlyMissingIdentity = { .notMissing }, witlyReplacedTimeout: Duration = .seconds(10),
-         witlyLogoutCheck: WitlyLogoutCheck? = nil) {
+         witlyLogoutCheck: WitlyLogoutCheck? = nil, witlyIndicators: UserIndicatorControllerProtocol? = nil) {
         self.userSession = userSession
         self.witlySavedCode = witlySavedCode
         self.witlySavedCodeTimeout = witlySavedCodeTimeout
         self.witlyReplaceMissingIdentity = witlyReplaceMissingIdentity
         self.witlyReplacedTimeout = witlyReplacedTimeout
         self.witlyLogoutCheck = witlyLogoutCheck ?? WitlyLogoutCheck(clientProxy: userSession.clientProxy)
+        self.witlyIndicators = witlyIndicators
         
         super.init(initialViewState: IdentityConfirmationScreenViewState(isUnverified: userSession.sessionSecurityStatePublisher.value.verificationState == .unverified,
                                                                          learnMoreURL: userSettings.app.deviceVerificationURL,
@@ -192,7 +194,10 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
     /// arrived there may exist nowhere else. After a sign-up that was cut off the phone even has the only keys of the identity.
     /// It asks here, as an alert of the flow behind would close this page.
     private func witlyAskBeforeLogout() {
-        witlyLogoutTask = Task { [weak self, witlyLogoutCheck] in
+        let indicatorID = "\(IdentityConfirmationScreenViewModel.self)-Loading"
+        witlyIndicators?.submitIndicator(.init(id: indicatorID, type: .modal, title: L10n.commonLoading, persistent: true), delay: .milliseconds(300))
+        witlyLogoutTask = Task { [weak self, witlyLogoutCheck, witlyIndicators] in
+            defer { witlyIndicators?.retractIndicatorWithId(indicatorID) }
             await witlyLogoutCheck.ask(id: IdentityConfirmationScreenAlertType.logout) {
                 self?.state.bindings.alertInfo = $0
             } logOut: {

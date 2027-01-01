@@ -434,20 +434,22 @@ struct SecureBackupLogoutConfirmationScreenViewModelTests {
         #expect(viewModel.context.viewState.witlyQuestionReturns == 0, "Nothing has moved yet.")
     }
     
-    /// WITLY SEAM (log-out question): without one it would call the right code incorrect.
-    @Test("The check of the code comes with the connection and goes with it, also with a recovery in order",
+    /// WITLY SEAM (log-out question): without one the check would call the right code incorrect, and a new code would end in an error.
+    @Test("The buttons about the code come with the connection and go with it, \"Get a new code\" only with a recovery in order",
           arguments: [SecureBackupRecoveryState.unknown, .enabled])
-    func codeCheckNeedsAConnection(state: SecureBackupRecoveryState) async throws {
+    func codeButtonsNeedAConnection(state: SecureBackupRecoveryState) async throws {
         reachabilitySubject.send(.unreachable)
         let viewModel = makeViewModel(following: .init(state))
         #expect(!viewModel.context.viewState.witlyOffersCodeCheck)
+        #expect(!viewModel.context.viewState.witlyOffersNewCode)
         reachabilitySubject.send(.reachable)
         try await waitUntil { viewModel.context.viewState.witlyOffersCodeCheck }
+        #expect(viewModel.context.viewState.witlyOffersNewCode == (state == .enabled))
         #expect(viewModel.context.viewState.witlyQuestionReturns == 1)
         reachabilitySubject.send(.unreachable)
         try await waitUntil { !viewModel.context.viewState.witlyOffersCodeCheck }
         #expect(viewModel.context.viewState.witlyQuestionReturns == 2)
-        #expect(viewModel.context.viewState.witlyOffersNewCode == (state == .enabled))
+        #expect(!viewModel.context.viewState.witlyOffersNewCode)
     }
     
     /// WITLY SEAM (log-out question)
