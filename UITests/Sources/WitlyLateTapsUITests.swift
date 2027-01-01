@@ -395,8 +395,14 @@ final class WitlyLateTapsUITests: XCTestCase {
             let opener = try openerUnderTheRedButton(in: app)
             let count = downs(in: app).count
             try WitlyFingers.play([.tap(opener, at: 0), .tap(opener, at: gap)])
-            let hasCounted = waitUntilItAnswered(app)
-            closeDevices(in: app)
+            let hasCounted = goneNote(in: app).waitForExistence(timeout: 4)
+            if hasCounted {
+                XCTAssertTrue(confirm(in: app).waitForNonExistence(timeout: 5), "The answer closes the sheet")
+            } else {
+                // A busy Mac can bring it up late. While it signs out the button says something else.
+                XCTAssertTrue(signOutButton(in: app).waitForExistence(timeout: 5), "Without an answer the sheet has to be open and ask")
+                closeDevices(in: app)
+            }
             let fingers = downs(in: app).dropFirst(count).prefix(2)
             XCTAssertEqual(fingers.count, 2, "The app has to say when each finger went down")
             guard let first = fingers.first, let second = fingers.last else { return }
@@ -474,23 +480,24 @@ final class WitlyLateTapsUITests: XCTestCase {
         throw XCTSkip("So this proves nothing")
     }
     
-    /// Nothing to do if the answer has closed it.
     private func closeDevices(in app: XCUIApplication) {
-        if confirm(in: app).exists {
-            let cancel = app.buttons["Cancel"].firstMatch
-            for _ in 0..<4 where !cancel.isHittable {
-                app.swipeUp()
-            }
-            cancel.tap()
+        let cancel = app.buttons["Cancel"].firstMatch
+        for _ in 0..<4 where !cancel.isHittable {
+            app.swipeUp()
         }
+        cancel.tap()
         XCTAssertTrue(confirm(in: app).waitForNonExistence(timeout: 5))
         Thread.sleep(forTimeInterval: 0.5)
     }
     
-    /// The button says something else then, or the sheet has closed.
-    private func waitUntilItAnswered(_ app: XCUIApplication) -> Bool {
-        let button = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", "witly-devices-confirm", "Sign out")).firstMatch
-        return button.waitForNonExistence(timeout: 2)
+    /// While it asks.
+    private func signOutButton(in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", "witly-devices-confirm", "Sign out")).firstMatch
+    }
+    
+    /// The proof of an answer: the page says it only then, as the made-up server knows of no such device.
+    private func goneNote(in app: XCUIApplication) -> XCUIElement {
+        app.staticTexts["That device is no longer signed in."].firstMatch
     }
     
     /// When each finger went down, in milliseconds after the first one. Only while no sheet lies over the page.
