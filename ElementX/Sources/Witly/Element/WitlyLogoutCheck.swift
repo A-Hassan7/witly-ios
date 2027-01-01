@@ -129,6 +129,51 @@ final class WitlyLogoutCheck {
         return count > 0 ? UntranslatedL10n.screenWitlyLogoutUnsent(count) : nil
     }
     
+    /// A new recovery code that nobody has seen, or of which nobody knows whether it counts. After the log-out it is only on this phone.
+    enum NewCode: Equatable {
+        case unclear(WitlyUnclearCode)
+        case unseen(WitlyUnclearCode)
+        
+        var sentence: String {
+            switch self {
+            case .unclear(.replacesOld): UntranslatedL10n.screenWitlyLogoutCodeUnclear
+            case .unclear(.first): UntranslatedL10n.screenWitlyLogoutCodeUnclearFirst
+            case .unseen(.replacesOld): UntranslatedL10n.screenWitlyLogoutCodeUnseen
+            case .unseen(.first): UntranslatedL10n.screenWitlyLogoutCodeUnseenFirst
+            }
+        }
+    }
+    
+    /// Asks the server once which code counts, if nobody knows. It comes before every other look, as the answer can change what they say.
+    static func settleNewCode(_ clientProxy: ClientProxyProtocol?, timeout: Duration = .seconds(3)) async {
+        guard clientProxy?.secureBackupController.witlyUnclearCode != nil else { return }
+        let ask = ExpiringTaskRunner { @MainActor [weak clientProxy] in
+            await clientProxy?.secureBackupController.witlyCompareNewCode()
+        }
+        _ = try? await ask.run(timeout: timeout)
+    }
+    
+    /// What is known after `settleNewCode`. Nil when there is nothing to say.
+    static func newCode(_ clientProxy: ClientProxyProtocol?) -> NewCode? {
+        guard let clientProxy else { return nil }
+        if let unclear = clientProxy.secureBackupController.witlyUnclearCode {
+            return .unclear(unclear)
+        }
+        if let unseen = clientProxy.secureBackupController.witlyUnseenCode {
+            return .unseen(unseen)
+        }
+        guard let status = clientProxy.witlyCodeReminder?.status.value, status.isUnseen else { return nil } // From before the last start.
+        return .unseen(status.endsOldCode ? .replacesOld : .first)
+    }
+    
+    /// What every question before a log-out also says, whatever it warns of: a new code that is only on this phone, and messages that were never
+    /// sent. Nil when there is neither.
+    static func whatElseIsLost(_ clientProxy: ClientProxyProtocol?) async -> String? {
+        let unsent = await unsentMessages(clientProxy)
+        let sentences = [newCode(clientProxy)?.sentence, unsent].compactMap(\.self)
+        return sentences.isEmpty ? nil : sentences.joined(separator: "\n\n")
+    }
+    
     /// What to show before the logout, with the words of the usual warnings. `nil` when no messages would be lost.
     /// It has no Settings button, as Settings can't be opened from there.
     func warning<ID: Hashable>(id: ID, isAfterAlert: Bool = true, logOut: @escaping () -> Void) async -> AlertInfo<ID>? {
@@ -197,6 +242,7 @@ final class WitlyLogoutCheck {
     }
     
     private func risk(timeout: Duration) async -> Risk {
+        await Self.settleNewCode(clientProxy, timeout: min(timeout, .seconds(3)))
         await Self.waitWhileBackupChanges(clientProxy, timeout: min(timeout, .seconds(5)), clock: clock)
         // Before the look at what is left to back up: without a backup there is nothing to wait for.
         let isOnServer = await Self.isBackupOnServer(clientProxy, timeout: min(timeout, .seconds(3)))
@@ -208,7 +254,7 @@ final class WitlyLogoutCheck {
     
     /// - Parameter isLogOut: Whether the user has tapped "Log out", and not "Forgot PIN?".
     private func warning<ID: Hashable>(id: ID, about risk: Risk, isAfterAlert: Bool, isLogOut: Bool = false, logOut: @escaping () -> Void) async -> AlertInfo<ID>? {
-        let unsent = await Self.unsentMessages(clientProxy)
+        let unsent = await Self.whatElseIsLost(clientProxy)
         let words = await words(about: risk, isLogOut: isLogOut)
         guard words != nil || unsent != nil else { return nil }
         if isAfterAlert { // Otherwise SwiftUI dismisses it together with the alert that asked.
@@ -332,7 +378,7 @@ final class WitlyLogoutRun {
 extension AlertInfo {
     /// The question before a logout. Messages that were never sent stand below the warning, or in place of the usual words.
     /// - Parameter words: The warning. Without it the title is "Log out of Witly?".
-    /// - Parameter unsent: From `WitlyLogoutCheck.unsentMessages(_:)`. The button says "Log out anyway" then.
+    /// - Parameter unsent: From `WitlyLogoutCheck.whatElseIsLost(_:)`. The button says "Log out anyway" then.
     /// - Parameter instead: A button above "Log out" for what helps instead. Cancel is always there.
     static func witlyLogOut(id: T,
                             words: WitlyLogoutCheck.Words? = nil,

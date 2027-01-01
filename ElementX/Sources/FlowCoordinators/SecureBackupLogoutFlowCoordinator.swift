@@ -180,7 +180,7 @@ class SecureBackupLogoutFlowCoordinator: FlowCoordinatorProtocol {
                                                                             },
                                                                             // WITLY SEAM (unsent-messages)
                                                                             witlyUnsentMessages: { [clientProxy = userSession.clientProxy] in
-                                                                                await WitlyLogoutCheck.unsentMessages(clientProxy)
+                                                                                await WitlyLogoutCheck.whatElseIsLost(clientProxy)
                                                                             })
         let coordinator: SecureBackupRecoveryKeyCoordinatorProtocol = userSession.userHooks.recoveryKeyScreenHook.makeCoordinator(parameters: parameters,
                                                                                                                                   isCheckingKey: isCheckingKey)

@@ -473,7 +473,7 @@ struct WitlyBackupStaysOffTests {
         _ = try await openAppWithACode()
         phone.state.withLock { $0.backup = nil }
         phone.refuseUpload()
-        phone.state.withLock { $0.hadEveryKey = false }
+        phone.state.withLock { ($0.hadEveryKey, $0.isRestoreRefused) = (false, true) }
         let app = try await openApp(ending: [.unknown])
         phone.reportRecovery(.incomplete)
         try await settle()
@@ -486,6 +486,34 @@ struct WitlyBackupStaysOffTests {
         #expect(isRight.isSuccess)
         #expect(app.witlyIsBackupLost == true)
         #expect(hears, "The card in Chats and You look again then.")
+    }
+    
+    @Test("The right code starts a lost backup again, so nothing counts as lost any more", arguments: [true, false])
+    func startedAgainByTheRightCode(isOnlyChecked: Bool) async throws {
+        _ = try await openAppWithACode()
+        phone.state.withLock { $0.backup = nil }
+        phone.refuseUpload()
+        let app = try await openApp(ending: [.unknown])
+        phone.reportRecovery(.incomplete)
+        try await waitUntil { app.witlyIsBackupLost == true }
+        
+        let isRight = isOnlyChecked ? await app.checkRecoveryKey("invented-code") : await app.confirmRecoveryKey("invented-code")
+        #expect(isRight.isSuccess)
+        try await waitUntil { app.keyBackupState.value == .enabled }
+        #expect(app.witlyIsBackupLost == false)
+        #expect(await app.witlyIsBackupOnServer() == true)
+    }
+    
+    @Test("The right code doesn't start a backup that somebody has switched off")
+    func staysOffWithTheRightCode() async throws {
+        _ = try await openAppWithACode()
+        phone.state.withLock { ($0.backup, $0.isSwitchedOff) = (nil, true) }
+        phone.refuseUpload()
+        let app = try await openApp(ending: [.unknown])
+        let made = phone.state.withLock { $0.madeBackups }
+        #expect(await app.confirmRecoveryKey("invented-code").isSuccess)
+        #expect(phone.state.withLock { $0.madeBackups } == made)
+        #expect(app.keyBackupState.value == .unknown)
     }
     
     @Test("What the phone knows of its keys is kept for the account and the device")
@@ -693,6 +721,8 @@ private final nonisolated class Phone: Sendable {
         var isEnabled = false
         /// An upload was refused. The SDK then has no backup any more, and makes none by itself.
         var isRefused = false
+        /// The server refuses what the SDK sends to start a lost one again.
+        var isRestoreRefused = false
         var madeBackups = 0
         /// The connection is lost between the account's setting and the backup itself.
         var isMakingCutOff = false
@@ -760,6 +790,14 @@ private final nonisolated class Phone: Sendable {
                 guard !$0.isOffline else { throw Failure.offline }
                 return $0.hasBackup
             }
+        }
+        encryption.restoreMissingBackupRecoveryKeyClosure = { [unowned encryption] _ in
+            let (isRefused, hasBackup, isOff) = self.state.withLock { ($0.isOffline || $0.isRestoreRefused, $0.hasBackup, $0.isSwitchedOff) }
+            guard !isRefused else { throw Failure.offline }
+            guard !hasBackup else { return .backupExists }
+            guard !isOff else { return .backupsDisabled }
+            try self.makeBackup(encryption)
+            return .restored
         }
         encryption.enableBackupsClosure = { [unowned encryption] in try self.makeBackup(encryption) }
         encryption.disableRecoveryClosure = { [unowned encryption] in

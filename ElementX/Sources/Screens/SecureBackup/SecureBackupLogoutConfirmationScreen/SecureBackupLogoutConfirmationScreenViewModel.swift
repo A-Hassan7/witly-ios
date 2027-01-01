@@ -246,7 +246,8 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
         guard !witlyLosesUnsentMessages else { return attemptLogout() }
         
         witlyUnsentMessagesTask = Task { [weak self, clientProxy] in
-            let unsent = await WitlyLogoutCheck.unsentMessages(clientProxy)
+            await WitlyLogoutCheck.settleNewCode(clientProxy) // WITLY SEAM (new-code): the connection can be back since the page opened.
+            let unsent = await WitlyLogoutCheck.whatElseIsLost(clientProxy)
             guard let self, !Task.isCancelled else { return }
             guard let unsent else { return attemptLogout() }
             state.bindings.alertInfo = witlyUnsentQuestion(unsent)
@@ -563,7 +564,7 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
         state.mode = .backupOngoing(progress: 1)
         guard !witlyLosesUnsentMessages else { return witlyLogOut() }
         witlyUnsentMessagesTask = Task { [weak self, clientProxy] in
-            let unsent = await WitlyLogoutCheck.unsentMessages(clientProxy)
+            let unsent = await WitlyLogoutCheck.whatElseIsLost(clientProxy)
             guard let self, !Task.isCancelled else { return }
             guard let unsent else {
                 guard !witlyAsksOnceFinished else { return witlyAskOnceFinished() } // Cancel was tapped meanwhile.
@@ -616,7 +617,7 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
     /// WITLY SEAM (log-out question): over the first question, and only its "Log out anyway" logs out. So it also names messages that were
     /// never sent, unless the user has said yes to losing them.
     private func witlyWarn(_ words: WitlyLogoutCheck.Words, isAfterPage: Bool = false) async {
-        let unsent = witlyLosesUnsentMessages ? nil : await WitlyLogoutCheck.unsentMessages(clientProxy)
+        let unsent = witlyLosesUnsentMessages ? nil : await WitlyLogoutCheck.whatElseIsLost(clientProxy)
         guard !Task.isCancelled, !witlyIsLoggingOut else { return }
         witlyAsk()
         state.witlyQuestionReturns += 1

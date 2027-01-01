@@ -374,7 +374,7 @@ final class WitlyRecoveryCodeKeptTests {
             currentKey = "changed-code"
             return "changed-code"
         }
-        encryption.recoverAndFixBackupRecoveryKeyClosure = { [unowned self] key in
+        encryption.recoverRecoveryKeyClosure = { [unowned self] key in
             guard key == currentKey else { throw TestError.refused }
         }
         return encryption

@@ -26,6 +26,8 @@ final class WitlyCodeReminder {
         var isCardOver = false
         /// Nobody has seen the code yet, and the one from before no longer works.
         var endsOldCode = false
+        /// Nobody has seen the code yet, as the answer about it got lost. One that Witly has made by itself doesn't count as such.
+        var isUnseen = false
         
         /// Also where nothing can be said about it.
         static let kept = Status(isKept: true)
@@ -269,7 +271,7 @@ final class WitlyCodeReminder {
     private func publish() {
         guard let memory else { return send(.init()) }
         send(.init(isKept: memory.isKept ? true : memory.hasAnswer ? false : nil, isDue: memory.isDue, isCardOver: memory.isCardOver,
-                   endsOldCode: memory.endsOldCode == true && !memory.isKept))
+                   endsOldCode: memory.endsOldCode == true && !memory.isKept, isUnseen: memory.endsOldCode != nil && !memory.isKept))
     }
     
     private func send(_ status: Status) {

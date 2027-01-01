@@ -207,7 +207,7 @@ final class WitlyCodeReminderTests {
         
         account.isCodeInUse = true
         await reminder.refresh()
-        #expect(reminder.status.value == .init(isKept: false, isDue: true, endsOldCode: endsOldCode))
+        #expect(reminder.status.value == .init(isKept: false, isDue: true, endsOldCode: endsOldCode, isUnseen: true))
         #expect(reminder.status.value.showsCard)
         
         // Also after a new start.

@@ -55,6 +55,9 @@ enum SecureBackupControllerError: Error {
     case witlyStillChecking
     /// A typed key didn't work, and it may be right.
     case witlyCodeUnclear
+    // WITLY SEAM (kept-code)
+    /// The key is right, but the backup on the server has another one that this phone doesn't know either. Nothing was changed.
+    case witlyBackupStaysClosed
 }
 
 /// WITLY SEAM (new-code): a new key was sent, and nobody knows whether the server has taken it. The phone remembers it, also over a restart.
@@ -87,6 +90,13 @@ protocol SecureBackupControllerProtocol {
     /// WITLY SEAM (new-code): a key that was sent earlier and turned out to count. `generateRecoveryKey` forgets it.
     var witlyTakenCode: String? { get }
     
+    /// WITLY SEAM (new-code): `witlyTakenCode` while nobody has seen it, and whether the one from before worked. Only since the last start: ask
+    /// `WitlyLogoutCheck.newCode`.
+    var witlyUnseenCode: WitlyUnclearCode? { get }
+    
+    /// WITLY SEAM (new-code): asks the server once which key counts, if that isn't known. `witlyUnclearCode` is nil then, if it has answered.
+    func witlyCompareNewCode() async
+    
     /// WITLY SEAM (new-code): somebody has seen `witlyTakenCode`, so nothing has to tell them about it any more.
     func witlyCodeWasSeen() async
     
@@ -115,9 +125,11 @@ protocol SecureBackupControllerProtocol {
     func activateRecoveryKey() async -> Result<Void, SecureBackupControllerError>
     /// Generates a recovery key (from the passphrase if given) and activates it straight away.
     func generateRecoveryKey(withPassphrase passphrase: String?) async -> Result<String, SecureBackupControllerError>
+    /// WITLY SEAM (kept-code): a backup that the server has is never deleted or replaced. If it has none, and nobody switched it off, this makes one
+    /// that the key opens. It is a success with a key that works, also if that failed: `witlyIsBackupLost` says so then, and the app tries again.
     func confirmRecoveryKey(_ key: String) async -> Result<Void, SecureBackupControllerError>
     
-    /// Checks that the key unlocks the key storage, without otherwise changing the backup the way `confirmRecoveryKey` does.
+    /// WITLY SEAM (kept-code): the same as `confirmRecoveryKey`, for the pages where the user only wants to know whether the key works.
     ///
     /// WITLY SEAM (new-code): here and in `confirmRecoveryKey` only a key that was compared with the server's is `failedConfirmingRecoveryKey`.
     /// Otherwise it is `witlyNotConnected` or `witlyCodeUnclear`.

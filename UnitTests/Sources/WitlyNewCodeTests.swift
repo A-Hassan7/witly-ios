@@ -275,7 +275,6 @@ final class WitlyNewCodeTests {
         let controller = SecureBackupController(encryption: encryption, witlyCheckCode: compare)
         for error in errors {
             encryption.recoverRecoveryKeyClosure = { _ in throw error }
-            encryption.recoverAndFixBackupRecoveryKeyClosure = { _ in throw error }
             #expect(await controller.checkRecoveryKey("typed-code").error == expected)
             #expect(await controller.confirmRecoveryKey("typed-code").error == expected)
         }
@@ -315,7 +314,9 @@ final class WitlyNewCodeTests {
     @Test("Both pages where a code is typed say the same under the field, call it wrong only when it is, and keep it there",
           arguments: [(SecureBackupControllerError.failedConfirmingRecoveryKey, "Incorrect recovery code"),
                       (.witlyNotConnected, "Witly can’t connect right now, so we couldn’t check your code. Try again in a moment."),
-                      (.witlyCodeUnclear, "That didn’t work, but your code may be right. Try again in a moment.")], [true, false])
+                      (.witlyCodeUnclear, "That didn’t work, but your code may be right. Try again in a moment."),
+                      (.witlyBackupStaysClosed, "Your code is right, but it doesn’t open your message backup. Enter it on another phone where you’re signed in to Witly.")],
+          [true, false])
     func typedCode(answer: (error: SecureBackupControllerError, sentence: String), isCheckingKey: Bool) async throws {
         let controller = SecureBackupControllerMock(.init(recoveryState: .incomplete))
         controller.checkRecoveryKeyReturnValue = .failure(answer.error)
@@ -334,6 +335,32 @@ final class WitlyNewCodeTests {
     }
     
     // MARK: - Before a log-out
+    
+    nonisolated enum Answer: CaseIterable {
+        case taken, notTaken, none
+    }
+    
+    @Test("Before a log-out the app asks once which code counts, and one that turns out to count stays unseen until somebody has seen or typed it",
+          arguments: Answer.allCases, [true, false])
+    func asksBeforeALogOut(answer: Answer, hadCode: Bool) async throws {
+        let (controller, code) = try await loseTheAnswer(answer == .notTaken ? .losesRequest : .losesAnswer, hadCode: hadCode)
+        #expect(controller.witlyUnseenCode == nil)
+        server.connection = answer == .none ? .gone : .works
+        await controller.witlyCompareNewCode()
+        
+        let doubt: WitlyUnclearCode = hadCode ? .replacesOld : .first
+        #expect(controller.witlyUnclearCode == (answer == .none ? doubt : nil))
+        #expect(controller.witlyUnseenCode == (answer == .taken ? doubt : nil))
+        #expect(server.sent == [code], "It only asks.")
+        
+        guard answer == .taken else { return }
+        if hadCode {
+            await controller.witlyCodeWasSeen()
+        } else {
+            _ = await controller.checkRecoveryKey(code)
+        }
+        #expect(controller.witlyUnseenCode == nil)
+    }
     
     @Test("Closing the page without a new code never goes on with the log-out",
           arguments: [SecureBackupControllerError.witlyNotConnected, .witlyAnswerLost, .witlyStillChecking, .failedActivatingRecoveryKey],

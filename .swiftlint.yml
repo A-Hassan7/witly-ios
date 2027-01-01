@@ -113,6 +113,14 @@ custom_rules:
     severity: error
     included: "ElementX/Sources/(Screens/SecureBackup/.*|Witly/.*Recovery.*)\\.swift"
 
+  witly_keeps_backup: # WITLY SEAM (kept-code)
+    regex: "\\.recoverAndFixBackup\\("
+    excluded_match_kinds: [comment, doccomment]
+    message: "This can put a new backup in the place of a good one. Call recover, and then restoreMissingBackup, as SecureBackupController does (PATCHES.md, kept-code)."
+    severity: error
+    included: "ElementX/Sources/.*\\.swift"
+    excluded: ".*/Generated/.*"
+
   witly_sheet_bounce: # WITLY SEAM (sheet height)
     regex: "\\.basedOnSize\\b(?!,\\s*axes:\\s*\\.horizontal\\s*\\))"
     excluded_match_kinds: [comment, doccomment]

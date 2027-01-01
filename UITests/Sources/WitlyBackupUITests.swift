@@ -227,12 +227,21 @@ final class WitlyBackupUITests: XCTestCase {
     
     /// "Incorrect" is only said of a code that was compared. The typed one stays each time.
     func testUnderATypedCodeStandsOnlyWhatIsKnown() {
+        checkTypedCodes(["offline", "unclear", "wrong"])
+    }
+    
+    func testARightCodeThatDoesNotOpenTheBackupSaysSo() {
+        checkTypedCodes(["closed"])
+    }
+    
+    private func checkTypedCodes(_ codes: [String]) {
         let notChecked = "Witly can’t connect right now, so we couldn’t check your code. Try again in a moment."
         let unclear = "That didn’t work, but your code may be right. Try again in a moment."
         let wrong = "Incorrect recovery code"
+        let closed = "Your code is right, but it doesn’t open your message backup."
         for look in Look.allCases {
             for screen in ["checkRecoveryCode", "enterRecoveryCode"] {
-                for (code, sentence) in [("offline", notChecked), ("unclear", unclear), ("wrong", wrong)] {
+                for (code, sentence) in [("offline", notChecked), ("unclear", unclear), ("wrong", wrong), ("closed", closed)] where codes.contains(code) {
                     let app = launch(screen, look, ["WITLY_CODE": code])
                     let field = app.secureTextFields[A11yIdentifiers.secureBackupRecoveryKeyScreen.recoveryKeyField].firstMatch
                     XCTAssertTrue(field.waitForExistence(timeout: 20))
@@ -242,7 +251,7 @@ final class WitlyBackupUITests: XCTestCase {
                     let isThere = text(containing: sentence, in: app).waitForExistence(timeout: 5)
                     attach(app, "typed-\(screen)-\(code)-\(look)")
                     XCTAssertTrue(isThere, "\(screen), \(code)")
-                    for other in [notChecked, unclear, wrong] where other != sentence {
+                    for other in [notChecked, unclear, wrong, closed] where other != sentence {
                         XCTAssertFalse(text(containing: other, in: app).exists, other)
                     }
                     XCTAssertEqual(app.alerts.count, 0)

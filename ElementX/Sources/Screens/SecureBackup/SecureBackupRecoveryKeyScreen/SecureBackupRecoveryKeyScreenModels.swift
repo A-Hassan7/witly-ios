@@ -39,6 +39,7 @@ nonisolated enum SecureBackupRecoveryKeyValidity: Equatable {
     // WITLY SEAM (new-code)
     case witlyNotChecked // Without a connection.
     case witlyUnclear // It didn't work, and may be right.
+    case witlyBackupClosed // WITLY SEAM (kept-code): it is right, and doesn't open the backup.
 }
 
 /// WITLY SEAM (new-code): what the screen may do about a new key by itself.
@@ -91,6 +92,7 @@ struct SecureBackupRecoveryKeyScreenViewState: BindableState {
         case .invalid: L10n.screenRecoveryKeyConfirmErrorTitle
         case .witlyNotChecked: UntranslatedL10n.screenWitlyCodeNotChecked
         case .witlyUnclear: UntranslatedL10n.screenWitlyCodeUnclear
+        case .witlyBackupClosed: UntranslatedL10n.screenWitlyCodeBackupClosed
         case .unchecked, .checking: nil
         }
     }

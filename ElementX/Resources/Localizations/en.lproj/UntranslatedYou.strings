@@ -66,6 +66,14 @@
 /* During a log-out, once the recovery code was checked or a new one is saved. */
 "screen_witly_logout_code_ready_title" = "Your recovery code is ready";
 "screen_witly_logout_code_ready_message" = "You’ll need it to open your old messages when you sign in again.";
+/* Under any question before a log-out. A new code was sent, and the connection broke off, so the old one may or may not work */
+"screen_witly_logout_code_unclear" = "We can’t tell yet whether your new recovery code has replaced the old one. If it has, the code that works is only on this phone.";
+/* The same, when there was no code that worked before */
+"screen_witly_logout_code_unclear_first" = "We can’t tell yet whether your new recovery code is ready. If it is, it’s only on this phone.";
+/* Under any question before a log-out. The new code counts, and nobody has seen it */
+"screen_witly_logout_code_unseen" = "Your new recovery code is only on this phone, and the old one no longer works. Save it before you log out.";
+/* The same, when there was no code that worked before */
+"screen_witly_logout_code_unseen_first" = "Your new recovery code is only on this phone. Save it before you log out.";
 "screen_witly_logout_maybe_unsent" = "You may have unsent messages. If you log out now, they’ll be lost.";
 "screen_witly_logout_no_backup_message" = "If you log out now, you may not be able to open some of your messages again, even if you have a recovery code. Get a new code first. It also starts your backup, and you can log out once that’s finished.";
 /* Also where nobody can tell whether there is a backup, under "Log out of Witly?". */
@@ -405,6 +413,8 @@
 "screen_witly_code_not_checked" = "Witly can’t connect right now, so we couldn’t check your code. Try again in a moment.";
 /* The same when it isn't clear why the code didn't work. It wasn't compared, or it is right. */
 "screen_witly_code_unclear" = "That didn’t work, but your code may be right. Try again in a moment.";
+/* Under the field too. The code is right, but the backup belongs to another key, which only another phone may have. Nothing was changed. */
+"screen_witly_code_backup_closed" = "Your code is right, but it doesn’t open your message backup. Enter it on another phone where you’re signed in to Witly.";
 /* In place of a new code, with "Try again" and "Cancel". */
 "screen_witly_no_new_code_title" = "No new code yet";
 "screen_witly_no_new_code_message" = "Witly can’t connect right now. Nothing has changed, and a code you saved before still works.";

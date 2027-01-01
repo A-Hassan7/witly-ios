@@ -292,6 +292,7 @@ private extension SecureBackupRecoveryKeyValidity {
         self = switch error {
         case .failedConfirmingRecoveryKey: .invalid
         case .witlyNotConnected: .witlyNotChecked
+        case .witlyBackupStaysClosed: .witlyBackupClosed
         default: .witlyUnclear
         }
     }

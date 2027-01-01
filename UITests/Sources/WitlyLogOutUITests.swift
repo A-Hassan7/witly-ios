@@ -66,6 +66,30 @@ final class WitlyLogOutUITests: XCTestCase {
         }
     }
     
+    /// Nobody knows whether the new code counts.
+    func testTheQuestionSaysThatTheNewCodeIsUnclear() {
+        checkNewCode(["codeUnclear", "codeUnclearFirst"], offersCode: false)
+    }
+    
+    /// It counts, and nobody has seen it.
+    func testTheQuestionOffersTheNewCodeThatNobodyHasSeen() {
+        checkNewCode(["codeUnseen", "codeUnseenFirst"], offersCode: true)
+    }
+    
+    private func checkNewCode(_ settings: [String], offersCode: Bool) {
+        for setting in settings {
+            for isDark in [false, true] {
+                let app = launch("logOut", isDark: isDark, settings: ["WITLY_LOG_OUT": setting])
+                let question = openWarning(in: app)
+                attach(app, "Question-\(setting)-\(isDark ? "dark" : "light")")
+                XCTAssertTrue(question.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "only on this phone")).firstMatch.exists, setting)
+                XCTAssertTrue(question.buttons["Log out anyway"].exists)
+                XCTAssertTrue(question.buttons["Cancel"].exists)
+                XCTAssertEqual(question.buttons["Show my code"].exists, offersCode, setting)
+            }
+        }
+    }
+    
     /// Without a backup there is no code to get, so the button doesn't promise one.
     func testWithoutABackupTheWarningSaysSettings() {
         let app = launch("logOut", settings: ["WITLY_LOG_OUT": "noBackup"])

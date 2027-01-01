@@ -53,17 +53,18 @@ final class WitlyMadeUpNewRecoveryCodeScreen: WitlyMadeUpScreen {
 }
 
 private extension ProcessInfo {
-    /// What happens to a typed code: `WITLY_CODE=wrong`, `unclear`, or anything else for no connection.
+    /// What happens to a typed code: `WITLY_CODE=wrong`, `unclear`, `closed` (right, but not for the backup), or anything else for no connection.
     static var witlyTypedCodeError: SecureBackupControllerError {
         switch witlySetting("WITLY_CODE") {
         case "wrong": .failedConfirmingRecoveryKey
         case "unclear": .witlyCodeUnclear
+        case "closed": .witlyBackupStaysClosed
         default: .witlyNotConnected
         }
     }
 }
 
-/// The check of a typed recovery code, without a connection, so nobody can say anything about the code. Also with `WITLY_CODE=wrong` and `unclear`.
+/// The check of a typed recovery code, without a connection, so nobody can say anything about the code. Also with `WITLY_CODE=wrong`, `unclear` and `closed`.
 final class WitlyMadeUpCheckRecoveryCodeScreen: WitlyMadeUpScreen {
     private let viewModel: SecureBackupRecoveryKeyScreenViewModel = {
         let controller = SecureBackupControllerMock(.init())

@@ -164,7 +164,7 @@
       "kind": "remote",
       "repository": "https://github.com/A-Hassan7/matrix-rust-components-swift",
       "version": {
-        "version": "26.12.17-witly.6",
+        "version": "26.12.17-witly.7",
       },
     }, {
       "kind": "remote",
@@ -5321,6 +5321,7 @@
             { "path": "WitlyTestAutomation.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyTimelineRulesTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyTurnOffTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlyTypedCodeTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyTypedRepliesTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyUndeliveredTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyUnfinishedSetupTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },

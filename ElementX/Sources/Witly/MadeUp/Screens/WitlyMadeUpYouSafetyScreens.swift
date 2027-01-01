@@ -749,7 +749,8 @@ final class WitlyMadeUpAccountScreen: WitlyMadeUpScreen {
 /// the app was opened without a connection, so nobody knows about the recovery, and the backup isn't finished. With `backupOff` this is the only
 /// device, its backup is switched off, and a new code starts one, which takes ten seconds. With `backupGone` it is the only one too, and the phone
 /// takes its backup for a working one, but the server has none. With `codeFails` and `codeRefused` this is the only device, its backup runs, and no
-/// new code comes: there is no connection, or the server refuses it.
+/// new code comes: there is no connection, or the server refuses it. With `codeUnclear` nobody knows whether a new code counts, and with `codeUnseen`
+/// it counts and nobody has seen it. With `First` at the end of both there was no code before.
 final class WitlyMadeUpLogOutScreen: WitlyMadeUpAppScreen {
     override class var name: String {
         "logOut"
@@ -793,6 +794,17 @@ final class WitlyMadeUpLogOutScreen: WitlyMadeUpAppScreen {
         }
         guard setting != "noCode", setting != "noBackup" else {
             clientProxy.secureBackupController = SecureBackupControllerMock(.init(recoveryState: .disabled, keyBackupState: setting == "noCode" ? .enabled : .unknown))
+            return clientProxy
+        }
+        guard setting?.hasPrefix("codeUn") != true else {
+            let secureBackupController = SecureBackupControllerMock(.init())
+            let code: WitlyUnclearCode = setting?.hasSuffix("First") == true ? .first : .replacesOld
+            if setting?.hasPrefix("codeUnseen") == true {
+                secureBackupController.witlyUnseenCode = code
+            } else {
+                secureBackupController.witlyUnclearCode = code
+            }
+            clientProxy.secureBackupController = secureBackupController
             return clientProxy
         }
         clientProxy.secureBackupController = SecureBackupControllerMock(.init())
