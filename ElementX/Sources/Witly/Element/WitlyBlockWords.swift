@@ -34,13 +34,23 @@ enum WitlyBlockWords {
         [L10n.screenReportContentBlockUserHint, appName.map { UntranslatedL10n.screenWitlyBlockAlso($0) }].compactMap(\.self).joined(separator: " ")
     }
     
-    /// In "Blocked people". Nil if every app could be asked.
+    /// The title of "Blocked people" without anybody. Nil if every app could be asked.
     static func unchecked(_ appNames: [String]) -> String? {
         switch appNames.count {
         case 0: nil
         case 1: UntranslatedL10n.screenWitlySettingsBlockedUnchecked(appNames[0])
         default: UntranslatedL10n.screenWitlySettingsBlockedUncheckedBoth(appNames[0], appNames[1])
         }
+    }
+    
+    /// The same below the list, with the sentence that follows.
+    static func uncheckedFoot(_ appNames: [String]) -> String? {
+        let unchecked: String? = switch appNames.count {
+        case 0: nil
+        case 1: UntranslatedL10n.screenWitlySettingsBlockedUncheckedFoot(appNames[0])
+        default: UntranslatedL10n.screenWitlySettingsBlockedUncheckedBothFoot(appNames[0], appNames[1])
+        }
+        return unchecked.map { [$0, UntranslatedL10n.screenWitlySettingsBlockedUncheckedNote].joined(separator: "\n") }
     }
     
     /// When the bridge hasn't confirmed it.
@@ -60,7 +70,7 @@ extension WitlyBlockPlace {
         case .onlyInWitly: UntranslatedL10n.screenWitlySettingsUnblockNote
         case .alsoOnWhatsApp: UntranslatedL10n.screenWitlySettingsBlockedAlso(whatsApp)
         case .onlyInWhatsApp: UntranslatedL10n.screenWitlySettingsBlockedInApp(whatsApp)
-        case .fromWitly(let date?): UntranslatedL10n.screenWitlySettingsBlockedSince(date.formatted(date: .abbreviated, time: .omitted))
+        case .fromWitly(let date?): UntranslatedL10n.screenWitlySettingsBlockedSince(Self.whole(date))
         case .fromWitly(nil): UntranslatedL10n.screenWitlySettingsBlockedFromWitly
         case .unchecked(let appName): UntranslatedL10n.screenWitlySettingsBlockedUnchecked(appName)
         }
@@ -73,6 +83,11 @@ extension WitlyBlockPlace {
         case .onlyInWitly, .fromWitly: text
         case .onlyInWhatsApp, .unchecked: nil
         }
+    }
+    
+    /// A line never ends inside it.
+    private static func whole(_ date: Date) -> String {
+        String(date.formatted(date: .abbreviated, time: .omitted).map { $0.isWhitespace ? "\u{00A0}" : $0 })
     }
     
     private var whatsApp: String {

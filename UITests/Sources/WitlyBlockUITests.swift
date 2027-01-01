@@ -44,7 +44,7 @@ final class WitlyBlockUITests: XCTestCase {
         attach(app, "refused")
         alert.buttons.firstMatch.tap()
         wait(for: row, toSay: "Only in Witly")
-        XCTAssertTrue(row.label.contains("Unblock"), row.label)
+        XCTAssertTrue(row.label.contains("Unblock this person"), row.label)
     }
     
     /// Somebody in a group is only blocked in Witly.
@@ -98,7 +98,7 @@ final class WitlyBlockUITests: XCTestCase {
         var app = launch("blockedInApps", ["WITLY_BRIDGE": "silent"])
         wait(for: person("Nadia", in: app), toSay: "Couldn’t check WhatsApp")
         XCTAssertFalse(person("Theo", in: app).exists)
-        let foot = app.staticTexts.matching(.init(format: "label CONTAINS %@ AND label CONTAINS %@", missing, note)).firstMatch
+        let foot = app.staticTexts.matching(.init(format: "label CONTAINS %@ AND label CONTAINS %@", missing + ".", note)).firstMatch
         XCTAssertTrue(foot.exists)
         attach(app, "unchecked")
         
@@ -107,6 +107,7 @@ final class WitlyBlockUITests: XCTestCase {
         XCTAssertTrue(title.waitForExistence(timeout: 20))
         XCTAssertTrue(app.descendants(matching: .any).matching(.init(format: "label CONTAINS %@", note)).firstMatch.exists)
         XCTAssertFalse(app.descendants(matching: .any).matching(.init(format: "label CONTAINS 'Nobody blocked'")).firstMatch.exists)
+        XCTAssertFalse(app.descendants(matching: .any).matching(.init(format: "label CONTAINS %@", missing + ".")).firstMatch.exists, "A title")
         attach(app, "unchecked-nobody")
     }
     
