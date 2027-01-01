@@ -172,7 +172,7 @@ struct WitlyCreationPage: View {
     }
     
     private func sendButton(_ creation: WitlyCreation, goal: WitlyAssistant.Destination) -> some View {
-        quickButton(goal.sendTitle, icon: "paperplane") { handler.send(creation, to: goal) }
+        quickButton(goal.sendTitle, icon: "arrow.up") { handler.send(creation, to: goal) }
             .accessibilityIdentifier("witly-creation-send")
     }
     
@@ -183,6 +183,7 @@ struct WitlyCreationPage: View {
                     .font(.system(size: quickIconSize))
                     .foregroundStyle(accent.text)
                     .frame(height: quickIconSize * 24 / 21)
+                    .accessibilityHidden(true)
                 Text(title)
                     .font(WitlyTokens.Fonts.preview)
                     .foregroundStyle(WitlyTokens.ink)
