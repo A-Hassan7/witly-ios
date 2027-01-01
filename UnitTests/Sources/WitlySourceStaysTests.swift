@@ -80,9 +80,9 @@ struct WitlySourceStaysTests {
     }
     
     @Test("A list that is loaded anew is at the message again, and at its newest one after the user has scrolled",
-          arguments: [(false, true), (true, false)])
-    func loadedAnew(hasScrolled: Bool, isAtSource: Bool) async throws {
-        try await openAtSource(forward: .idle)
+          arguments: [(false, false, true), (false, true, false), (true, false, true), (true, true, false)])
+    func loadedAnew(isLive: Bool, hasScrolled: Bool, isAtSource: Bool) async throws {
+        try await openAtSource(isLive: isLive, forward: .idle)
         let distance = try distanceToSource()
         let rows = list.timelineItemsDictionary
         if hasScrolled {
@@ -157,14 +157,33 @@ struct WitlySourceStaysTests {
         #expect(below + height <= table.bounds.height)
     }
     
+    @Test("A live chat at its end shows new messages, and stays at the newest when the keyboard opens")
+    func newMessages() async throws {
+        try await openAtSource(39, isLive: true, forward: .endReached)
+        #expect(table.contentOffset.y <= 0)
+        for number in 40..<50 {
+            let item = TextRoomTimelineItem(id: .event(uniqueID: .init("\(number)"), eventOrTransactionID: .eventID("$\(number)")), timestamp: .mock,
+                                            isOutgoing: false, isEditable: false, canBeRepliedTo: true, sender: .init(id: "@priya:example.com"),
+                                            content: .init(body: "Song \(number)"))
+            list.timelineItemsDictionary[item.id.uniqueID] = .init(item: item, groupStyle: .single)
+        }
+        table.layoutIfNeeded()
+        #expect(table.contentOffset.y <= 0)
+        
+        list.view.frame.size.height /= 2
+        list.view.layoutIfNeeded()
+        #expect(table.bounds.height == list.view.bounds.height)
+        #expect(table.contentOffset.y <= 0)
+    }
+    
     // MARK: - Helpers
     
     /// As `TimelineViewRepresentable.Coordinator` does it, in its order.
-    private func openAtSource(_ number: Int = source, forward: PaginationState) async throws {
+    private func openAtSource(_ number: Int = source, isLive: Bool = false, forward: PaginationState) async throws {
         let appeared = deferFulfillment(viewModel.context.$viewState) { $0.timelineState.focussedEvent?.appearance == .hasAppeared }
         list.timelineItemsDictionary = viewModel.context.viewState.timelineState.itemsDictionary
         list.paginationState = .init(backward: .endReached, forward: forward)
-        list.isLive = false
+        list.isLive = isLive
         list.focussedEvent = .init(eventID: "$\(number)", appearance: .immediate)
         try await appeared.fulfill()
         list.focussedEvent = .init(eventID: "$\(number)", appearance: .hasAppeared)

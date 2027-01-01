@@ -403,7 +403,12 @@ class TimelineTableViewController: UIViewController {
             nil
         }
         
-        let witlyFollowsNewest = isLive && tableView.contentOffset.y <= 0 // WITLY SEAM (stays there): new messages come into sight as ever.
+        // WITLY SEAM (stays there): at its end a live list shows new messages as ever, and the jump is over with the first of them.
+        // A list that is loaded anew stands there too, but without the message.
+        let witlyFollowsNewest = isLive && tableView.contentOffset.y <= 0 && witlyHasHeldEvent(in: currentMainItemIDs)
+        if witlyFollowsNewest, newestItemIDChanged, let newest = snapshotMainItemIDs.first, !currentMainItemIDs.contains(newest) {
+            witlyHeldEventID = nil
+        }
         
         dataSource.apply(snapshot, animatingDifferences: animated)
         
@@ -507,7 +512,7 @@ class TimelineTableViewController: UIViewController {
            tableView.contentOffset.y > tableView.contentSize.height - tableView.visibleSize.height * 2.0 {
             coordinator.send(viewAction: .paginateBackwards)
         }
-        guard !isLive, witlyHeldEventID == nil else { return } // WITLY SEAM (stays there)
+        guard !isLive, witlyHeldEventID == nil || !witlyMayHold else { return } // WITLY SEAM (stays there)
         if paginationState.forward == .idle,
            tableView.contentOffset.y < tableView.visibleSize.height {
             coordinator.send(viewAction: .paginateForwards)
@@ -518,8 +523,14 @@ class TimelineTableViewController: UIViewController {
     }
     
     /// WITLY SEAM (stays there): what VoiceOver and Switch Control scroll can't be told from what the list does itself, so they hold nothing.
+    /// Asked each time, as they can be switched on later.
+    private var witlyMayHold: Bool {
+        !UIAccessibility.isVoiceOverRunning && !UIAccessibility.isSwitchControlRunning
+    }
+    
+    /// WITLY SEAM (stays there)
     private func witlyHold(_ event: TimelineState.FocussedEvent?) {
-        guard let event, !UIAccessibility.isVoiceOverRunning, !UIAccessibility.isSwitchControlRunning else {
+        guard let event, witlyMayHold else {
             witlyHeldEventID = nil
             return
         }
@@ -528,11 +539,20 @@ class TimelineTableViewController: UIViewController {
         }
     }
     
-    /// WITLY SEAM (stays there): found by its event, as its row may be a new one.
+    /// WITLY SEAM (stays there): found by its event, as its row may be a new one. Nil before the list has gone to it.
+    private var witlyHeldItemID: TimelineItemIdentifier.UniqueID? {
+        guard let witlyHeldEventID, focussedEvent?.appearance == .hasAppeared else { return nil }
+        return timelineItemsDictionary.first { $0.value.identifier.eventID == witlyHeldEventID }?.key
+    }
+    
+    /// WITLY SEAM (stays there)
+    private func witlyHasHeldEvent(in ids: [TimelineItemIdentifier.UniqueID]) -> Bool {
+        witlyHeldItemID.map { ids.contains($0) } ?? false
+    }
+    
+    /// WITLY SEAM (stays there)
     private func witlyReturnToHeldEvent(animated: Bool = false) {
-        guard let witlyHeldEventID, focussedEvent?.appearance == .hasAppeared,
-              let id = timelineItemsDictionary.first(where: { $0.value.identifier.eventID == witlyHeldEventID })?.key,
-              let indexPath = dataSource?.indexPath(for: id) else { return }
+        guard witlyMayHold, let id = witlyHeldItemID, let indexPath = dataSource?.indexPath(for: id) else { return }
         if animated {
             let offset = witlyOffset(for: indexPath)
             if abs(offset - tableView.contentOffset.y) > 1 {
