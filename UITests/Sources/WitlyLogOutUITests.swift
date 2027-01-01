@@ -132,9 +132,24 @@ final class WitlyLogOutUITests: XCTestCase {
             let sign = checkOfflineIsInLineWithTheX(in: app)
             // It takes nothing from the page: pulled down from there, the page closes.
             let start = sign.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: app.frame.height * 0.7)))
+            // At the accessibility sizes iOS shows its large picture after a rest of 0.1, and the page stays.
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: app.frame.height * 0.7)))
             XCTAssertTrue(app.staticTexts["Do you have your recovery code?"].firstMatch.waitForNonExistence(timeout: 5))
             attach(app, "Offline-\(size)-after")
+        }
+    }
+    
+    /// The page comes from the right, with its name where Element has the message.
+    func testOfflineStandsBelowTheTitleOfAccount() {
+        for size in ["L", "AccessibilityXXXL"] {
+            let app = launch("logOut", settings: ["WITLY_LOG_OUT": "openedOffline"], textSize: size)
+            openAccount(in: app)
+            attach(app, "Account-Offline-\(size)")
+            let sign = app.descendants(matching: .any)["witly-connection-notice"].firstMatch
+            XCTAssertTrue(sign.exists)
+            XCTAssertGreaterThan(sign.frame.minY, app.navigationBars["Account"].firstMatch.frame.maxY - 0.5, "It lies on the title")
+            let profile = app.buttons["witly-board-profile"].firstMatch
+            XCTAssertEqual(profile.frame.minY - sign.frame.maxY, 12, accuracy: 3)
         }
     }
     
@@ -179,6 +194,13 @@ final class WitlyLogOutUITests: XCTestCase {
     }
     
     private func tapLogOut(in app: XCUIApplication) {
+        openAccount(in: app)
+        let logOut = app.buttons["witly-account-logout"].firstMatch
+        bringIntoTheMiddle(logOut, of: app)
+        logOut.tap()
+    }
+    
+    private func openAccount(in app: XCUIApplication) {
         let account = app.buttons["witly-board-account"].firstMatch
         XCTAssertTrue(account.waitForExistence(timeout: 20))
         if account.frame.midY > app.frame.midY {
@@ -186,10 +208,9 @@ final class WitlyLogOutUITests: XCTestCase {
             app.swipeUp()
         }
         account.tap()
-        let logOut = app.buttons["witly-account-logout"].firstMatch
-        XCTAssertTrue(logOut.waitForExistence(timeout: 10))
-        bringIntoTheMiddle(logOut, of: app)
-        logOut.tap()
+        XCTAssertTrue(app.buttons["witly-account-logout"].firstMatch.waitForExistence(timeout: 10))
+        // With "Offline" the page moves down for it, and takes no tap for a moment.
+        Thread.sleep(forTimeInterval: 2)
     }
     
     /// At the largest text it is further down, and a whole swipe can take it under the bar at the top.

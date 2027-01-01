@@ -9,7 +9,8 @@ import SwiftUI
 /// below the top bar there, so that it never covers a title, a name or a date, and says "No signal" as the chat does.
 ///
 /// On any other page that opens from below it stands inside that page, in line with the X, or below the bar if that has a title or no room.
-/// Element's place is at the page's upper edge. Anywhere else, and during a call, it is as Element has it.
+/// Element's place is at the page's upper edge. On a page from the right that makes room for it, such as Account, it stands below the bar too.
+/// Anywhere else, and during a call, it is as Element has it.
 enum WitlyConnectionNotice {
     /// "Offline", "Server unreachable" and "Syncing", as `UserSessionFlowCoordinator` names them.
     static let ids: Set = ["io.element.elementx.reachability.notification", "StaleDataIndicator"]
@@ -68,7 +69,7 @@ enum WitlyConnectionNotice {
         /// Not in line with the X: what comes first on the page is there.
         var isBelowBar = true
         
-        /// Nil if nothing lies over an open chat, and no page that opened from below is where Element has it.
+        /// Nil if nothing lies over an open chat, no page that opened from below is where Element has it, and none makes room for it.
         init?(in chats: WitlyInboxesOnScreen = WitlyNoSignal.chats, sign: Sign = .init(), appWindow: UIWindow? = WitlyConnectionNotice.appWindow) {
             let spot: Self? = if let cover = chats.coverOverChat {
                 Self.below(cover)
@@ -100,7 +101,10 @@ enum WitlyConnectionNotice {
         private static func inPage(of window: UIWindow?, _ sign: Sign) -> Self? {
             guard let window, !WitlyNoSignal.isUnderCall() else { return nil }
             let usualTop = sign.usualTop ?? window.safeAreaInsets.top
-            guard let view = WitlyInboxPlace.sheet(in: window, startingAbove: usualTop + sign.usualHeight) else { return nil }
+            let usualEnd = usualTop + sign.usualHeight
+            guard let view = WitlyInboxPlace.sheet(in: window, startingAbove: usualEnd) else {
+                return inStack(of: window, usualTop: usualTop, usualEnd: usualEnd)
+            }
             let page = view.convert(view.bounds, to: window)
             let bars = Self.bars(in: view).map { (view: $0, frame: $0.convert($0.bounds, to: window)) }
                 .filter { $0.frame.maxY > page.minY && $0.frame.minY < page.minY + 100 }
@@ -112,6 +116,15 @@ enum WitlyConnectionNotice {
             }
             let top = (lowest?.frame.maxY ?? page.minY + Self.usualBarHeight) + Self.gap
             return .init(down: top - usualTop, sideways: sideways, isOverChat: false)
+        }
+        
+        /// A page from the right has its name in the bar, where Element has the message.
+        private static func inStack(of window: UIWindow, usualTop: CGFloat, usualEnd: CGFloat) -> Self? {
+            let stack = WitlyNoticeRoomMark.MarkView.all.allObjects.lazy
+                .compactMap { WitlyInboxPlace.stack(showing: $0, in: window, startingAbove: usualEnd) }.first
+            guard let bar = stack?.navigationBar, !bar.isHidden, bar.window === window else { return nil }
+            let frame = bar.convert(bar.bounds, to: window)
+            return .init(down: frame.maxY + gap - usualTop, sideways: frame.midX - window.bounds.midX, isOverChat: false)
         }
         
         private struct Line {
@@ -172,39 +185,80 @@ final class WitlyNoticeRoom {
     /// How much it takes below the bar. 0 while it is in the bar or where Element has it.
     var belowBar: CGFloat = 0
     
+    /// How many pages on the screen make room, and how much of it there is. They take turns with the message, so that the two never lie on each
+    /// other: it shows once there is room, and the page goes back once it is gone. **Only how it looks may depend on this, never its place.**
+    fileprivate(set) var pages = 0
+    fileprivate(set) var made: CGFloat = 0
+    /// How long one waits for the other, a little longer than `elementDefault` can be seen.
+    @ObservationIgnored var turn: Duration = ProcessInfo.isRunningTests ? .zero : .milliseconds(500)
+    
     /// How much room the page has to make.
     var height: CGFloat {
         isShown ? belowBar : 0
+    }
+    
+    /// Whether a message that needs this much isn't to be seen yet.
+    func isWaiting(for height: CGFloat) -> Bool {
+        pages > 0 && made < height - 0.5
     }
 }
 
 /// The page under it is the same one all the time, so a field in it keeps its text, its cursor and the keyboard.
 private struct WitlyNoticeRoomModifier: ViewModifier {
     let background: Color
+    let space: CGFloat
     let isPaused: Bool
     let room: WitlyNoticeRoom
     let taps: WitlyLateTaps
     
-    @State private var height: CGFloat = 0
+    /// Nil until the page is there. What it needs then moves nothing.
+    @State private var made: CGFloat?
     /// In the window, below the bar.
     @State private var frame = CGRect.zero
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
     func body(content: Content) -> some View {
         content
+            .environment(\.witlyNoticeRoomHeight, height)
             .safeAreaInset(edge: .top, spacing: 0) {
                 background
                     .frame(height: height)
                     .accessibilityHidden(true)
             }
+            .background { WitlyNoticeRoomMark() }
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
-            .onChange(of: room.height, initial: true) { old, new in
-                // It moves about as far as from one button to the next: a tap meant for "Cancel" would save.
-                if old != new, !isPaused {
-                    taps.stop(at: frame, for: WitlyRestTime.question)
-                }
-                withAnimation(reduceMotion ? nil : .elementDefault) { height = new }
-            }
+            .onAppear { room.pages += 1 }
+            .onDisappear { room.pages -= 1 }
+            .task(id: room.height) { await make(room.height) }
+    }
+    
+    private var height: CGFloat {
+        guard let made, made > 0 else { return 0 }
+        return made + space
+    }
+    
+    private func make(_ new: CGFloat) async {
+        guard let old = made, old != new else {
+            made = new
+            room.made = new
+            return
+        }
+        let turn = reduceMotion ? .zero : room.turn
+        if new < old {
+            // The message fades out first.
+            try? await Task.sleep(for: turn)
+            guard !Task.isCancelled else { return }
+        }
+        // It moves about as far as from one button to the next: a tap meant for "Cancel" would save.
+        if !isPaused {
+            taps.stop(at: frame, for: WitlyRestTime.question)
+        }
+        withAnimation(reduceMotion ? nil : .elementDefault) { made = new }
+        if new > old {
+            try? await Task.sleep(for: turn)
+            guard !Task.isCancelled else { return }
+        }
+        room.made = new
     }
 }
 
@@ -219,13 +273,14 @@ extension View {
     }
     
     /// Moves the page down while the message about the connection stands below its bar, for one on which a field comes first. As it moves it
-    /// takes no tap for a moment (`WitlyLateTaps`).
+    /// takes no tap for a moment (`WitlyLateTaps`). On a page from the right the message only stands below the bar if the page does this.
     /// - Parameters:
     ///   - background: of the page. What scrolls goes behind it, and never behind the message.
+    ///   - space: below the message, beside what the page has above its first part anyway.
     ///   - isPaused: while something lies over the page that doesn't move with it, such as a question. Taps count there.
-    func witlyMakesRoomForConnectionNotice(on background: Color, isPaused: Bool = false, room: WitlyNoticeRoom = .shared,
-                                           taps: WitlyLateTaps = .shared) -> some View {
-        modifier(WitlyNoticeRoomModifier(background: background, isPaused: isPaused, room: room, taps: taps))
+    func witlyMakesRoomForConnectionNotice(on background: Color, space: CGFloat = 0, isPaused: Bool = false,
+                                           room: WitlyNoticeRoom = .shared, taps: WitlyLateTaps = .shared) -> some View {
+        modifier(WitlyNoticeRoomModifier(background: background, space: space, isPaused: isPaused, room: room, taps: taps))
     }
     
     /// Says that this is the top bar of its page, for one that has its own in place of the system's.
@@ -237,6 +292,26 @@ extension View {
 extension EnvironmentValues {
     /// Whether Element's short message has 4 above and below its words instead of 10.
     @Entry var witlyIsLowNotice = false
+    /// Whether Element's short message only fades. Sliding, it would lie on what is above or below its place.
+    @Entry var witlyOnlyFadesNotice = false
+    /// How much room the page around a view makes for the message about the connection now.
+    @Entry var witlyNoticeRoomHeight: CGFloat = 0
+}
+
+/// Says where a page is that makes room for the message.
+struct WitlyNoticeRoomMark: UIViewRepresentable {
+    final class MarkView: UIView {
+        static let all = NSHashTable<MarkView>.weakObjects()
+    }
+    
+    func makeUIView(context: Context) -> MarkView {
+        let view = MarkView()
+        view.isUserInteractionEnabled = false
+        MarkView.all.add(view)
+        return view
+    }
+    
+    func updateUIView(_ uiView: MarkView, context: Context) { }
 }
 
 struct WitlyTopBarMark: UIViewRepresentable {
@@ -320,10 +395,12 @@ struct WitlyConnectionNoticeView<Toast: View>: View {
     
     var body: some View {
         let place = isAboutConnection ? spot : nil
+        let isWaiting = WitlyNoticeRoom.shared.isWaiting(for: room(in: place))
         toast(WitlyConnectionNotice.worded(indicator, isOverChat: place?.isOverChat == true))
             // In line with the X it has as much room as the bar, whose own words don't grow on either.
             .dynamicTypeSize(...Self.largestText(in: place))
             .environment(\.witlyIsLowNotice, place?.isLow == true)
+            .environment(\.witlyOnlyFadesNotice, place != nil)
             .overlay {
                 if ProcessInfo.isRunningUITests, isAboutConnection {
                     // VoiceOver hears of the connection in another way, so a test couldn't find the message.
@@ -331,6 +408,9 @@ struct WitlyConnectionNoticeView<Toast: View>: View {
                 }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+            // It goes at once, as its new place has no room yet.
+            .opacity(isWaiting ? 0 : 1)
+            .animation(isWaiting ? nil : .elementDefault, value: isWaiting)
             .background {
                 if isAboutConnection {
                     copy(isLow: false) { size = $0 }

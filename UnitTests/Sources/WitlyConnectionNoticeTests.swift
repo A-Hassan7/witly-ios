@@ -195,12 +195,18 @@ struct WitlyConnectionNoticeTests {
     }
     
     /// Its place once changed its size, and its size its place, until the app hung.
-    @Test("With usual and with large text, upright and on its side, it finds its place and then nothing is built again",
-          arguments: [UIContentSizeCategory.large, .extraExtraExtraLarge, .accessibilityExtraExtraLarge, .accessibilityExtraExtraExtraLarge])
+    @Test("At every text size, upright and on its side, it finds its place and then nothing is built again",
+          arguments: [UIContentSizeCategory.extraSmall, .small, .medium, .large, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge,
+                      .accessibilityMedium, .accessibilityLarge, .accessibilityExtraLarge, .accessibilityExtraExtraLarge, .accessibilityExtraExtraExtraLarge])
     func comesToRest(textSize: UIContentSizeCategory) async throws {
-        // In the bar, where the longer one has less room, and below it.
+        // In the bar, where the longer one has less room, and below it, on a page that makes room for it.
         for (title, words) in [("", "Server unreachable"), ("Recovery code", "Offline")] {
             let (sheet, app) = try await openSheet(title: title)
+            if !title.isEmpty {
+                let page = UIHostingController(rootView: FieldPage(room: .shared))
+                page.title = title
+                sheet.viewControllers = [page]
+            }
             let sign = try SignWindow(.init(id: offline.id, title: words, persistent: true), over: app, textSize: textSize)
             let upright = app.bounds.size
             for isOnItsSide in [false, true, false] {
@@ -298,6 +304,75 @@ struct WitlyConnectionNoticeTests {
         #expect(field.isFirstResponder)
         #expect(field.selectedRange == NSRange(location: 5, length: 0))
         #expect(field.text == "Likes tea")
+    }
+    
+    @Test("The message waits until the page has made room, and the page until the message is gone")
+    func takeTurns() async throws {
+        let (sheet, app) = try await openSheet(title: "In your words")
+        let room = WitlyNoticeRoom()
+        room.turn = .milliseconds(400)
+        room.isShown = true
+        #expect(!room.isWaiting(for: 48), "No page makes room, so there is nothing to wait for")
+        sheet.viewControllers = [UIHostingController(rootView: FieldPage(room: room))]
+        try await waitUntil { textView(in: sheet.view)?.window != nil && room.isWaiting(for: 48) }
+        let field = try #require(textView(in: sheet.view))
+        try await Task.sleep(for: .milliseconds(300))
+        let before = frame(of: field, in: app).minY
+        
+        room.belowBar = 48
+        try await waitUntil { abs(frame(of: field, in: app).minY - before - 48) < 1 }
+        #expect(room.isWaiting(for: 48))
+        try await waitUntil { !room.isWaiting(for: 48) }
+        
+        room.isShown = false
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(abs(frame(of: field, in: app).minY - before - 48) < 1, "It moves onto the message, which still fades")
+        try await waitUntil { abs(frame(of: field, in: app).minY - before) < 1 && room.isWaiting(for: 48) }
+    }
+    
+    @Test("Where the page moves down for it, the line with the cursor doesn't stay out of sight")
+    func cursorStaysInSight() async throws {
+        let (sheet, app) = try await openSheet(title: "In your words")
+        let room = WitlyNoticeRoom()
+        room.isShown = true
+        sheet.viewControllers = [UIHostingController(rootView: LowPage(room: room))]
+        try await waitUntil { textView(in: sheet.view)?.window != nil }
+        let field = try #require(textView(in: sheet.view))
+        app.makeKey()
+        #expect(field.becomeFirstResponder())
+        // The first looks are over by then.
+        try await Task.sleep(for: .seconds(1))
+        let page = frame(of: sheet.navigationBar, in: app).maxY
+        let bottom = page + LowPage.height
+        #expect(frame(of: field, in: app).maxY <= bottom + 1)
+        
+        room.belowBar = 60
+        try await waitUntil { frame(of: field, in: app).maxY > bottom + 1 }
+        try await waitUntil { frame(of: field, in: app).maxY <= bottom + 1 }
+        #expect(frame(of: field, in: app).minY >= page + 60 - 1, "It is behind the message")
+        #expect(field.isFirstResponder)
+    }
+    
+    @Test("On a page from the right that makes room it stands below the bar, and on every other one where Element has it")
+    func pageFromTheRight() async throws {
+        let app = try appWindow()
+        let stack = UINavigationController(rootViewController: UIViewController())
+        app.rootViewController = stack
+        try await waitUntil { stack.navigationBar.window != nil }
+        #expect(WitlyConnectionNotice.Spot(in: .init(), appWindow: app) == nil)
+        
+        let account = UIHostingController(rootView: FieldPage(room: .shared))
+        account.title = "Account"
+        stack.pushViewController(account, animated: false)
+        let sign = try SignWindow(offline, over: app, textSize: .large)
+        let bar = frame(of: stack.navigationBar, in: app)
+        try await waitUntil { sign.frame.height > 20 && abs(sign.frame.minY - bar.maxY - 8) < 1 }
+        #expect(abs(sign.frame.midX - bar.midX) < 1)
+        let field = try #require(textView(in: account.view))
+        try await waitUntil { frame(of: field, in: app).minY > sign.frame.maxY }
+        
+        stack.pushViewController(UIViewController(), animated: false)
+        try await waitUntil { WitlyConnectionNotice.Spot(in: .init(), appWindow: app) == nil && abs(sign.frame.minY - sign.usualTop) < 1 }
     }
     
     @Test("As the page moves it takes no tap for a moment, but its bar does, and so does a question over it", arguments: [false, true])
@@ -580,6 +655,29 @@ struct WitlyConnectionNoticeTests {
                     .padding(16)
             }
             .witlyMakesRoomForConnectionNotice(on: .white, isPaused: isPaused, room: room, taps: taps)
+        }
+    }
+    
+    /// As little room as above the keyboard of an iPhone on its side.
+    private struct LowPage: View {
+        static let height: CGFloat = 120
+        
+        let room: WitlyNoticeRoom
+        @State private var text = "Likes quiet walks"
+        
+        var body: some View {
+            ScrollView {
+                VStack(spacing: 0) {
+                    Color.clear.frame(height: 60)
+                    TextField("", text: $text, axis: .vertical)
+                    Color.clear.frame(height: 400)
+                }
+            }
+            .witlyKeepsCursorInSight { text }
+            .witlyMakesRoomForConnectionNotice(on: .white, room: room, taps: WitlyLateTaps { [] })
+            .frame(height: Self.height)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .dynamicTypeSize(.large)
         }
     }
     

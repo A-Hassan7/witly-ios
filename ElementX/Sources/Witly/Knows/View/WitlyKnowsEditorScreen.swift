@@ -27,8 +27,10 @@ struct WitlyKnowsEditorScreen: View {
                     form
                 }
             }
-            // The field comes first here.
+            .witlyKeepsCursorInSight { editor.text }
+            // The field comes first here. In the new look it is 12 below the message, 6 of them its own.
             .witlyMakesRoomForConnectionNotice(on: isNewLook ? WitlyKnowsSurface.paper.page : .compound.bgSubtleSecondaryLevel0,
+                                               space: isNewLook ? 6 : 0,
                                                isPaused: isLeaving || lock.isCovered)
             // Each time it is there again, as the cover takes it away.
             .onAppear { isFocused = true }
