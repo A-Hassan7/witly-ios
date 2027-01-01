@@ -362,70 +362,6 @@ final class WitlyLateTapsUITests: XCTestCase {
         XCTFail("No late tap has answered")
     }
     
-    /// "Delete" has come up under the finger. Run it on an iPhone SE.
-    func testTheRedAnswerOfAQuestionOfIOSWaitsUnderTheFirstTap() throws {
-        let app = launchDeletion(size: "UICTContentSizeCategoryAccessibilityXXXL")
-        let opener = bringUp(deleteButton(in: app), in: app)
-        app.coordinate(at: opener).tap()
-        XCTAssertTrue(systemQuestion(in: app).waitUntilItTakesAnswers())
-        attach(app, "red-answer")
-        let red = systemQuestion(in: app).buttons["Delete"].firstMatch.frame
-        XCTAssertTrue(red.insetBy(dx: 1, dy: 1).contains(opener), "Delete has to come up under the finger, or this proves nothing: \(red), \(opener)")
-        let cancel = systemQuestion(in: app).buttons["Cancel"].firstMatch
-        let isCancelSeen = cancel.isHittable
-        let cancelPlace = middle(of: cancel)
-        cancel.tap()
-        XCTAssertTrue(systemQuestion(in: app).waitForNonExistence(timeout: 5))
-        
-        for gap in [0.7, 1, 1.3] {
-            try WitlyFingers.play([.tap(opener, at: 0), .tap(opener, at: gap)])
-            XCTAssertTrue(systemQuestion(in: app).waitUntilItTakesAnswers(), "A tap after \(gap) s answered")
-            guard systemQuestion(in: app).exists else { return }
-            systemQuestion(in: app).buttons["Cancel"].firstMatch.tap()
-            XCTAssertTrue(systemQuestion(in: app).waitForNonExistence(timeout: 5))
-        }
-        if isCancelSeen {
-            // Before the red one would.
-            try WitlyFingers.play([.tap(opener, at: 0), .tap(cancelPlace, at: 1.4)])
-            XCTAssertTrue(systemQuestion(in: app).waitForNonExistence(timeout: 2), "Cancel doesn't wait as long")
-            XCTAssertTrue(deleteButton(in: app).exists, "Cancel changes nothing")
-        } else {
-            note("Cancel stands below what fits, so nothing here says when it counts")
-        }
-        try WitlyFingers.play([.tap(opener, at: 0), .tap(opener, at: 1.7)])
-        XCTAssertTrue(deleteButton(in: app).waitForNonExistence(timeout: 5), "A tap after 1.7 s has to count")
-    }
-    
-    /// The same in our own sheet, before a device is signed out. The page is scrolled until what opens it lies where "Sign out" comes up.
-    func testTheRedAnswerOfOurSheetWaitsUnderTheFirstTap() throws {
-        let app = launchDevices()
-        let opener = try openerUnderTheRedAnswer(in: app)
-        for gap in [0.7, 1, 1.3] {
-            try WitlyFingers.play([.tap(opener, at: 0), .tap(opener, at: gap)])
-            Thread.sleep(forTimeInterval: 1.5)
-            XCTAssertTrue(confirm(in: app).exists, "The sheet has to be open after \(gap) s")
-            XCTAssertEqual(confirm(in: app).label, "Sign out", "A tap after \(gap) s answered")
-            closeDevices(in: app)
-        }
-        try WitlyFingers.play([.tap(opener, at: 0), .tap(opener, at: 1.7)])
-        XCTAssertTrue(waitUntilItAnswered(app), "A tap after 1.7 s has to count")
-    }
-    
-    /// Or the test above proves nothing.
-    func testWithoutTheRestALateTapAnswersOurSheet() throws {
-        let app = launchDevices(settings: ["WITLY_LATE_ANSWERS": "1"])
-        let opener = try openerUnderTheRedAnswer(in: app)
-        for gap in [1, 1.3] {
-            try WitlyFingers.play([.tap(opener, at: 0), .tap(opener, at: gap)])
-            if waitUntilItAnswered(app) {
-                note("Without it a tap after \(gap) s answers")
-                return
-            }
-            closeDevices(in: app)
-        }
-        XCTFail("No late tap has answered")
-    }
-    
     /// Somebody who can't help tapping again and again isn't locked out: after three seconds at most a tap counts.
     func testAQuestionOfIOSNeverStaysDead() throws {
         let app = launchDeletion(size: "UICTContentSizeCategoryAccessibilityXXXL")
@@ -433,6 +369,53 @@ final class WitlyLateTapsUITests: XCTestCase {
         let answer = try XCTUnwrap(answers(in: app, openedAt: opener)["Delete"])
         try WitlyFingers.play([.tap(opener, at: 0)] + stride(from: 0.6, through: 3.6, by: 0.5).map { .tap(answer, at: $0) })
         XCTAssertTrue(deleteButton(in: app).waitForNonExistence(timeout: 3))
+    }
+    
+    // MARK: - The red button of our sheet
+    
+    /// Before a device is signed out. The page is scrolled until what opens the sheet lies where "Sign out" comes up. Run it on an iPhone SE.
+    func testTheRedButtonOfOurSheetWaitsUnderTheFirstTap() throws {
+        for gap in [0.7, 1, 1.3] {
+            try checkSecondTap(after: gap, counts: false)
+        }
+        try checkSecondTap(after: 1.7, counts: true)
+    }
+    
+    /// Or the test above proves nothing.
+    func testWithoutTheRestALateTapAnswersOurSheet() throws {
+        try checkSecondTap(after: 1.3, counts: true, settings: ["WITLY_LATE_ANSWERS": "1"])
+    }
+    
+    /// This goes by when each finger went down in the app, as `checkStopped` does. A tap that was stopped has to have come in time, or the try
+    /// proves nothing. One that came in time and counts is a fault at the first try. One that should count gets more tries, as a busy app can open
+    /// the sheet late, and then the time starts late too.
+    private func checkSecondTap(after gap: Double, counts: Bool, settings: [String: String] = [:]) throws {
+        for _ in 0..<4 {
+            let app = launchDevices(settings: settings)
+            let opener = try openerUnderTheRedButton(in: app)
+            let count = downs(in: app).count
+            try WitlyFingers.play([.tap(opener, at: 0), .tap(opener, at: gap)])
+            let hasCounted = waitUntilItAnswered(app)
+            closeDevices(in: app)
+            let fingers = downs(in: app).dropFirst(count).prefix(2)
+            XCTAssertEqual(fingers.count, 2, "The app has to say when each finger went down")
+            guard let first = fingers.first, let second = fingers.last else { return }
+            let time = second - first
+            app.terminate()
+            
+            if counts {
+                if hasCounted {
+                    return
+                }
+                note("A tap after \(time) ms didn't count")
+            } else if time < 1500 {
+                XCTAssertFalse(hasCounted, "A tap after \(time) ms answered")
+                return
+            } else {
+                note("Played after \(time) ms and not \(gap) s, so this try proves nothing")
+            }
+        }
+        XCTFail(counts ? "No tap after \(gap) s has counted" : "This Mac never played a tap \(gap) s after the first")
     }
     
     // MARK: - Helpers
@@ -450,7 +433,8 @@ final class WitlyLateTapsUITests: XCTestCase {
     
     private func launchDevices(settings: [String: String] = [:]) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": "devices"].merging(settings) { $1 }
+        app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": "devices",
+                                 "WITLY_DOWNS": "1"].merging(settings) { $1 }
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         app.launch()
         XCTAssertTrue(signOutRow(in: app).waitForExistence(timeout: 20))
@@ -467,12 +451,13 @@ final class WitlyLateTapsUITests: XCTestCase {
     }
     
     /// A point that is on the row, and on "Sign out" once the sheet is open.
-    private func openerUnderTheRedAnswer(in app: XCUIApplication) throws -> CGPoint {
+    private func openerUnderTheRedButton(in app: XCUIApplication) throws -> CGPoint {
         let row = signOutRow(in: app)
         app.coordinate(at: bringUp(row, in: app)).tap()
         XCTAssertTrue(confirm(in: app).waitForExistence(timeout: 5))
-        Thread.sleep(forTimeInterval: 2)
-        attach(app, "red-answer-sheet")
+        // Until the sheet stands.
+        Thread.sleep(forTimeInterval: 1)
+        attach(app, "red-button")
         let red = confirm(in: app).frame.intersection(app.frame)
         closeDevices(in: app)
         for _ in 0..<4 {
@@ -489,12 +474,15 @@ final class WitlyLateTapsUITests: XCTestCase {
         throw XCTSkip("So this proves nothing")
     }
     
+    /// Nothing to do if the answer has closed it.
     private func closeDevices(in app: XCUIApplication) {
-        let cancel = app.buttons["Cancel"].firstMatch
-        for _ in 0..<4 where !cancel.isHittable {
-            app.swipeUp()
+        if confirm(in: app).exists {
+            let cancel = app.buttons["Cancel"].firstMatch
+            for _ in 0..<4 where !cancel.isHittable {
+                app.swipeUp()
+            }
+            cancel.tap()
         }
-        cancel.tap()
         XCTAssertTrue(confirm(in: app).waitForNonExistence(timeout: 5))
         Thread.sleep(forTimeInterval: 0.5)
     }
@@ -502,7 +490,14 @@ final class WitlyLateTapsUITests: XCTestCase {
     /// The button says something else then, or the sheet has closed.
     private func waitUntilItAnswered(_ app: XCUIApplication) -> Bool {
         let button = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", "witly-devices-confirm", "Sign out")).firstMatch
-        return button.waitForNonExistence(timeout: 5)
+        return button.waitForNonExistence(timeout: 2)
+    }
+    
+    /// When each finger went down, in milliseconds after the first one. Only while no sheet lies over the page.
+    private func downs(in app: XCUIApplication) -> [Int] {
+        let label = element("downs", in: app)
+        XCTAssertTrue(label.waitForExistence(timeout: 5))
+        return label.label.split(separator: " ").compactMap { Int($0) }
     }
     
     private func deleteButton(in app: XCUIApplication) -> XCUIElement {

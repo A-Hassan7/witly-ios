@@ -140,21 +140,21 @@ struct WitlyLateTapsTests {
                       (.init(x: 100, y: 369), true), (.init(x: 100, y: 367), false), (.init(x: 39, y: 400), true), (.init(x: 37, y: 400), false),
                       (.init(x: 261, y: 400), true), (.init(x: 263, y: 400), false), (.init(x: 40, y: 370), false)] as [(CGPoint, Bool)])
     func underTheFirstTap(_ first: CGPoint, waits: Bool) {
-        taps.stopRedAnswers(under: .init(point: first, start: now), openedAt: moment(100)) { [Self.answer] }
+        taps.stopRedAnswer(under: .init(point: first, start: now), openedAt: moment(100)) { Self.answer }
         #expect(taps.stopsTap(at: point, begunAt: moment(1000)) == waits)
     }
     
     @Test("It waits for a second and a half from the first tap, and Cancel doesn't",
           arguments: [(0, true), (700, true), (1000, true), (1300, true), (1499, true), (1500, false), (1700, false)] as [(Int, Bool)])
     func redAnswer(_ time: Int, isStopped: Bool) {
-        taps.stopRedAnswers(under: .init(point: point, start: now), openedAt: moment(200)) { [Self.answer] }
+        taps.stopRedAnswer(under: .init(point: point, start: now), openedAt: moment(200)) { Self.answer }
         #expect(taps.stopsTap(at: point, begunAt: moment(time)) == isStopped)
         #expect(!taps.stopsTap(at: .init(x: 100, y: 460), begunAt: moment(time)))
     }
     
     @Test("More taps on it start the time again, and after three seconds it takes every tap")
     func redAnswerAgain() {
-        taps.stopRedAnswers(under: .init(point: point, start: now), openedAt: moment(200)) { [Self.answer] }
+        taps.stopRedAnswer(under: .init(point: point, start: now), openedAt: moment(200)) { Self.answer }
         taps.tapWasStopped(at: point, begunAt: moment(1000))
         #expect(taps.stopsTap(at: point, begunAt: moment(2499)))
         #expect(!taps.stopsTap(at: point, begunAt: moment(2500)))
@@ -165,7 +165,7 @@ struct WitlyLateTapsTests {
     
     @Test("A question that came long after the tap has a time of its own")
     func redAnswerThatCameLate() {
-        taps.stopRedAnswers(under: .init(point: point, start: now), openedAt: moment(5000)) { [Self.answer] }
+        taps.stopRedAnswer(under: .init(point: point, start: now), openedAt: moment(5000)) { Self.answer }
         #expect(taps.stopsTap(at: point, begunAt: moment(6499)))
         #expect(!taps.stopsTap(at: point, begunAt: moment(6500)))
     }
@@ -173,7 +173,7 @@ struct WitlyLateTapsTests {
     @Test("It goes by where the answer is when the tap comes")
     func redAnswerThatMoves() {
         var answer = Self.answer.offsetBy(dx: 0, dy: 300)
-        taps.stopRedAnswers(under: .init(point: point, start: now), openedAt: now) { [answer] }
+        taps.stopRedAnswer(under: .init(point: point, start: now), openedAt: now) { answer }
         #expect(!taps.stopsTap(at: point, begunAt: moment(1000)))
         answer = Self.answer
         #expect(taps.stopsTap(at: point, begunAt: moment(1000)))
@@ -185,6 +185,50 @@ struct WitlyLateTapsTests {
         let watching = WitlyOpeningTap.Watching { last = $0 }
         #expect(!watching.gestureRecognizer(UITapGestureRecognizer(), shouldReceive: Finger(at: point, time: ProcessInfo.processInfo.systemUptime)))
         #expect(last?.point == point)
+    }
+    
+    /// The button is there from the start, but takes nothing while Witly checks what goes.
+    @Test("The red button of Forget waits from when it can be pressed, however long its check took")
+    func forgetAfterASlowCheck() async throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        var window = UIWindow(windowScene: scene)
+        let former = WitlyOpeningTap.last
+        defer {
+            window.isHidden = true
+            WitlyOpeningTap.last = former
+        }
+        /// - Returns: where the button is, once it can be pressed.
+        func open(_ checks: [Result<WitlyForgetCheck, ForgetService.Failure>]) async throws -> CGRect {
+            let model = WitlyKnowsForgetModel(roomID: "!priya:example.com", chatName: "Priya", line: nil, service: ForgetService(checks: checks),
+                                              retryDelay: WitlyRestTime.redAnswer + .milliseconds(500))
+            window.isHidden = true
+            window = UIWindow(windowScene: scene)
+            window.rootViewController = UIHostingController(rootView: WitlyKnowsForgetScreen(model: model, lock: nil))
+            window.isHidden = false
+            window.layoutIfNeeded()
+            #expect(model.phase == .checking)
+            #expect(place(in: window) == nil)
+            for _ in 0..<1000 where place(in: window) == nil {
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            #expect(model.phase != .checking)
+            let view = try #require(place(in: window))
+            window.layoutIfNeeded()
+            return view.convert(view.bounds, to: nil)
+        }
+        
+        let button = try await open([])
+        let middle = CGPoint(x: button.midX, y: button.midY)
+        WitlyOpeningTap.last = .init(point: middle, start: .now)
+        // Busy once, so it asks again only after the time of the red button.
+        let again = try await open([.failure(.status(429))])
+        #expect(again.contains(middle))
+        #expect(WitlyLateTaps.shared.stopsTap(at: middle))
+        #expect(!WitlyLateTaps.shared.stopsTap(at: middle, begunAt: .now + WitlyRestTime.redAnswer))
+    }
+    
+    private func place(in view: UIView) -> UIView? {
+        view is WitlyRedAnswerPlace.Place ? view : view.subviews.lazy.compactMap { place(in: $0) }.first
     }
     
     private final class Finger: UITouch {
@@ -334,55 +378,6 @@ struct WitlySystemQuestionsTests {
         try await waitUntil { cover.superview == nil }
         cover.stands()
         #expect(!cover.point(inside: point, with: Touch()))
-    }
-    
-    /// If this fails on a new iOS, all of the question waits at the accessibility text sizes, and the rule is gone at the others.
-    @Test("The place of each answer is found", arguments: [UIContentSizeCategory.large, .accessibilityExtraExtraExtraLarge])
-    func places(size: UIContentSizeCategory) async throws {
-        defer { window.isHidden = true }
-        window.traitOverrides.preferredContentSizeCategory = size
-        let page = show(UIViewController())
-        let question = question([.destructive, .cancel])
-        page.present(question, animated: false)
-        try await waitUntil { question.view.window != nil && !question.isBeingPresented }
-        question.view.layoutIfNeeded()
-        let red = try #require(WitlySystemQuestions.redPlaces(of: question))
-        let cancel = WitlySystemQuestions.places(of: question.actions[1], in: question)
-        #expect(red.count == 1)
-        #expect(cancel.count == 1)
-        let redPlace = try #require(red.first)
-        let cancelPlace = try #require(cancel.first)
-        #expect(redPlace.height >= 40, "All of the button, and not only its title")
-        #expect(window.bounds.contains(redPlace))
-        #expect(!redPlace.insetBy(dx: 1, dy: 1).intersects(cancelPlace))
-    }
-    
-    @Test("A red answer under the first tap waits longer than Cancel")
-    func redAnswer() async throws {
-        defer { window.isHidden = true }
-        let page = show(UIViewController())
-        let question = question([.destructive, .cancel])
-        page.present(question, animated: false)
-        try await waitUntil { question.view.window != nil && !question.isBeingPresented }
-        question.view.layoutIfNeeded()
-        // Only those below.
-        cover?.leave()
-        let red = try #require(WitlySystemQuestions.redPlaces(of: question)?.first)
-        let cancel = try #require(WitlySystemQuestions.places(of: question.actions[1], in: question).first)
-        let (onRed, onCancel) = (CGPoint(x: red.midX, y: red.midY), CGPoint(x: cancel.midX, y: cancel.midY))
-        
-        for (tap, waits) in [(onRed, true), (onCancel, false)] {
-            let start = ContinuousClock.now
-            let cover = WitlySystemQuestions.Cover(question: question, firstTap: .init(point: tap, start: start), now: start)
-            cover.lie(over: window)
-            cover.stands()
-            #expect(cover.takesTap(at: onRed, begunAt: start + .milliseconds(600)))
-            #expect(cover.takesTap(at: onCancel, begunAt: start + .milliseconds(600)))
-            #expect(cover.takesTap(at: onRed, begunAt: start + .milliseconds(1400)) == waits)
-            #expect(!cover.takesTap(at: onCancel, begunAt: start + .milliseconds(1400)))
-            #expect(!cover.takesTap(at: onRed, begunAt: start + .milliseconds(1500)))
-            cover.leave()
-        }
     }
     
     @Test("A question with a text field keeps its cursor")

@@ -10,7 +10,7 @@ import UIKit.UIGestureRecognizerSubclass
 enum WitlyRestTime {
     /// One of our small questions: once it opens, and once it was answered. One of iOS: once it stands.
     nonisolated static let question: Duration = .milliseconds(700)
-    /// A dangerous answer that has come up under the tap that opened the question (`WitlyOpeningTap`). It goes by when that finger went down.
+    /// The red button of a sheet that has come up under the tap that opened the sheet (`WitlyOpeningTap`). It goes by when that finger went down.
     nonisolated static let redAnswer: Duration = .milliseconds(1500)
     /// The Make sheet, once it opens: a tap above it would close it again.
     nonisolated static let makeSheet: Duration = .milliseconds(700)
@@ -65,11 +65,11 @@ final class WitlyLateTaps {
         begin(for: time, atMost: max(WitlyRestTime.most, time * 3), now: now) { place?.contains($0) != false }
     }
     
-    /// The dangerous answers that lie under the tap that opened their question: nobody can have read them yet when a slow second tap comes.
-    /// - Parameter places: where they are in the window, asked for each tap, as a question can still move.
-    func stopRedAnswers(under tap: WitlyOpeningTap, openedAt: ContinuousClock.Instant = .now, places: @escaping () -> [CGRect]) {
+    /// For a red answer that lies under the tap that opened its question: nobody can have read it yet when a slow second tap comes.
+    /// - Parameter place: where it is in the window, asked for each tap, as it can still move.
+    func stopRedAnswer(under tap: WitlyOpeningTap, openedAt: ContinuousClock.Instant = .now, place: @escaping () -> CGRect?) {
         begin(for: WitlyRestTime.redAnswer, atMost: WitlyRestTime.most, now: tap.start(ofQuestionOpenedAt: openedAt)) { point in
-            places().contains { $0.contains(point) && tap.isUnder($0) }
+            place().map { $0.contains(point) && tap.isUnder($0) } == true
         }
     }
     
@@ -260,7 +260,7 @@ final class WitlyLateTaps {
 /// The last finger that went down before something opened. If a dangerous answer comes up there, a slow second tap would press it.
 struct WitlyOpeningTap {
     /// Nil until a finger has gone down.
-    private(set) static var last: WitlyOpeningTap?
+    static var last: WitlyOpeningTap?
     /// A finger hits what it means no better than this, so an answer that is nearer counts as under it.
     nonisolated static let margin: CGFloat = 12
     
@@ -325,8 +325,9 @@ struct WitlyOpeningTap {
 
 extension View {
     /// For the button of a sheet that signs out, deletes or forgets at once. If the sheet has brought it up under the tap that opened it, it takes
-    /// a tap only after a second and a half (`WitlyRestTime.redAnswer`). It looks as always meanwhile, and nothing else waits. Alerts do it by
-    /// themselves (`WitlySystemQuestions`).
+    /// a tap only after a second and a half (`WitlyRestTime.redAnswer`). It looks as always meanwhile, and nothing else waits. Not for alerts, which
+    /// have only the rest of `WitlySystemQuestions`.
+    /// - Parameter isDangerous: false also while the button is inactive, as the time has to start once it can be pressed.
     func witlyWaitsUnderFirstTap(_ isDangerous: Bool = true) -> some View {
         background {
             if isDangerous {
@@ -339,7 +340,7 @@ extension View {
 }
 
 /// As large as the button. A view of UIKit says where that is in the window, also while the sheet comes up.
-private struct WitlyRedAnswerPlace: UIViewRepresentable {
+struct WitlyRedAnswerPlace: UIViewRepresentable {
     func makeUIView(context: Context) -> Place {
         Place()
     }
@@ -354,9 +355,9 @@ private struct WitlyRedAnswerPlace: UIViewRepresentable {
             guard window != nil, !hasBegun else { return }
             hasBegun = true
             guard let tap = WitlyOpeningTap.last else { return }
-            WitlyLateTaps.shared.stopRedAnswers(under: tap) { [weak self] in
-                guard let self, window != nil else { return [] }
-                return [convert(bounds, to: nil)]
+            WitlyLateTaps.shared.stopRedAnswer(under: tap) { [weak self] in
+                guard let self, window != nil else { return nil }
+                return convert(bounds, to: nil)
             }
         }
     }
@@ -370,18 +371,16 @@ private struct WitlyRedAnswerPlace: UIViewRepresentable {
 ///
 /// The gesture of `WitlyLateTaps` isn't enough here, as the buttons of an alert have one of their own. So a clear view lies over the question for
 /// that time, and nothing below it is hit. The tap beside a small sheet, which closes it, waits as well, and so does a scroll.
-///
-/// A red answer under the tap that opened the question waits longer (`WitlyRestTime.redAnswer`), and then only that one does.
 enum WitlySystemQuestions {
     /// `false` takes all of it out, and every question of iOS answers at once again.
     static let isOn = true
     
     /// Once, when the app starts.
     static func takeNoLateTaps() {
+        // For the red buttons of our sheets.
+        WitlyOpeningTap.watch()
         guard isOn else { return }
         _ = added
-        // Without it nothing knows of a first tap, so no red answer waits for longer, in our sheets either.
-        WitlyOpeningTap.watch()
     }
     
     /// A message with one button asks nothing. An alert with more has to be read, also where none of them is red. In a small sheet without a red
@@ -391,42 +390,6 @@ enum WitlySystemQuestions {
         case .alert: question.actions.count > 1
         default: question.actions.contains { $0.style == .destructive }
         }
-    }
-    
-    /// Where its red answers are in the window. Nil if that can't be told: iOS doesn't say where an answer is, so this looks for its title.
-    static func redPlaces(of question: UIAlertController) -> [CGRect]? {
-        var places: [CGRect] = []
-        for answer in question.actions where answer.style == .destructive {
-            let found = self.places(of: answer, in: question)
-            guard !found.isEmpty else { return nil }
-            places += found
-        }
-        return places
-    }
-    
-    /// More than one only if something else in the question says the same.
-    static func places(of answer: UIAlertAction, in question: UIAlertController) -> [CGRect] {
-        guard let view = question.viewIfLoaded, view.window != nil else { return [] }
-        let words = labels(in: view)
-        return words.filter { $0.text == answer.title }.map { title in
-            // The button is the largest view around its title that has no other words in it.
-            var button: UIView = title
-            while let above = button.superview, above !== view, !words.contains(where: { $0 !== title && $0.isDescendant(of: above) }) {
-                button = above
-            }
-            // With large text the answers can scroll, and only what can be seen can be hit.
-            return sequence(first: button, next: \.superview).dropFirst().filter(\.clipsToBounds).reduce(button.convert(button.bounds, to: nil)) {
-                $0.intersection($1.convert($1.bounds, to: nil))
-            }
-        }
-    }
-    
-    private static func labels(in view: UIView) -> [UILabel] {
-        guard !view.isHidden else { return [] }
-        if let label = view as? UILabel {
-            return label.text?.isEmpty == false ? [label] : []
-        }
-        return view.subviews.flatMap(labels)
     }
     
     private static let added: Void = {
@@ -487,9 +450,6 @@ enum WitlySystemQuestions {
         
         private(set) weak var question: UIAlertController?
         private let limit: ContinuousClock.Instant
-        private let openedAt: ContinuousClock.Instant
-        /// What opened it. By the time it stands a second one can have come.
-        private let firstTap: WitlyOpeningTap?
         /// Only for the times: it listens on no window.
         private var taps = WitlyLateTaps { [] }
         private var presses: [ObjectIdentifier: (start: ContinuousClock.Instant, point: CGPoint)] = [:]
@@ -500,10 +460,8 @@ enum WitlySystemQuestions {
         private var leaving: Task<Void, Never>?
         
         /// - Parameter center: tells when the app goes to the background.
-        init(question: UIAlertController, firstTap: WitlyOpeningTap? = WitlyOpeningTap.last, now: ContinuousClock.Instant = .now, center: NotificationCenter = .default) {
+        init(question: UIAlertController, now: ContinuousClock.Instant = .now, center: NotificationCenter = .default) {
             self.question = question
-            self.firstTap = firstTap
-            openedAt = now
             limit = now + WitlyRestTime.most
             super.init(frame: .zero)
             taps.stop(for: WitlyRestTime.most, now: now)
@@ -540,9 +498,6 @@ enum WitlySystemQuestions {
             hasOpened = true
             taps = WitlyLateTaps { [] }
             taps.stop(for: WitlyRestTime.question)
-            if let firstTap, question?.actions.contains(where: { $0.style == .destructive }) == true {
-                taps.stopRedAnswers(under: firstTap, openedAt: openedAt) { [weak self] in self?.redPlaces ?? [] }
-            }
             // What UIKit has put there for the question comes before this one.
             if question?.presentedViewController == nil {
                 superview?.bringSubviewToFront(self)
@@ -599,14 +554,6 @@ enum WitlySystemQuestions {
             for touch in touches {
                 presses[ObjectIdentifier(touch)] = nil
             }
-        }
-        
-        /// Where they can't be told from the others, all of the question waits as long, but only with the accessibility text sizes: there an answer
-        /// is so large that it comes up under the finger.
-        private var redPlaces: [CGRect] {
-            guard let question else { return [] }
-            return WitlySystemQuestions.redPlaces(of: question)
-                ?? (question.traitCollection.preferredContentSizeCategory.isAccessibilityCategory ? [convert(bounds, to: nil)] : [])
         }
         
         private func tellTests() {
