@@ -1,0 +1,34 @@
+#!/bin/bash
+# Runs the build in build/ on an iPhone with iOS 18.6. Env: NAME, TESTS (classes or class/test, with spaces between), from groups.json.
+set -uo pipefail
+export DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer
+B="$RUNNER_TEMP/b"; O="$RUNNER_TEMP/out"; mkdir -p "$B" "$O"; say() { echo "== $(date -u +%T) $*"; }
+cat build/build.tar.xz.* | tar -xJf - -C "$B" || exit 1
+say "build is there"; sw_vers; xcodebuild -version; df -h / | tail -1; xcrun simctl list runtimes
+rt=$(xcrun simctl list runtimes -j | jq -r '[.runtimes[] | select(.isAvailable and (.identifier | test("iOS-18-")))] | sort_by(.version | split(".") | map(tonumber)) | last | .identifier')
+ID=$(xcrun simctl create trial-16 com.apple.CoreSimulator.SimDeviceType.iPhone-16 "$rt") || exit 1
+xcrun simctl bootstatus "$ID" -b > "$O/boot.txt" 2>&1 & p=$!; for _ in $(seq 90); do kill -0 $p 2>/dev/null || break; sleep 10; done; kill -0 $p 2>/dev/null && { say "the simulator did not start in 15 minutes"; tail -5 "$O/boot.txt"; exit 1; }
+for _ in $(seq 48); do [ "$(sysctl -n vm.loadavg | awk '{print int($2)}')" -lt 6 ] && break; sleep 10; done; say "$rt is up: $(uptime)"
+if [ "$NAME" = first ]; then
+  xcrun simctl install "$ID" "$B/Debug-iphonesimulator/ElementX.app"; say "install exit $?"
+  for s in inbox chatInfoApp; do
+    SIMCTL_CHILD_UI_TESTS_SCREEN=witlyMadeUp SIMCTL_CHILD_WITLY_SCREEN=$s SIMCTL_CHILD_WITLY_INBOX=1 SIMCTL_CHILD_WITLY_BAR=1 SIMCTL_CHILD_WITLY_REDESIGN=1 xcrun simctl launch --terminate-running-process "$ID" uk.agchat.witly; say "$s launch exit $?"
+    sleep 25; xcrun simctl io "$ID" screenshot "$O/hand-$s.png"; xcrun simctl spawn "$ID" launchctl list | grep -i witly || say "$s: the app is not running"
+  done
+  xcrun simctl terminate "$ID" uk.agchat.witly
+fi
+set -m # So the tests can be ended with an interrupt.
+only=(); for t in $TESTS; do only+=("-only-testing:UITests/$t"); done; code=0
+[ ${#only[@]} -gt 0 ] || { say "no tests named"; exit 1; }; say "these tests: ${only[*]}"
+xcodebuild test-without-building -xctestrun "$B/UITests.xctestrun" -destination "id=$ID" -derivedDataPath "$RUNNER_TEMP/dd" -parallel-testing-enabled NO "${only[@]}" \
+  -default-test-execution-time-allowance 1200 -maximum-test-execution-time-allowance 1200 -retry-tests-on-failure -test-iterations 2 -resultBundlePath "$O/tests.xcresult" > "$O/tests.log" 2>&1 & p=$!
+# Ends the tests in time, so what is done still gets uploaded before the job's own limit.
+seen=0; while kill -0 $p 2>/dev/null; do n=$(grep -cE "^Test Case" "$O/tests.log"); [ "$n" = "$seen" ] || { grep -E "^Test Case" "$O/tests.log" | tail -n +$((seen+1)); seen=$n; say "at $SECONDS s"; }
+  # The first test has to be one of those named.
+  f=$(grep -m1 -oE "^Test Case '-\[UITests\.[A-Za-z0-9_]+ [A-Za-z0-9_]+" "$O/tests.log" | sed 's/.*UITests\.//; s# #/#'); ok=; for t in $TESTS; do case "$f" in ''|"$t"|"$t"/*) ok=1;; esac; done
+  [ -n "$ok" ] || { say "the first test is $f, which is not one of them: stopped"; kill -TERM $p; exit 1; }
+  [ $SECONDS -lt 2700 ] || { say "out of time, ending the tests"; kill -INT $p; sleep 120; kill -TERM $p 2>/dev/null; break; }
+  [ "$NAME" != undo ] || xcrun simctl io "$ID" screenshot --type=jpeg "$O/screen-$SECONDS.jpg" > /dev/null 2>&1; sleep 3; done; wait $p || code=$?
+say "tests exit $code"; grep -E "^Test Case.*(passed|failed|skipped)|error:|rror Domain|Failed to|dyld" "$O/tests.log" | cut -c1-400 | head -80; tail -12 "$O/tests.log" | cut -c1-400
+cd "$O"; if [ -d tests.xcresult ]; then xcrun xcresulttool export attachments --path tests.xcresult --output-path pictures > /dev/null; xcrun xcresulttool get test-results summary --path tests.xcresult > summary.json; rm -rf tests.xcresult; fi
+find ~/Library/Logs/DiagnosticReports -name '*.ips' -exec cp {} "$O/" \; 2>/dev/null; du -sh "$O"; exit $code

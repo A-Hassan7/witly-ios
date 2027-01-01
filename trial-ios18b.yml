@@ -1,0 +1,58 @@
+name: Trial - the app on iOS 18
+
+# A throwaway trial, not to be merged: runs a build from elsewhere on iOS 18. The branch goes away again.
+# What runs is in run.sh and groups.json on this branch.
+on:
+  push:
+    branches: [trial-ios18b]
+
+permissions: {}
+
+concurrency:
+  group: trial-ios18b
+  cancel-in-progress: true
+
+jobs:
+  groups:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read # To read the list.
+    outputs:
+      list: ${{ steps.read.outputs.list }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: groups.json
+          sparse-checkout-cone-mode: false
+      - id: read
+        run: echo "list=$(jq -c . groups.json)" >> "$GITHUB_OUTPUT"
+
+  run:
+    needs: groups
+    if: needs.groups.outputs.list != '[]' # An empty list runs nothing.
+    name: ${{ matrix.group.name }}
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        group: ${{ fromJSON(needs.groups.outputs.list) }}
+    runs-on: macos-15 # The standard runner, free for public repositories.
+    timeout-minutes: 60
+    permissions:
+      contents: read # To get the build.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash run.sh
+        env:
+          NAME: ${{ matrix.group.name }}
+          TESTS: ${{ matrix.group.tests }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: ${{ matrix.group.name }}
+          path: ${{ runner.temp }}/out
+          retention-days: 1
