@@ -236,13 +236,28 @@ struct RoomScreen: View {
     
     @ViewBuilder
     private var jumpToReadMarkerButton: some View {
-        if timelineContext.viewState.shouldShowJumpToReadMarker {
+        if timelineContext.viewState.witlyShowsArrowUp { // WITLY SEAM (stays there): Element goes by `shouldShowJumpToReadMarker`.
             TimelineScrollButton(direction: .up,
                                  showsBadge: true) {
                 revealMarkAsReadPill(source: .up)
             } callback: {
                 dismissMarkAsReadPill()
+                timelineContext.witlyKeepsArrow = isVoiceOverEnabled // WITLY SEAM (stays there)
+                #if DEBUG
+                if WitlyVoiceOverTrial.current?.keepsArrow == false {
+                    timelineContext.witlyKeepsArrow = false
+                }
+                WitlyVoiceOverTrial.current?.log("the arrow was used")
+                #endif
                 timelineContext.send(viewAction: .scrollToReadMarker)
+            }
+            // WITLY SEAM (stays there): also when the messages around the line can't be loaded.
+            .task(id: timelineContext.witlyKeepsArrow) {
+                guard timelineContext.witlyKeepsArrow else { return }
+                try? await Task.sleep(for: .seconds(10))
+                if !Task.isCancelled {
+                    timelineContext.witlyKeepsArrow = false
+                }
             }
         }
     }

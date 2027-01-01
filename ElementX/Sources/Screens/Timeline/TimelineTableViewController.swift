@@ -310,11 +310,19 @@ class TimelineTableViewController: UIViewController {
             .store(in: &cancellables)
         
         configureDataSource()
+        // WITLY SEAM (stays there)
+        witlyVoiceOverCursor.isPageClear = { [weak self] in self?.witlyIsPageClear ?? false }
+        witlyVoiceOverCursor.isOnMessage = { [weak self] in self?.witlyHasCursor(onMessage: $0, before: $1) ?? false }
+        witlyVoiceOverCursor.onEnd = { [weak self] in self?.witlyLetArrowGo() }
         #if DEBUG
         // Not the list of the pinned messages, which is over the chat.
         if let trial = WitlyVoiceOverTrial.current, coordinator.context.viewState.timelineKind != .pinned {
             trial.watch(tableView)
             witlyVoiceOverCursor.onTaken = { trial.taken($0) }
+            witlyVoiceOverCursor.onEnd = { [weak self] in
+                trial.log("no longer asked for")
+                self?.witlyLetArrowGo()
+            }
         }
         #endif
         _ = witlyBackgroundTap // WITLY SEAM (background tap)
@@ -344,6 +352,13 @@ class TimelineTableViewController: UIViewController {
         #if DEBUG
         WitlyVoiceOverTrial.current?.page(coordinator.context.viewState.timelineKind, isThere: true)
         #endif
+        witlyVoiceOverCursor.pageCame() // WITLY SEAM (stays there)
+    }
+    
+    /// WITLY SEAM (stays there)
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        witlyVoiceOverCursor.pageGoes()
     }
     
     #if DEBUG
@@ -540,11 +555,12 @@ class TimelineTableViewController: UIViewController {
             .map { IndexPath(item: $0, section: line.section) }
             .first { self.witlyEventID(at: $0) != nil }
         guard let older, let eventID = witlyEventID(at: older) else {
+            witlyLetArrowGo()
             tableView.scrollToRow(at: line, at: .bottom, animated: animated)
             return
         }
         witlyGoesToLine = true
-        // The arrow goes once the line is in sight. VoiceOver's cursor is on it, and would look for another place on the way, so there is no way.
+        // With VoiceOver there is no way, as the cursor can only go to a row that is there.
         let hasVoiceOver = witlyHasVoiceOver()
         let moves = animated && !hasVoiceOver
         if witlyMayHold() {
@@ -584,11 +600,22 @@ class TimelineTableViewController: UIViewController {
             let newer = (0..<indexPath.item).reversed().lazy.map { IndexPath(item: $0, section: indexPath.section) }
             target = newer.first { self.witlyEventID(at: $0) != nil } ?? witlyRowInSight(for: indexPath)
         }
-        guard let cell = tableView.cellForRow(at: target) else { return }
+        guard let cell = tableView.cellForRow(at: target) else {
+            witlyLetArrowGo()
+            return
+        }
         if witlyHasVoiceOver(), let eventID = witlyEventID(at: target) {
             witlyVoiceOverCursor.move(to: eventID)
         } else {
             UIAccessibility.post(notification: .layoutChanged, argument: cell)
+            witlyLetArrowGo()
+        }
+    }
+    
+    /// WITLY SEAM (stays there): it was kept for VoiceOver's cursor, which has left it or won't.
+    private func witlyLetArrowGo() {
+        if coordinator.context.witlyKeepsArrow {
+            coordinator.context.witlyKeepsArrow = false
         }
     }
     
@@ -675,6 +702,28 @@ class TimelineTableViewController: UIViewController {
     
     /// WITLY SEAM (stays there)
     let witlyVoiceOverCursor = WitlyVoiceOverCursor()
+    /// WITLY SEAM (stays there): the page doesn't move in or out, and no sheet or menu is over it, also none that is just closing.
+    private var witlyIsPageClear: Bool {
+        guard transitionCoordinator == nil, var top = viewIfLoaded?.window?.rootViewController else { return false }
+        while let next = top.presentedViewController {
+            top = next
+        }
+        return sequence(first: self as UIViewController, next: \.parent).contains(top)
+    }
+    
+    /// WITLY SEAM (stays there): goes by the place on the page, as VoiceOver's element says nothing about its row. What the cursor was on before,
+    /// such as an arrow, can be over the message.
+    private func witlyHasCursor(onMessage eventID: String, before: NSObject?) -> Bool {
+        guard let element = WitlyVoiceOverCursor.element, element !== before,
+              let id = timelineItemsDictionary.first(where: { $0.value.identifier.eventID == eventID })?.key,
+              let indexPath = dataSource?.indexPath(for: id),
+              let cell = tableView.cellForRow(at: indexPath) else { return false }
+        // Without what is under the bars.
+        let row = cell.convert(cell.bounds, to: view).intersection(view.safeAreaLayoutGuide.layoutFrame)
+        let frame = element.accessibilityFrame
+        return UIAccessibility.convertToScreenCoordinates(row, in: view).contains(CGPoint(x: frame.midX, y: frame.midY))
+    }
+    
     /// WITLY SEAM (stays there): asked each time, as it can be switched on later. Only tests replace it.
     var witlyHasVoiceOver: () -> Bool = { UIAccessibility.isVoiceOverRunning }
     

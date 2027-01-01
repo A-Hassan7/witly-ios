@@ -212,6 +212,9 @@ struct TimelineViewStateBindings {
     /// WITLY SEAM (stays there): what the bar for a shared live location covers of the list, written by that bar. It is there as long as the user shares.
     var witlyLocationBarHeight: CGFloat = 0
     
+    /// WITLY SEAM (stays there): VoiceOver's cursor is still on the arrow up, which was used. Set by the arrow, and the list ends it.
+    var witlyKeepsArrow = false
+    
     /// Whether the read marker (NEW banner) is currently visible in the timeline viewport.
     /// Used to hide the jump-to-unread button once the user has scrolled to the read marker.
     var isReadMarkerVisible = false
@@ -474,6 +477,11 @@ extension TimelineViewState {
         return !timelineState.itemsDictionary.isEmpty
             && !timelineState.hasLoadedItem(with: fullyReadEventID)
             && !timelineState.witlyHasFoldedItem(with: fullyReadEventID) // WITLY SEAM (hidden rows)
+    }
+    
+    /// WITLY SEAM (stays there): if the arrow goes with VoiceOver's cursor on it, VoiceOver takes the list to its newest messages.
+    var witlyShowsArrowUp: Bool {
+        shouldShowJumpToReadMarker || bindings.witlyKeepsArrow
     }
     
     /// The string shown as the message preview.

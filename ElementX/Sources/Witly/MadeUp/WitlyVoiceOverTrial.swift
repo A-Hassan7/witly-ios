@@ -18,6 +18,8 @@ final class WitlyVoiceOverTrial {
         return .init()
     }()
     
+    /// With `WITLY_ARROW=0` the arrow up goes at once, as before, to see whether that is what moves the list.
+    let keepsArrow = ProcessInfo.witlySetting("WITLY_ARROW") != "0"
     private let logger = Logger(subsystem: "witly", category: "votrial")
     private let start = Date()
     private weak var table: UITableView?
@@ -28,7 +30,7 @@ final class WitlyVoiceOverTrial {
     private var stacksLeft = 30
     
     private init() {
-        log("way app, VoiceOver \(UIAccessibility.isVoiceOverRunning)")
+        log("way app, VoiceOver \(UIAccessibility.isVoiceOverRunning), keeps the arrow \(keepsArrow)")
         NotificationCenter.default.publisher(for: UIAccessibility.elementFocusedNotification)
             .sink { [weak self] notification in
                 guard let self else { return }
@@ -86,18 +88,21 @@ final class WitlyVoiceOverTrial {
         return "\(type(of: element)) \(ObjectIdentifier(element).hashValue) '\(label)' \(element.accessibilityFrame)"
     }
     
-    private func log(_ words: String) {
+    func log(_ words: String) {
         let time = String(format: "%.3f", Date().timeIntervalSince(start))
         logger.notice("\(time, privacy: .public) \(words, privacy: .public)")
     }
 }
 
 extension View {
-    /// In the list of pinned messages a double tap goes to the message, in place of "Message actions" and "View in timeline".
+    /// The list of pinned messages goes to the message by itself, as with "Message actions" and "View in timeline".
     @ViewBuilder
     func witlyTrialOpensInChat(_ itemID: TimelineItemIdentifier, in context: TimelineViewModel.Context) -> some View {
         if WitlyVoiceOverTrial.current != nil, context.viewState.timelineKind == .pinned {
-            accessibilityAction {
+            task {
+                try? await Task.sleep(for: .seconds(6))
+                guard !Task.isCancelled else { return }
+                WitlyVoiceOverTrial.current?.log("the sheet goes to the song")
                 context.send(viewAction: .handleTimelineItemMenuAction(itemID: itemID, action: .viewInRoomTimeline))
             }
         } else {

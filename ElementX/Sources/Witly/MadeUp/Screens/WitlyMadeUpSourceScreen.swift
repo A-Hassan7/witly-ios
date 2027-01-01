@@ -125,8 +125,8 @@ final class WitlyMadeUpSourcePushedScreen: WitlyMadeUpSongsAppScreen {
     }
 }
 
-/// The chat at its newest song, with song 34 pinned. "View All" opens the sheet with the pinned messages, and a double tap on the song there
-/// closes it and goes to the song at once.
+/// The chat at its newest song, with song 34 pinned. "View All" opens the sheet with the pinned messages. That closes by itself after six seconds
+/// and goes to the song at once, as VoiceOver's double tap isn't taken there in the simulator.
 final class WitlyMadeUpPinAfterSheetScreen: WitlyMadeUpSongsAppScreen {
     override class var name: String {
         "app-pin"
@@ -150,7 +150,6 @@ final class WitlyMadeUpPinAfterSheetScreen: WitlyMadeUpSongsAppScreen {
     
     override func addPins(to roomProxy: JoinedRoomProxyMock) {
         let id = WitlyMadeUp.songID(34)
-        roomProxy.pinnedEventIDs = [id]
         (roomProxy.infoPublisher.value as? RoomInfoProxyMock)?.pinnedEventIDs = [id]
         let pins = SignallingTimelineItemProviderMock(itemProxies: [WitlyMadeUp.text(WitlyMadeUp.song(id) ?? "", id: id, from: WitlyMadeUp.priyaOnWhatsApp)])
         roomProxy.pinnedEventsTimelineReturnValue = .success(TimelineProxyMock(.init(timelineItemProvider: pins)))
