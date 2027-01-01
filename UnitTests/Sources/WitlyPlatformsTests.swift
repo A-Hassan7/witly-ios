@@ -6,6 +6,7 @@
 import Combine
 @testable import ElementX
 import Foundation
+import os
 import Testing
 import UIKit
 
@@ -51,6 +52,11 @@ private actor FakePlatformsService: WitlyPlatformsService {
 }
 
 private struct Outage: Error { }
+
+/// The four ways to wait for a bridge.
+private nonisolated enum BridgeSetUp: CaseIterable {
+    case new, newSlack, again, existing
+}
 
 /// Scripted provisioning API that records every call, so tests can prove nothing was deleted or re-posted.
 private actor FakeProvisioningAPI: WitlyBridgeProvisioningAPI {
@@ -1369,5 +1375,48 @@ extension WitlyPlatformsTests {
         await viewModel.refresh(isQuiet: true)
         #expect(status(.whatsapp, in: viewModel) == .readyToLink)
         #expect(!viewModel.context.viewState.isWaitingForServer)
+    }
+}
+
+/// How often the app asks whether a bridge is ready.
+struct WitlyBridgePausesTests {
+    @Test
+    func aBridgeThatIsReadyAtOnceIsNotAskedAboutAgain() async throws {
+        let api = FakeProvisioningAPI(posts: [.init(deploy: "READY")], statuses: [])
+        let controller = WitlyBridgeConnectController(api: api) { _ in Issue.record("Nothing to wait for") }
+        
+        _ = try await controller.ensureBridgeReady(service: .instagram)
+        
+        #expect(await api.calls == ["POST instagram"])
+    }
+    
+    @Test(arguments: BridgeSetUp.allCases)
+    private func aBridgeIsAskedAboutSoonAtFirst(setUp: BridgeSetUp) async throws {
+        let waiting = FakeProvisioningAPI.Row(deploy: "PROVISIONING")
+        // Without a POST the first status comes before the first pause.
+        let statuses = Array(repeating: waiting, count: setUp == .existing ? 6 : 5) + [.init(deploy: "READY")]
+        let api = FakeProvisioningAPI(posts: [waiting], statuses: statuses)
+        let pauses = OSAllocatedUnfairLock<[Duration]>(initialState: [])
+        let controller = WitlyBridgeConnectController(api: api) { pause in pauses.withLock { $0.append(pause) } }
+        
+        switch setUp {
+        case .new: _ = try await controller.ensureBridgeReady(service: .instagram)
+        case .newSlack: try await controller.ensureNewBridgeReadyWithoutRecreate(service: .slack)
+        case .again: try await controller.redeployNeverLinkedBridge(service: .instagram)
+        case .existing: try await controller.awaitExistingBridgeReady(service: .instagram)
+        }
+        
+        #expect(pauses.withLock { $0 } == [.milliseconds(500), .seconds(1), .seconds(1), .seconds(2), .seconds(3), .seconds(3)])
+    }
+    
+    @Test
+    func aSlowBridgeStillHasTwoMinutes() async {
+        let api = FakeProvisioningAPI(posts: [.init(deploy: "PROVISIONING")], statuses: [.init(deploy: "PROVISIONING")])
+        let pauses = OSAllocatedUnfairLock<[Duration]>(initialState: [])
+        let controller = WitlyBridgeConnectController(api: api) { pause in pauses.withLock { $0.append(pause) } }
+        
+        await #expect(throws: WitlyBridgeConnectError.self) { _ = try await controller.ensureBridgeReady(service: .instagram) }
+        
+        #expect(pauses.withLock { $0 }.reduce(.zero, +) == .milliseconds(121_500))
     }
 }
