@@ -204,6 +204,8 @@ private struct WitlyPopularResults: View {
                     }
                     results
                 }
+                // A scroll view is only as wide as what is in it, and what stands over it too.
+                .frame(maxWidth: .infinity)
                 // Or a slow scroll also opens the one it starts on: Apple's FB18927179, see `WitlyMessageMenu`.
                 .simultaneousGesture(TapGesture())
             }
@@ -358,7 +360,8 @@ private struct WitlyPopularResults: View {
         WitlySteadyButton(action: onClose) {
             Image.compound.close
                 .resizable()
-                .frame(width: 21, height: 21)
+                // The sign fills about half of it: 11, and 20 with the largest text.
+                .frame(width: isLargestText ? 38 : 21, height: isLargestText ? 38 : 21)
                 .foregroundStyle(WitlyTokens.ink)
                 .frame(width: tapSize, height: tapSize)
                 .background(WitlyTokens.field, in: .circle)

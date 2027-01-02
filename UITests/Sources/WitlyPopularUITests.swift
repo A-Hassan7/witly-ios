@@ -179,6 +179,7 @@ final class WitlyPopularUITests: XCTestCase {
                 XCTAssertEqual(tryAgain.frame.minY - app.staticTexts[title].frame.maxY, 16, accuracy: 1)
             }
             XCTAssertEqual(app.buttons["Clear search"].exists, screen == "popular-nothing")
+            XCTAssertLessThan(app.staticTexts[title].frame.height, 40, "The words have the whole width, so they stand in one line")
             attach(app, "State-\(screen)")
         }
     }

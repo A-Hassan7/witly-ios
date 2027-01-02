@@ -122,6 +122,7 @@ struct WitlyPopularQuote: View {
     @ScaledMetric(relativeTo: .body) private var nameSize: CGFloat = 14
     @ScaledMetric(relativeTo: .body) private var textSize: CGFloat = 15
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     var body: some View {
         HStack(spacing: 0) {
@@ -143,7 +144,7 @@ struct WitlyPopularQuote: View {
                 WitlyTokens.Motion.play(reduceMotion ? nil : WitlyTokens.Motion.cardRoom, target.removeReply)
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 15, weight: .medium))
+                    .font(.system(size: dynamicTypeSize.isAccessibilitySize ? 23 : 15, weight: .medium))
                     .foregroundStyle(WitlyTokens.muted)
                     .frame(width: WitlyTokens.tapSize, height: WitlyTokens.tapSize)
                     .contentShape(.rect)

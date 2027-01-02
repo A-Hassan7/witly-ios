@@ -1187,9 +1187,25 @@ extension WitlyDubUITests {
             app.buttons["Clear search"].tap()
             XCTAssertTrue(item.waitForExistence(timeout: 5), look)
             XCUIDevice.shared.orientation = .landscapeLeft
-            picture("On-Its-Side")
+            XCTAssertTrue(item.waitForExistence(timeout: 5), look)
+            Thread.sleep(forTimeInterval: 1.5)
+            attachUpright("Sheet-On-Its-Side-\(look)-For-UX")
             XCUIDevice.shared.orientation = .portrait
         }
+    }
+    
+    /// The screen of an iPhone on its left side. The app's own picture is half black then, and both are turned.
+    private func attachUpright(_ name: String) {
+        guard let picture = XCUIScreen.main.screenshot().image.cgImage else { return XCTFail("No picture of \(name)") }
+        let turned = UIImage(cgImage: picture, scale: 1, orientation: picture.width < picture.height ? .left : .up)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        // Drawn anew, as not everything that shows a picture turns it.
+        let upright = UIGraphicsImageRenderer(size: turned.size, format: format).image { _ in turned.draw(at: .zero) }
+        let attachment = XCTAttachment(image: upright)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
     
     /// "GIFs and memes" in a Make sheet of the chat leads to the sheet that floats there, and that back to the chat. With something written the Make
