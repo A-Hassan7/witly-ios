@@ -30,8 +30,13 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
     private var witlyNextFlow: SessionVerificationScreenFlow?
     /// WITLY SEAM (emoji check): until the page offers to ask again.
     private var witlyPatience: Task<Void, Never>?
-    /// WITLY SEAM (emoji check): whether "Ask again" ended a request and the SDK hasn't said so yet. What it says until then is about that one.
-    private var witlyEndsRequest = false
+    /// WITLY SEAM (emoji check): whether an old request is being cancelled before a new one is sent. What the SDK says until then is about the
+    /// old one, also a second "cancelled", which comes if the emojis were about to.
+    private var witlyIsEndingRequest = false
+    /// WITLY SEAM (emoji check): whether the SDK still has to say that the request that "Ask again" ended is cancelled. That can come later.
+    private var witlyAwaitsCancelled = false
+    /// WITLY SEAM (emoji check): whether the other device may not know that the last request is over. It would cancel the next one too.
+    private var witlyHasUnsentCancel = false
     private let witlyClock: any Clock<Duration>
     
     private var actionsSubject: PassthroughSubject<SessionVerificationScreenViewModelAction, Never> = .init()
@@ -164,7 +169,8 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
             case (.initial, .requestVerification, .requestingVerification):
                 state.witlyAsksItself = true // WITLY SEAM (emoji check)
                 witlyRequest = Task { [check = witlyCheck] in // WITLY SEAM (emoji check): the result too.
-                    await self.witlySendRequest(of: check)
+                    if self.witlyHasUnsentCancel, await !self.witlyEndRequest(of: check) { return false }
+                    return await self.witlySendRequest(of: check)
                 }
             case (.acceptingVerificationRequest, .didAcceptVerificationRequest, .verificationRequestAccepted),
                  (.requestingVerification, .didAcceptVerificationRequest, .verificationRequestAccepted):
@@ -173,7 +179,7 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
             case (_, .restart, _): // WITLY SEAM (emoji check)
                 witlyCheck += 1
                 witlyRequest = nil
-                witlyEndsRequest = false
+                witlyAwaitsCancelled = false
                 state.witlyAsksItself = false
                 state.witlyEmojisDiffer = false
             case (_, .didStartSasVerification, _): // WITLY SEAM (emoji check): new emojis come, also if a page over this one asked for them.
@@ -352,18 +358,29 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
             // The other device may have answered in this moment, or the page was closed. The request is still open then.
             guard check == witlyCheck, stateMachine.state == .requestingVerification else { return true }
             
-            // Two open requests cancel each other, so the first has to be over, also for the other device.
-            witlyEndsRequest = true
-            guard case .success = await sessionVerificationControllerProxy.cancelVerification() else {
-                witlyProcess(.didFail, of: check)
-                return false
-            }
-            guard check == witlyCheck, stateMachine.state == .requestingVerification else {
-                witlyProcess(.didCancel, of: check) // The page was closed.
-                return false
-            }
+            witlyAwaitsCancelled = true
+            guard await witlyEndRequest(of: check) else { return false }
             return await witlySendRequest(of: check)
         }
+    }
+    
+    /// Ends the request that the SDK holds, also for the other device, as two open ones cancel each other. Returns whether a new one can be sent.
+    private func witlyEndRequest(of check: Int) async -> Bool {
+        witlyIsEndingRequest = true
+        defer { witlyIsEndingRequest = false }
+        
+        guard case .success = await sessionVerificationControllerProxy.cancelVerification() else {
+            witlyHasUnsentCancel = true
+            witlyProcess(.didFail, of: check)
+            return false
+        }
+        witlyHasUnsentCancel = false
+        
+        guard check == witlyCheck, stateMachine.state == .requestingVerification else {
+            witlyProcess(.didCancel, of: check) // The page was closed.
+            return false
+        }
+        return true
     }
     
     /// Returns whether the request was sent.
@@ -395,15 +412,15 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
         }
     }
     
-    /// Whether the SDK speaks of the request that "Ask again" has ended. It doesn't say which one it means, but it says "cancelled" last.
+    /// Whether the SDK speaks of a request that was ended for a new one. It doesn't say which one it means, but it says "cancelled" last.
     private func witlyIsAboutEndedRequest(_ callback: SessionVerificationControllerProxyAction) -> Bool {
-        guard witlyEndsRequest else { return false }
+        guard witlyIsEndingRequest || witlyAwaitsCancelled else { return false }
         
         switch callback {
         case .receivedVerificationRequest:
             return false
         case .cancelled:
-            witlyEndsRequest = false
+            witlyAwaitsCancelled = false
             return true
         default:
             return true
@@ -441,6 +458,7 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
         guard let nextFlow = witlyNextFlow else { return }
         
         witlyNextFlow = nil
+        witlyHasUnsentCancel = false // The SDK holds the new one.
         flow = nextFlow
         stateMachine.processEvent(.restart)
     }

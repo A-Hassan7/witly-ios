@@ -800,6 +800,8 @@ struct SessionVerificationViewModelTests {
         let deferredFailure = deferFailure(viewModel.context.$viewState, timeout: .milliseconds(300)) { $0.verificationState != .requestingVerification }
         sessionVerificationController.actions.send(.acceptedVerificationRequest)
         sessionVerificationController.actions.send(.startedSasVerification)
+        // One for the request, and one for the emojis that were about to come.
+        sessionVerificationController.actions.send(.cancelled)
         sessionVerificationController.actions.send(.cancelled)
         try await deferredFailure.fulfill()
         #expect(calls.list == ["ask the devices", "cancel"], "It waits until the old one is over")
@@ -884,6 +886,38 @@ struct SessionVerificationViewModelTests {
         try await deferred.fulfill()
         #expect(viewModel.context.viewState.title == "That didn’t work")
         #expect(calls.list == (isCancelling ? ["ask the devices", "cancel"] : ["ask the devices", "cancel", "ask the devices"]))
+    }
+    
+    @Test("After a cancel that couldn't be sent, \"Try again\" sends it first, as the other device still has the old request", arguments: [true, false])
+    func tryAgainAfterUnsentCancel(isSentAtOnce: Bool) async throws {
+        let calls = recordCalls()
+        let viewModel = try await makeViewModelThatOffersToAskAgain()
+        let failures = isSentAtOnce ? 1 : 2
+        sessionVerificationController.cancelVerificationClosure = {
+            calls.list.append("cancel")
+            return calls.list.count { $0 == "cancel" } > failures ? .success(()) : .failure(.failedCancellingVerification)
+        }
+        
+        let deferred = deferFulfillment(viewModel.context.$viewState) { $0.verificationState == .cancelled }
+        viewModel.context.send(viewAction: .witlyAskAgain)
+        try await deferred.fulfill()
+        
+        if !isSentAtOnce {
+            let deferredAgain = deferFulfillment(viewModel.context.$viewState,
+                                                 keyPath: \.verificationState,
+                                                 transitionValues: [.cancelled, .initial, .requestingVerification, .cancelled])
+            viewModel.context.send(viewAction: .witlyTryAgain)
+            try await deferredAgain.fulfill()
+            #expect(calls.list == ["ask the devices", "cancel", "cancel"], "Without it nothing new is sent")
+        }
+        
+        viewModel.context.send(viewAction: .witlyTryAgain)
+        try await waitUntil { calls.list.last == "ask the devices" && calls.list.count > 2 }
+        #expect(calls.list == ["ask the devices", "cancel"] + (isSentAtOnce ? [] : ["cancel"]) + ["cancel", "ask the devices"])
+        
+        let deferredAnswer = deferFulfillment(viewModel.context.$viewState) { $0.verificationState == .verificationRequestAccepted }
+        sessionVerificationController.actions.send(.acceptedVerificationRequest)
+        try await deferredAnswer.fulfill()
     }
     
     @Test("The sentence over \"Ask again\" speaks of the other device, or of the person by name",
