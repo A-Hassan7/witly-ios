@@ -38,9 +38,12 @@ struct WitlyDevicesScreen: View {
         .navigationBarTitleDisplayMode(dynamicTypeSize.isAccessibilitySize ? .inline : .large)
         .refreshable { context.send(viewAction: .load) }
         .witlyKeepsDevicesFresh(context)
-        .sheet(item: $context.pendingSignOut) { request in
+        .sheet(item: $context.pendingSignOut) {
+            context.send(viewAction: .signOutPageClosed)
+        } content: { request in
             WitlyDeviceSignOutScreen(request: request, context: context)
         }
+        .witlyAsksToSignInAgain(context)
     }
     
     private var introSection: some View {
@@ -226,6 +229,40 @@ extension View {
                 context.send(viewAction: .refresh)
             }
         }
+    }
+}
+
+extension WitlyQuestion {
+    /// "Sign in again first". Only "Log out here" does something.
+    static func signInAgain(toSignOut request: WitlyDeviceSignOut, isPhone: Bool = UIDevice.current.isPhone, logOut: @escaping () -> Void) -> Self {
+        let message = switch request {
+        case .one(let device):
+            if isPhone {
+                UntranslatedL10n.screenWitlyDevicesSignInAgainMessageIphone(device.name ?? UntranslatedL10n.screenWitlyDevicesThatDevice)
+            } else {
+                UntranslatedL10n.screenWitlyDevicesSignInAgainMessageIpad(device.name ?? UntranslatedL10n.screenWitlyDevicesThatDevice)
+            }
+        case .allOthers:
+            isPhone ? UntranslatedL10n.screenWitlyDevicesSignInAgainOthersIphone : UntranslatedL10n.screenWitlyDevicesSignInAgainOthersIpad
+        }
+        return .init(id: request.id, title: UntranslatedL10n.screenWitlyDevicesSignInAgainTitle, message: message,
+                     answers: [.init(title: UntranslatedL10n.screenWitlyDevicesLogOutHere, isDanger: true, action: logOut)],
+                     wayOut: .init(title: L10n.actionNotNow), startsAtTitle: true)
+    }
+}
+
+extension View {
+    /// Before this phone is logged out because the server asks for a new sign-in.
+    func witlyAsksToSignInAgain(_ context: WitlyDevicesViewModelType.Context) -> some View {
+        witlyQuestion(.init {
+            context.signInRequiredFor.map { request in
+                .signInAgain(toSignOut: request) { context.send(viewAction: .logOutHere) }
+            }
+        } set: { question in
+            if question == nil {
+                context.signInRequiredFor = nil
+            }
+        }, holding: context.witlyHold)
     }
 }
 

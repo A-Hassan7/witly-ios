@@ -1204,6 +1204,29 @@ final class WitlyMadeUpDevicesSignOutScreen: WitlyMadeUpDevicesScreen {
     }
 }
 
+/// The server signs out another device only after a new sign-in, so "Sign out" leads to "Sign in again first". Nothing logs out here.
+class WitlyMadeUpDevicesSignInAgainScreen: WitlyMadeUpDevicesScreen {
+    override class var name: String {
+        "devicesSignInAgain"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        let refusal = WitlyMadeUpAnswer(#"{"detail": {"code": "sign_in_required", "message": "made-up"}}"#, status: 403)
+        return super.answers.merging(["DELETE /devices/MADEUPTOO": refusal, "POST /devices/sign-out-others": refusal]) { $1 }
+    }
+}
+
+/// The same on today's page.
+final class WitlyMadeUpDevicesSignInAgainTodayScreen: WitlyMadeUpDevicesSignInAgainScreen {
+    override static var name: String {
+        "devicesSignInAgainToday"
+    }
+    
+    override func page(_ viewModel: WitlyDevicesViewModel) -> AnyView {
+        AnyView(WitlyDevicesScreen(context: viewModel.context))
+    }
+}
+
 // MARK: - Delete account
 
 /// What changes. From here every step works, with Google as the way to sign in.
