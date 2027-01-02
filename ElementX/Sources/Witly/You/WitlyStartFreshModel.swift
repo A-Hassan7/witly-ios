@@ -11,6 +11,10 @@ import Foundation
 final class WitlyStartFreshModel {
     nonisolated enum Page: Int {
         case whatChanges, passcode, check, confirm, running, failed, unfinished, done
+        /// Instead of a start: another device has done it.
+        case startedElsewhere
+        /// An interrupted one that only goes on with a new sign-in to the app, or not at all.
+        case cannotFinish, beingDeleted
     }
     
     /// Why something didn't work, on the page where it is tried again.
@@ -19,6 +23,8 @@ final class WitlyStartFreshModel {
         case notSignedIn
         /// Face ID or the passcode wasn't right, or the phone couldn't look.
         case notConfirmed
+        /// The server can't finish it right now.
+        case later
     }
     
     nonisolated enum End: Equatable {
@@ -26,6 +32,10 @@ final class WitlyStartFreshModel {
         case closed
         case done(isCodeKept: Bool)
         case loggedOut
+        /// The old messages can be opened after all, and nothing was changed.
+        case wayBack
+        /// Another device started fresh, and nothing was changed here.
+        case startedElsewhere
     }
     
     struct Actions {
@@ -55,11 +65,15 @@ final class WitlyStartFreshModel {
     private(set) var signIn = WitlySignInChoice()
     private(set) var problem: Problem?
     private(set) var apps: [WitlyPlatform]?
+    /// Starting fresh also turns the backup on then. False while nobody knows.
+    private(set) var isWithoutBackup = false
     private(set) var hasNoSignal = false
     /// Nil before the end, and after it.
     private(set) var code: WitlyRecoveryCode?
     /// Somebody else can have the phone after the app was left.
     private(set) var isCodeHidden = false
+    /// Only then somebody can have saved it.
+    private(set) var isCodeSeen = false
     private(set) var isCopied = false
     /// From the last tap until an answer. Nothing may close the pages.
     private(set) var isStarting = false
@@ -73,6 +87,8 @@ final class WitlyStartFreshModel {
     private let onEnd: (End) -> Void
     @ObservationIgnored private var challenge: WitlyDeletionChallenge?
     private var credential: WitlyFreshCredential?
+    /// Looks at the account as the pages open.
+    @ObservationIgnored private let opening: Task<Bool, Never>
     /// What a page does before the start. Leaving the page stops it.
     @ObservationIgnored private(set) var task: Task<Void, Never>?
     /// The start itself. Nothing stops it.
@@ -89,6 +105,8 @@ final class WitlyStartFreshModel {
         self.signInService = signInService
         self.actions = actions
         self.onEnd = onEnd
+        startFresh.pagesOpened()
+        opening = Task { await startFresh.rememberAccount() }
         page = startFresh.state == nil ? .whatChanges : .unfinished
     }
     
@@ -117,8 +135,19 @@ final class WitlyStartFreshModel {
         apps = await actions.loadApps()
     }
     
+    func loadBackup() async {
+        isWithoutBackup = await startFresh.isWithoutBackup()
+    }
+    
+    /// Before the start the pages are for nothing then. Also while Face ID is asked, and nothing begins after it.
+    func phoneWasConfirmed() {
+        guard !hasEnded, startFresh.stop() else { return }
+        end(.wayBack)
+    }
+    
     /// Nobody signs in again for nothing, so the passcode is looked for first.
     func goOn() {
+        guard page != .startedElsewhere else { return end(.startedElsewhere) }
         guard page == .whatChanges else { return }
         show(startFresh.hasPasscode ? .check : .passcode)
     }
@@ -239,12 +268,13 @@ final class WitlyStartFreshModel {
         perform {
             if await self.actions.isOwner() {
                 self.isCodeHidden = false
+                self.isCodeSeen = true
             }
         }
     }
     
     func finish(isCodeKept: Bool) {
-        guard page == .done else { return }
+        guard page == .done, isCodeSeen || !isCodeKept else { return }
         code = nil
         end(.done(isCodeKept: isCodeKept))
     }
@@ -258,6 +288,12 @@ final class WitlyStartFreshModel {
                 end(.loggedOut)
             })
         }
+    }
+    
+    /// Where nothing else is left to do. It doesn't ask first: that would be about a recovery code, and there is none now.
+    func logOut() {
+        guard page == .cannotFinish || page == .beingDeleted else { return }
+        end(.loggedOut)
     }
     
     // MARK: - Private
@@ -311,6 +347,12 @@ final class WitlyStartFreshModel {
                 return
             }
         }
+        // Without it nothing could tell later whether another device has changed something, and nothing would begin.
+        if await !opening.value, await !startFresh.rememberAccount() {
+            try Task.checkCancellation()
+            throw WitlyAccountDeletionError.networkUnavailable
+        }
+        try Task.checkCancellation()
         let methods = try await WitlyReauthMethod.methods(for: accountService.identity(), isAppleEnabled: actions.isAppleEnabled,
                                                           isMicrosoftEnabled: actions.isMicrosoftEnabled)
         guard !methods.isEmpty else { throw WitlyAccountDeletionError.reauthUnavailable }
@@ -389,15 +431,24 @@ final class WitlyStartFreshModel {
     }
     
     private func follow(_ outcome: WitlyStartFresh.Outcome) {
+        guard !hasEnded else { return }
         switch outcome {
         case .done(let code):
             self.code = code
+            isCodeSeen = !isCodeHidden
             forgetSignIn()
             show(.done)
         case .nothingChanged(.noPasscode), .unfinished(.noPasscode):
             show(.passcode)
         case .nothingChanged(.notConfirmed):
             show(.confirm, isBack: page == .failed, problem: .notConfirmed)
+        case .nothingChanged(.unclear):
+            show(.confirm, isBack: true, problem: actions.isReachable() ? .notConfirmed : .noConnection)
+        case .nothingChanged(.wayBack):
+            end(.wayBack)
+        case .nothingChanged(.startedElsewhere):
+            forgetSignIn()
+            show(.startedElsewhere)
         case .nothingChanged(let reason):
             if reason == .signInAgain || reason == .startOver {
                 forgetSignIn()
@@ -408,6 +459,14 @@ final class WitlyStartFreshModel {
             end(.closed)
         case .unfinished(.notConfirmed):
             show(.unfinished, problem: .notConfirmed)
+        case .unfinished(.later):
+            show(.unfinished, problem: .later)
+        case .unfinished(.beingDeleted):
+            forgetSignIn()
+            show(.beingDeleted)
+        case .unfinished(.unavailable), .unfinished(.signedOut):
+            forgetSignIn()
+            show(.cannotFinish)
         case .unfinished:
             forgetSignIn()
             show(.unfinished)
@@ -423,6 +482,7 @@ extension WitlyStartFreshModel {
         self.problem = problem
         self.hasNoSignal = hasNoSignal
         self.code = code
+        isCodeSeen = code != nil
     }
 }
 #endif

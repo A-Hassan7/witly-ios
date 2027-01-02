@@ -29,6 +29,11 @@ final class WitlyStartFreshTests {
     /// How often iOS was asked for time in the background, and whether it still gives it.
     private var background = (begun: 0, isOpen: false)
     private var wasInBackgroundForPass = false
+    private var beforeFaceID: () -> Void = { }
+    private var beforeSignOut: () -> Void = { }
+    private var beforePass: () -> Void = { }
+    /// Nil asks the code on this phone.
+    private var codeOnPhone: WitlySavedRecoveryCode.Copy?
     
     init() throws {
         codes = WitlyRecoveryCodeStore(service: "tests.\(id)")
@@ -125,7 +130,7 @@ final class WitlyStartFreshTests {
             case .notConfirmed: .notConfirmed
             case .deviceStillSignedIn: .deviceStillSignedIn
             case .noPass: .signInAgain
-            case .offline: .connection
+            case .offline: .unclear
             case .busy: .busy
             }
         }
@@ -157,6 +162,143 @@ final class WitlyStartFreshTests {
         #expect(server.resetCalls == 0)
         #expect(startFresh.state == nil)
     }
+    
+    // MARK: A way back turns up
+    
+    nonisolated enum WayBack: CaseIterable {
+        case confirmed, confirmedOnTheServer, codeWorks, startedElsewhere, newRecovery, recoveryGone, noAnswer, identityUnclear, codeUnclear, signaturesUnclear, notRemembered
+        
+        var reason: WitlyStartFresh.Reason {
+            switch self {
+            case .confirmed, .confirmedOnTheServer, .codeWorks: .wayBack
+            case .startedElsewhere: .startedElsewhere
+            case .newRecovery, .recoveryGone, .noAnswer, .identityUnclear, .codeUnclear, .signaturesUnclear, .notRemembered: .unclear
+            }
+        }
+    }
+    
+    @Test("What turns up while the pages are open stops the start before anything is asked for, and so does anything unclear", arguments: WayBack.allCases)
+    func wayBackTurnsUp(wayBack: WayBack) async throws {
+        let startFresh = makeStartFresh()
+        startFresh.pagesOpened()
+        if wayBack != .notRemembered {
+            #expect(await startFresh.rememberAccount())
+        }
+        turnUp(wayBack)
+        
+        let before = server.state.withLock { [$0.masterKey, $0.recoveryKeyID, $0.backupDevice] }
+        #expect(await run(startFresh, signingOut: "SECOND", remembers: false) == .nothingChanged(wayBack.reason))
+        #expect(calls.isEmpty, "No device is signed out for it, and no pass is asked for")
+        #expect(server.resetCalls == 0)
+        #expect(startFresh.state == nil)
+        #expect(try codes.loadCode(for: account)?.rawValue == "old-code")
+        #expect(server.state.withLock { [$0.masterKey, $0.recoveryKeyID, $0.backupDevice] } == before)
+    }
+    
+    @Test("Also when it turns up while Face ID is asked", arguments: [WayBack.confirmed, .codeWorks, .startedElsewhere, .newRecovery, .noAnswer])
+    func wayBackDuringFaceID(wayBack: WayBack) async {
+        beforeFaceID = { [unowned self] in turnUp(wayBack) }
+        #expect(await run(makeStartFresh()) == .nothingChanged(wayBack.reason))
+        #expect(calls.isEmpty)
+        #expect(server.resetCalls == 0)
+    }
+    
+    @Test("A phone that is confirmed while the pass is on its way isn't started fresh either")
+    func confirmedDuringThePass() async throws {
+        beforePass = { [unowned self] in turnUp(.confirmed) }
+        let startFresh = makeStartFresh()
+        #expect(await run(startFresh) == .nothingChanged(.wayBack))
+        #expect(calls == ["pass"])
+        #expect(server.resetCalls == 0)
+        #expect(startFresh.state == nil)
+        try expectOldAccount()
+    }
+    
+    @Test("If another device starts fresh while the other one is signed out, nothing goes on")
+    func startedElsewhereDuringTheSignOut() async {
+        beforeSignOut = { [unowned self] in turnUp(.startedElsewhere) }
+        #expect(await run(makeStartFresh(), signingOut: "SECOND") == .nothingChanged(.unclear))
+        #expect(calls == ["sign out SECOND"])
+        #expect(server.resetCalls == 0)
+    }
+    
+    @Test("If the pages close while Face ID is asked, nothing begins, even if it is right, and even if they open again")
+    func stoppedDuringFaceID() async throws {
+        let startFresh = makeStartFresh()
+        var confirmations = 0
+        for opensAgain in [false, true] {
+            startFresh.pagesOpened()
+            beforeFaceID = {
+                #expect(startFresh.stop())
+                if opensAgain {
+                    startFresh.pagesOpened()
+                }
+            }
+            let outcome = await run(startFresh) { confirmations += 1 }
+            #expect(outcome == .nothingChanged(.wayBack))
+        }
+        #expect(confirmations == 0)
+        #expect(calls.isEmpty)
+        try expectOldAccount()
+        
+        // Opened again later, it counts anew.
+        beforeFaceID = { }
+        startFresh.pagesOpened()
+        #expect(try await run(startFresh) == .done(#require(newCode)))
+    }
+    
+    @Test("If they close while the pass is on its way, nothing begins either")
+    func stoppedDuringThePass() async throws {
+        let startFresh = makeStartFresh()
+        beforePass = { #expect(startFresh.stop()) }
+        #expect(await run(startFresh) == .nothingChanged(.wayBack))
+        #expect(server.resetCalls == 0)
+        try expectOldAccount()
+    }
+    
+    @Test("Once it has begun it confirms the phone itself, and nothing stops it")
+    func nothingStopsAStart() async throws {
+        server.state.withLock { $0.isBackupSlow = true }
+        let startFresh = makeStartFresh()
+        #expect(await run(startFresh) == .unfinished(.connection))
+        #expect(server.state.withLock { $0.isVerified })
+        #expect(!startFresh.stop())
+        
+        server.state.withLock { $0.isBackupSlow = false }
+        #expect(try await startFresh.goOn() == .done(#require(newCode)))
+        #expect(!startFresh.stop(), "The pages still show the new code")
+    }
+    
+    @Test("An account without a recovery can start fresh, whatever code is on this phone")
+    func noRecovery() async throws {
+        server.state.withLock { $0.remote = .absent }
+        codeOnPhone = .unknown
+        #expect(try await run(makeStartFresh()) == .done(#require(newCode)))
+    }
+    
+    @Test("The pages hear that another device started fresh only if that is certain")
+    func wasStartedElsewhere() async {
+        let startFresh = makeStartFresh()
+        #expect(await !startFresh.wasStartedElsewhere())
+        #expect(await startFresh.rememberAccount())
+        #expect(await !startFresh.wasStartedElsewhere())
+        turnUp(.startedElsewhere)
+        #expect(await startFresh.wasStartedElsewhere())
+        turnUp(.noAnswer)
+        #expect(await !startFresh.wasStartedElsewhere())
+    }
+    
+    @Test("The pages hear that no backup is there only if the homeserver says so")
+    func isWithoutBackup() async {
+        let startFresh = makeStartFresh()
+        #expect(await !startFresh.isWithoutBackup())
+        server.state.withLock { ($0.backup, $0.isBackupKept) = (.unknown, false) }
+        #expect(await startFresh.isWithoutBackup())
+        server.state.withLock { $0.isBackupUnclear = true }
+        #expect(await !startFresh.isWithoutBackup())
+    }
+    
+    // MARK: It is refused
     
     @Test("A refused pass changes nothing either")
     func passRefused() async throws {
@@ -413,7 +555,7 @@ final class WitlyStartFreshTests {
     
     @Test("Each refusal says how it goes on",
           arguments: [(403, "fresh_auth_required", WitlyStartFresh.Reason.signInAgain), (403, "challenge_invalid", .startOver), (403, "challenge_required", .startOver),
-                      (403, "deletion_pending", .unavailable), (409, "reset_unsupported", .unavailable), (503, "reset_unavailable", .unavailable),
+                      (403, "deletion_pending", .beingDeleted), (409, "reset_unsupported", .later), (503, "reset_unavailable", .later), (409, "device_unknown", .unavailable),
                       (502, "homeserver_unavailable", .connection), (503, "reauth_unavailable", .connection), (500, "", .connection), (404, "", .unavailable),
                       (404, "homeserver_not_ready", .later)])
     func refusal(status: Int, code: String, reason: WitlyStartFresh.Reason) {
@@ -454,10 +596,35 @@ final class WitlyStartFreshTests {
         }
     }
     
-    private func run(_ startFresh: WitlyStartFresh, signingOut deviceID: String? = nil, onConfirmed: @escaping () -> Void = { }) async -> WitlyStartFresh.Outcome {
-        await startFresh.run(credential: .init(accessToken: "invented-fresh-token", userID: "user", obtainedAt: .now),
-                             challenge: .init(challengeID: "challenge", expiresAt: .now.addingTimeInterval(600), ttlSeconds: 600, maxAuthAgeSeconds: 300),
-                             signingOut: deviceID, onConfirmed: onConfirmed)
+    private func turnUp(_ wayBack: WayBack) {
+        server.state.withLock {
+            switch wayBack {
+            case .confirmed: $0.isVerified = true
+            case .confirmedOnTheServer: $0.isDeviceSigned = true
+            case .codeWorks: $0.passphrase = "old-code"
+            case .startedElsewhere: $0.masterKey = "made-elsewhere"
+            case .newRecovery: $0.recoveryKeyID = "newer-key"
+            case .recoveryGone: $0.remote = .absent
+            case .noAnswer: $0.isOffline = true
+            case .identityUnclear: $0.isIdentityUnclear = true
+            case .signaturesUnclear: $0.isDeviceListed = false
+            case .codeUnclear, .notRemembered: break
+            }
+        }
+        if wayBack == .codeUnclear {
+            codeOnPhone = .unknown
+        }
+    }
+    
+    /// - Parameter remembers: Whether the pages have seen the account before, as they do when they open.
+    private func run(_ startFresh: WitlyStartFresh, signingOut deviceID: String? = nil, remembers: Bool = true,
+                     onConfirmed: @escaping () -> Void = { }) async -> WitlyStartFresh.Outcome {
+        if remembers {
+            await startFresh.rememberAccount()
+        }
+        return await startFresh.run(credential: .init(accessToken: "invented-fresh-token", userID: "user", obtainedAt: .now),
+                                    challenge: .init(challengeID: "challenge", expiresAt: .now.addingTimeInterval(600), ttlSeconds: 600, maxAuthAgeSeconds: 300),
+                                    signingOut: deviceID, onConfirmed: onConfirmed)
     }
     
     /// Each one is like after a restart of the app.
@@ -469,20 +636,26 @@ final class WitlyStartFreshTests {
             let context = LAContextMock()
             context.canEvaluatePolicyReturnValue = hasPasscode
             context.evaluatePolicyReturnValue = isOwner
+            beforeFaceID()
             return context
         }
         return WitlyStartFresh(recovery: recovery, controller: controller ?? SecureBackupController(encryption: server.encryption()),
                                actions: .init(owner: owner, signOut: { [unowned self] in
                                    calls.append("sign out \($0)")
+                                   beforeSignOut()
                                    guard canSignOut else { throw URLError(.timedOut) }
                                }, requestPass: { [unowned self] _, _ in
                                    calls.append("pass")
+                                   beforePass()
                                    wasInBackgroundForPass = background.isOpen
                                    if let passAnswer { return .failure(passAnswer) }
                                    return .success(.init(password: "witly-reset-invented", expiresAt: .now.addingTimeInterval(passLasts)))
                                }, workingCode: {
                                    guard case .works(let code) = await savedCode.current() else { return nil }
                                    return code
+                               }, codeOnPhone: { [unowned self] in
+                                   if let codeOnPhone { return codeOnPhone }
+                                   return await savedCode.copy()
                                }, background: { [unowned self] in
                                    background = (background.begun + 1, true)
                                    return { [unowned self] in background.isOpen = false }

@@ -894,7 +894,7 @@ not while the code saved on this phone failed but may still work: only once the 
 **Starting fresh** (`WitlyStartFresh`) is Witly's own reset: a new identity, backup and code after a new sign-in and Face ID or the
 passcode. Its pages are `You/WitlyStartFreshScreen.swift`, and `WitlyStartFreshModel` says which one comes: what changes, "Set a passcode first"
 if there is none, "Check it’s you", "Start fresh now?", "Starting fresh…", then the new code. They look like Delete account and share its parts
-(`WitlyStepPage.swift`). From the red button on nothing leads away. One that was cut off has a page of its own, "Starting fresh isn’t finished", with
+(`WitlyStepPage.swift`). If a way back turns up before the start, they close, and Chats says "No need to start fresh" (`WitlyWayBackNotice`), or they say "Already started fresh". Nothing is replaced while anything about that is unclear. From the red button on nothing leads away. One that was cut off has a page of its own, "Starting fresh isn’t finished", with
 the sign-in on it, and no sentence there says that nothing has changed (`isFinishing`). When only the code is missing it goes on by itself for some minutes.
 `WitlyStartFreshFlow` opens them (seam #176): from the two pages above, from "Finish" on the page Recovery code, and by itself each time Witly is
 opened while one is unfinished, once the homeserver has said that it is. Nothing opens over them or closes them. Until then the page Recovery code

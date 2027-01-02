@@ -22,6 +22,8 @@ final class WitlyStartFreshUITests: XCTestCase {
             let app = launch("startFresh", appearance)
             XCTAssertTrue(app.staticTexts["Your account stays. Your old messages don’t."].firstMatch.waitForExistence(timeout: 20))
             XCTAssertTrue(app.staticTexts["Everything in WhatsApp, Instagram and Slack themselves."].firstMatch.waitForExistence(timeout: 5))
+            XCTAssertTrue(app.staticTexts["What Witly knows, and your questions to Ask Witly."].firstMatch.exists)
+            XCTAssertFalse(text("Starting fresh also turns on the backup", in: app).exists, "One runs already")
             XCTAssertTrue(app.buttons["Close"].exists && app.buttons["Cancel"].exists)
             attach(app, "what-changes", appearance)
             
@@ -222,10 +224,92 @@ final class WitlyStartFreshUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["You’ve started fresh"].firstMatch.waitForExistence(timeout: 15))
     }
     
+    func testItSaysThatTheBackupComesOn() {
+        for appearance in Appearance.allCases {
+            let app = launch("startFreshWithoutBackup", appearance)
+            XCTAssertTrue(app.staticTexts["Starting fresh also turns on the backup of your messages. You can turn it off again in Privacy and lock."]
+                .firstMatch.waitForExistence(timeout: 20))
+            attach(app, "without-backup", appearance)
+        }
+    }
+    
+    func testAnotherDeviceStartedFresh() {
+        let app = launch("startFreshElsewhere", .light)
+        app.buttons["Continue"].firstMatch.tapWhenThere()
+        signIn(in: app)
+        pressRed(in: app)
+        XCTAssertTrue(app.staticTexts["Already started fresh"].firstMatch.waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["This account was started fresh on another device. Nothing was changed on this phone."].firstMatch.exists)
+        XCTAssertTrue(app.staticTexts["Starting fresh…"].firstMatch.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Back"].exists || app.buttons["Close"].exists || app.buttons["Cancel"].exists)
+        attach(app, "elsewhere", .light)
+        app.buttons["Continue"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Left: startedElsewhere"].firstMatch.waitForExistence(timeout: 5))
+    }
+    
+    func testOneThatCanNotBeFinishedNow() {
+        let app = launch("startFreshNotNow", .light)
+        app.buttons["Finish"].firstMatch.tapWhenThere()
+        app.buttons["Continue with Google"].firstMatch.tapWhenThere()
+        XCTAssertTrue(text("Witly can’t finish this right now. Try again in a few minutes.", in: app).waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["Starting fresh isn’t finished"].exists)
+        XCTAssertTrue(app.staticTexts["Starting fresh…"].firstMatch.waitForNonExistence(timeout: 5))
+        attach(app, "not-now", .light)
+        app.buttons["Finish"].firstMatch.tapWhenThere()
+        XCTAssertTrue(app.staticTexts["You’ve started fresh"].firstMatch.waitForExistence(timeout: 15))
+    }
+    
+    /// "Log out" asks nothing there.
+    func testOneThatCanNotBeFinishedHere() {
+        for (screen, title, message) in [("startFreshCannotFinish", "This can’t be finished on this phone", "Log out and sign in again to carry on."),
+                                         ("startFreshBeingDeleted", "This account is being deleted", "There’s nothing left to finish here.")] {
+            let app = launch(screen, .light)
+            app.buttons["Finish"].firstMatch.tapWhenThere()
+            app.buttons["Continue with Google"].firstMatch.tapWhenThere()
+            XCTAssertTrue(app.staticTexts[title].firstMatch.waitForExistence(timeout: 15))
+            XCTAssertTrue(app.staticTexts[message].firstMatch.exists)
+            XCTAssertTrue(app.staticTexts["Starting fresh…"].firstMatch.waitForNonExistence(timeout: 5))
+            XCTAssertFalse(app.buttons["Finish"].exists || app.buttons["Back"].exists || app.buttons["Close"].exists || app.buttons["Cancel"].exists)
+            XCTAssertEqual(app.buttons.matching(identifier: "Log out").count, 1)
+            attach(app, screen, .light)
+            app.buttons["Log out"].firstMatch.tap()
+            XCTAssertTrue(app.staticTexts["Left: loggedOut"].firstMatch.waitForExistence(timeout: 5))
+        }
+    }
+    
+    /// Somebody else can have the phone by then. Before the new code has shown, nobody can have saved it.
+    func testTheCodeIsHiddenOnceTheAppWasLeft() {
+        for isStillRunning in [false, true] {
+            let app = launch(isStillRunning ? "startFresh" : "startFreshDone", .light)
+            if isStillRunning {
+                app.buttons["Continue"].firstMatch.tapWhenThere()
+                signIn(in: app)
+                pressRed(in: app)
+                XCTAssertTrue(app.staticTexts["Starting fresh…"].firstMatch.waitForExistence(timeout: 5))
+            } else {
+                XCTAssertTrue(app.staticTexts["witly-start-fresh-code"].firstMatch.waitForExistence(timeout: 20))
+                XCTAssertTrue(app.buttons["I’ve saved it"].exists)
+            }
+            XCUIDevice.shared.press(.home)
+            XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10) || app.state == .runningBackgroundSuspended)
+            app.activate()
+            
+            let show = app.buttons["Show my code"].firstMatch
+            XCTAssertTrue(show.waitForExistence(timeout: 15))
+            XCTAssertFalse(app.staticTexts["witly-start-fresh-code"].exists)
+            XCTAssertEqual(app.buttons["I’ve saved it"].exists, !isStillRunning)
+            XCTAssertTrue(app.buttons["Later"].exists)
+            attach(app, "code-hidden-\(isStillRunning ? "before" : "after")", .light)
+            show.tap()
+            XCTAssertTrue(app.staticTexts["witly-start-fresh-code"].firstMatch.waitForExistence(timeout: 5))
+            XCTAssertTrue(app.buttons["I’ve saved it"].firstMatch.waitForExistence(timeout: 5))
+        }
+    }
+    
     /// Look at the pictures: nothing may be cut, and the buttons stay at the bottom.
     func testPicturesOfEveryPage() {
         for (name, size) in [("usual", "L"), ("large", "AccessibilityM"), ("largest", "AccessibilityXXXL")] {
-            for screen in ["startFresh", "startFreshConfirm", "startFreshRunning", "startFreshWaiting", "startFreshUnfinished", "startFreshDone"] {
+            for screen in ["startFresh", "startFreshWithoutBackup", "startFreshConfirm", "startFreshRunning", "startFreshWaiting", "startFreshUnfinished", "startFreshDone"] {
                 for appearance in Appearance.allCases {
                     let app = launch(screen, appearance, size: size)
                     XCTAssertTrue(app.navigationBars["Start fresh"].firstMatch.waitForExistence(timeout: 20))
