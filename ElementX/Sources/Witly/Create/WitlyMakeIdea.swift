@@ -13,7 +13,7 @@ enum WitlyMakeIdea: Identifiable, Equatable, Sendable {
     case cat
     case snail
     
-    /// How many stand before "Popular".
+    /// How many stand before "GIFs & memes".
     static let count = 2
     
     var id: String {

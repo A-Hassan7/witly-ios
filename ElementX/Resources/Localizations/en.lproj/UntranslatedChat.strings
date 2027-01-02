@@ -118,7 +118,7 @@
 "screen_witly_dub_swipe" = "Swipe";
 /* For VoiceOver, on a reply with others behind it */
 "screen_witly_dub_swipe_hint" = "Swipe left or right for another reply";
-/* For VoiceOver: the button in that row with pictures of a GIF and a meme */
+/* For VoiceOver, wherever GIFs and memes are opened */
 "screen_witly_dub_popular" = "GIFs and memes";
 "screen_witly_dub_back" = "Back to Make and Suggestions";
 "screen_witly_dub_back_to_moods" = "Back to moods";
@@ -205,7 +205,7 @@
 "screen_witly_join_requests_empty_message" = "Requests to join this Witly group appear here.";
 "screen_witly_message_react_more" = "More reactions";
 "screen_witly_message_suggest" = "Suggest";
-/* A small button for a message that is held */
+/* On small buttons and in menus. VoiceOver says screen_witly_dub_popular */
 "screen_witly_message_popular" = "GIFs & memes";
 "screen_witly_message_pin_note" = "Only you can see this in Witly.";
 "screen_witly_message_link" = "Copy private link";

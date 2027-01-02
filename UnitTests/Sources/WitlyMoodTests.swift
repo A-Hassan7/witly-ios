@@ -2083,6 +2083,58 @@ extension WitlyMoodTests {
         #expect(!viewModel.isPopularUp, "The user goes somewhere else")
     }
     
+    @Test("The sheet is drawn over the app only while its chat is there, and never in another window, as that of the app lock")
+    func popularGoesWithItsChat() async throws {
+        let (viewModel, _) = await chatWithPopular([])
+        let card = try #require(viewModel.ideaCard)
+        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let (window, lock) = (UIWindow(windowScene: scene), UIWindow(windowScene: scene))
+        defer {
+            window.isHidden = true
+            lock.isHidden = true
+        }
+        let automation = try WitlyTestAutomation()
+        defer { automation.end() }
+        func app(hasChat: Bool) -> some View {
+            VStack {
+                Button("Below") { }
+                Spacer()
+                if hasChat {
+                    WitlyPopularRoom(viewModel: viewModel, card: card)
+                }
+            }
+            .witlyPopularOverChats(in: window)
+        }
+        let host = UIHostingController(rootView: app(hasChat: true))
+        window.rootViewController = host
+        window.isHidden = false
+        lock.rootViewController = UIHostingController(rootView: Button("Unlock") { }.witlyPopularOverChats(in: lock))
+        lock.isHidden = false
+        
+        viewModel.openPopular()
+        try await waitUntil { window.accessibleButton("Close") != nil }
+        #expect(lock.accessibleButton("Unlock") != nil)
+        #expect(lock.accessibleButton("Close") == nil)
+        
+        host.rootView = app(hasChat: false)
+        try await waitUntil { window.accessibleButton("Close") == nil }
+        #expect(window.accessibleButton("Below") != nil)
+        #expect(!viewModel.popularSpot.isInView)
+        
+        // It comes back with its chat.
+        host.rootView = app(hasChat: true)
+        try await waitUntil { window.accessibleButton("Close") != nil }
+        
+        // The chat is closed for good, as at a sign-out, and its view may still be there for a moment.
+        viewModel.stop()
+        #expect(!viewModel.isPopularUp)
+        #expect(!WitlyPopularLayer.shared.chats.contains { $0 === viewModel })
+        try await waitUntil { window.accessibleButton("Close") == nil }
+        
+        let (next, _) = await chatWithPopular([])
+        #expect(next.popularSearch.words.isEmpty && next.popularSearch.feed.items.isEmpty, "The next account finds nothing of it")
+    }
+    
     @Test("An iPhone that is turned on its side keeps the sheet, which is the full page there")
     func popularOnSide() async throws {
         let (viewModel, _) = await chatWithPopular([])

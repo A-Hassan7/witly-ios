@@ -114,7 +114,8 @@ final class WitlyPopularSpot {
     }
     
     fileprivate func wentOutOfView() {
-        if isInView, choice.opened == nil {
+        guard isInView else { return }
+        if choice.opened == nil {
             // The list is a new one when it comes back.
             place.leave()
         }
@@ -179,6 +180,11 @@ private struct WitlyPopularWatch: UIViewControllerRepresentable {
     
     func updateUIViewController(_ controller: Controller, context: Context) { }
     
+    /// The chat was taken away without going out of view first, as when all of the app changes at a sign-out.
+    static func dismantleUIViewController(_ controller: Controller, coordinator: ()) {
+        controller.leave()
+    }
+    
     final class Controller: UIViewController {
         private let spot: WitlyPopularSpot
         
@@ -197,8 +203,20 @@ private struct WitlyPopularWatch: UIViewControllerRepresentable {
             spot.cameIntoView(in: view.window)
         }
         
+        /// After a swipe back that was let go halfway, iOS may say only this.
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            if !spot.isInView {
+                spot.cameIntoView(in: view.window)
+            }
+        }
+        
         override func viewWillDisappear(_ animated: Bool) {
             super.viewWillDisappear(animated)
+            leave()
+        }
+        
+        func leave() {
             spot.wentOutOfView()
         }
     }
@@ -219,8 +237,10 @@ private struct WitlyPopularOverChats: ViewModifier {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     
+    /// Only in the window of the chat, and so never over the app lock, which has one of its own.
     private var chat: WitlyRoomSuggestionsViewModel? {
-        WitlyPopularLayer.shared.chats.last { $0.popularSpot.isInView && $0.popularSpot.window === window }
+        guard let window else { return nil }
+        return WitlyPopularLayer.shared.chats.last { $0.popularSpot.isInView && $0.popularSpot.window === window }
     }
     
     /// Nothing of the chat can be seen then, so VoiceOver finds nothing of it either.

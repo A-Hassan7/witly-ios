@@ -390,6 +390,8 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         moodsTask?.cancel()
         isMakePresented = false
         closeMenus()
+        // At once, also when all of the app changes, as at a sign-out.
+        WitlyPopularLayer.shared.remove(self)
         ideaIsGoneTask?.cancel()
         replacedDraftTask?.cancel()
         if !isMakingWayForSource || assistant.openedSource?.isInOpenChat == true {

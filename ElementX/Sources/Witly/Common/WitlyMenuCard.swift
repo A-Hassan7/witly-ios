@@ -19,6 +19,8 @@ struct WitlyMenuItem<ID: Hashable>: Identifiable {
     let id: ID
     let icon: Icon
     let title: String
+    /// What VoiceOver says instead of the title.
+    var spokenTitle: String?
     /// It takes something away.
     var isDanger = false
     /// What VoiceOver says after the title.
@@ -255,6 +257,7 @@ private struct WitlyMenuRow<ID: Hashable>: View {
             }
         }
         .buttonStyle(WitlyMenuRowStyle(accent: accent, isFirst: isFirst, isDanger: item.isDanger, isHighlighted: isHighlighted))
+        .accessibilityLabel(item.spokenTitle ?? item.title)
         .accessibilityHint(item.hint ?? "")
     }
     

@@ -171,9 +171,7 @@ final class WitlyPopularUITests: XCTestCase {
         for (screen, title) in [("popular-searching", "Searching…"), ("popular-nothing", "Nothing found"), ("popular-limit", "Limit reached"),
                                 ("popular-failed", "That didn’t work"), ("popular-offline", "No signal")] {
             let app = open(screen)
-            // Tiles stand in place of the results that are still on their way.
-            let words = screen == "popular-searching" ? app.otherElements[title] : app.staticTexts[title]
-            XCTAssertTrue(words.waitForExistence(timeout: 10), title)
+            XCTAssertTrue(app.staticTexts[title].waitForExistence(timeout: 10), title)
             XCTAssertTrue(app.textFields["witly-popular-field"].exists)
             let tryAgain = app.buttons["Try again"]
             XCTAssertEqual(tryAgain.exists, ["popular-failed", "popular-offline"].contains(screen))
@@ -296,7 +294,7 @@ final class WitlyPopularUITests: XCTestCase {
     
     func testTheLinkOnTheMakeSheet() {
         let app = open("make")
-        let link = app.buttons["Popular memes and GIFs"]
+        let link = app.buttons["GIFs and memes"]
         XCTAssertTrue(link.waitForExistence(timeout: 10))
         attach(app, "Make-With-Popular")
         // The sheet takes no tap for 0.7 seconds once it opens.
@@ -312,7 +310,7 @@ final class WitlyPopularUITests: XCTestCase {
     /// Sending one costs none.
     func testTheLinkWithoutCredits() {
         let app = open("make-credits")
-        let link = app.buttons["Popular memes and GIFs"]
+        let link = app.buttons["GIFs and memes"]
         XCTAssertTrue(link.waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["witly-make-price"].label.contains("Short by"))
         XCTAssertFalse(app.buttons["witly-make-order"].isEnabled)
@@ -454,7 +452,7 @@ final class WitlyPopularUITests: XCTestCase {
         // The sheet takes no tap for 0.7 seconds once it opens.
         Thread.sleep(forTimeInterval: 0.8)
         
-        app.buttons["Popular memes and GIFs"].tap()
+        app.buttons["GIFs and memes"].tap()
         let item = app.buttons["Preview On repeat"].firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: 10))
         item.tap()
