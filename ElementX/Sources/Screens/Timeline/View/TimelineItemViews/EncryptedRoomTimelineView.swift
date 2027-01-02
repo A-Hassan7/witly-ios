@@ -38,7 +38,7 @@ struct EncryptedRoomTimelineView: View {
                 WitlyNoticeView(notice: locked)
             } else {
                 Label(timelineItem.body, icon: icon, iconSize: .small, relativeTo: .compound.bodyLG)
-                    .labelStyle(RoomTimelineViewPlaceholderLabelStyle())
+                    .labelStyle(RoomTimelineViewPlaceholderLabelStyle(witlyIsItalic: false)) // WITLY SEAM (locked-messages)
                     .font(.compound.bodyLG)
             }
         }
@@ -46,21 +46,24 @@ struct EncryptedRoomTimelineView: View {
 }
 
 struct RoomTimelineViewPlaceholderLabelStyle: LabelStyle {
+    var witlyIsItalic = true // WITLY SEAM (locked-messages)
+    
     func makeBody(configuration: Configuration) -> some View {
-        PlaceholderLabel(configuration: configuration)
+        PlaceholderLabel(configuration: configuration, witlyIsItalic: witlyIsItalic)
     }
     
     private struct PlaceholderLabel: View {
         @Environment(\.witlyBubble) private var witlyBubble // WITLY SEAM (chat look)
         
         let configuration: LabelStyleConfiguration
+        let witlyIsItalic: Bool
         
         var body: some View {
             HStack(alignment: .top, spacing: 8) {
                 configuration.icon
                     .foregroundColor(witlyBubble?.time ?? .compound.iconSecondary)
                 configuration.title
-                    .font(.compound.bodyLG.italic())
+                    .font(witlyIsItalic ? .compound.bodyLG.italic() : .compound.bodyLG)
                     .foregroundColor(witlyBubble?.time ?? .compound.textSecondary)
             }
             .padding(.horizontal, 4)

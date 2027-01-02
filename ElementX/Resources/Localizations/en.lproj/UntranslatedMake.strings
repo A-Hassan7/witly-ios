@@ -229,6 +229,8 @@
 "screen_witly_making_open_all" = "%1$@, open Your creations";
 /* For VoiceOver. On the screen it is "Nothing was made · Try again". */
 "screen_witly_making_failed_label" = "Nothing was made, try again in Make";
+/* For VoiceOver. An action on the small sign in the title line, after the pill was put away. */
+"screen_witly_making_show_in_full" = "Show in full";
 /* What it cost, such as "Used 1,000 credits". Localazy: change %x$@ -> %x$s */
 "screen_witly_creations_used" = "Used %1$@ credits";
 /* The credits that are left. Localazy: change %x$@ -> %x$s */

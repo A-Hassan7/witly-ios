@@ -65,9 +65,11 @@ final class WitlyStartFreshService {
         case "fresh_auth_required": .failure(.signInAgain)
         case "challenge_required", "challenge_invalid", "invalid_session_claims": .failure(.startOver)
         case "homeserver_unavailable", "reauth_unavailable": .failure(.connection)
-        case "homeserver_not_ready": .failure(.later)
-        case "reset_unavailable": .failure(.unavailable)
-        default: .failure(status >= 500 || status == 429 ? .connection : status == 401 ? .startOver : .unavailable)
+        case "homeserver_not_ready", "reset_unavailable", "reset_unsupported": .failure(.later)
+        case "deletion_pending": .failure(.beingDeleted)
+        case "device_unknown": .failure(.unavailable)
+        // What isn't known here never leads to "Log out".
+        default: .failure(status >= 500 || status == 429 ? .connection : status == 401 ? .startOver : .later)
         }
     }
     
@@ -99,11 +101,18 @@ extension WitlyStartFresh {
               let controller = clientProxy.secureBackupController as? SecureBackupController,
               let savedCode = WitlySavedRecoveryCode(clientProxy: clientProxy) else { return nil }
         self.init(recovery: recovery, controller: controller,
-                  actions: .init(signOut: { try await apiClient.signOut(deviceID: $0) },
-                                 requestPass: { await service.requestPass(credential: $0, challenge: $1, deviceID: recovery.deviceID) },
-                                 workingCode: {
-                                     guard case .works(let code) = await savedCode.current() else { return nil }
-                                     return code
-                                 }))
+                  actions: .init(savedCode: savedCode, signOut: { try await apiClient.signOut(deviceID: $0) },
+                                 requestPass: { await service.requestPass(credential: $0, challenge: $1, deviceID: recovery.deviceID) }))
+    }
+}
+
+extension WitlyStartFresh.Actions {
+    /// Looks for the codes on this phone in `savedCode`.
+    init(savedCode: WitlySavedRecoveryCode, signOut: @escaping (_ deviceID: String) async throws -> Void,
+         requestPass: @escaping (WitlyFreshCredential, WitlyDeletionChallenge) async -> Result<WitlyResetPass, WitlyStartFresh.Reason>) {
+        self.init(signOut: signOut, requestPass: requestPass, workingCode: {
+            guard case .works(let code) = await savedCode.current() else { return nil }
+            return code
+        }, codeOnPhone: { await savedCode.copyToConfirm() })
     }
 }
