@@ -6,7 +6,7 @@
 import CoreGraphics
 
 /// Where a held message, its reactions and the card with its actions stand, in the coordinates of the window: always the reactions, the message
-/// and then the card. The message stays where it is, and moves only as far as the others need it to. Nothing uses it yet.
+/// and then the card. The message stays where it is, and moves only as far as the others need it to.
 nonisolated struct WitlyHeldMessagePlace: Equatable {
     /// The sizes of the drawing.
     nonisolated struct Measures: Equatable {

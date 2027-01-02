@@ -518,7 +518,8 @@ Holding a message opens a menu at the bottom: reactions, the message, up to five
 
 **In the chat itself, with `WITLY_HELD_MESSAGE=1` as well** (seam #177, `WitlyHeldMessageLayer`): the message stays where it is over the blurred chat, its reactions above it and a card below, always in this order. `WitlyHeldMessagePlace` moves the message only as far as the others need it to, and cuts a long one at its top. The card (`WitlyHeldMessageCard`) has Suggest and Make as tiles, then Reply, Edit, Copy, Forward, More, and "Delete for everyone" for the user's own. "More" changes the rows in the same card.
 
-- **The menu at the bottom still opens** for the accessibility text sizes, an iPhone on its side, a message that isn't on the screen, and one with something wrong with its encryption (`WitlyHeldMessageRoute`).
+- **The menu at the bottom still opens** for the accessibility text sizes, an iPhone on its side, a message that isn't on the screen, and one with something wrong with its encryption. That is decided once, when the message is held (`WitlyHeldMessageRoute.held`), as all of it can change while a menu is open.
+- **A page that the app opens by itself closes it,** such as a call, which would open behind it (`WitlyOpenedPages`).
 - **What is offered, and until when, is the same in both** (`WitlyMessageMenuPlan`). Beside Edit stand the minutes, or "1 edit left". The sentences about limits and Slack's rules are only in the menu at the bottom.
 - **The message is a picture,** taken of its cell in `WitlyMessageChat.held(_:)` before the keyboard goes. So it doesn't grow while it is pressed. Once it moves, the picture of the chat behind has a hole there, with what is behind the cell (`WitlyMenuPlaces.pictureBehindCell`).
 - **"GIFs & memes" is built but hidden** (`WitlyRedesign.repliesWithPopular`) until one can be sent as a reply. It opens nothing yet: the place for that is `WitlyHeldMessagePresenter.actOnChosen`.

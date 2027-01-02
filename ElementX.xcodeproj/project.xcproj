@@ -3747,6 +3747,7 @@
                     { "path": "WitlyMainButton.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyMenuCard.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyMenuSlide.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyOpenedPages.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyNoticeTaps.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyNumberText.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyPageSignal.swift", "target-membership": [ "ElementX/compile-sources" ] },

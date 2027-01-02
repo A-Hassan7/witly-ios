@@ -77,6 +77,7 @@ struct WitlyHeldMessageLayer: View {
         .environment(\.layoutDirection, .leftToRight)
         .onAppear { isShown = true }
         .accessibilityAction(.escape, onClose)
+        .onChange(of: WitlyOpenedPages.shared.count) { onClose() }
         .presentationBackground(.clear)
         .task {
             guard WitlyMessageMenu.needsEditCount(for: item, actions: actions, on: platform, at: .now), let eventID = item.id.eventID else { return }
