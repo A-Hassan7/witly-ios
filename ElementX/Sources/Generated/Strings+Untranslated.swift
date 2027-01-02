@@ -2638,6 +2638,22 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyPopularPreview(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_preview", String(describing: p1))
     }
+    /// Haha
+    internal static var screenWitlyPopularQuickHaha: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_quick_haha") }
+    /// Hi
+    internal static var screenWitlyPopularQuickHi: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_quick_hi") }
+    /// Love
+    internal static var screenWitlyPopularQuickLove: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_quick_love") }
+    /// No
+    internal static var screenWitlyPopularQuickNo: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_quick_no") }
+    /// Sad
+    internal static var screenWitlyPopularQuickSad: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_quick_sad") }
+    /// Thanks
+    internal static var screenWitlyPopularQuickThanks: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_quick_thanks") }
+    /// Wow
+    internal static var screenWitlyPopularQuickWow: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_quick_wow") }
+    /// Yes
+    internal static var screenWitlyPopularQuickYes: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_quick_yes") }
     /// Report to KLIPY
     internal static var screenWitlyPopularReport: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_report") }
     /// Report this GIF?
