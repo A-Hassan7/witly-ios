@@ -21,9 +21,21 @@ struct SecureBackupScreenViewState: BindableState {
     var witlyLostBackup: WitlyLostBackup? // WITLY SEAM (lost-backup)
     var witlyUnclearCode: WitlyUnclearCode? // WITLY SEAM (new-code): nobody knows which one counts, so none is shown.
     
-    /// WITLY SEAM (new-code): with an incomplete recovery only a code that somebody has helps, so that goes first.
+    /// WITLY SEAM (new-code): with an incomplete recovery only a code that somebody has helps, so that goes first, unless the backup is lost.
+    /// The recovery is unknown after a start without a connection.
     var witlyIsStillChecking: Bool {
-        witlyUnclearCode != nil && [.enabled, .disabled].contains(recoveryState)
+        guard witlyUnclearCode != nil else { return false }
+        return [.enabled, .disabled, .unknown].contains(recoveryState) || (recoveryState == .incomplete && witlyLostBackup != nil)
+    }
+    
+    /// WITLY SEAM (lost-backup): no backup runs, and nobody can say that it is lost. The code from before may start it again all the same.
+    var witlyOffersBothCodes: Bool {
+        recoveryState == .enabled && keyBackupState == .unknown && witlyLostBackup == nil && !witlyIsStillChecking
+    }
+    
+    /// WITLY SEAM (lost-backup): nobody switches off a backup that is lost. It comes back with a code.
+    var witlyShowsBackupSwitch: Bool {
+        recoveryState != .incomplete && witlyLostBackup == nil && !(witlyIsStillChecking && recoveryState == .unknown)
     }
     
     var bindings: SecureBackupScreenViewStateBindings

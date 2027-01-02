@@ -226,6 +226,7 @@ struct WitlyRecoveryCodeRevealRow: View {
     }
     
     private func show() {
+        _ = showing?.take() // After a tap it doesn't show by itself as well.
         request?.cancel()
         request = Task { await authenticateAndReveal() }
     }

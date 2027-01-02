@@ -15,6 +15,8 @@ struct WitlyKnowsEditorScreen: View {
     @State private var isLeaving = false
     @FocusState private var isFocused: Bool
     @Environment(\.witlyShowsNewKnows) private var isNewLook
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     var body: some View {
         ElementNavigationStack {
@@ -27,6 +29,11 @@ struct WitlyKnowsEditorScreen: View {
                     form
                 }
             }
+            .witlyKeepsCursorInSight { editor.text }
+            // The field comes first here. In the new look it is 12 below the message, 6 of them its own.
+            .witlyMakesRoomForConnectionNotice(on: isNewLook ? WitlyKnowsSurface.paper.page : .compound.bgSubtleSecondaryLevel0,
+                                               space: isNewLook && !isLineHigh ? 6 : 0,
+                                               isPaused: isLeaving || lock.isCovered)
             // Each time it is there again, as the cover takes it away.
             .onAppear { isFocused = true }
             // Today's can have the person's name in it.
@@ -54,6 +61,11 @@ struct WitlyKnowsEditorScreen: View {
                 isFocused = false
             }
         }
+    }
+    
+    /// On an iPhone on its side a line of very large text needs all that is left above the keyboard.
+    private var isLineHigh: Bool {
+        verticalSizeClass == .compact && dynamicTypeSize.isAccessibilitySize
     }
     
     private var leavingQuestion: WitlyQuestion {

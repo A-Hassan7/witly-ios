@@ -102,7 +102,8 @@ final class WitlyBackupUITests: XCTestCase {
             XCTAssertTrue(field.waitForNonExistence(timeout: 10))
             XCTAssertTrue(app.switches.firstMatch.waitForExistence(timeout: 10), "The backup runs, as its switch says")
             attach(app, "backup-again-\(look)")
-            XCTAssertFalse(text(containing: "Your messages aren’t being backed up", in: app).exists)
+            // Also in Chats, which lies behind the page.
+            XCTAssertTrue(text(containing: "Your messages aren’t being backed up", in: app).waitForNonExistence(timeout: 5))
         }
     }
     
@@ -266,6 +267,38 @@ final class WitlyBackupUITests: XCTestCase {
             for other in ["Code saved", "Show my code", "Show Witly recovery code"] {
                 XCTAssertFalse(text(containing: other, in: app).exists, other)
             }
+        }
+    }
+    
+    /// After a start without a connection there is only the text, and with a lost backup both codes.
+    func testWhileItIsUnclearThePageSaysSoOfflineAndWithoutABackupToo() {
+        for look in Look.allCases {
+            for (code, hasButtons) in [("offline", false), ("backupGone", true)] {
+                let app = launch("recoveryUnclear", look, ["WITLY_CODE": code])
+                XCTAssertTrue(text(containing: "We’re still checking your new code", in: app).waitForExistence(timeout: 20))
+                Thread.sleep(forTimeInterval: 2)
+                attach(app, "recovery-unclear-\(code)-\(look)")
+                XCTAssertTrue(text(containing: "Keep the one you have, and try again in a moment.", in: app).exists)
+                XCTAssertFalse(text(containing: "Your messages aren’t being backed up", in: app).exists)
+                XCTAssertEqual(app.buttons["Get a new code"].exists, hasButtons)
+                XCTAssertEqual(app.buttons["Enter recovery code"].exists, hasButtons)
+                XCTAssertEqual(app.switches.count, 0)
+                XCTAssertEqual(app.activityIndicators.count, 0)
+            }
+        }
+    }
+    
+    func testWithoutABackupAndWithoutAnAnswerThePageOffersBothCodes() {
+        for look in Look.allCases {
+            let app = launch("recoveryBackupGone", look, ["WITLY_CODE": "unknown"])
+            let newCode = app.buttons["Get a new code"].firstMatch
+            let enter = app.buttons["Enter recovery code"].firstMatch
+            XCTAssertTrue(enter.waitForExistence(timeout: 20))
+            Thread.sleep(forTimeInterval: 2)
+            attach(app, "recovery-no-backup-unknown-\(look)")
+            XCTAssertTrue(newCode.isHittable && enter.isHittable)
+            XCTAssertGreaterThan(enter.frame.minY - newCode.frame.minY, 0.5)
+            XCTAssertFalse(text(containing: "Code saved", in: app).exists)
         }
     }
     

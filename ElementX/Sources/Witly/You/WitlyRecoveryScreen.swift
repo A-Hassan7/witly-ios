@@ -66,6 +66,10 @@ struct WitlyRecoverySummary: Equatable {
             title = isNotConfirmed ? UntranslatedL10n.screenWitlySettingsCodeNotConfirmed : UntranslatedL10n.screenWitlySettingsNeedsEnterCode
             message = isNotConfirmed ? UntranslatedL10n.screenWitlySecurityNotConfirmedEnter : UntranslatedL10n.screenWitlySettingsNeedsEnterCodeNote
             action = UntranslatedL10n.screenWitlySecurityHaveCode
+        case .unknown where unclearCode != nil:
+            // After a start without a connection. A code can't be made then, so there is no button.
+            title = UntranslatedL10n.screenWitlyNewCodeUnclearTitle
+            message = unclearCode?.stillCheckingMessage ?? ""
         case .unknown, .settingUp:
             return nil
         }
@@ -119,15 +123,19 @@ struct WitlyRecoveryScreen: View {
     var body: some View {
         WitlyPage(title: WitlySetting.recovery.title) {
             if let lostBackup, !isStillChecking {
-                hero(lostBackup)
+                hero(lostBackup, title: lostBackup.title, message: lostBackup.message)
+            } else if let lostBackup, let unclearCode = context.viewState.witlyUnclearCode, state == .incomplete {
+                hero(lostBackup, title: UntranslatedL10n.screenWitlyNewCodeUnclearTitle, message: unclearCode.stillCheckingMessage)
             } else if state == .incomplete || context.viewState.keyBackupState != .unknown || isStillChecking { // There is no code without a backup.
                 recovery
-            } else if state == .enabled {
-                // No backup runs, and nobody can tell why. Only a new code makes one that it opens, so nothing says that the code is saved.
-                WitlyBoardGroup { newCode }
+            } else if context.viewState.witlyOffersBothCodes {
+                // Nobody can tell why no backup runs, so nothing says that the code is saved.
+                WitlyBoardGroup {
+                    newCode
+                    enterCode
+                }
             }
-            // Nobody switches off a backup that is lost. It comes back with the new one.
-            if state != .incomplete, lostBackup == nil {
+            if context.viewState.witlyShowsBackupSwitch {
                 backup
             }
         }
@@ -190,6 +198,14 @@ struct WitlyRecoveryScreen: View {
         .accessibilityIdentifier(A11yIdentifiers.secureBackupScreen.recoveryKey)
     }
     
+    private var enterCode: some View {
+        let button = WitlyLostBackup.Button.enterCode
+        return WitlyBoardRow(icon: .compound(button.icon), title: button.title, leads: false) {
+            context.send(viewAction: button.viewAction)
+        }
+        .accessibilityIdentifier(button.accessibilityIdentifier)
+    }
+    
     private func hero(_ summary: WitlyRecoverySummary) -> some View {
         WitlyPageHero(title: summary.title ?? UntranslatedL10n.screenWitlySecurityCodeSaved, message: summary.message, hidesTitle: summary.title == nil) {
             WitlyRecoverySeal()
@@ -203,8 +219,8 @@ struct WitlyRecoveryScreen: View {
         }
     }
     
-    private func hero(_ lostBackup: WitlyLostBackup) -> some View {
-        WitlyPageHero(title: lostBackup.title, message: lostBackup.message) {
+    private func hero(_ lostBackup: WitlyLostBackup, title: String, message: String) -> some View {
+        WitlyPageHero(title: title, message: message) {
             WitlyRecoverySeal()
         } action: {
             VStack(spacing: WitlyTokens.Space.insideRowVertical) {
@@ -238,13 +254,12 @@ struct WitlyRecoveryScreen: View {
     }
 }
 
-/// The same on today's page of Element.
-struct WitlyLostBackupSection: View {
+/// The buttons of a lost backup on today's page of Element.
+struct WitlyLostBackupButtons: View {
     let lostBackup: WitlyLostBackup
     let onTap: (WitlyLostBackup.Button) -> Void
     
     var body: some View {
-        WitlyRecoveryNote(title: lostBackup.title, message: lostBackup.message)
         Section {
             ForEach(lostBackup.buttons, id: \.self) { button in
                 ListRow(label: .action(title: button.title, icon: button.icon), kind: .button { onTap(button) })

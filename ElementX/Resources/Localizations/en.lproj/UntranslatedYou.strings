@@ -180,6 +180,17 @@
 "screen_witly_devices_active_on" = "Last active %1$@";
 "screen_witly_devices_signed_in" = "Signed in";
 "screen_witly_devices_sign_out" = "Sign out";
+"screen_witly_devices_not_confirmed" = "Not confirmed";
+"screen_witly_devices_not_confirmed_iphone" = "It’s signed in to your account, but nobody has confirmed that it’s yours. If it is, open Witly on it and confirm it there, with this iPhone at hand. If it isn’t, sign it out now: it can see new messages and send as you.";
+"screen_witly_devices_not_confirmed_ipad" = "It’s signed in to your account, but nobody has confirmed that it’s yours. If it is, open Witly on it and confirm it there, with this iPad at hand. If it isn’t, sign it out now: it can see new messages and send as you.";
+/* Once for the page, when the device in the hand isn't confirmed itself. */
+"screen_witly_devices_this_not_confirmed_iphone" = "This iPhone isn’t confirmed yet, so Witly can’t tell whether your other devices are. If you don’t know one of them, sign it out now.";
+"screen_witly_devices_this_not_confirmed_ipad" = "This iPad isn’t confirmed yet, so Witly can’t tell whether your other devices are. If you don’t know one of them, sign it out now.";
+/* In the same place, while the homeserver hasn't said which ones are confirmed. */
+"screen_witly_devices_checking_confirmed" = "Checking which devices are confirmed…";
+"screen_witly_devices_cannot_check_confirmed" = "Witly can’t check right now which devices are confirmed.";
+/* Two devices with the same name and the same line: "Last active today at 14:32". */
+"screen_witly_devices_active_at" = "%1$@ at %2$@";
 "screen_witly_devices_sign_out_others" = "Sign out all other devices";
 "screen_witly_devices_ai_footer" = "Witly’s AI also has secure access to your chats, so it can suggest replies and answer questions.";
 "screen_witly_devices_confirm_title" = "Sign out %1$@?";
@@ -377,8 +388,10 @@
 "screen_witly_platforms_remove_question" = "Remove %1$@?";
 /* The button below that question. Localazy: change %1$@ -> %1$s */
 "screen_witly_platforms_remove_confirm" = "Remove %1$@";
-/* Localazy: change %1$@ -> %1$s */
-"screen_witly_platforms_remove_foot" = "Older chats may disappear from Witly. Your %1$@ account stays as it is.";
+/* What that question says. %1$@ is the app each time. Localazy: change %1$@ -> %1$s */
+"screen_witly_platforms_remove_message" = "All your %1$@ chats and their messages are deleted from Witly, on all your devices. Your %1$@ account, your chats there and your other apps stay as they are. If you connect %1$@ again, its chats come back as new ones, and older messages may be missing.";
+/* Under "Remove from Witly". Localazy: change %1$@ -> %1$s */
+"screen_witly_platforms_remove_foot" = "Deletes its chats from Witly. Your %1$@ account and your chats there stay as they are.";
 "screen_witly_settings_lock_title" = "Witly is locked";
 "screen_witly_settings_lock_message" = "You’ll be asked each time you return. Three wrong PINs log you out.";
 "screen_witly_settings_lock_change" = "Change PIN";

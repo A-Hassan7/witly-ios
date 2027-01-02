@@ -14,6 +14,7 @@ struct UserIndicatorPresenter: View {
     var body: some View {
         indicatorViewFor(indicator: userIndicatorController.activeIndicator)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .witlyForgetsConnectionNotice(unless: userIndicatorController.activeIndicator) // WITLY SEAM (chat-signal)
             .animation(.elementDefault, value: userIndicatorController.activeIndicator)
             .witlyTakesTapsAfterNotice(userIndicatorController.activeIndicator?.witlyUndo?.buttonID) // WITLY SEAM (real block)
             .onAppear { _ = WitlyFoot.shared } // WITLY SEAM (real block): it has to hear of the keyboard before a notice shows.

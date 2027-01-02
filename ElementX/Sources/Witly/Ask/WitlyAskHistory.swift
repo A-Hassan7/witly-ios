@@ -59,7 +59,7 @@ nonisolated struct WitlyAskSavedEntry: Equatable, Sendable, Codable {
 /// What the server has of one conversation.
 nonisolated struct WitlyAskSavedConversation: Equatable, Sendable {
     var entries: [WitlyAskSavedEntry]
-    /// The user switched Witly off in a chat that it used. It can be read, but no question is answered in it any more, also
+    /// The user switched Witly off in a chat that it used or may have used. It can be read, but no question is answered in it any more, also
     /// when Witly is on again in that chat.
     var isEnded = false
 }

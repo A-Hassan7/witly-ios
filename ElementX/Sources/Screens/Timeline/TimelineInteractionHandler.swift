@@ -62,8 +62,16 @@ class TimelineInteractionHandler {
     private var voiceMessageRecorderObserver: AnyCancellable? {
         didSet {
             appMediator.setIdleTimerDisabled(voiceMessageRecorderObserver != nil)
+            // WITLY SEAM (voice taps)
+            if voiceMessageRecorderObserver == nil {
+                witlyIsStartingToRecord = false
+            }
         }
     }
+    
+    // WITLY SEAM (voice taps)
+    /// From the tap on the microphone until the recording shows, has failed or was cancelled. The microphone is still there then.
+    private var witlyIsStartingToRecord = false
     
     private var resumeVoiceMessagePlaybackAfterScrubbing = false
     
@@ -351,6 +359,7 @@ class TimelineInteractionHandler {
     
     private func handleVoiceMessageRecorderAction(_ action: VoiceMessageRecorderAction) {
         MXLog.debug("handling voice recorder action: \(action) - (audio)")
+        witlyIsStartingToRecord = false // WITLY SEAM (voice taps)
         switch action {
         case .didStartRecording(let audioRecorder):
             let audioRecordState = AudioRecorderState()
@@ -372,6 +381,10 @@ class TimelineInteractionHandler {
     }
     
     func startRecordingVoiceMessage() async {
+        // WITLY SEAM (voice taps)
+        guard !witlyIsStartingToRecord else { return }
+        witlyIsStartingToRecord = true
+        
         voiceMessageRecorderObserver = voiceMessageRecorder.actions
             .receive(on: DispatchQueue.main)
             .sink { [weak self] action in

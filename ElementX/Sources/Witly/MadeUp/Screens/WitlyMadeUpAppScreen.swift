@@ -36,6 +36,11 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
         .enabled
     }
     
+    /// What Chats and You hear of it. It stays as it is, unless a screen changes it.
+    func securityState(of clientProxy: ClientProxyMock) -> CurrentValuePublisher<SessionSecurityState, Never> {
+        .init(SessionSecurityState(verificationState: .verified, recoveryState: recoveryState))
+    }
+    
     /// The words that "Ask Witly instead" takes from the search in `route`, and what Ask Witly had in its field before.
     var askedInstead: (words: String, draft: String)? {
         nil
@@ -92,7 +97,7 @@ class WitlyMadeUpAppScreen: WitlyMadeUpScreen {
         WitlyAppHooks.install(into: appHooks)
         let userSession = UserSessionMock(.init(clientProxy: clientProxy, userSettings: appSettings.userSettings(for: WitlyMadeUp.me.id),
                                                 userHooks: appHooks.userSessionHook.makeUserHooks(for: clientProxy)))
-        userSession.sessionSecurityStatePublisher = .init(SessionSecurityState(verificationState: .verified, recoveryState: recoveryState))
+        userSession.sessionSecurityStatePublisher = securityState(of: clientProxy)
         userSession.userSettings.account.hasRunIdentityConfirmationOnboarding = true
         let flowParameters = CommonFlowParameters(userSession: userSession,
                                                   availableSessionsPublisher: .init([.init(userSession: userSession)]),

@@ -96,6 +96,8 @@ final class WitlyUnfinishedSetupTests {
         let steps = Steps(keychain: keychain)
         try await start(steps: steps)
         try await wait { !steps.restoring.isEmpty }
+        // It doesn't wait for the session.
+        try await wait { SetupURLProtocol.appQuestions.withLock { $0 } == ["/bridges"] }
         steps.finishRestoring()
         
         if connectedApp == nil {
@@ -105,6 +107,22 @@ final class WitlyUnfinishedSetupTests {
             try await wait { steps.signedIn == ["@a:example.com"] }
         }
         #expect(SetupURLProtocol.appQuestions.withLock { $0 } == ["/bridges"])
+    }
+    
+    @Test("An early answer that is too old is asked for again")
+    func oldAnswerAboutTheApps() async throws {
+        SetupURLProtocol.connectedApp.withLock { $0 = nil }
+        unfinishedSetup.begin(userID: WitlyMadeUp.account.userId)
+        let steps = Steps(keychain: keychain)
+        try await start(steps: steps, appsAnswerLifetime: .zero)
+        try await wait { SetupURLProtocol.appQuestions.withLock { $0.count } == 1 }
+        try await wait { !steps.restoring.isEmpty }
+        // Meanwhile another phone connects one.
+        SetupURLProtocol.connectedApp.withLock { $0 = "instagram" }
+        steps.finishRestoring()
+        
+        try await wait { steps.signedIn == ["@a:example.com"] }
+        #expect(SetupURLProtocol.appQuestions.withLock { $0.count } == 2)
     }
     
     @Test("After Back during the last question no other page comes")
@@ -279,7 +297,7 @@ final class WitlyUnfinishedSetupTests {
         }
     }
     
-    private func start(steps: Steps? = nil) async throws {
+    private func start(steps: Steps? = nil, appsAnswerLifetime: Duration = .seconds(30)) async throws {
         let userSessionManager = UserSessionManagerMock(.init())
         userSessionManager.clientSessionDelegate = keychain
         let configuration = URLSessionConfiguration.ephemeral
@@ -295,6 +313,7 @@ final class WitlyUnfinishedSetupTests {
                                                                     witlySession: session,
                                                                     urlSession: urlSession,
                                                                     unfinishedSetup: unfinishedSetup,
+                                                                    appsAnswerLifetime: appsAnswerLifetime,
                                                                     setupSteps: steps?.setupSteps))
         flow.delegate = steps
         self.flow = flow

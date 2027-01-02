@@ -31,6 +31,18 @@ struct WitlyYouSafetyPagesTests {
         #expect(summary(.needsAttention, canRetry: true).note == "Setup didn’t finish")
     }
     
+    /// All chats of the app are deleted, so nothing may say that some only might be.
+    @Test(arguments: [WitlyPlatform.whatsapp, .instagram, .slack])
+    func removingAnAppSaysThatItsChatsAreDeleted(platform: WitlyPlatform) {
+        let name = platform.name
+        #expect(UntranslatedL10n.screenWitlyPlatformsRemoveFoot(name)
+            == "Deletes its chats from Witly. Your \(name) account and your chats there stay as they are.")
+        #expect(UntranslatedL10n.screenWitlyPlatformsRemoveMessage(name)
+            == "All your \(name) chats and their messages are deleted from Witly, on all your devices. "
+            + "Your \(name) account, your chats there and your other apps stay as they are. "
+            + "If you connect \(name) again, its chats come back as new ones, and older messages may be missing.")
+    }
+    
     @Test
     func nothingIsOfferedThatCanNotBeDone() {
         // Slack never gets "Try again" after a failed setup.
@@ -225,6 +237,65 @@ struct WitlyYouSafetyPagesTests {
         controller.witlyIsBackupSwitchedOff = gone.isSwitchedOff
         controller.witlyUnclearCode = gone.unclear
         #expect(WitlyLostBackup(controller, isCodeCertain: gone.isCertain, isGoneFromServer: gone.isGoneFromServer) == gone.says)
+    }
+    
+    private func makeRecoveryPage(_ controller: SecureBackupControllerMock) -> SecureBackupScreenViewModel {
+        .init(secureBackupController: controller, userIndicatorController: UserIndicatorControllerMock(),
+              chatBackupDetailsURL: AppSettings.volatile().chatBackupDetailsURL)
+    }
+    
+    @Test("With a recovery in order, no backup and nobody who can say that it is lost the page offers both codes", arguments: [nil, false] as [Bool?])
+    func noBackupAndNobodyKnowsWhy(isLost: Bool?) async throws {
+        let page = makeRecoveryPage(.init(.init(recoveryState: .enabled, keyBackupState: .unknown, witlyIsBackupLost: isLost)))
+        try await waitUntil { page.context.viewState.recoveryState == .enabled }
+        #expect(page.context.viewState.witlyLostBackup == nil)
+        #expect(page.context.viewState.witlyOffersBothCodes)
+        #expect(WitlyLostBackup.unsure.buttons == [.newCode, .enterCode])
+        
+        var entersCode = false
+        let cancellable = page.actions.sink {
+            if case .witlyEnterRecoveryKey = $0 {
+                entersCode = true
+            }
+        }
+        defer { cancellable.cancel() }
+        page.context.send(viewAction: .recoveryKey)
+        #expect(page.context.alertInfo != nil && !entersCode, "A new code still asks first.")
+        page.context.alertInfo = nil
+        page.context.send(viewAction: WitlyLostBackup.Button.enterCode.viewAction)
+        #expect(entersCode && page.context.alertInfo == nil)
+        
+        let running = makeRecoveryPage(.init(.init(recoveryState: .enabled, keyBackupState: .enabled, witlyIsBackupLost: isLost)))
+        try await waitUntil { running.context.viewState.recoveryState == .enabled && running.context.viewState.keyBackupState == .enabled }
+        #expect(!running.context.viewState.witlyOffersBothCodes)
+    }
+    
+    @Test("After a start without a connection the page says that it is still checking a new code, and has no button",
+          arguments: [WitlyUnclearCode.replacesOld, .first])
+    func stillCheckingAfterAStartOffline(code: WitlyUnclearCode) async throws {
+        let controller = SecureBackupControllerMock(.init(recoveryState: .unknown, keyBackupState: .unknown))
+        controller.witlyUnclearCode = code
+        let page = makeRecoveryPage(controller)
+        try await waitUntil { page.context.viewState.witlyUnclearCode == code }
+        #expect(page.context.viewState.witlyIsStillChecking)
+        #expect(!page.context.viewState.witlyOffersBothCodes && !page.context.viewState.witlyShowsBackupSwitch)
+        
+        let summary = try #require(WitlyRecoverySummary(state: .unknown, saveState: .settled, savedCopy: .unknown, unclearCode: code))
+        #expect(summary.title == "We’re still checking your new code")
+        #expect(summary.message == code.stillCheckingMessage)
+        #expect(summary.action == nil && !summary.hasCode && !summary.canShowCode && !summary.asksToKeep)
+        #expect(WitlyRecoverySummary(state: .unknown, saveState: .settled, savedCopy: .unknown) == nil, "Without a new code there is nothing to say yet.")
+    }
+    
+    @Test("With a lost backup and an incomplete recovery the page says that it is still checking too, and keeps both buttons", arguments: [true, false])
+    func stillCheckingWithALostBackup(isLost: Bool) async throws {
+        let controller = SecureBackupControllerMock(.init(recoveryState: .incomplete, keyBackupState: .unknown, witlyIsBackupLost: isLost))
+        controller.witlyUnclearCode = .replacesOld
+        let page = makeRecoveryPage(controller)
+        try await waitUntil { page.context.viewState.witlyUnclearCode == .replacesOld && page.context.viewState.recoveryState == .incomplete }
+        // Otherwise the code that somebody has goes first.
+        #expect(page.context.viewState.witlyIsStillChecking == isLost)
+        #expect(page.context.viewState.witlyLostBackup?.buttons == (isLost ? [.newCode, .enterCode] : nil))
     }
     
     @Test("Without a code the page offers one once the server has said that it has no backup")

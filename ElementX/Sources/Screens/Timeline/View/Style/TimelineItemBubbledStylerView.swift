@@ -188,6 +188,7 @@ struct TimelineItemBubbledStylerView<Content: View>: View {
                         context.send(viewAction: .displayTimelineItemMenu(itemID: timelineItem.id))
                     }
                 }
+                .witlyTakesVoiceOverCursor(timelineItem.id.eventID) // WITLY SEAM (stays there)
             
             // Do not display reactions in the pinned events timeline
             if context.viewState.timelineKind != .pinned,

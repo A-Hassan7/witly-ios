@@ -21,20 +21,27 @@ struct SecureBackupScreen: View {
             let isStillChecking = context.viewState.witlyIsStillChecking // WITLY SEAM (new-code)
             if isStillChecking, let unclearCode = context.viewState.witlyUnclearCode {
                 WitlyRecoveryNote(title: UntranslatedL10n.screenWitlyNewCodeUnclearTitle, message: unclearCode.stillCheckingMessage)
-                recoveryKeySection
+                if [.enabled, .disabled].contains(context.viewState.recoveryState) {
+                    recoveryKeySection
+                }
             }
-            if !isStillChecking, let lostBackup = context.viewState.witlyLostBackup {
-                WitlyLostBackupSection(lostBackup: lostBackup) { context.send(viewAction: $0.viewAction) }
+            if let lostBackup = context.viewState.witlyLostBackup, !isStillChecking || context.viewState.recoveryState == .incomplete {
+                if !isStillChecking {
+                    WitlyRecoveryNote(title: lostBackup.title, message: lostBackup.message)
+                }
+                WitlyLostBackupButtons(lostBackup: lostBackup) { context.send(viewAction: $0.viewAction) }
             } else if context.viewState.recoveryState == .incomplete {
                 // Show recovery options for confirming the recovery key and
                 // getting access to secrets and implicitly the key backup
                 recoveryKeySection
-            } else if context.viewState.witlyLostBackup == nil { // WITLY SEAM (lost-backup): nobody switches off one that is lost.
+            } else if context.viewState.witlyShowsBackupSwitch { // WITLY SEAM (lost-backup)
                 keyBackupSection
                 
                 // Don't show recovery options until key backup is enabled
                 if context.viewState.keyBackupState != .unknown, !isStillChecking {
                     recoveryKeySection
+                } else if context.viewState.witlyOffersBothCodes { // WITLY SEAM (lost-backup)
+                    WitlyLostBackupButtons(lostBackup: .unsure) { context.send(viewAction: $0.viewAction) }
                 }
             }
         }

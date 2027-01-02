@@ -68,7 +68,7 @@ struct WitlyDevicesTests {
     
     @Test
     func loadingShowsTheDevices() async {
-        let viewModel = WitlyDevicesViewModel(service: FakeDevicesService(lists: [.success([thisPhone, otherPhone])]))
+        let viewModel = WitlyDevicesViewModel(ownDeviceID: thisPhone.id, service: FakeDevicesService(lists: [.success([thisPhone, otherPhone])]))
         #expect(viewModel.context.viewState.list == .loading)
         
         await viewModel.load()
@@ -78,8 +78,8 @@ struct WitlyDevicesTests {
     
     @Test
     func aFailedFirstLoadSaysWhetherThePhoneIsOffline() async {
-        let offline = WitlyDevicesViewModel(service: FakeDevicesService(lists: [.failure(URLError(.notConnectedToInternet))]))
-        let broken = WitlyDevicesViewModel(service: FakeDevicesService(lists: [.failure(apiError(500))]))
+        let offline = WitlyDevicesViewModel(ownDeviceID: thisPhone.id, service: FakeDevicesService(lists: [.failure(URLError(.notConnectedToInternet))]))
+        let broken = WitlyDevicesViewModel(ownDeviceID: thisPhone.id, service: FakeDevicesService(lists: [.failure(apiError(500))]))
         
         await offline.load()
         await broken.load()
@@ -90,8 +90,8 @@ struct WitlyDevicesTests {
     
     @Test
     func aFailedRefreshKeepsTheList() async {
-        let viewModel = WitlyDevicesViewModel(service: FakeDevicesService(lists: [.success([thisPhone]),
-                                                                                  .failure(URLError(.notConnectedToInternet))]))
+        let viewModel = WitlyDevicesViewModel(ownDeviceID: thisPhone.id, service: FakeDevicesService(lists: [.success([thisPhone]),
+                                                                                                             .failure(URLError(.notConnectedToInternet))]))
         await viewModel.load()
         await viewModel.load()
         
@@ -101,7 +101,7 @@ struct WitlyDevicesTests {
     
     @Test(arguments: ["sign_in_required", "device_signed_out"])
     func beingSignedOutElsewhereGoesToSignIn(code: String) async {
-        let viewModel = WitlyDevicesViewModel(service: FakeDevicesService(lists: [.failure(apiError(403, code))]))
+        let viewModel = WitlyDevicesViewModel(ownDeviceID: thisPhone.id, service: FakeDevicesService(lists: [.failure(apiError(403, code))]))
         var actions: [WitlyDevicesViewModelAction] = []
         let cancellable = viewModel.actionsPublisher.sink { actions.append($0) }
         
@@ -111,12 +111,307 @@ struct WitlyDevicesTests {
         cancellable.cancel()
     }
     
+    // MARK: - Not confirmed
+    
+    private func marked(_ viewModel: WitlyDevicesViewModel, _ device: WitlyDevice) -> Bool {
+        viewModel.context.viewState.notConfirmedText(for: device) != nil
+    }
+    
+    @Test
+    func theMarkComesWithANewPhoneAndGoesOnceItIsConfirmed() async {
+        let service = FakeDevicesService(lists: [.success([thisPhone]), .success([thisPhone, otherPhone])])
+        var confirmed = WitlyConfirmedDevices.known([thisPhone.id])
+        let viewModel = WitlyDevicesViewModel(ownDeviceID: thisPhone.id, service: service) { confirmed }
+        await viewModel.load()
+        #expect(viewModel.context.viewState.list == .loaded([thisPhone]))
+        
+        // The phone signs in while the page is open. It has no keys yet, so the homeserver doesn't name it.
+        await viewModel.refresh()
+        #expect(viewModel.context.viewState.list == .loaded([thisPhone, otherPhone]))
+        #expect(viewModel.context.viewState.notConfirmedText(for: otherPhone, isPhone: true) == UntranslatedL10n.screenWitlyDevicesNotConfirmedIphone)
+        #expect(viewModel.context.viewState.notConfirmedText(for: otherPhone, isPhone: false) == UntranslatedL10n.screenWitlyDevicesNotConfirmedIpad)
+        #expect(!marked(viewModel, thisPhone))
+        
+        confirmed = .known([thisPhone.id, otherPhone.id])
+        await viewModel.refresh()
+        #expect(!marked(viewModel, otherPhone))
+    }
+    
+    /// It would look as if somebody had just confirmed it.
+    @Test
+    func aFailedLookKeepsTheMark() async {
+        var answers: [WitlyConfirmedDevices] = [.known([thisPhone.id]), .noAnswer, .unclear]
+        let viewModel = WitlyDevicesViewModel(ownDeviceID: thisPhone.id, service: FakeDevicesService(lists: [.success([thisPhone, otherPhone])])) { answers.removeFirst() }
+        await viewModel.load()
+        #expect(marked(viewModel, otherPhone))
+        await viewModel.refresh()
+        #expect(marked(viewModel, otherPhone))
+        // Another identity by now, so what was known is over.
+        await viewModel.refresh()
+        #expect(!marked(viewModel, otherPhone))
+        #expect(viewModel.context.viewState.textAboveOthers() == nil)
+    }
+    
+    @Test
+    func aPhoneThatIsNotConfirmedItselfMarksNoOther() async {
+        let viewModel = WitlyDevicesViewModel(ownDeviceID: thisPhone.id, service: FakeDevicesService(lists: [.success([thisPhone, otherPhone]), .success([thisPhone])])) { .notThisOne }
+        await viewModel.load()
+        #expect(!marked(viewModel, otherPhone))
+        #expect(!marked(viewModel, thisPhone))
+        #expect(viewModel.context.viewState.textAboveOthers(isPhone: true) == UntranslatedL10n.screenWitlyDevicesThisNotConfirmedIphone)
+        #expect(viewModel.context.viewState.textAboveOthers(isPhone: false) == UntranslatedL10n.screenWitlyDevicesThisNotConfirmedIpad)
+        // There is nothing to say without another device.
+        await viewModel.refresh()
+        #expect(viewModel.context.viewState.textAboveOthers() == nil)
+    }
+    
+    @Test
+    func theListWaitsForItsMarksButNotForLong() async throws {
+        let (answers, sender) = AsyncStream<WitlyConfirmedDevices>.makeStream()
+        func viewModel(patience: Duration) -> WitlyDevicesViewModel {
+            .init(ownDeviceID: thisPhone.id, service: FakeDevicesService(lists: [.success([thisPhone, otherPhone])]),
+                  confirmedDevices: {
+                      for await answer in answers {
+                          return answer
+                      }
+                      return .noAnswer
+                  }, checkDelay: patience)
+        }
+        let patient = viewModel(patience: .seconds(60))
+        let load = Task { await patient.load() }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(patient.context.viewState.list == .loading)
+        sender.yield(.known([thisPhone.id]))
+        await load.value
+        #expect(marked(patient, otherPhone))
+        #expect(patient.context.viewState.list == .loaded([thisPhone, otherPhone]))
+        
+        let impatient = viewModel(patience: .milliseconds(10))
+        let secondLoad = Task { await impatient.load() }
+        for _ in 0..<200 where impatient.context.viewState.list == .loading {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(impatient.context.viewState.list == .loaded([thisPhone, otherPhone]))
+        #expect(!marked(impatient, otherPhone))
+        sender.yield(.known([thisPhone.id]))
+        await secondLoad.value
+        #expect(marked(impatient, otherPhone))
+    }
+    
+    /// Our server sorts by the last activity. A row that moves could take the tap that was meant for another.
+    @Test
+    func theRowsKeepTheirOrderWhileThePageIsOpen() async {
+        let tablet = WitlyDevice(id: "inst-tablet", name: "iPad Air", lastActiveAt: nil, isThisDevice: false)
+        let newPhone = WitlyDevice(id: "inst-new", name: "iPhone 17", lastActiveAt: nil, isThisDevice: false)
+        let viewModel = WitlyDevicesViewModel(ownDeviceID: thisPhone.id, service: FakeDevicesService(lists: [.success([thisPhone, otherPhone, tablet]),
+                                                                                                             .success([thisPhone, newPhone, tablet, otherPhone]),
+                                                                                                             .success([thisPhone, newPhone, tablet])]))
+        await viewModel.load()
+        await viewModel.refresh()
+        #expect(viewModel.context.viewState.list == .loaded([thisPhone, otherPhone, tablet, newPhone]))
+        await viewModel.load()
+        #expect(viewModel.context.viewState.list == .loaded([thisPhone, tablet, newPhone]))
+    }
+    
+    @Test
+    func theQuestionSaysWhichDeviceItIs() {
+        let phone = WitlyDevice(id: "inst-a", name: "iPhone 17", lastActiveAt: .now, isThisDevice: false)
+        var state = WitlyDevicesViewState(list: .loaded([thisPhone, phone]))
+        #expect(state.signOutFacts(for: .one(phone)) == ["Last active today"])
+        #expect(state.signOutFacts(for: .allOthers).isEmpty)
+        state.confirmedDevices = [thisPhone.id]
+        #expect(state.signOutFacts(for: .one(phone)) == ["Not confirmed", "Last active today"])
+        #expect(WitlyBoardModel.joined(state.signOutFacts(for: .one(phone))) == "Not confirmed · Last active today")
+    }
+    
+    @Test
+    func twoThatLookTheSameShowTheTimeToo() throws {
+        let noon = try #require(Calendar.current.date(from: DateComponents(year: 2026, month: 3, day: 2, hour: 12)))
+        func phone(_ id: String, name: String = "iPhone 17", _ date: Date?) -> WitlyDevice {
+            .init(id: id, name: name, lastActiveAt: date, isThisDevice: false)
+        }
+        let (first, second) = (phone("a", noon), phone("b", noon.addingTimeInterval(-7200)))
+        var state = WitlyDevicesViewState(list: .loaded([thisPhone, first, second]))
+        #expect(state.activity(of: first) == WitlyDeviceActivity.label(first.activity, at: noon))
+        #expect(state.activity(of: first) != state.activity(of: second))
+        #expect(state.signOutFacts(for: .one(second)) == [state.activity(of: second)])
+        
+        // The mark tells them apart already.
+        state.confirmedDevices = ["a"]
+        #expect(state.activity(of: first) == first.activity)
+        // So does the name, or another day.
+        state = .init(list: .loaded([thisPhone, first, phone("c", name: "iPhone 16", noon), phone("d", noon.addingTimeInterval(-86400 * 3))]))
+        #expect(state.activity(of: first) == first.activity)
+        // Nobody knows a time.
+        state = .init(list: .loaded([phone("e", nil), phone("f", nil)]))
+        #expect(state.activity(of: phone("e", nil)) == "Signed in")
+    }
+    
+    @Test
+    func theTimeIsThatOfTheDay() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
+        let date = try #require(calendar.date(from: DateComponents(year: 2026, month: 3, day: 2, hour: 14, minute: 32)))
+        #expect(WitlyDeviceActivity.label("Last active today", at: date, calendar: calendar, locale: .init(identifier: "en_GB")) == "Last active today at 14:32")
+    }
+    
+    @Test
+    func voiceOverReadsTheNameTheMarkAndThenTheLine() {
+        let text = otherPhone.spokenText(notConfirmed: "Nobody has confirmed it.", activity: otherPhone.activity)
+        #expect(text == "iPhone 13, Not confirmed. Nobody has confirmed it. Signed in")
+        #expect(otherPhone.spokenText(notConfirmed: nil, activity: otherPhone.activity) == "iPhone 13, Signed in")
+    }
+    
+    @Test
+    func aLookThatNobodyAskedForFailsQuietly() async {
+        let service = FakeDevicesService(lists: [.success([thisPhone]), .failure(URLError(.notConnectedToInternet))])
+        let viewModel = WitlyDevicesViewModel(ownDeviceID: thisPhone.id, service: service)
+        await viewModel.load()
+        await viewModel.refresh()
+        #expect(await service.loadCount == 2)
+        #expect(viewModel.context.viewState.list == .loaded([thisPhone]))
+        #expect(viewModel.context.viewState.notice == nil)
+        
+        // Nor does it change the page under a question.
+        viewModel.context.send(viewAction: .requestSignOut(.one(otherPhone)))
+        await viewModel.refresh()
+        #expect(await service.loadCount == 2)
+    }
+    
+    private func wait(for text: String?, in viewModel: WitlyDevicesViewModel) async throws {
+        for _ in 0..<200 where viewModel.context.viewState.textAboveOthers() != text {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(viewModel.context.viewState.textAboveOthers() == text)
+    }
+    
+    @Test
+    func thePageSaysWhenItCanNotTell() async throws {
+        var answer = WitlyConfirmedDevices.known([thisPhone.id])
+        let service = FakeDevicesService(lists: [.success([thisPhone, otherPhone])])
+        let viewModel = WitlyDevicesViewModel(ownDeviceID: thisPhone.id, service: service, confirmedDevices: { answer },
+                                              checkDelay: .milliseconds(50), checkLimit: .milliseconds(400))
+        await viewModel.load()
+        #expect(viewModel.context.viewState.textAboveOthers() == nil)
+        
+        answer = .noAnswer
+        await viewModel.refresh()
+        #expect(viewModel.context.viewState.textAboveOthers() == nil)
+        try await wait(for: "Checking which devices are confirmed…", in: viewModel)
+        #expect(marked(viewModel, otherPhone))
+        // Looking once more doesn't start over.
+        await viewModel.refresh()
+        try await wait(for: "Witly can’t check right now which devices are confirmed.", in: viewModel)
+        #expect(marked(viewModel, otherPhone))
+        
+        // One that doesn't fit says nothing about the others.
+        answer = .unclear
+        await viewModel.refresh()
+        #expect(!marked(viewModel, otherPhone))
+        #expect(viewModel.context.viewState.textAboveOthers() != nil)
+        
+        answer = .known([thisPhone.id, otherPhone.id])
+        await viewModel.refresh()
+        #expect(viewModel.context.viewState.textAboveOthers() == nil)
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(viewModel.context.viewState.textAboveOthers() == nil)
+    }
+    
+    @Test
+    func onlyOneLineStandsAboveTheOthers() {
+        var state = WitlyDevicesViewState(list: .loaded([thisPhone, otherPhone]), isThisDeviceUnconfirmed: true, check: .failing)
+        #expect(state.textAboveOthers(isPhone: true) == UntranslatedL10n.screenWitlyDevicesThisNotConfirmedIphone)
+        state.isThisDeviceUnconfirmed = false
+        #expect(state.textAboveOthers() == UntranslatedL10n.screenWitlyDevicesCannotCheckConfirmed)
+        state.list = .loaded([thisPhone])
+        #expect(state.textAboveOthers() == nil)
+    }
+    
+    // MARK: - This device
+    
+    /// The app goes by its own device ID.
+    @Test
+    func anotherDeviceIsNeverThisOne() async {
+        let own = WitlyDevice(id: thisPhone.id, name: "iPhone 17", lastActiveAt: .now, isThisDevice: false)
+        let other = WitlyDevice(id: otherPhone.id, name: "iPhone 13", lastActiveAt: .now, isThisDevice: true)
+        let service = FakeDevicesService(lists: [.success([other, own]), .success([own])], signOuts: [.success(())])
+        let viewModel = WitlyDevicesViewModel(ownDeviceID: thisPhone.id, service: service) { .known([thisPhone.id]) }
+        await viewModel.load()
+        
+        guard case .loaded(let devices) = viewModel.context.viewState.list else {
+            Issue.record("It has loaded")
+            return
+        }
+        #expect(devices.filter(\.isThisDevice).map(\.id) == [thisPhone.id])
+        #expect(devices.first { $0.id == otherPhone.id }?.activity == "Last active today")
+        #expect(devices.first { $0.id == otherPhone.id }.map { marked(viewModel, $0) } == true)
+        
+        // What the page lists as others is what is signed out.
+        viewModel.context.send(viewAction: .requestSignOut(.allOthers))
+        await viewModel.signOut()
+        #expect(await service.signedOut == [otherPhone.id])
+        #expect(viewModel.context.pendingSignOut == nil)
+    }
+    
+    @Test
+    func withoutThisPhoneInTheListNothingIsCalledThisDevice() async {
+        let flagged = WitlyDevice(id: otherPhone.id, name: "iPhone 13", lastActiveAt: nil, isThisDevice: true)
+        for own in [thisPhone.id, nil] {
+            let viewModel = WitlyDevicesViewModel(ownDeviceID: own, service: FakeDevicesService(lists: [.success([flagged])]))
+            await viewModel.load()
+            #expect(viewModel.context.viewState.list == .loaded([otherPhone]))
+        }
+    }
+    
+    /// One that fails doesn't keep the rest signed in.
+    @Test
+    func theOthersAreSignedOutThoughOneFails() async {
+        let flagged = WitlyDevice(id: otherPhone.id, name: "iPhone 13", lastActiveAt: nil, isThisDevice: true)
+        let tablet = WitlyDevice(id: "inst-tablet", name: "iPad Air", lastActiveAt: nil, isThisDevice: false)
+        let own = WitlyDevice(id: thisPhone.id, name: "iPhone 17", lastActiveAt: nil, isThisDevice: false)
+        let service = FakeDevicesService(lists: [.success([flagged, tablet, own]), .success([flagged, own])],
+                                         signOuts: [.failure(apiError(404)), .success(())])
+        let viewModel = WitlyDevicesViewModel(ownDeviceID: thisPhone.id, service: service)
+        await viewModel.load()
+        viewModel.context.send(viewAction: .requestSignOut(.allOthers))
+        await viewModel.signOut()
+        #expect(await service.signedOut == [otherPhone.id, tablet.id])
+        #expect(viewModel.context.pendingSignOut == .allOthers)
+        #expect(viewModel.context.viewState.signOutError == UntranslatedL10n.screenWitlyDevicesUnconfirmed)
+        #expect(viewModel.context.viewState.list == .loaded([otherPhone, thisPhone]))
+    }
+    
+    /// Without an answer a new phone would look confirmed.
+    @Test
+    func aNewPhoneHasTheMarkAlsoWithoutAnAnswer() async {
+        var answers: [WitlyConfirmedDevices] = [.known([thisPhone.id]), .noAnswer]
+        let service = FakeDevicesService(lists: [.success([thisPhone]), .success([thisPhone, otherPhone])])
+        let viewModel = WitlyDevicesViewModel(ownDeviceID: thisPhone.id, service: service) { answers.removeFirst() }
+        await viewModel.load()
+        await viewModel.refresh()
+        #expect(marked(viewModel, otherPhone))
+    }
+    
+    @Test
+    func afterASignOutTheHomeserverIsAskedAgain() async {
+        var answers: [WitlyConfirmedDevices] = [.noAnswer, .known([thisPhone.id])]
+        let tablet = WitlyDevice(id: "inst-tablet", name: "iPad Air", lastActiveAt: nil, isThisDevice: false)
+        let service = FakeDevicesService(lists: [.success([thisPhone, otherPhone, tablet]), .success([thisPhone, tablet])], signOuts: [.success(())])
+        let viewModel = WitlyDevicesViewModel(ownDeviceID: thisPhone.id, service: service) { answers.removeFirst() }
+        await viewModel.load()
+        #expect(!marked(viewModel, tablet))
+        viewModel.context.send(viewAction: .requestSignOut(.one(otherPhone)))
+        await viewModel.signOut()
+        #expect(marked(viewModel, tablet))
+        #expect(!viewModel.context.viewState.isSigningOut)
+    }
+    
     // MARK: - Confirmation
     
     @Test
     func nothingIsSignedOutUntilConfirmed() async {
         let service = FakeDevicesService(lists: [.success([thisPhone, otherPhone])])
-        let viewModel = WitlyDevicesViewModel(service: service)
+        let viewModel = WitlyDevicesViewModel(ownDeviceID: thisPhone.id, service: service)
         await viewModel.load()
         
         viewModel.context.send(viewAction: .requestSignOut(.one(otherPhone)))
@@ -132,7 +427,7 @@ struct WitlyDevicesTests {
     func confirmingSignsOutThatDeviceAndReloads() async {
         let service = FakeDevicesService(lists: [.success([thisPhone, otherPhone]), .success([thisPhone])],
                                          signOuts: [.success(())])
-        let viewModel = WitlyDevicesViewModel(service: service)
+        let viewModel = WitlyDevicesViewModel(ownDeviceID: thisPhone.id, service: service)
         await viewModel.load()
         
         viewModel.context.send(viewAction: .requestSignOut(.one(otherPhone)))
@@ -146,7 +441,7 @@ struct WitlyDevicesTests {
     @Test
     func allOtherDevicesUsesItsOwnRequest() async {
         let service = FakeDevicesService(lists: [.success([thisPhone])], signOuts: [.success(())])
-        let viewModel = WitlyDevicesViewModel(service: service)
+        let viewModel = WitlyDevicesViewModel(ownDeviceID: thisPhone.id, service: service)
         
         viewModel.context.send(viewAction: .requestSignOut(.allOthers))
         await viewModel.signOut()
@@ -160,7 +455,7 @@ struct WitlyDevicesTests {
     func anUnconfirmedSignOutStaysOnThePageAndCanBeRetried() async {
         let service = FakeDevicesService(lists: [.success([thisPhone])],
                                          signOuts: [.failure(apiError(502, "sign_out_unconfirmed")), .success(())])
-        let viewModel = WitlyDevicesViewModel(service: service)
+        let viewModel = WitlyDevicesViewModel(ownDeviceID: thisPhone.id, service: service)
         viewModel.context.send(viewAction: .requestSignOut(.one(otherPhone)))
         
         await viewModel.signOut()
@@ -178,7 +473,7 @@ struct WitlyDevicesTests {
                                         (URLError(.notConnectedToInternet), UntranslatedL10n.screenWitlyDevicesOffline),
                                         (apiError(500), UntranslatedL10n.screenWitlyDevicesSignOutFailed)]
         for (error, message) in cases {
-            let viewModel = WitlyDevicesViewModel(service: FakeDevicesService(lists: [.success([])], signOuts: [.failure(error)]))
+            let viewModel = WitlyDevicesViewModel(ownDeviceID: thisPhone.id, service: FakeDevicesService(lists: [.success([])], signOuts: [.failure(error)]))
             viewModel.context.send(viewAction: .requestSignOut(.one(otherPhone)))
             
             await viewModel.signOut()
@@ -193,7 +488,7 @@ struct WitlyDevicesTests {
     func aDeviceThatIsAlreadyGoneRefreshesTheList() async {
         let service = FakeDevicesService(lists: [.success([thisPhone, otherPhone]), .success([thisPhone])],
                                          signOuts: [.failure(apiError(404))])
-        let viewModel = WitlyDevicesViewModel(service: service)
+        let viewModel = WitlyDevicesViewModel(ownDeviceID: thisPhone.id, service: service)
         await viewModel.load()
         viewModel.context.send(viewAction: .requestSignOut(.one(otherPhone)))
         
@@ -204,10 +499,27 @@ struct WitlyDevicesTests {
         #expect(viewModel.context.viewState.notice == UntranslatedL10n.screenWitlyDevicesAlreadyGone)
     }
     
+    @Test
+    func aDeviceThatIsStillListedIsNotCalledGone() async {
+        let lists: [[Result<[WitlyDevice], Error>]] = [[.success([thisPhone, otherPhone])],
+                                                       // Nor when nobody can tell.
+                                                       [.success([thisPhone, otherPhone]), .failure(URLError(.notConnectedToInternet))]]
+        for lists in lists {
+            let viewModel = WitlyDevicesViewModel(ownDeviceID: thisPhone.id, service: FakeDevicesService(lists: lists, signOuts: [.failure(apiError(404))]))
+            await viewModel.load()
+            viewModel.context.send(viewAction: .requestSignOut(.one(otherPhone)))
+            await viewModel.signOut()
+            #expect(viewModel.context.pendingSignOut == .one(otherPhone))
+            #expect(viewModel.context.viewState.signOutError == UntranslatedL10n.screenWitlyDevicesUnconfirmed)
+            #expect(viewModel.context.viewState.notice == nil)
+            #expect(viewModel.context.viewState.list == .loaded([thisPhone, otherPhone]))
+        }
+    }
+    
     @Test(arguments: ["sign_in_required", "device_signed_out"])
     func aRefusedSignOutOnASignedOutPhoneGoesToSignIn(code: String) async {
-        let viewModel = WitlyDevicesViewModel(service: FakeDevicesService(lists: [.success([])],
-                                                                          signOuts: [.failure(apiError(403, code))]))
+        let viewModel = WitlyDevicesViewModel(ownDeviceID: thisPhone.id, service: FakeDevicesService(lists: [.success([])],
+                                                                                                     signOuts: [.failure(apiError(403, code))]))
         var actions: [WitlyDevicesViewModelAction] = []
         let cancellable = viewModel.actionsPublisher.sink { actions.append($0) }
         viewModel.context.send(viewAction: .requestSignOut(.allOthers))

@@ -8,8 +8,11 @@ import UIKit.UIGestureRecognizerSubclass
 
 /// How long a place takes no tap once something has come there, or has gone from it. All of these times are here.
 enum WitlyRestTime {
-    /// One of our small questions: once it opens, and once it was answered. The answers in a sheet, and one of iOS: again once it stands.
+    /// One of our small questions: once it opens, and once it was answered. The answers in a sheet, and one of iOS: again once it stands. What
+    /// has just come to the end of the message field (`WitlyEndOfField`).
     nonisolated static let question: Duration = .milliseconds(700)
+    /// "Stop" and Send of our bar once a recording shows: nobody means to send a shorter one. So whoever taps every 0.8 seconds sends none either.
+    nonisolated static let shortestRecording: Duration = .seconds(1)
     /// The red button of a sheet that has come up under the tap that opened the sheet (`WitlyOpeningTap`). It goes by when that finger went down.
     nonisolated static let redAnswer: Duration = .milliseconds(1500)
     /// The Make sheet, once it opens: a tap above it would close it again.
@@ -65,6 +68,12 @@ final class WitlyLateTaps {
     func stop(at place: CGRect? = nil, for time: Duration, now: ContinuousClock.Instant = .now) {
         // Three times as long where a UI test needs a long time.
         begin(for: time, atMost: max(WitlyRestTime.most, time * 3), now: now) { place?.contains($0) != false }
+    }
+    
+    /// The same for what can still move or go.
+    /// - Parameter place: where it is in the window, asked for each tap. Nil stops nothing.
+    func stop(for time: Duration, now: ContinuousClock.Instant = .now, at place: @escaping () -> CGRect?) {
+        begin(for: time, atMost: max(WitlyRestTime.most, time * 3), now: now) { place()?.contains($0) == true }
     }
     
     /// For a sheet of `WitlyQuestionSheet` that begins to open now. At first no tap counts but one on the way out. What lies under the answers rests
@@ -383,6 +392,119 @@ private struct WitlySheetMoves: UIViewControllerRepresentable {
                 }
             }
         }
+    }
+}
+
+// MARK: - At the end of the message field
+
+/// What stands at the end of the message field. They take each other's place, so the second of two taps on one of them comes to the next.
+nonisolated enum WitlyEndOfField: CaseIterable {
+    /// For a text. It never waits.
+    case textSend
+    case microphone
+    /// Of Element, while it records.
+    case stop
+    /// Of Element, for a voice message that has been stopped.
+    case voiceSend
+    /// Of our bar for a voice message (`WitlyVoiceBar`), which has it from the start. "Stop" stands elsewhere there.
+    case barSend
+    /// The ring while a voice message is sent.
+    case sending
+    /// Nothing, as while a text is formatted.
+    case other
+    
+    /// For how long it takes no tap: where nobody can have meant it yet, and it would record, stop or send. Nil where it takes one at once.
+    /// - Parameter former: what stood there until now.
+    func rest(after former: Self) -> Duration? {
+        switch (former, self) {
+        case (.textSend, .microphone), (.sending, .microphone), (.stop, .voiceSend): WitlyRestTime.question
+        case (.microphone, .stop), (.microphone, .barSend): WitlyRestTime.shortestRecording
+        // A letter was typed while the recorder started.
+        case (.textSend, .stop), (.textSend, .barSend): WitlyRestTime.shortestRecording
+        default: nil
+        }
+    }
+}
+
+extension ComposerToolbarViewState {
+    /// - Parameter hasVoiceBar: our bar for a voice message, in place of Element's.
+    func witlyEndOfField(hasVoiceBar: Bool) -> WitlyEndOfField {
+        if bindings.composerFormattingEnabled {
+            .other
+        } else if isUploading {
+            .sending
+        } else if isVoiceMessageModeActivated {
+            hasVoiceBar ? .barSend : showSendButton ? .voiceSend : .stop
+        } else {
+            showSendButton ? .textSend : .microphone
+        }
+    }
+}
+
+extension View {
+    /// Around the message field. What has just come to its end rests for a moment where a second tap would record, stop or send a voice
+    /// message that nobody meant (`WitlyEndOfField.rest`). The rest is over as soon as something else stands there. Put
+    /// `.witlyEndOfFieldPlace()` on each of these buttons.
+    func witlyRestsAtEndOfField(_ state: ComposerToolbarViewState) -> some View {
+        modifier(WitlyEndOfFieldRest(state: state))
+    }
+    
+    /// - Parameter isInVoiceBar: on Send of our bar, as Element's buttons are still there below it, unseen.
+    func witlyEndOfFieldPlace(isInVoiceBar: Bool = false) -> some View {
+        modifier(WitlyEndOfFieldPlaceReader(isInVoiceBar: isInVoiceBar))
+    }
+}
+
+private extension EnvironmentValues {
+    @Entry var witlyEndOfFieldPlace: WitlyEndOfFieldPlace?
+}
+
+/// Nothing is drawn from it.
+private final class WitlyEndOfFieldPlace {
+    /// In the window.
+    var element: CGRect?
+    var voiceBar: CGRect?
+    /// Nil while the field isn't on the screen.
+    var shown: WitlyEndOfField?
+    
+    func frame(of button: WitlyEndOfField) -> CGRect? {
+        guard shown == button else { return nil }
+        return button == .barSend ? voiceBar : element
+    }
+}
+
+private struct WitlyEndOfFieldRest: ViewModifier {
+    let state: ComposerToolbarViewState
+    
+    @Environment(\.witlyShowsPlusMenu) private var hasVoiceBar
+    @State private var place = WitlyEndOfFieldPlace()
+    
+    func body(content: Content) -> some View {
+        content
+            .environment(\.witlyEndOfFieldPlace, place)
+            .onChange(of: state.witlyEndOfField(hasVoiceBar: hasVoiceBar)) { former, shown in
+                place.shown = shown
+                guard let time = shown.rest(after: former) else { return }
+                WitlyLateTaps.shared.stop(for: time) { [place] in place.frame(of: shown) }
+            }
+            .onDisappear { place.shown = nil }
+    }
+}
+
+private struct WitlyEndOfFieldPlaceReader: ViewModifier {
+    let isInVoiceBar: Bool
+    
+    @Environment(\.witlyEndOfFieldPlace) private var place
+    
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                if isInVoiceBar {
+                    place?.voiceBar = frame
+                } else {
+                    place?.element = frame
+                }
+            }
     }
 }
 

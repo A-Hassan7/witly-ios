@@ -36,15 +36,62 @@ extension XCUIApplication {
         let (start, end) = direction == .up ? (low, high) : (high, low)
         start.press(forDuration: 0.05, thenDragTo: end, withVelocity: velocity, thenHoldForDuration: 0)
     }
+    
+    /// A simulator can hide its own keyboard. The element exists then too, below the edge of the screen, and nothing can close it.
+    func waitForKeyboardOnScreen(timeout: TimeInterval = 10) -> Bool {
+        let keyboard = keyboards.firstMatch
+        let isOnScreen = NSPredicate { [self] _, _ in
+            keyboard.exists && keyboard.frame.minY < windows.firstMatch.frame.maxY - 100
+        }
+        return XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: isOnScreen, object: nil)], timeout: timeout) == .completed
+    }
+    
+    /// Swipes up slowly until all of it is inside the window, and says whether it is.
+    func scroll(toAllOf element: XCUIElement, atMost count: Int = 20) -> Bool {
+        for _ in 0..<count {
+            if shows(allOf: element) { return true }
+            swipe(.up, velocity: .slow)
+        }
+        return shows(allOf: element)
+    }
+    
+    /// `isHittable` alone is true as soon as an edge of it shows.
+    /// - Parameter keyboard: if it is open, all of the element has to be above it.
+    func shows(allOf element: XCUIElement, above keyboard: XCUIElement? = nil) -> Bool {
+        guard element.exists, element.isHittable else { return false }
+        let (window, place) = (windows.firstMatch.frame, element.frame)
+        var end = window.maxY
+        if let keyboard, keyboard.exists {
+            end = min(end, keyboard.frame.minY)
+        }
+        return place.minY >= window.minY - 0.5 && place.maxY <= end + 0.5
+    }
 }
 
 /// Plays fingers at exact times, also two at once. `tap()` takes as long as it likes. XCTest can do it, but only inside, so a test is skipped where
 /// that has changed, and then it has proved nothing.
 ///
-/// A finger that follows another one has to come at least 0.3 seconds after that one went down: sooner XCTest doesn't play it at all.
+/// A finger that follows another one has to come at least 0.3 seconds after that one went down: sooner XCTest doesn't play it at all. It plays
+/// one call at a time and refuses the next one until it has answered, which takes a little longer on a busy Mac. So the next one waits for the
+/// answer, and the test fails if it comes too late by that.
+///
+/// If they weren't played it throws, so the test fails and says nothing about the app. The error has what XCTest answered and when. The report
+/// of every test has these times too, as "Fingers: …", to compare with.
 @MainActor
 enum WitlyFingers {
-    static func play(_ fingers: [WitlyTestFinger]) throws {
+    struct NotPlayed: LocalizedError, CustomStringConvertible {
+        let description: String
+        
+        var errorDescription: String? {
+            description
+        }
+    }
+    
+    /// How long XCTest gets to answer after the last finger was handed to it.
+    private static let limit: TimeInterval = 20
+    
+    /// - Parameter waitsForAnswers: false only to see what XCTest says to a finger that comes too soon.
+    static func play(_ fingers: [WitlyTestFinger], waitsForAnswers: Bool = true) throws {
         // Those that are on the screen together are played together. Any other one needs a call of its own, or it doesn't wait for its time.
         var groups: [[WitlyTestFinger]] = []
         for finger in fingers.sorted(by: { $0.down < $1.down }) {
@@ -54,22 +101,46 @@ enum WitlyFingers {
                 groups.append([finger])
             }
         }
-        var ends: [XCTestExpectation] = []
+        var calls: [Call] = []
         let start = ProcessInfo.processInfo.systemUptime
         for group in groups {
             let first = group[0].down
+            if waitsForAnswers, let last = calls.last {
+                waitForAnswer(of: [last])
+                // No answer or a no. What comes next would say nothing either, and the report below tells it.
+                guard last.isPlayed else { break }
+            }
             let late = ProcessInfo.processInfo.systemUptime - start - first
             if late < 0 {
                 Thread.sleep(forTimeInterval: -late)
-            } else if !ends.isEmpty {
+            } else if !calls.isEmpty {
                 XCTAssertLessThan(late, 0.04, "This Mac is too busy for exact times")
             }
-            try ends.append(begin(group.map { .init(down: $0.down - first, at: $0.at, to: $0.to, up: $0.up - first) }))
+            try calls.append(begin(group.map { .init(down: $0.down - first, at: $0.at, to: $0.to, up: $0.up - first) }))
         }
-        XCTAssertEqual(XCTWaiter().wait(for: ends, timeout: 20), .completed, "The fingers weren't played")
+        let answers = calls.map(\.answered)
+        var isInTime = true
+        if XCTWaiter().wait(for: answers, timeout: limit) != .completed {
+            isInTime = false
+            // It has failed by now. This only tells an answer that is late from one that never comes. Nobody may wait for an expectation twice.
+            waitForAnswer(of: calls)
+        }
+        let report = calls.map { $0.report(since: start) }.joined(separator: "; ")
+        XCTContext.runActivity(named: "Fingers: \(report)") { _ in }
+        guard isInTime, calls.allSatisfy(\.isPlayed) else {
+            throw NotPlayed(description: "The fingers weren't played, so this says nothing about the app. \(report)")
+        }
     }
     
     // MARK: - Private
+    
+    /// Not with their expectations, as `play` waits for those at the end.
+    private static func waitForAnswer(of calls: [Call]) {
+        let end = ProcessInfo.processInfo.systemUptime + limit
+        while !calls.allSatisfy(\.hasAnswer), ProcessInfo.processInfo.systemUptime < end {
+            RunLoop.current.run(until: .now + 0.002)
+        }
+    }
     
     private typealias NewRecord = @convention(c) (AnyObject, Selector, NSString, Int) -> Unmanaged<NSObject>?
     private typealias NewPath = @convention(c) (AnyObject, Selector, CGPoint, Double) -> Unmanaged<NSObject>?
@@ -79,7 +150,44 @@ enum WitlyFingers {
     
     private static let missing = XCTSkip("This XCTest can't play fingers at exact times")
     
-    private static func begin(_ fingers: [WitlyTestFinger]) throws -> XCTestExpectation {
+    /// One call of XCTest, and its answer. That can come on any thread.
+    private final class Call: @unchecked Sendable {
+        private struct Answer {
+            let isPlayed: Bool
+            let error: String?
+            let time = ProcessInfo.processInfo.systemUptime
+        }
+        
+        /// With a yes or a no.
+        let answered = XCTestExpectation(description: "XCTest has answered")
+        private let sent = ProcessInfo.processInfo.systemUptime
+        private let lock = NSLock()
+        private var answer: Answer?
+        
+        var hasAnswer: Bool {
+            lock.withLock { answer != nil }
+        }
+        
+        var isPlayed: Bool {
+            lock.withLock { answer?.isPlayed == true }
+        }
+        
+        func end(isPlayed: Bool, error: NSError?) {
+            lock.withLock {
+                answer = .init(isPlayed: isPlayed, error: error.map { "\($0.domain) \($0.code): \($0.localizedDescription)" })
+            }
+            answered.fulfill()
+        }
+        
+        func report(since start: TimeInterval) -> String {
+            let beginning = String(format: "sent at %.3f s", sent - start)
+            guard let given = lock.withLock({ answer }) else { return "\(beginning), no answer" }
+            let result = given.isPlayed ? "played" : "not played"
+            return beginning + String(format: ", answer at %.3f s: ", given.time - start) + result + (given.error.map { " (\($0))" } ?? "")
+        }
+    }
+    
+    private static func begin(_ fingers: [WitlyTestFinger]) throws -> Call {
         guard let recordClass = NSClassFromString("XCSynthesizedEventRecord") as? NSObject.Type,
               let pathClass = NSClassFromString("XCPointerEventPath") as? NSObject.Type,
               let record = make(recordClass, "initWithName:interfaceOrientation:", as: NewRecord.self, { $0($1, $2, "fingers", 1) }),
@@ -100,14 +208,12 @@ enum WitlyFingers {
             lift.call(path, lift.selector, finger.up)
             record.perform(NSSelectorFromString("addPointerEventPath:"), with: path)
         }
-        let end = XCTestExpectation(description: "The fingers have lifted")
-        let completion: @convention(block) @Sendable (Bool, NSError?) -> Void = { isPlayed, _ in
-            if isPlayed {
-                end.fulfill()
-            }
+        let call = Call()
+        let completion: @convention(block) @Sendable (Bool, NSError?) -> Void = { isPlayed, error in
+            call.end(isPlayed: isPlayed, error: error)
         }
         _ = synthesize.call(synthesizer, synthesize.selector, record, completion)
-        return end
+        return call
     }
     
     private static func method<Function>(_ name: String, of object: NSObject, as type: Function.Type) -> (call: Function, selector: Selector)? {

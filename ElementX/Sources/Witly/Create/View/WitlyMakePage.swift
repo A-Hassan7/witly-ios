@@ -88,7 +88,7 @@ struct WitlyMakePage: View {
         ScrollViewReader { scroll in
             ScrollView {
                 content(scroll: scroll)
-                    .disabled(handler.isBusy)
+                    .witlyPauses(handler.isBusy, isShown: handler.takesLong)
                     .witlyChoosesChat(for: handler, assistant: assistant)
                     .padding(.horizontal, WitlyTokens.Space.screenEdge)
                     .padding(.vertical, 8)
@@ -238,7 +238,7 @@ struct WitlyMakePage: View {
         if store.canStartNew {
             WitlyTextButton(title: UntranslatedL10n.screenWitlyCreationsMakeAnother, icon: "plus") {
                 // A second one would take the place of the first, which closes for it.
-                guard sheet == nil else { return }
+                guard sheet == nil, !handler.isBusy else { return }
                 sheet = .make(.init(scope: destination(of: creation).scope, kind: .meme))
             }
             .disabled(store.isBusy)
@@ -313,7 +313,8 @@ struct WitlyMakePage: View {
     @ViewBuilder
     private func send(_ creation: WitlyCreation) -> some View {
         let goal = handler.goal(of: creation, insteadOf: destination(of: creation))
-        WitlyMainButton(title: goal.sendTitle, icon: "arrow.up", isBusy: handler.isBusy(with: creation)) { handler.send(creation, to: goal) }
+        WitlyMainButton(title: goal.sendTitle, icon: "arrow.up", isBusy: handler.looksBusy(with: creation),
+                        isHeld: handler.isSending(creation) && !handler.takesLong) { handler.send(creation, to: goal) }
             .accessibilityIdentifier("witly-creation-send")
     }
     
@@ -397,7 +398,7 @@ final class WitlyMakePreparing {
     @ObservationIgnored private var loading: Set<WitlyCreation.ID> = []
     @ObservationIgnored private let patience: Duration
     
-    init(patience: Duration = .milliseconds(500)) {
+    init(patience: Duration = WitlyPause.patience) {
         self.patience = patience
     }
     
