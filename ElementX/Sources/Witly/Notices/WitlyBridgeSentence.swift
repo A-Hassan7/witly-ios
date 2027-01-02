@@ -191,8 +191,8 @@ nonisolated extension WitlyNotice {
             let senderPlatform = WitlyBridgeIdentity.platform(ofBridge: senderID)
             let isFromBot = WitlyBridgeIdentity.isOwnBridgeBot(senderID, ownUserID: ownUserID)
             guard let sentence = WitlyBridgeSentence(content.body, platform: senderPlatform == .unknown ? roomPlatform : senderPlatform, isFromBot: isFromBot) else {
-                // What the bot says is never a person's words, so one that isn't known here is "Something new in WhatsApp".
-                guard isFromBot else { return nil }
+                // What the bot says is its own, so one that isn't known here is "Something new in WhatsApp". Only the words of a business can come so.
+                guard isFromBot, item.map({ WitlyBridgeEvent(json: $0.lazyProvider.latestJson()).isFromBusiness }) != true else { return nil }
                 self.init(kind: .other, details: WitlyNoticeDetails(), body: "", from: senderID, ownUserID: ownUserID, roomPlatform: roomPlatform)
                 return
             }
@@ -382,6 +382,11 @@ private nonisolated struct WitlyBridgeEvent {
     var failedMedium: WitlyNotice.Medium? {
         let media = content["fi.mau.whatsapp.failed_media"] as? [String: Any]
         return (media?["type_description"] as? String).map(WitlyBridgeSentence.medium(named:))
+    }
+    
+    /// Of a business in WhatsApp. When its picture didn't load, the bridge writes its words as a notice.
+    var isFromBusiness: Bool {
+        content["fi.mau.whatsapp.business_message_type"] != nil
     }
     
     var isCall: Bool {
