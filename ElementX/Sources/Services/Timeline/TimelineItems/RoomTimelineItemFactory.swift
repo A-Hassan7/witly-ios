@@ -296,7 +296,8 @@ nonisolated struct RoomTimelineItemFactory: RoomTimelineItemFactoryProtocol {
                               canBeRepliedTo: eventItemProxy.canBeRepliedTo,
                               shouldBoost: eventItemProxy.shouldBoost,
                               sender: eventItemProxy.sender,
-                              content: buildImageTimelineItemContent(imageMessageContent),
+                              content: buildImageTimelineItemContent(imageMessageContent)
+                                  .witlyWithPost(json: eventItemProxy.item.lazyProvider.latestJson(), in: witlyPlatform), // WITLY SEAM (reels)
                               properties: .init(replyDetails: buildTimelineItemReplyDetails(messageLikeContent.inReplyTo),
                                                 isThreaded: messageLikeContent.threadRoot != nil,
                                                 threadSummary: buildTimelineItemThreadSummary(messageLikeContent.threadSummary),
@@ -320,7 +321,8 @@ nonisolated struct RoomTimelineItemFactory: RoomTimelineItemFactoryProtocol {
                               canBeRepliedTo: eventItemProxy.canBeRepliedTo,
                               shouldBoost: eventItemProxy.shouldBoost,
                               sender: eventItemProxy.sender,
-                              content: buildVideoTimelineItemContent(videoMessageContent),
+                              content: buildVideoTimelineItemContent(videoMessageContent)
+                                  .witlyWithPost(json: eventItemProxy.item.lazyProvider.latestJson(), in: witlyPlatform), // WITLY SEAM (reels)
                               properties: .init(replyDetails: buildTimelineItemReplyDetails(messageLikeContent.inReplyTo),
                                                 isThreaded: messageLikeContent.threadRoot != nil,
                                                 threadSummary: buildTimelineItemThreadSummary(messageLikeContent.threadSummary),

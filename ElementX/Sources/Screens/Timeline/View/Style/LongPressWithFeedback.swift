@@ -14,10 +14,12 @@ struct LongPressWithFeedback: ViewModifier {
     
     @State private var triggerTask: Task<Void, Never>?
     @State private var isLongPressing = false
+    @State private var witlyIsHeld = false // WITLY SEAM (reels)
     private let feedbackGenerator = UIImpactFeedbackGenerator(style: .heavy)
     
     func body(content: Content) -> some View {
         mainContent(content: content)
+            .environment(\.witlyIsHeld, witlyIsHeld) // WITLY SEAM (reels)
             .gesture(LongPressGestureRepresentable(isEnabled: isEnabled) { gesture in
                 switch gesture.state {
                 case .began:
@@ -39,10 +41,12 @@ struct LongPressWithFeedback: ViewModifier {
         
         guard isLongPressing else {
             triggerTask?.cancel()
+            witlyIsHeld = false // WITLY SEAM (reels)
             return
         }
         
         feedbackGenerator.prepare()
+        witlyIsHeld = true // WITLY SEAM (reels)
         
         triggerTask = Task {
             // The wait time needs to be at least 0.5 seconds or the long press gesture will take precedence over long pressing links.

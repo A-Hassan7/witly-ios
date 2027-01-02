@@ -33,9 +33,9 @@ struct RoomTimelineItemView: View {
         case .separator(let item):
             SeparatorRoomTimelineView(timelineItem: item)
         case .image(let item):
-            ImageRoomTimelineView(timelineItem: item)
+            WitlyPictureTimelineView(item: item) { ImageRoomTimelineView(timelineItem: item) } // WITLY SEAM (reels)
         case .video(let item):
-            VideoRoomTimelineView(timelineItem: item)
+            WitlyPictureTimelineView(item: item) { VideoRoomTimelineView(timelineItem: item) } // WITLY SEAM (reels)
         case .audio(let item):
             AudioRoomTimelineView(timelineItem: item)
         case .file(let item):

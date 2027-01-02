@@ -126,6 +126,13 @@ nonisolated enum WitlyTokens {
         static let wall = Color(witlyLight: 0xF5F2EE, dark: 0x121315)
     }
     
+    /// A photo or video in a chat.
+    enum Picture {
+        static let corner: CGFloat = 20
+        /// Behind the play sign, which is white.
+        static let play = Color(witlyHex: 0x11131A).opacity(0.6)
+    }
+    
     /// Only for the Make sheet, whose page is `input`.
     enum Make {
         /// Behind what is written.

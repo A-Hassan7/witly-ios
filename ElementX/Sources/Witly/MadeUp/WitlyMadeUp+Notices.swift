@@ -63,6 +63,33 @@ nonisolated extension WitlyMadeUp {
         return event(.text(content: .init(body: text, formatted: nil)), body: text, id: id, from: sender, json: json, about: nil, at: date)
     }
     
+    /// A photo or a video with a preview. Its address says how large it is, so that a screen can draw it.
+    /// - Parameters:
+    ///   - size: In pixels.
+    ///   - caption: As plain text.
+    ///   - html: The same with its formatting.
+    ///   - link: Of the post that it came with, as Instagram's bridge writes it beside the picture.
+    ///   - host: Of its address.
+    static func picture(_ size: CGSize, isVideo: Bool, id: String, from sender: Person, caption: String? = nil, html: String? = nil, link: String? = nil,
+                        host: String = "pictures.example.com", at date: Date = .mock) -> TimelineItemProxy? {
+        let (width, height) = (UInt64(size.width), UInt64(size.height))
+        guard let source = try? MediaSource.fromUrl(url: "mxc://\(host)/\(width)x\(height)") else { return nil }
+        let formatted = html.map { FormattedBody(format: .html, body: $0) }
+        let preview = MatrixRustSDK.ThumbnailInfo(height: height, width: width, mimetype: "image/jpeg", size: nil)
+        let type: MessageType = if isVideo {
+            .video(content: .init(filename: "karaoke.mp4", caption: caption, formattedCaption: formatted, source: source,
+                                  info: .init(duration: nil, height: height, width: width, mimetype: "video/mp4", size: nil,
+                                              thumbnailInfo: preview, thumbnailSource: source, blurhash: nil)))
+        } else {
+            .image(content: .init(filename: "karaoke.jpg", caption: caption, formattedCaption: formatted, source: source,
+                                  info: .init(height: height, width: width, mimetype: "image/jpeg", size: nil,
+                                              thumbnailInfo: preview, thumbnailSource: source, blurhash: nil, isAnimated: nil)))
+        }
+        let content = link.map { ["external_url": $0] } ?? [:]
+        let json = (try? JSONSerialization.data(withJSONObject: ["content": content])).flatMap { String(data: $0, encoding: .utf8) }
+        return event(type, body: caption ?? "karaoke", id: id, from: sender, json: json, about: nil, at: date)
+    }
+    
     /// A message that the phone can't open.
     static func locked(id: String, from sender: Person, at date: Date = .mock, cause: UtdCause = .unknown) -> TimelineItemProxy {
         event(.unableToDecrypt(msg: .megolmV1AesSha2(sessionId: "made-up", cause: cause)), id: id, from: sender, json: nil, about: nil, at: date)

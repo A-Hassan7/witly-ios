@@ -22,4 +22,5 @@ nonisolated struct VideoRoomTimelineItemContent: Hashable {
     
     var blurhash: String?
     var contentType: UTType?
+    var witlyPost: WitlyInstagramPost? // WITLY SEAM (reels)
 }

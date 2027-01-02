@@ -112,6 +112,7 @@ extension EnvironmentValues {
 private struct WitlyFocusLine: ViewModifier {
     let isMarked: Bool
     let isOutgoing: Bool
+    let isPicture: Bool
     
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
@@ -119,7 +120,9 @@ private struct WitlyFocusLine: ViewModifier {
         content
             .overlay {
                 if isMarked, let bubble = WitlyBubble(isOutgoing: isOutgoing) {
-                    bubble.shape.strokeBorder(bubble.accent.text, lineWidth: 2)
+                    let corner = WitlyTokens.Picture.corner
+                    let shape = isPicture ? UnevenRoundedRectangle(topLeadingRadius: corner, bottomLeadingRadius: corner, bottomTrailingRadius: corner, topTrailingRadius: corner) : bubble.shape
+                    shape.strokeBorder(bubble.accent.text, lineWidth: 2)
                 }
             }
             .animation(isMarked || reduceMotion ? nil : .easeOut(duration: 0.4).disabledDuringTests(), value: isMarked)
@@ -149,8 +152,12 @@ extension View {
     
     /// The line around a message that the user was brought to. It comes at once and fades with the fill, or just goes with Reduce Motion.
     /// Nothing with today's themes, which mark the whole row.
-    func witlyFocusLine(_ isMarked: Bool, isOutgoing: Bool) -> some View {
-        modifier(WitlyFocusLine(isMarked: isMarked, isOutgoing: isOutgoing))
+    /// - Parameters:
+    ///   - isMarked: Whether it shows.
+    ///   - isOutgoing: Whether the user wrote it.
+    ///   - isPicture: Without a bubble, whose corners are all the same.
+    func witlyFocusLine(_ isMarked: Bool, isOutgoing: Bool, isPicture: Bool) -> some View {
+        modifier(WitlyFocusLine(isMarked: isMarked, isOutgoing: isOutgoing, isPicture: isPicture))
     }
     
     /// Never wider than this, and otherwise as wide as without it. A `maxWidth` in a frame would take up all of it.
@@ -200,8 +207,13 @@ struct WitlySendInfo: View {
     let isFailed: Bool
     /// Nil on a picture, where it stands on a small plate of its own.
     let bubble: WitlyBubble?
+    /// On the dark fade of a picture.
+    var isOnFade = false
+    /// Of the user's own, beside the time.
+    var tick: TimelineDeliveryStatusView.Status?
     
     private var color: Color {
+        guard !isOnFade else { return .white }
         guard let bubble else { return isFailed ? WitlyTokens.ink : WitlyTokens.muted }
         return isFailed ? bubble.text : bubble.time
     }
@@ -215,10 +227,14 @@ struct WitlySendInfo: View {
                 .minimumScaleFactor(0.4)
             if let icon {
                 CompoundIcon(icon, size: .xSmall, relativeTo: .compound.bodyXS)
-                    .foregroundStyle(isWarning ? WitlyTokens.danger : color)
+                    .foregroundStyle(isWarning && !isOnFade ? WitlyTokens.danger : color)
                     .accessibilityLabel(iconLabel ?? "")
                     // "Not sent" says it already.
                     .accessibilityHidden(iconLabel == nil || isFailed)
+            }
+            if let tick {
+                CompoundIcon(tick == .sent ? \.checkCircle : \.circle, size: .xSmall, relativeTo: .compound.bodyXS)
+                    .accessibilityLabel(tick == .sent ? L10n.commonSent : L10n.commonSending)
             }
         }
         .font(WitlyTokens.Fonts.smallest)

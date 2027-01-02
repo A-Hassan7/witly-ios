@@ -24,7 +24,7 @@ nonisolated struct ImageRoomTimelineItem: EventBasedMessageTimelineItemProtocol,
     var properties = RoomTimelineItemProperties()
     
     var body: String {
-        content.caption ?? content.filename
+        content.witlyPost?.bridgeCaption ?? content.caption ?? content.filename // WITLY SEAM (reels)
     }
     
     var contentType: EventBasedMessageTimelineItemContentType {

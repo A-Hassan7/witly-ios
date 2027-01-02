@@ -377,3 +377,19 @@
 /* Above "Try again". */
 /* Localazy: change %x$@ -> %x$s */
 "screen_witly_undelivered_check" = "Check %1$@ first, or it may send twice.";
+/* On a button over a picture that somebody shared in Instagram, which opens it there. */
+"screen_witly_chat_reel" = "Reel";
+"screen_witly_chat_post" = "Post";
+"screen_witly_chat_story" = "Story";
+/* For VoiceOver, before the time. The placeholder is a person. Localazy: change %x$@ -> %x$s */
+"screen_witly_chat_reel_from" = "Reel from %1$@";
+"screen_witly_chat_post_from" = "Post from %1$@";
+"screen_witly_chat_story_from" = "Story from %1$@";
+"screen_witly_chat_photo_from" = "Photo from %1$@";
+"screen_witly_chat_video_from" = "Video from %1$@";
+"screen_witly_chat_reel_own" = "Your Reel";
+"screen_witly_chat_post_own" = "Your post";
+"screen_witly_chat_story_own" = "Your story";
+"screen_witly_chat_photo_own" = "Your photo";
+"screen_witly_chat_video_own" = "Your video";
+"screen_witly_chat_open_in_instagram" = "Open in Instagram";

@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
+import AVFoundation
 @testable import ElementX
 import Kingfisher
 import MatrixRustSDK
@@ -96,6 +97,36 @@ struct WitlyVideoPicturesTests {
         await pictures.load(video, from: mediaProvider, permission: permission)
         #expect(pictures.isWithoutPicture(video, hidesMedia: false))
         #expect(mediaProvider.loadFileFromSourceFilenameCallsCount == 1)
+    }
+    
+    @Test("A download that failed isn't tried again for some minutes", arguments: [(Duration.seconds(300), 1), (.zero, 2)])
+    func failedDownload(pauseAfterFailure: Duration, downloads: Int) async throws {
+        mediaProvider.loadFileFromSourceFilenameClosure = { _, _ in .failure(.failedRetrievingFile) }
+        let pictures = makePictures(pauseAfterFailure: pauseAfterFailure)
+        let video = try video()
+        await pictures.load(video, from: mediaProvider, permission: permission)
+        await pictures.load(video, from: mediaProvider, permission: permission)
+        #expect(mediaProvider.loadFileFromSourceFilenameCallsCount == downloads)
+        #expect(pictures.isWithoutPicture(video, hidesMedia: false))
+    }
+    
+    @Test("A video whose preview can't be loaded is as one without a preview")
+    func brokenPreview() async throws {
+        let pictures = makePictures()
+        let (video, other) = try (video(hasPreview: true), video(id: "$other", hasPreview: true))
+        pictures.previewFailed(of: video)
+        #expect(pictures.hasBrokenPreview(video))
+        #expect(pictures.isWithoutPicture(video, hidesMedia: false))
+        #expect(!pictures.hasBrokenPreview(other))
+        
+        await pictures.load(video, from: mediaProvider, permission: permission)
+        #expect(pictures.picture(for: video) != nil)
+    }
+    
+    @Test("A video file can't make the phone load what it refers to")
+    func outsideReferences() throws {
+        let url = try #require(file("landscape_test_video.mov").url)
+        #expect(WitlyCreationMedia.asset(at: url).referenceRestrictions.contains([.forbidLocalReferenceToRemote, .forbidLocalReferenceToLocal]))
     }
     
     @Test("A video that is too large gets its picture once it is played")
@@ -217,8 +248,8 @@ struct WitlyVideoPicturesTests {
         WitlyVideoPermission(roomID: "!video:example.com", pause: pause, blockedUsers: blockedUsers) { note() }
     }
     
-    private func makePictures(connection: WitlyVideoConnection = .wifi) -> WitlyVideoPictures {
-        WitlyVideoPictures(cache: cache, pause: .zero) { connection }
+    private func makePictures(connection: WitlyVideoConnection = .wifi, pauseAfterFailure: Duration = .seconds(300)) -> WitlyVideoPictures {
+        WitlyVideoPictures(cache: cache, pause: .zero, pauseAfterFailure: pauseAfterFailure) { connection }
     }
     
     private func load(_ name: String) throws {
