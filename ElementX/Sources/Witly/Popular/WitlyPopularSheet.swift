@@ -263,6 +263,8 @@ private struct WitlyPopularResults: View {
     @State private var finger = WitlyFinger()
     @State private var width: CGFloat = 375
     @State private var hasAppeared = false
+    /// Of "Search KLIPY" with its magnifier, which is never cut.
+    @State private var searchWordsWidth: CGFloat = 130
     @FocusState private var isSearching: Bool
     @Environment(\.witlyAccent) private var accent
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -320,33 +322,44 @@ private struct WitlyPopularResults: View {
         .accessibilityAction(.escape, onClose)
     }
     
+    /// Not while the user types, or once there is something in the field, which has the whole width then.
+    private var hasQuickWords: Bool {
+        !isSearching && search.words.isEmpty
+    }
+    
+    /// Whether the field is only as wide as its words, with the quick words beside it.
+    private var isFieldNarrow: Bool {
+        hasQuickWords && !isLargestText
+    }
+    
     private var header: some View {
-        VStack(alignment: .leading, spacing: WitlyPopularLayout.gap) {
-            if isLargestText {
-                // KLIPY's rules ask for the whole words in the field, which need the width.
+        VStack(spacing: WitlyPopularLayout.gap) {
+            HStack(spacing: WitlyPopularLayout.gap) {
+                tabs
+                WitlyPopularCloseButton(title: L10n.actionClose, action: onClose)
+            }
+            .padding(.horizontal, WitlyPopularLayout.edge)
+            // The field is the same view in every case, or it would lose the keyboard.
+            HStack(spacing: WitlyPopularLayout.gap) {
                 field
-                HStack(spacing: WitlyPopularLayout.gap) {
-                    tabs
-                    WitlyPopularCloseButton(title: L10n.actionClose, action: onClose)
-                }
-            } else {
-                HStack(spacing: WitlyPopularLayout.gap) {
-                    field
-                    WitlyPopularCloseButton(title: L10n.actionClose, action: onClose)
-                }
-                HStack(spacing: 0) {
-                    tabs
-                        .frame(width: max(0, width - 2 * WitlyPopularLayout.edge) * 0.74)
-                    Spacer(minLength: 0)
-                    WitlyMascotView(.idea, size: 40)
+                if isFieldNarrow {
+                    quickWords(margin: 0)
                 }
             }
+            .padding(.leading, WitlyPopularLayout.edge)
+            .padding(.trailing, isFieldNarrow ? 0 : WitlyPopularLayout.edge)
+            if hasQuickWords, isLargestText {
+                quickWords(margin: WitlyPopularLayout.edge)
+            }
         }
-        .padding(.horizontal, WitlyPopularLayout.edge)
         .padding(.top, 22)
         .padding(.bottom, 9)
-        // Behind the field, which covers its lower half.
+        // Behind the tabs, which cover its lower half.
         .background(alignment: .top) { handle }
+    }
+    
+    private func quickWords(margin: CGFloat) -> some View {
+        WitlyPopularQuickWords(chosen: search.quickWord, margin: margin, onTap: search.tap)
     }
     
     @ViewBuilder
@@ -390,10 +403,21 @@ private struct WitlyPopularResults: View {
                 if isSearching, !search.words.isEmpty {
                     fieldButton(\.close, title: L10n.actionClear, color: WitlyTokens.ink) { search.words = "" }
                 }
-                searchButton
+                // Without words there is nothing to search for, and the quick words need the room.
+                if !isFieldNarrow {
+                    searchButton
+                }
             }
         }
         .padding(.leading, 13)
+        .frame(width: isFieldNarrow ? searchWordsWidth + 2 * 13 : nil)
+        .background {
+            WitlyPopularSearchWords()
+                .fixedSize()
+                .onGeometryChange(for: CGFloat.self) { $0.size.width.rounded(.up) } action: { searchWordsWidth = $0 }
+                .hidden()
+                .accessibilityHidden(true)
+        }
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         .background(WitlyPopularWell(), in: .rect(cornerRadius: 24))
         .contentShape(.rect(cornerRadius: 24))

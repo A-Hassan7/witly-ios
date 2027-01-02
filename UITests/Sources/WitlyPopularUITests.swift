@@ -308,14 +308,52 @@ final class WitlyPopularUITests: XCTestCase {
         assertBecomesTrue { handle.label == "Expand" && abs(item.frame.minY - low) < 2 }
     }
     
-    /// The field has a row of its own then, for the whole of "Search KLIPY", and "Memes" and "GIFs" are equally large.
+    /// Beside the field, which has the whole width while somebody types.
+    func testQuickWordsBesideTheField() {
+        let app = open("popular")
+        let popular = app.buttons["Preview Plot twist"].firstMatch
+        XCTAssertTrue(popular.waitForExistence(timeout: 10))
+        let (field, word) = (app.textFields["witly-popular-field"], app.buttons["witly-popular-quick-haha"])
+        assertBecomesTrue { word.isHittable }
+        XCTAssertEqual(word.frame.midY, field.frame.midY, accuracy: 1)
+        XCTAssertGreaterThanOrEqual(word.frame.minX, field.frame.maxX - 0.5)
+        XCTAssertGreaterThanOrEqual(field.frame.minY, app.buttons["Memes"].frame.maxY - 0.5)
+        XCTAssertEqual(app.buttons["witly-popular-close"].frame.midY, app.buttons["Memes"].frame.midY, accuracy: 1)
+        let narrow = field.frame.width
+        word.tap()
+        XCTAssertTrue(popular.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Preview Nailed it"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(word.isSelected)
+        XCTAssertNotEqual(field.value as? String, "Haha")
+        attach(app, "Popular-Quick-Word")
+        
+        field.tap()
+        XCTAssertTrue(word.waitForNonExistence(timeout: 5))
+        assertBecomesTrue { field.frame.width > narrow + 40 }
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
+        field.typeText("k")
+        // The results stay until the search.
+        XCTAssertTrue(app.buttons["Preview Nailed it"].firstMatch.exists)
+        attach(app, "Popular-Typing")
+        app.buttons["Clear"].tap()
+        XCTAssertTrue(popular.waitForExistence(timeout: 5))
+        XCTAssertFalse(word.exists, "The cursor is still in the field")
+        // A search for nothing closes the field.
+        app.buttons["witly-popular-search"].tap()
+        XCTAssertTrue(word.waitForExistence(timeout: 5))
+        XCTAssertFalse(word.isSelected)
+    }
+    
+    /// The quick words have a row of their own then, under the field with the whole of "Search KLIPY", and "Memes" and "GIFs" are equally large.
     func testTheLargestText() {
         let app = open("popular", textSize: "UICTContentSizeCategoryAccessibilityXXXL")
         let item = app.buttons["Preview Just one song"].firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: 10))
         attach(app, "Popular-Largest-Text")
         XCTAssertFalse(app.buttons["witly-popular-handle"].exists, "It is at its full height at once")
-        XCTAssertLessThanOrEqual(app.textFields["witly-popular-field"].frame.maxY, app.buttons["Memes"].frame.minY + 0.5)
+        let field = app.textFields["witly-popular-field"].frame
+        XCTAssertLessThanOrEqual(app.buttons["Memes"].frame.maxY, field.minY + 0.5)
+        XCTAssertLessThanOrEqual(field.maxY, app.buttons["witly-popular-quick-haha"].frame.minY + 0.5)
         // Each is as high as its letters, so the same height is the same size.
         XCTAssertEqual(app.buttons["Memes"].frame.height, app.buttons["GIFs"].frame.height, accuracy: 0.5)
         XCTAssertEqual(app.buttons["Memes"].frame.width, app.buttons["GIFs"].frame.width, accuracy: 0.5)
