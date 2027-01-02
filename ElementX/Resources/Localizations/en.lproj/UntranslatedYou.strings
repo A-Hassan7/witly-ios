@@ -257,6 +257,15 @@
 "screen_witly_devices_this_unknown" = "Witly couldn’t tell which device you’re using, so nothing was signed out. Try again.";
 "screen_witly_devices_unconfirmed" = "We couldn’t confirm the sign-out, so it may not have worked.";
 "screen_witly_devices_sign_out_failed" = "Couldn’t sign out. Please try again.";
+/* The question before this phone is logged out, when the server asks for a new sign-in before it signs out another device. */
+"screen_witly_devices_sign_in_again_title" = "Sign in again first";
+"screen_witly_devices_sign_in_again_message_iphone" = "To sign out %1$@, log out on this iPhone and sign in again. Then you can sign it out. Nothing has changed on %1$@ yet.";
+"screen_witly_devices_sign_in_again_message_ipad" = "To sign out %1$@, log out on this iPad and sign in again. Then you can sign it out. Nothing has changed on %1$@ yet.";
+"screen_witly_devices_sign_in_again_others_iphone" = "To sign out your other devices, log out on this iPhone and sign in again. Then you can sign them out. Nothing has changed on them yet.";
+"screen_witly_devices_sign_in_again_others_ipad" = "To sign out your other devices, log out on this iPad and sign in again. Then you can sign them out. Nothing has changed on them yet.";
+/* In that question, in place of the name of a device without one. */
+"screen_witly_devices_that_device" = "that device";
+"screen_witly_devices_log_out_here" = "Log out here";
 "screen_witly_look_title" = "Look";
 "screen_witly_look_sample" = "i’m in 🎤";
 "screen_witly_look_mascot" = "Mascot";
