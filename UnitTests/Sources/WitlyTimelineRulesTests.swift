@@ -48,6 +48,15 @@ struct WitlyTimelineRulesTests {
         #expect(rules.hides(notice, from: tess) == isHidden)
     }
     
+    @Test("A type of message that the app doesn't know has no row, so the bot's has no preview either")
+    func unknownTypeFromTheBot() {
+        let message = TimelineItemContent.msgLike(content: .init(kind: .message(content: .init(msgType: .other(msgtype: "com.example.status", body: ""),
+                                                                                               body: "", isEdited: false, mentions: nil)),
+                                                                 inReplyTo: nil, threadRoot: nil, threadSummary: nil))
+        #expect(rules.hides(message, from: bot))
+        #expect(!rules.hides(message, from: tess))
+    }
+    
     @Test("A bot's name on another server hides nothing", arguments: ["@whatsappbot:elsewhere.com", "@whatsappbot-1a2b3c4d:elsewhere.com"])
     func botNameOnOtherServer(stranger: String) {
         #expect(!rules.hides(membership(.joined, of: stranger), from: stranger))

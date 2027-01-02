@@ -63,7 +63,8 @@ class SearchScreenViewModel: SearchScreenViewModelType, SearchScreenViewModelPro
                 state.messages = results.map { result in
                     SearchScreenMessage(result,
                                         roomSummary: clientProxy.roomSummaryForIdentifier(result.roomID),
-                                        isOutgoing: result.sender.id == clientProxy.userID)
+                                        isOutgoing: result.sender.id == clientProxy.userID,
+                                        isFromBot: WitlyBridgeIdentity.isOwnBridgeBot(result.sender.id, ownUserID: clientProxy.userID)) // WITLY SEAM (no bot)
                 }
             }
             .store(in: &cancellables)

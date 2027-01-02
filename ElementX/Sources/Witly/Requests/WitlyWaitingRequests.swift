@@ -49,7 +49,7 @@ struct WitlyWaitingRequests: Equatable {
     
     /// Who asks, which for an invitation to a group isn't the group.
     private static func sender(of room: HomeScreenRoom) -> String? {
-        if let inviter = room.inviter {
+        if let inviter = room.inviter, !room.witlyIsInvitedByBot {
             name(inviter.displayName, of: inviter.id)
         } else if case .invite = room.type {
             nil

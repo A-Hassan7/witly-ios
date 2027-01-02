@@ -57,6 +57,13 @@ enum WitlyInboxPreviewTone: Equatable {
     }
 }
 
+nonisolated extension RoomMessageEventStringBuilder {
+    /// The same without "Sender:", for what a bridge's bot writes.
+    var witlyWithoutSender: RoomMessageEventStringBuilder {
+        style == .senderPrefixed ? .init(attributedStringBuilder: attributedStringBuilder, style: .plain) : self
+    }
+}
+
 extension RoomEventStringBuilder {
     /// A builder that renders messages without the "Sender:" prefix, for direct rooms where the sender is
     /// implied. The prefix is never stripped from a built string: the builder just isn't asked to add it,

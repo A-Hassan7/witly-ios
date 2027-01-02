@@ -149,7 +149,80 @@ struct RoomEventStringBuilderTests {
         #expect(stringBuilder.buildAttributedString(for: membership(.left, of: bob), sender: bob, isOutgoing: false) != nil)
     }
     
+    // MARK: - The bridge's bot
+    
+    @Test("What a bridge's bot writes stands in the inbox without a name, in a group and in a chat with one person", arguments: [false, true])
+    func botHasNoName(isDirect: Bool) {
+        let words = "Something the app has no words for"
+        let text = TextMessageContent(body: words, formatted: nil)
+        let notice = NoticeMessageContent(body: words, formatted: nil)
+        let emote = EmoteMessageContent(body: words, formatted: nil)
+        #expect(botPreview(message(.text(content: text)), isDirect: isDirect) == words)
+        #expect(botPreview(message(.notice(content: notice)), isDirect: isDirect) == words)
+        #expect(botPreview(message(.emote(content: emote)), isDirect: isDirect) == words)
+        let location = LiveLocationContent(isLive: true, ts: 0, description: nil, timeoutMs: 1000, assetType: .sender, locations: [])
+        #expect(botPreview(msgLike(.liveLocation(content: location)), isDirect: isDirect) == L10n.commonSharedLiveLocation)
+        #expect(botPreview(msgLike(.unableToDecrypt(msg: .unknown)), isDirect: isDirect) == L10n.commonWaitingForDecryptionKey)
+        #expect(botPreview(.callInvite, isDirect: isDirect) == L10n.commonUnsupportedCall)
+        #expect(botPreview(.failedToParseMessageLike(eventType: "m.room.message", error: ""), isDirect: isDirect) == L10n.commonUnsupportedEvent)
+    }
+    
+    @Test("The bot has no name before the people of the chat are loaded either")
+    func botWithoutProfile() {
+        let text = message(.text(content: .init(body: "Hello", formatted: nil)))
+        #expect(botPreview(text, name: nil) == "Hello")
+        #expect(botPreview(text, id: "@whatsappbot-1a2b3c4d:example.com", name: nil) == "Hello")
+    }
+    
+    @Test("A notice of the bot that matters is said in Witly's words without a name, and one that only makes sense with a name isn't said")
+    func botNotices() {
+        func sentence(_ words: String) -> TimelineItemContent {
+            message(.notice(content: .init(body: words, formatted: nil)))
+        }
+        func kind(_ name: String) -> TimelineItemContent {
+            message(.other(msgtype: WitlyNotice.typePrefix + name, body: ""))
+        }
+        #expect(botPreview(sentence("⚠️ Your message was not bridged: not logged in")) == "Message not sent")
+        #expect(botPreview(sentence("An error occurred while processing an incoming message")) == "New message")
+        #expect(botPreview(kind("media_failed.photo")) == "Photo")
+        for name in ["pinned", "unpinned", "kept", "unkept", "status_mention"] {
+            #expect(botPreview(kind(name)) == nil, "\(name)")
+        }
+    }
+    
+    @Test("What the chat doesn't show from the bot isn't the preview, and nor is what it changes about the chat")
+    func botEventsWithoutPreview() {
+        #expect(botPreview(msgLike(.redacted)) == nil)
+        #expect(botPreview(message(.other(msgtype: "com.example.status", body: "connected"))) == nil)
+        #expect(botPreview(.roomMembership(userId: WitlyMadeUp.priyaOnWhatsApp.id, userDisplayName: "Priya", change: .kicked, reason: nil)) == nil)
+        #expect(botPreview(.state(stateKey: "", content: .roomPinnedEvents(change: .added))) == nil)
+        #expect(botPreview(.profileChange(displayName: "Bridge", prevDisplayName: "Bot", avatarUrl: nil, prevAvatarUrl: nil)) == nil)
+    }
+    
+    @Test("A person who has a bot's name on another server keeps it, so that nobody can write without a name")
+    func botNameOnAnotherServer() {
+        let text = message(.text(content: .init(body: "Hello", formatted: nil)))
+        #expect(botPreview(text, id: "@whatsappbot:elsewhere.com", name: "Bridge") == "Bridge: Hello")
+        #expect(botPreview(text, id: WitlyMadeUp.priyaOnWhatsApp.id, name: "Priya") == "Priya: Hello")
+    }
+    
     // MARK: - Helpers
+    
+    private func botPreview(_ content: TimelineItemContent, id: String = WitlyMadeUp.whatsAppBot.id, name: String? = WitlyMadeUp.whatsAppBot.name,
+                            isDirect: Bool = false) -> String? {
+        RoomEventStringBuilder(stateEventStringBuilder: .init(userID: WitlyMadeUp.me.id), messageEventStringBuilder: stringBuilder.messageEventStringBuilder,
+                               shouldPrefixSenderName: true)
+            .witlyPreviewBuilder(isDirect: isDirect, platform: .whatsapp)
+            .buildAttributedString(for: content, sender: .init(id: id, displayName: name), isOutgoing: false)?.string
+    }
+    
+    private func message(_ type: MessageType) -> TimelineItemContent {
+        msgLike(.message(content: .init(msgType: type, body: "", isEdited: false, mentions: nil)))
+    }
+    
+    private func msgLike(_ kind: MsgLikeKind) -> TimelineItemContent {
+        .msgLike(content: .init(kind: kind, inReplyTo: nil, threadRoot: nil, threadSummary: nil))
+    }
     
     private enum MockMessageType { case textMessage, emote }
     

@@ -26,7 +26,8 @@ nonisolated struct WitlyAlert: Equatable {
     ///   - showsText: The switch "Show message text".
     ///   - isInstagramLine: Whether Instagram itself wrote the text, see below.
     init(of item: NotificationItemProxyProtocol, text: String?, showsText: Bool, isInstagramLine: Bool = false) {
-        let name = item.senderID.isEmpty ? "" : WitlyPersonName.shown(item.senderDisplayName, of: item.senderID)
+        // The bridge's bot isn't named, as in the chat list.
+        let name = item.senderID.isEmpty || Self.isFromBot(item) ? "" : WitlyPersonName.shown(item.senderDisplayName, of: item.senderID)
         let chat = item.isDM && !name.isEmpty ? name : item.roomDisplayName
         title = chat.isBlank ? InfoPlistReader(bundle: .app).bundleDisplayName : chat
         
@@ -42,6 +43,11 @@ nonisolated struct WitlyAlert: Equatable {
         }
         let shown = showsText ? text : Self.newMessage
         body = item.isDM || name.isEmpty ? shown : "\(name): \(shown)"
+    }
+    
+    /// Whether the bot of one of the user's own bridges sent it.
+    static func isFromBot(_ item: NotificationItemProxyProtocol) -> Bool {
+        WitlyBridgeIdentity.isOwnBridgeBot(item.senderID, ownUserID: item.receiverID)
     }
     
     static func isSilent(sentAt date: Date, now: Date = .now) -> Bool {
