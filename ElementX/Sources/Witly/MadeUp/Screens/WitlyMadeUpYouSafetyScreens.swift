@@ -60,6 +60,7 @@ private extension WitlyMadeUp {
             controller.witlyIsBackupOnServerReturnValue = isOnServer
             controller.witlyHasBackupOnServer = isOnServer
         } else if hasAnswer, backup == .enabled {
+            controller.witlyIsBackupOnServerReturnValue = true
             controller.witlyHasBackupOnServer = true
         }
         controller.keyBackupState = CurrentValueSubject<SecureBackupKeyBackupState, Never>(backup).asCurrentValuePublisher()

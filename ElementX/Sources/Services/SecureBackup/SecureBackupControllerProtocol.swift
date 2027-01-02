@@ -88,8 +88,8 @@ protocol SecureBackupControllerProtocol {
     /// is sent again when this changes and the pages or the notices go by it. Ask `WitlyLostBackup`.
     var witlyHasBackupOnServer: Bool? { get }
     
-    /// WITLY SEAM (lost-backup): the connection was gone since that answer, and the server hasn't given another one. The page Recovery code sets it
-    /// and takes it back. It is kept here, as the next page has to know it too. Nil as `false`.
+    /// WITLY SEAM (lost-backup): the connection was gone since that answer, or the server was asked again, and it hasn't given another one. The page
+    /// Recovery code sets it and takes it back. It is kept here, as the next page has to know it too. Nil as `false`.
     var witlyIsAnswerOld: Bool? { get set }
     
     /// WITLY SEAM (new-code): nil once it is known which key counts. `recoveryState` is sent again then.

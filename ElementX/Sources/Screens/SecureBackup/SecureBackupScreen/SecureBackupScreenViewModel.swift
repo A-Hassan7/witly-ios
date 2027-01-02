@@ -25,6 +25,7 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
     @CancellableTask private var witlyChecking: Task<Void, Never>?
     private var witlyWasOffline = false
     private var witlyTimesOffline = 0
+    private var witlyIsAnswered = false
     
     private var actionsSubject: PassthroughSubject<SecureBackupScreenViewModelAction, Never> = .init()
     var actions: AnyPublisher<SecureBackupScreenViewModelAction, Never> {
@@ -169,6 +170,7 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
     private func witlyHasAnswer(timesOffline: Int) {
         guard timesOffline == witlyTimesOffline else { return }
         witlyWasOffline = false
+        witlyIsAnswered = true
         state.keyBackupState = secureBackupController.keyBackupState.value // First, or a backup that is gone would show as on for a moment.
         secureBackupController.witlyIsAnswerOld = false
         state.witlyNeedsAnswer = false
@@ -187,6 +189,7 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
     /// WITLY SEAM (lost-backup): until the server has answered, each time after a longer pause, as the app may not notice that the connection is back.
     /// It only reads.
     private func witlyCheckBackup() {
+        witlyIsAnswered = false
         witlyChecking = Task { [weak self, witlyAskAgainTime] in
             var time = witlyAskAgainTime
             while await self?.witlyAskServer() == false {
@@ -214,6 +217,10 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
         }
         await pause?.value
         guard !Task.isCancelled else { return true } // Another one has begun.
+        if !witlyIsAnswered { // Then an older answer doesn't count either, as the backup can have gone since.
+            secureBackupController.witlyIsAnswerOld = true
+            state.witlyNeedsAnswer = true
+        }
         (state.witlyIsAskingServer, state.witlyIsTryingAgain) = (false, false)
         witlyFollowBackup()
         guard state.witlyCanNotCheckBackup || state.witlyIsBackupUnproven else {

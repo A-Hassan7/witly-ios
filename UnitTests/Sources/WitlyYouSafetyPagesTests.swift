@@ -482,6 +482,27 @@ struct WitlyYouSafetyPagesTests {
         #expect(!makeRecoveryPage(controller).context.viewState.witlyNeedsAnswer, "From here on the next page shows all at once.")
     }
     
+    @Test("A page that opens with an old yes and gets no answer ends in that it can't check, also if the question hangs, and goes on asking", arguments: [true, false])
+    func oldAnswerWithoutNewOne(hangs: Bool) async throws {
+        let controller = SecureBackupControllerMock(.init(witlyIsBackupLost: false))
+        controller.witlyHasBackupOnServer = true
+        controller.witlyIsBackupOnServerClosure = {
+            if hangs {
+                try? await Task.sleep(for: .seconds(20))
+            }
+            return nil
+        }
+        let page = makeRecoveryPage(controller, askAgainTime: .milliseconds(20), answerTime: .milliseconds(100))
+        #expect(!page.context.viewState.witlyNeedsAnswer, "Nobody noticed that the connection was gone.")
+        try await waitUntil { page.context.viewState.witlyCanNotCheckBackup }
+        #expect(page.context.viewState.keyBackupState == .enabled && !page.context.viewState.witlyShowsBackupSwitch)
+        #expect(controller.witlyIsAnswerOld == true)
+        
+        controller.witlyIsBackupOnServerClosure = { true }
+        try await waitUntil { page.context.viewState.witlyShowsBackupSwitch }
+        #expect(!page.context.viewState.witlyCanNotCheckBackup && controller.witlyIsAnswerOld == false)
+    }
+    
     @Test("A code on screen stays during the wheel and when nothing answers, and goes with the page that says that the backup is gone", arguments: [true, false])
     func connectionComesBackUnderShownCode(hasBackup: Bool) async throws {
         let keyBackupState = CurrentValueSubject<SecureBackupKeyBackupState, Never>(.enabled)

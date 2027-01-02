@@ -229,7 +229,9 @@ struct SecureBackupScreen_Previews: PreviewProvider, TestablePreview {
         let backupController = SecureBackupControllerMock()
         backupController.keyBackupState = CurrentValueSubject<SecureBackupKeyBackupState, Never>(keyBackupState).asCurrentValuePublisher()
         backupController.recoveryState = CurrentValueSubject<SecureBackupRecoveryState, Never>(recoveryState).asCurrentValuePublisher()
-        backupController.witlyHasBackupOnServer = keyBackupState == .enabled ? true : nil // WITLY SEAM (lost-backup)
+        // WITLY SEAM (lost-backup)
+        backupController.witlyHasBackupOnServer = keyBackupState == .enabled ? true : nil
+        backupController.witlyIsBackupOnServerReturnValue = backupController.witlyHasBackupOnServer
         
         return SecureBackupScreenViewModel(secureBackupController: backupController,
                                            userIndicatorController: UserIndicatorControllerMock(),
