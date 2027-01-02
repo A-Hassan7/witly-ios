@@ -405,6 +405,45 @@ struct WitlyMakeIdeaTests {
         #expect(await service.orders.isEmpty)
     }
     
+    @Test("Price, credits and order are those of the last kind after quick changes, and none of the changes orders anything")
+    func quickKindChanges() async {
+        let form = await form(.meme, credits: 1500)
+        #expect(form.price == .init(credits: 1000))
+        #expect(form.canMake)
+        for kind in [WitlyCreationKind.image, .video, .meme, .image, .video] {
+            form.content.kind = kind
+        }
+        #expect(form.kind?.id == .video)
+        #expect(form.price == .init(credits: 15000, seconds: 5))
+        #expect(!form.canMake, "There are too few credits for a video")
+        
+        form.content.kind = .image
+        #expect(form.price == .init(credits: 1000))
+        #expect(form.canMake)
+        #expect(await service.orders.isEmpty)
+        #expect(await service.ideaOrders.isEmpty)
+        #expect(await form.make() != nil)
+        let orders = await service.orders
+        #expect(orders.map(\.kind) == [.image])
+        #expect(orders.map(\.agreedCredits) == [1000])
+        #expect(orders.map(\.lettering) == [nil])
+    }
+    
+    @Test("An idea that comes after a change of kind fills in nothing, and the kind stays the one that was chosen")
+    func lateIdeaAfterKindChange() async {
+        let ideas = WitlyMakeSheetIdeas([], isLooking: true)
+        let form = await emptyForm(.meme)
+        #expect(ideas.canFillIn)
+        form.change(to: .video, beside: ideas)
+        ideas.take([.meme])
+        #expect(!ideas.canFillIn, "The sheet asks this before it fills in an idea by itself")
+        #expect(form.kind?.id == .video)
+        #expect(form.price == .init(credits: 15000, seconds: 5))
+        #expect(form.content.prompt.isEmpty)
+        #expect(await service.orders.isEmpty)
+        #expect(await service.ideaOrders.isEmpty)
+    }
+    
     // MARK: - The answers
     
     @Test("An idea that has gone closes the sheet, which says nothing itself")

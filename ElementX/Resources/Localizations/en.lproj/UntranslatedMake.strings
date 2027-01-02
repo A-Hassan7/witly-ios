@@ -106,8 +106,6 @@
 "screen_witly_create_sheet_make" = "Make";
 /* A kind in small letters, such as "Make a meme". Localazy: change %x$@ -> %x$s */
 "screen_witly_create_sheet_title" = "Make a %1$@";
-/* The same, for VoiceOver */
-"screen_witly_create_sheet_title_change" = "Make a %1$@, change type";
 /* A kind in small letters, such as "Describe the picture". Localazy: change %x$@ -> %x$s */
 "screen_witly_create_sheet_describe" = "Describe the %1$@";
 "screen_witly_create_sheet_describe_placeholder" = "Describe the %1$@…";
@@ -231,6 +229,8 @@
 "screen_witly_making_open_all" = "%1$@, open Your creations";
 /* For VoiceOver. On the screen it is "Nothing was made · Try again". */
 "screen_witly_making_failed_label" = "Nothing was made, try again in Make";
+/* For VoiceOver. An action on the small sign in the title line, after the pill was put away. */
+"screen_witly_making_show_in_full" = "Show in full";
 /* What it cost, such as "Used 1,000 credits". Localazy: change %x$@ -> %x$s */
 "screen_witly_creations_used" = "Used %1$@ credits";
 /* The credits that are left. Localazy: change %x$@ -> %x$s */
@@ -278,6 +278,15 @@
 /* Over a whole one, and for one without a title */
 "screen_witly_popular_gif" = "GIF";
 "screen_witly_popular_search" = "Search KLIPY";
+/* These eight stand beside the field, and a tap on one searches for it */
+"screen_witly_popular_quick_haha" = "Haha";
+"screen_witly_popular_quick_yes" = "Yes";
+"screen_witly_popular_quick_no" = "No";
+"screen_witly_popular_quick_love" = "Love";
+"screen_witly_popular_quick_thanks" = "Thanks";
+"screen_witly_popular_quick_wow" = "Wow";
+"screen_witly_popular_quick_sad" = "Sad";
+"screen_witly_popular_quick_hi" = "Hi";
 /* For VoiceOver: the bar at the top of the sheet */
 "screen_witly_popular_expand" = "Expand";
 "screen_witly_popular_collapse" = "Collapse";

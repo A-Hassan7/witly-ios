@@ -82,6 +82,8 @@ struct IdentityConfirmationScreen: View {
             UntranslatedL10n.screenWitlyLockedAccountTitle
         } else if context.viewState.witlySaysCodeHasChanged {
             UntranslatedL10n.screenWitlyCodeChangedTitle
+        } else if context.viewState.witlyAsksForCode {
+            UntranslatedL10n.screenWitlySavedCodeTitle
         } else {
             L10n.screenIdentityConfirmationTitle
         }
@@ -92,6 +94,8 @@ struct IdentityConfirmationScreen: View {
             UntranslatedL10n.screenWitlyLockedAccountMessage
         } else if context.viewState.witlySaysCodeHasChanged {
             UntranslatedL10n.screenWitlyCodeChangedSaved
+        } else if context.viewState.witlyAsksForCode {
+            UntranslatedL10n.screenWitlySavedCodeSubtitle
         } else {
             L10n.screenIdentityConfirmationSubtitle
         }
@@ -111,8 +115,9 @@ struct IdentityConfirmationScreen: View {
         VStack(spacing: 16) {
             if let availableActions = context.viewState.availableActions, context.viewState.witlySavedCode != .trying { // WITLY SEAM (saved-code)
                 let hasChanged = context.viewState.witlySaysCodeHasChanged
+                let isSecond = context.viewState.witlySavedCode == .failed // Another button is the first one then.
                 if hasChanged { // The one way that the text speaks of comes first.
-                    witlyRecoveryCodeButton
+                    witlyRecoveryCodeButton(isOutlined: false)
                 } else if context.viewState.witlySavedCode == .failed {
                     Text(UntranslatedL10n.screenWitlySavedCodeFailed)
                         .font(.compound.bodyMD)
@@ -132,11 +137,11 @@ struct IdentityConfirmationScreen: View {
                     } label: {
                         Label(L10n.screenIdentityConfirmationUseAnotherDevice, icon: \.devices)
                     }
-                    .buttonStyle(.compound(hasChanged ? .secondary : .primary))
+                    .witlyButtonStyle(isOutlined: isSecond)
                 }
                 
                 if availableActions.contains(.recovery), !hasChanged {
-                    witlyRecoveryCodeButton
+                    witlyRecoveryCodeButton(isOutlined: isSecond)
                 }
                 
                 if context.viewState.witlyOffersReset { // WITLY SEAM (identity-reset)
@@ -156,7 +161,7 @@ struct IdentityConfirmationScreen: View {
                     Button(L10n.actionTryAgain) {
                         context.send(viewAction: .witlyCheckAgain)
                     }
-                    .buttonStyle(.compound(context.viewState.witlyIsLocked ? .secondary : .primary))
+                    .witlyButtonStyle(isOutlined: context.viewState.witlyIsLocked)
                     
                     if context.viewState.witlyIsLocked { // WITLY SEAM (account-deletion)
                         Button(L10n.actionDeleteAccount, role: .destructive) {
@@ -196,11 +201,11 @@ struct IdentityConfirmationScreen: View {
         }
     }
     
-    private var witlyRecoveryCodeButton: some View {
+    private func witlyRecoveryCodeButton(isOutlined: Bool) -> some View {
         Button(L10n.screenIdentityConfirmationUseRecoveryKey) {
             context.send(viewAction: .recoveryKey)
         }
-        .buttonStyle(.compound(.primary))
+        .witlyButtonStyle(isOutlined: isOutlined)
     }
     
     @ToolbarContentBuilder

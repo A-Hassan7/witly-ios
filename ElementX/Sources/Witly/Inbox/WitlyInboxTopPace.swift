@@ -15,8 +15,6 @@ import UIKit.UIGestureRecognizerSubclass
         var waiting: WitlyWaitingRequests?
         /// "No signal" needs a place too.
         var isOffline = false
-        /// The pill about what is being made.
-        var hasMaking = false
         /// The line that WhatsApp waits for the phone.
         var isWaitingForPhone = false
         /// The line that chats are being brought in, in the same place. Never both.

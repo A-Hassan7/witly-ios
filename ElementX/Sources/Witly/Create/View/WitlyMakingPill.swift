@@ -5,7 +5,7 @@
 
 import SwiftUI
 
-/// The pill under the title of a page, only as wide as what it says. See `WitlyMakingStatus`.
+/// The pill that floats under the title of a page, only as wide as what it says. See `WitlyMakingStatus`.
 struct WitlyMakingPill: View {
     static let height = WitlyTokens.tapSize
     /// So far up a finger has to go to put it away.
@@ -23,6 +23,10 @@ struct WitlyMakingPill: View {
     var isFull = false
     /// Not while a new one is on its way to it: that one would be put away too, before anybody has seen it here.
     var canPutAway = true
+    /// It was swiped away. Its words are gone at once, and the rest goes into the title line.
+    var isLeaving = false
+    /// It goes into the title line.
+    let onPutAway: () -> Void
     let onOpen: (WitlyCreation) -> Void
     /// Opens "Your creations", where all are that wait.
     let onOpenAll: () -> Void
@@ -53,7 +57,7 @@ struct WitlyMakingPill: View {
             case .failed(let creation):
                 failed(creation)
             case .words(let creations, let title, let creation):
-                // One that is being made has its kind and its wheel in the words.
+                // One that is being made has its sign in the words.
                 if creations.count > 1 || creations.allSatisfy(status.isReady) {
                     pictures(creations, isHidden: creations.count == 1)
                 }
@@ -68,10 +72,11 @@ struct WitlyMakingPill: View {
         .background {
             RoundedRectangle(cornerRadius: Self.radius)
                 .fill(fill)
-                .shadow(color: isFull ? WitlyTokens.Pill.shadow.color : .black.opacity(0.13), radius: isFull ? WitlyTokens.Pill.shadow.radius : 2,
-                        y: isFull ? WitlyTokens.Pill.shadow.y : 1)
+                .shadow(color: shadow.color, radius: shadow.radius, y: shadow.y)
                 .opacity(isPictures ? 0 : 1)
         }
+        // It moves as one. Otherwise the words can come loose from it.
+        .geometryGroup()
         .offset(y: reduceMotion ? 0 : -lift)
         .gesture(WitlyPullUp { recognizer in
             let distance = -recognizer.translation(in: nil).y
@@ -82,11 +87,9 @@ struct WitlyMakingPill: View {
             case .changed where isPulled && canPutAway:
                 lift = max(0, distance)
             case .ended where isPulled && canPutAway && distance > Self.enough:
-                status.putAway()
-                // What waited behind one that wasn't made takes its place. Without another it goes from where the finger left it.
-                if status.content != nil {
-                    lift = 0
-                }
+                onPutAway()
+                // It goes from where the finger left it.
+                withAnimation(.easeInOut(duration: WitlyTokens.Pill.shrinks * WitlyPillTravel.slowness)) { lift = 0 }
             default:
                 withAnimation(WitlyTokens.Motion.toggle) { lift = 0 }
             }
@@ -101,8 +104,12 @@ struct WitlyMakingPill: View {
     /// What VoiceOver has in place of the swipe.
     private func putAway() {
         if canPutAway {
-            status.putAway()
+            onPutAway()
         }
+    }
+    
+    private var shadow: (color: Color, radius: CGFloat, y: CGFloat) {
+        isFull ? WitlyTokens.Pill.shadow : WitlyTokens.Pill.floating
     }
     
     private var fill: Color {
@@ -120,7 +127,7 @@ struct WitlyMakingPill: View {
     
     /// - Parameter creation: what they open, nil for "Your creations".
     private func words(_ title: String, of creation: WitlyCreation?, isAlone: Bool) -> some View {
-        let lone = isAlone ? creation.flatMap { status.isReady($0) ? nil : $0 } : nil
+        let isBeingMade = isAlone && creation.map(status.isReady) == false
         return WitlySteadyButton {
             if let creation {
                 onOpen(creation)
@@ -129,22 +136,20 @@ struct WitlyMakingPill: View {
             }
         } label: {
             HStack(spacing: gap) {
-                if let lone {
-                    symbol(of: lone.kind)
-                        .frame(width: 20, height: 20)
-                        .frame(width: 30, height: 30)
-                        .background(ink.opacity(0.1), in: .circle)
-                    WitlyMakingWheel()
+                if isBeingMade {
+                    WitlyMakingSign(size: WitlyMakingSign.inPill, ink: ink, isOnAccent: isFull)
                 }
                 Text(title)
                     .multilineTextAlignment(.leading)
+                    .modifier(WitlyGoneAtOnce(isGone: isLeaving))
                 Image(systemName: "chevron.right")
                     .font(.system(size: 11, weight: .semibold))
                     .frame(width: 16)
+                    .modifier(WitlyGoneAtOnce(isGone: isLeaving))
             }
             .font(WitlyTokens.Fonts.note.weight(.semibold))
             .foregroundStyle(ink)
-            .padding(.leading, lone == nil ? 1 : 7)
+            .padding(.leading, isBeingMade ? 7 : 1)
             .padding(.trailing, 12)
             .padding(.vertical, 6)
             .frame(minHeight: Self.height)
@@ -164,6 +169,8 @@ struct WitlyMakingPill: View {
                     if status.isReady(creation) {
                         WitlyCreationThumbnail(creation: creation, store: store, cornerRadius: 11)
                             .frame(width: Self.pictureSize, height: Self.pictureSize)
+                            // Alone it has no pill around it.
+                            .shadow(color: isPictures ? shadow.color : .clear, radius: shadow.radius, y: shadow.y)
                     } else {
                         WitlyMakingWheel().foregroundStyle(ink)
                     }
@@ -198,6 +205,7 @@ struct WitlyMakingPill: View {
                     .bold()
                     .foregroundStyle(WitlyTokens.ink)
             }
+            .modifier(WitlyGoneAtOnce(isGone: isLeaving))
             .font(WitlyTokens.Fonts.note)
             .padding(.horizontal, 15)
             .padding(.vertical, 6)
@@ -209,16 +217,46 @@ struct WitlyMakingPill: View {
         .accessibilityAction(named: UntranslatedL10n.screenWitlyIdeasPutAway, putAway)
         .accessibilityIdentifier("witly-making-try-again")
     }
+}
+
+/// Keeps its room, and doesn't fade: what moves at the same time would leave it behind.
+private struct WitlyGoneAtOnce: ViewModifier {
+    let isGone: Bool
     
-    /// The server's, as in the Make sheet.
-    private func symbol(of kind: WitlyCreationKind) -> some View {
-        let usual = switch kind {
-        case .meme: Image(systemName: "face.smiling")
-        case .image: Image(systemName: "photo")
-        case .video: Image(systemName: "video")
+    func body(content: Content) -> some View {
+        content
+            .opacity(isGone ? 0 : 1)
+            .animation(nil, value: isGone)
+    }
+}
+
+/// The user's own mascot in a ring that turns around it: something is being made. At the left of the pill, and alone in the title line.
+/// Only the ring moves, and slowly with Reduce Motion.
+struct WitlyMakingSign: View {
+    static let inPill: CGFloat = 32
+    static let inTitleLine: CGFloat = 34
+    private static let line: CGFloat = 2.4
+    
+    let size: CGFloat
+    let ink: Color
+    /// While the pill has its full colour.
+    var isOnAccent = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    
+    var body: some View {
+        SwiftUI.TimelineView(.animation(minimumInterval: 1 / 30)) { timeline in
+            let turn = reduceMotion ? 4 : 1.1
+            let part = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: turn) / turn
+            Circle()
+                .inset(by: Self.line / 2)
+                .trim(from: 0, to: 0.64)
+                .stroke(ink, style: .init(lineWidth: Self.line, lineCap: .round))
+                .rotationEffect(.degrees(part * 360))
         }
-        let image = store.makeKinds?.first { $0.id == kind }?.image ?? usual
-        return WitlyMakeSymbol(image: image).font(.system(size: 15, weight: .medium))
+        .background { Circle().strokeBorder(ink.opacity(0.16), lineWidth: Self.line) }
+        .overlay { WitlyMascotView(.rest, size: 22, isOnAccent: isOnAccent) }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
     }
 }
 
@@ -303,7 +341,7 @@ struct WitlyMakingPill_Previews: PreviewProvider {
     }
     
     private static func pill(_ content: WitlyMakingStatus.Content) -> some View {
-        WitlyMakingPill(content: content, status: assistant.making, store: assistant.creations) { _ in } onOpenAll: { } onTryAgain: { _ in }
+        WitlyMakingPill(content: content, status: assistant.making, store: assistant.creations, onPutAway: { }) { _ in } onOpenAll: { } onTryAgain: { _ in }
     }
 }
 #endif

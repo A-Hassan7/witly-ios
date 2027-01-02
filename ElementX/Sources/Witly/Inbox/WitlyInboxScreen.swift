@@ -105,7 +105,8 @@ struct WitlyInboxScreen: View {
     @State private var isOffline = false
     @State private var topPace = WitlyInboxTopPace()
     /// Of the pill about what is being made, as it was measured.
-    @State private var pillHeight: CGFloat = 0
+    @State private var pillSize = CGSize.zero
+    @State private var pillPlace = WitlyPillPlace()
     /// Of the line about the phone, measured before it shows.
     @State private var phoneLineHeight: CGFloat = 0
     /// The same of the line about the import.
@@ -391,11 +392,12 @@ struct WitlyInboxScreen: View {
             WitlyInboxTop(title: title,
                           waiting: waiting,
                           noSignal: noSignalPlace,
+                          hasSmall: hasSmallMaking,
                           mediaProvider: context.mediaProvider,
                           onTitleHeight: { topPace.titleHeight = $0 },
                           onCancelSearch: searchCancellation,
                           onShowRequests: onShowRequests)
-            Color.clear.frame(height: makingHeight)
+            Color.clear.frame(height: phoneLineRoom)
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { topPace.heightChanged(to: $0) }
     }
@@ -405,15 +407,21 @@ struct WitlyInboxScreen: View {
         WitlyInboxBar(topPace: topPace,
                       waiting: waiting,
                       hasFilters: hasFilters,
-                      making: makingHeight,
+                      phoneLine: phoneLineRoom,
                       gap: showsSearchField ? searchFieldHeight : 0,
                       isFieldPinned: isSearchFieldPinned,
                       hasNoSignal: isOffline,
                       hasCancel: isSearchOpen,
+                      hasSmall: hasSmallMaking,
+                      pillSize: pillSize,
                       onShowRequests: onShowRequests) { shrunk, onTitleFrame in
             shownTop(shrunk: shrunk, onTitleFrame: onTitleFrame)
+        } phoneWait: {
+            phoneLine
         } pill: {
             pill
+        } small: {
+            smallMaking
         } field: {
             searchField
         } filters: {
@@ -439,6 +447,7 @@ struct WitlyInboxScreen: View {
         WitlyInboxTop(title: title,
                       waiting: waiting,
                       noSignal: isOffline ? WitlyInboxTop.NoSignal.shown : noSignalPlace,
+                      hasSmall: hasSmallMaking,
                       mediaProvider: context.mediaProvider,
                       shrunk: shrunk,
                       onTitleFrame: onTitleFrame,
@@ -447,15 +456,16 @@ struct WitlyInboxScreen: View {
                       onShowRequests: onShowRequests)
     }
     
-    /// The room that the line about the phone and the pill have under the title. It comes and goes with `topPace.content`, so that the
-    /// list slides with it.
-    private var makingHeight: CGFloat {
-        let line = topPace.content.isWaitingForPhone ? phoneLineHeight : topPace.content.isImporting ? importLineHeight : 0
-        guard assistant != nil, WitlyRedesign.showsCreations, topPace.content.hasMaking else { return line }
-        return line + max(WitlyMakingPillContainer.height, pillHeight)
+    /// The room that the line about the phone has under the title. It comes and goes with `topPace.content`, so that the list slides with it.
+    private var phoneLineRoom: CGFloat {
+        topPace.content.isWaitingForPhone ? phoneLineHeight : topPace.content.isImporting ? importLineHeight : 0
     }
     
-    private var pill: some View {
+    private var hasSmallMaking: Bool {
+        assistant?.making.isSmall == true
+    }
+    
+    private var phoneLine: some View {
         VStack(spacing: 0) {
             if topPace.content.isWaitingForPhone {
                 if showsPhoneLine {
@@ -470,10 +480,20 @@ struct WitlyInboxScreen: View {
                     WitlyPhoneWaitLine(isImporting: true).witlyKeepsPlace()
                 }
             }
-            if let assistant, WitlyRedesign.showsCreations {
-                WitlyMakingPillContainer(assistant: assistant, hasRoom: topPace.content.hasMaking)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { pillHeight = $0 }
-            }
+        }
+    }
+    
+    @ViewBuilder
+    private var pill: some View {
+        if let assistant, WitlyRedesign.showsCreations {
+            WitlyMakingPillContainer(assistant: assistant, pillPlace: pillPlace, paddingTop: 0, isTrailing: true, measuredSize: $pillSize)
+        }
+    }
+    
+    @ViewBuilder
+    private var smallMaking: some View {
+        if let assistant {
+            WitlyMakingSmall(assistant: assistant, pillPlace: pillPlace)
         }
     }
     
@@ -514,7 +534,7 @@ struct WitlyInboxScreen: View {
         // Also on the pages without any chat, which don't have the row of filters with the other way to Requests.
         let hasButton = !isLoading && !isSearching
         return .init(waiting: hasButton ? .init(requests.waiting, hidesInviteAvatars: context.viewState.hideInviteAvatars) : nil,
-                     isOffline: isOffline, hasMaking: assistant?.making.content != nil, isWaitingForPhone: wantsPhoneLine,
+                     isOffline: isOffline, isWaitingForPhone: wantsPhoneLine,
                      isImporting: wantsImportLine)
     }
     

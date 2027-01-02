@@ -347,6 +347,106 @@ final class WitlyRecoveryCodeKeptTests {
         #expect(await WitlyRecoveryCodeCheck { _ in Data("{}".utf8) }.check(.init(rawValue: Self.key)) == .unknown)
     }
     
+    /// What the recovery of `withoutPassphrase` holds as the identity: the private key of `identity`, 32 times the byte 7.
+    private nonisolated static let storedIdentity = """
+    {"encrypted":{"KEYID":{"iv":"AAECAwQFBgcICQoLDA0ODw","ciphertext":"/Ky03ufFz2cnnYLTdeds0xkC8US9YH/2fntZiksbtIg4r5BDxP7CKtOqkg",
+     "mac":"1cjuuSQA+Q+gz1zLRsjrz7HkPEImqyUjDR9w63566C4"}}}
+    """
+    /// The same with something in it that is no key.
+    private nonisolated static let storedText = """
+    {"encrypted":{"KEYID":{"iv":"AAECAwQFBgcICQoLDA0ODw","ciphertext":"3Lbupuz16UgE2Leu","mac":"UmYxuWPKZwtVwRsVQXyZ68gqQezgvn4J/UboX3ogXzI"}}}
+    """
+    private nonisolated static let identity = "6kpsY+KcUgq+9VB7Ey7F+ZVHdq6+vnuSQh7qaRRG0iw"
+    private nonisolated static let anotherIdentity = "E5j2LG0aRXxRumpLXz29L2n8qTIWIY3ImX5Ba9F9k8o"
+    
+    @Test("The identity in the recovery is compared with the one that the account has", arguments: [(anotherIdentity, true), (identity, false), (identity + "=", false)])
+    func aCodeOfAnotherIdentity(account: String, isAnother: Bool) async {
+        #expect(await identityCheck(stored: Self.storedIdentity, account: account).isOfAnotherIdentity(.init(rawValue: Self.key)) == isAnother)
+    }
+    
+    @Test("Whatever can't be read or compared says neither",
+          arguments: [(key, storedIdentity, ""),
+                      (key, storedIdentity, "not a key"),
+                      (key, "", anotherIdentity),
+                      (key, "{}", anotherIdentity),
+                      (key, storedText, anotherIdentity),
+                      (key, storedIdentity.replacingOccurrences(of: "KEYID", with: "ANOTHER"), anotherIdentity),
+                      (key, storedIdentity.replacingOccurrences(of: "1cju", with: "2cju"), anotherIdentity),
+                      (passphrase, storedIdentity, anotherIdentity)])
+    func aCodeOfAnUnclearIdentity(code: String, stored: String, account: String) async {
+        #expect(await identityCheck(stored: stored, account: account).isOfAnotherIdentity(.init(rawValue: code)) == nil)
+    }
+    
+    @Test("\"Start fresh\" hears of it from the homeserver's own answers, for the code that is saved here",
+          arguments: [("another", WitlySavedRecoveryCode.Copy.missing), ("same", .works), ("silent", .unknown)])
+    func startFreshAsksTheHomeserver(host: String, expected: WitlySavedRecoveryCode.Copy) async throws {
+        try codes.saveCode(.init(rawValue: Self.key), for: account)
+        var session = try ClientSDKMock(.init()).session()
+        (session.userId, session.deviceId, session.homeserverUrl) = (account.userID, "DEVICE", "https://\(host).example.com")
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [IdentityURLProtocol.self]
+        let urlSession = URLSession(configuration: configuration)
+        defer { urlSession.invalidateAndCancel() }
+        
+        let savedCode = WitlySavedRecoveryCode(account: account, recoveryCodes: codes, stagedPassphrases: staged, confirm: { _ in false },
+                                               codeCheck: WitlyRecoveryCodeCheck(session: session, urlSession: urlSession))
+        let actions = WitlyStartFresh.Actions(savedCode: savedCode, signOutOthers: { _ in nil }, requestPass: { _, _ in .failure(.later) })
+        #expect(await actions.codeOnPhone() == expected)
+        #expect(await actions.workingCode()?.rawValue == Self.key)
+    }
+    
+    /// - Parameters:
+    ///   - stored: Empty without an answer.
+    ///   - account: Empty without an answer.
+    private func identityCheck(stored: String, account: String) -> WitlyRecoveryCodeCheck {
+        WitlyRecoveryCodeCheck(accountData: { type in
+            switch type {
+            case "m.secret_storage.default_key": Data(#"{"key":"KEYID"}"#.utf8)
+            case "m.secret_storage.key.KEYID": Data(Self.withoutPassphrase.utf8)
+            case "m.cross_signing.master": stored.isEmpty ? nil : Data(stored.utf8)
+            default: nil
+            }
+        }, accountIdentityKey: { account.isEmpty ? nil : account })
+    }
+    
+    /// A homeserver whose name says which identity the account has. "silent" doesn't say.
+    private final nonisolated class IdentityURLProtocol: URLProtocol {
+        override static func canInit(with request: URLRequest) -> Bool {
+            true
+        }
+        
+        override static func canonicalRequest(for request: URLRequest) -> URLRequest {
+            request
+        }
+        
+        override func startLoading() {
+            guard let url = request.url, let answer = Self.answer(to: url),
+                  let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil) else {
+                client?.urlProtocol(self, didFailWithError: URLError(.timedOut))
+                return
+            }
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data(answer.utf8))
+            client?.urlProtocolDidFinishLoading(self)
+        }
+        
+        override func stopLoading() { }
+        
+        private static func answer(to url: URL) -> String? {
+            switch url.lastPathComponent {
+            case "m.secret_storage.default_key": return #"{"key":"KEYID"}"#
+            case "m.secret_storage.key.KEYID": return WitlyRecoveryCodeKeptTests.withoutPassphrase
+            case "m.cross_signing.master": return WitlyRecoveryCodeKeptTests.storedIdentity
+            case "query" where url.host() != "silent.example.com":
+                let key = url.host() == "same.example.com" ? WitlyRecoveryCodeKeptTests.identity : WitlyRecoveryCodeKeptTests.anotherIdentity
+                return """
+                {"device_keys":{"@user:one.example.com":{"DEVICE":{}}},"master_keys":{"@user:one.example.com":{"keys":{"ed25519:\(key)":"\(key)"}}}}
+                """
+            default: return nil
+            }
+        }
+    }
+    
     // MARK: What a page may call saved
     
     @Test

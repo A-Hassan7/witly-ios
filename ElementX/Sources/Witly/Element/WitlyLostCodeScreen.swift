@@ -105,7 +105,7 @@ struct WitlyLostCodeScreen: View {
                 }
                 
                 Button(UntranslatedL10n.screenWitlyStartFreshTitle) { onAction(.startFresh) }
-                    .buttonStyle(.compound(.secondary))
+                    .witlyButtonStyle(isOutlined: true)
                     .accessibilityIdentifier(WitlyLostCodeA11yIdentifiers.startFresh)
                 
                 Button(L10n.actionDeleteAccount, role: .destructive) { onAction(.deleteAccount) }
@@ -117,6 +117,19 @@ struct WitlyLostCodeScreen: View {
         .backgroundStyle(.compound.bgCanvasDefault)
         .navigationBarTitleDisplayMode(.inline)
         .interactiveDismissDisabled()
+    }
+}
+
+extension View {
+    /// Compound's large button. The outline is darker than elsewhere, at least 3 to 1 on the page, as these buttons lead to what can't be taken back.
+    @ViewBuilder
+    func witlyButtonStyle(isOutlined: Bool) -> some View {
+        if isOutlined {
+            buttonStyle(.compound(.secondary))
+                .overlay { Capsule().strokeBorder(Color.compound.borderInteractivePrimary).allowsHitTesting(false) }
+        } else {
+            buttonStyle(.compound(.primary))
+        }
     }
 }
 

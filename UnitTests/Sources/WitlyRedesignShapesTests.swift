@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
+import Compound
 @testable import ElementX
 import Foundation
 import SwiftUI
@@ -162,6 +163,12 @@ struct WitlyRedesignShapesTests {
         #expect(contrast(accent.text, WitlyTokens.paper, style) >= 4.5)
         #expect(contrast(accent.onBubble, accent.bubble, style) >= 4.5)
         #expect(contrast(WitlyTokens.muted, accent.tint, style) >= 4.5)
+    }
+    
+    @Test("The outline of a button on the pages about a lost code can be seen", arguments: [UIUserInterfaceStyle.light, .dark])
+    func outlineCanBeSeen(style: UIUserInterfaceStyle) {
+        #expect(contrast(.compound.borderInteractivePrimary, .compound.bgCanvasDefault, style) >= 3)
+        #expect(contrast(WitlyTokens.muted, WitlyTokens.paper, style) >= 3)
     }
     
     /// In every colour the user can choose, on the main button and on the one that deletes.

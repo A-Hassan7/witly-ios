@@ -73,6 +73,9 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         didSet { sheetsChanged() }
     }
     
+    /// Joins the pill over the chat and the small sign in its top bar.
+    let pillPlace = WitlyPillPlace()
+    
     /// A sheet of `WitlyMakingPillContainer`.
     var isCreationPresented = false {
         didSet { sheetsChanged() }
@@ -90,7 +93,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     
     /// How that page opens.
     var popularPage = (kind: WitlyKlipyKind.meme, isTyping: false)
-    /// What the card with popular memes and GIFs shows. It keeps the last tab for as long as the chat is open.
+    /// What the card with popular memes and GIFs shows. It opens on the tab of `WitlyPopularTabMemory`.
     private(set) lazy var popularSearch = WitlyPopularSearch(popular: assistant.popular, kind: .gif)
     
     /// Making something for this chat, from the menu of the mascot.

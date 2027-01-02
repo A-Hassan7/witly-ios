@@ -47,7 +47,7 @@ struct WitlyStepPage<Content: View, Buttons: View>: View {
                     .font(WitlyTokens.Fonts.message)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityFocused($isHeadingFocused)
-                    .padding(.bottom, step == nil ? 6 : 13)
+                    .padding(.bottom, 10) // 8 to be seen, as the lines have some room of their own.
                 content
             }
             .font(WitlyTokens.Fonts.body)

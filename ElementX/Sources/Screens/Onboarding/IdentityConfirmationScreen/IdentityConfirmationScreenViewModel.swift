@@ -299,11 +299,13 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
         witlySavedCodeTask = Task { [weak self] in
             let outcome = await witlySavedCode.confirmDevice()
             guard !Task.isCancelled, outcome != .confirmed else { return }
-            let isOutdated = outcome == .failed ? await witlySavedCode.current() == .outdated : false
+            // A code can be useless without a newer one being there, and then the page must not say that the code has changed.
+            let isReplaced = outcome == .failed ? await witlySavedCode.current() == .outdated : false
+            let isOutdated = outcome == .failed && !isReplaced ? await witlySavedCode.currentToConfirm() == .outdated : isReplaced
             guard let self, !Task.isCancelled else { return }
             witlySavedCodeTimer = nil
             state.witlyIsSavedCodeOutdated = isOutdated
-            state.witlyIsSavedCodeReplaced = isOutdated && witlySavedCode.hasAccountCode
+            state.witlyIsSavedCodeReplaced = isReplaced && witlySavedCode.hasAccountCode
             witlyCouldNotReadCode = outcome == .unreadable
             state.witlySavedCode = outcome == .notSaved ? .notSaved : .failed
         }

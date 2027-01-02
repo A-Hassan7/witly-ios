@@ -100,12 +100,21 @@ extension WitlyStartFresh {
         guard let recovery = (clientProxy as? ClientProxy)?.witlyFirstDeviceRecovery,
               let controller = clientProxy.secureBackupController as? SecureBackupController,
               let savedCode = WitlySavedRecoveryCode(clientProxy: clientProxy) else { return nil }
+        var actions = Actions(savedCode: savedCode, signOutOthers: { await otherDevices.signOut(with: $0) },
+                              requestPass: { await service.requestPass(credential: $0, challenge: $1, deviceID: recovery.deviceID) })
+        actions.onDone = onDone
         self.init(recovery: recovery, controller: controller,
-                  actions: .init(signOutOthers: { await otherDevices.signOut(with: $0) },
-                                 requestPass: { await service.requestPass(credential: $0, challenge: $1, deviceID: recovery.deviceID) },
-                                 workingCode: {
-                                     guard case .works(let code) = await savedCode.current() else { return nil }
-                                     return code
-                                 }, codeOnPhone: { await savedCode.copy() }, onDone: onDone))
+                  actions: actions)
+    }
+}
+
+extension WitlyStartFresh.Actions {
+    /// Looks for the codes on this phone in `savedCode`.
+    init(savedCode: WitlySavedRecoveryCode, signOutOthers: @escaping (WitlyFreshCredential) async -> WitlyStartFresh.Reason?,
+         requestPass: @escaping (WitlyFreshCredential, WitlyDeletionChallenge) async -> Result<WitlyResetPass, WitlyStartFresh.Reason>) {
+        self.init(signOutOthers: signOutOthers, requestPass: requestPass, workingCode: {
+            guard case .works(let code) = await savedCode.current() else { return nil }
+            return code
+        }, codeOnPhone: { await savedCode.copyToConfirm() })
     }
 }

@@ -2444,10 +2444,6 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyCreateSheetTitle(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_title", String(describing: p1))
     }
-    /// Make a %1$@, change type
-    internal static func screenWitlyCreateSheetTitleChange(_ p1: Any) -> String {
-      return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_title_change", String(describing: p1))
-    }
     /// Pictures and videos can’t be made at the moment. Try again later.
     internal static var screenWitlyCreateSheetUnavailableMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_unavailable_message") }
     /// Who gets my photos?
@@ -2606,6 +2602,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyMakingOpenAll(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_making_open_all", String(describing: p1))
     }
+    /// Show in full
+    internal static var screenWitlyMakingShowInFull: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_making_show_in_full") }
     /// Making your %1$@
     internal static func screenWitlyMakingTitle(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_making_title", String(describing: p1))
@@ -2638,6 +2636,22 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyPopularPreview(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_preview", String(describing: p1))
     }
+    /// Haha
+    internal static var screenWitlyPopularQuickHaha: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_quick_haha") }
+    /// Hi
+    internal static var screenWitlyPopularQuickHi: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_quick_hi") }
+    /// Love
+    internal static var screenWitlyPopularQuickLove: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_quick_love") }
+    /// No
+    internal static var screenWitlyPopularQuickNo: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_quick_no") }
+    /// Sad
+    internal static var screenWitlyPopularQuickSad: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_quick_sad") }
+    /// Thanks
+    internal static var screenWitlyPopularQuickThanks: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_quick_thanks") }
+    /// Wow
+    internal static var screenWitlyPopularQuickWow: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_quick_wow") }
+    /// Yes
+    internal static var screenWitlyPopularQuickYes: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_quick_yes") }
     /// Report to KLIPY
     internal static var screenWitlyPopularReport: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_report") }
     /// Report this GIF?
@@ -3070,7 +3084,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyAccountDeletionStepTwo: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_deletion_step_two") }
     /// Verify
     internal static var screenWitlyAccountDeletionVerify: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_deletion_verify") }
-    /// Verify identity
+    /// Sign in
     internal static var screenWitlyAccountDeletionVerifyButton: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_deletion_verify_button") }
     /// Check it’s you
     internal static var screenWitlyAccountDeletionVerifyHeader: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_deletion_verify_header") }
@@ -3514,6 +3528,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlySavedCodeFailed: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_saved_code_failed") }
     /// Try the saved code again
     internal static var screenWitlySavedCodeRetry: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_saved_code_retry") }
+    /// It opens your old messages on this phone.
+    internal static var screenWitlySavedCodeSubtitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_saved_code_subtitle") }
+    /// Enter your recovery code
+    internal static var screenWitlySavedCodeTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_saved_code_title") }
     /// Encrypted backup
     internal static var screenWitlySecurityBackup: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_backup") }
     /// With a backup and your recovery code, you can open your old messages on a new phone.

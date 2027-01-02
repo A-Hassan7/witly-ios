@@ -38,7 +38,7 @@
 "screen_witly_account_deletion_pending_title" = "Deletion in progress";
 "screen_witly_account_deletion_send_code" = "Send code";
 "screen_witly_account_deletion_verify" = "Verify";
-"screen_witly_account_deletion_verify_button" = "Verify identity";
+"screen_witly_account_deletion_verify_button" = "Sign in";
 "screen_witly_account_deletion_verify_header" = "Check it’s you";
 "screen_witly_account_deletion_verify_message" = "Sign in again to carry on. Nothing is deleted yet.";
 "screen_witly_account_deletion_warning_note" = "Some operational records may be retained.";
@@ -101,6 +101,9 @@
 "screen_witly_code_changed_typed" = "A new one was made on another device, so your old one no longer works. Enter the new one.";
 "screen_witly_saved_code_failed" = "The recovery code saved on this phone didn’t work. Check your connection and try again, or choose another way.";
 "screen_witly_saved_code_retry" = "Try the saved code again";
+/* The page while that is so */
+"screen_witly_saved_code_subtitle" = "It opens your old messages on this phone.";
+"screen_witly_saved_code_title" = "Enter your recovery code";
 "screen_witly_locked_account_message" = "This account has no recovery code and no other device to confirm this phone with, so your old messages can’t be opened. You can keep the account and start fresh without them.";
 "screen_witly_locked_account_no_answer" = "Witly can’t connect right now. Try again in a moment.";
 "screen_witly_locked_account_title" = "Your messages are locked";

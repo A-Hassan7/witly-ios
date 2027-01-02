@@ -471,6 +471,29 @@ final class WitlyStartFreshPagesTests {
         #expect(start.runs == (needsSignIn ? 1 : 2))
     }
     
+    @Test("If the first try has used up the sign-in without an answer, \"Try again\" leads to a new one and doesn't fail once more",
+          arguments: [WitlyStartFresh.Reason.signInAgain, .startOver])
+    func signInUsedUp(reason: WitlyStartFresh.Reason) async {
+        let model = makeModel()
+        await goToTheLastStep(model)
+        start.outcomes = [.nothingChanged(.connection), .nothingChanged(reason)]
+        await confirm(model)
+        #expect(model.page == .failed)
+        
+        model.tryAgain()
+        await model.run?.value
+        #expect(start.runs == 2)
+        #expect(model.page == .check)
+        #expect(!model.isSignedIn)
+        #expect(ends.isEmpty)
+        
+        // After the new sign-in the page says it again.
+        await goToTheLastStep(model)
+        start.outcomes = [.nothingChanged(reason)]
+        await confirm(model)
+        #expect(model.page == .failed)
+    }
+    
     @Test("What may have begun never says that nothing has changed, and can't be closed",
           arguments: [WitlyStartFresh.Reason.connection, .startOver, .keychain, .signInAgain])
     func cut(reason: WitlyStartFresh.Reason) async {

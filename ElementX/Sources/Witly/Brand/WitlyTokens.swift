@@ -262,8 +262,9 @@ nonisolated enum WitlyTokens {
         static let staysFull: TimeInterval = 0.3
         /// From the full colour to the soft one.
         static let calms: TimeInterval = 0.5
-        /// The last part of `rises`, in which the page makes room for it.
-        static let roomComes: TimeInterval = 0.3
+        /// From where it was swiped away into the title line. The small sign shows in the last part.
+        static let shrinks: TimeInterval = 0.32
+        static let smallComes: TimeInterval = 0.1
         
         /// Its size when it starts to appear, and while it waits.
         static let startsAt: CGFloat = 0.8
@@ -272,6 +273,8 @@ nonisolated enum WitlyTokens {
         static let tooHigh: CGFloat = 4
         /// While it has its full colour.
         static let shadow = (color: Color.black.opacity(0.18), radius: CGFloat(10), y: CGFloat(6))
+        /// As it floats over the page after that. Drawn with a blur of 14, which is twice this radius.
+        static let floating = (color: Color.black.opacity(0.18), radius: CGFloat(7), y: CGFloat(4))
         
         static let risesAt = appears + waits
         static let arrivesAt = risesAt + rises

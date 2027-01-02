@@ -44,6 +44,8 @@ final class WitlyAssistant {
     @ObservationIgnored let styleControls: WitlyStyleControlsStore
     /// Of the hint that a reply can be swiped, one for all chats.
     @ObservationIgnored let swipeHintMemory: WitlySwipeHintMemory
+    /// Of the card with popular memes and GIFs, one for all chats.
+    @ObservationIgnored let popularTab: WitlyPopularTabMemory
     @ObservationIgnored let area: WitlyAskArea
     @ObservationIgnored let answeredMessages: WitlyAnsweredMessages
     @ObservationIgnored let leftRounds = WitlyLeftRounds()
@@ -85,6 +87,7 @@ final class WitlyAssistant {
          loadCredits: @escaping () async throws -> WitlyCreditsResponse,
          lowCreditsMemory: WitlyLowCreditsMemory = .init(),
          swipeHintMemory: WitlySwipeHintMemory = .init(),
+         popularTab: WitlyPopularTabMemory = .init(),
          sources: WitlyAskSourceLoaderProtocol,
          knows: WitlyKnows = .inert(),
          styleControls: WitlyStyleControlsStore = .init(),
@@ -104,6 +107,7 @@ final class WitlyAssistant {
         self.askService = askService
         self.reportChatOpened = reportChatOpened
         self.swipeHintMemory = swipeHintMemory
+        self.popularTab = popularTab
         self.area = area
         self.answeredMessages = answeredMessages
         self.thumbnails = thumbnails
@@ -176,6 +180,7 @@ final class WitlyAssistant {
                   loadCredits: { try await apiClient.getCredits() },
                   lowCreditsMemory: WitlyLowCreditsMemory(userID: clientProxy.userID, defaults: .standard),
                   swipeHintMemory: WitlySwipeHintMemory(userID: clientProxy.userID, defaults: .standard),
+                  popularTab: WitlyPopularTabMemory(userID: clientProxy.userID, defaults: .standard),
                   sources: WitlyAskSourceLoader(clientProxy: clientProxy, userSettings: userSession.userSettings),
                   knows: WitlyKnows(userSession: userSession, appLockService: appLockService),
                   styleControls: WitlyStyleControlsStore(clientProxy: clientProxy,

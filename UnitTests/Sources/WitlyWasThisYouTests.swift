@@ -596,6 +596,23 @@ final class WitlyTakeBackPagesTests {
         #expect(signIn.calls == ["challenge", "sign in"] + (takesLong ? ["challenge"] : []) + ["sign in"])
     }
     
+    @Test("If the sign-in was used up after the others were signed out, \"Try again\" leads to a new one, and no page says that nothing has changed")
+    func signInUsedUp() async throws {
+        start.outcomes = [.nothingChanged(.connection), .nothingChanged(.signInAgain)]
+        let model = try await makeModel(isTakingBack: true)
+        model.takeBack()
+        await goToTheRedButton(model)
+        await confirm(model)
+        #expect(model.failure == .onlySignedOut)
+        
+        model.tryAgain()
+        await model.run?.value
+        #expect(model.page == .check)
+        #expect(!model.isSignedIn)
+        #expect(model.hasChangedSomething)
+        #expect(ends.isEmpty)
+    }
+    
     @Test("Signed out but not begun: it says that the account isn't safe yet, and \"Try again\" goes on")
     func onlySignedOut() async throws {
         start.outcomes = [.nothingChanged(.connection), .nothingChanged(.notConfirmed)]
