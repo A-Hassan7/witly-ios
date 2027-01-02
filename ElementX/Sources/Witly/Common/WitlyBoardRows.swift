@@ -266,7 +266,7 @@ struct WitlyBoardRow: View {
     
     let icon: WitlyBoardIcon
     let title: String
-    /// What VoiceOver says in place of the title.
+    /// What VoiceOver says in place of the title, for a row with an action.
     var spokenTitle: String?
     var note: String?
     var value: String?
@@ -296,19 +296,35 @@ struct WitlyBoardRow: View {
     }
     
     var body: some View {
-        if let action {
-            WitlySteadyButton(role: isDanger ? .destructive : nil, action: action) { content }
-                .buttonStyle(WitlyBoardPressedStyle())
-                .disabled(isBusy)
-                .accessibilityValue(Text(L10n.commonLoading), isEnabled: isBusy)
+        if let action, let spokenTitle {
+            // An element of its own in place of the button's: that one kept the words that are seen, whether the label was on it or on them.
+            button(action)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel([spokenTitle, note, value].compactMap(\.self).joined(separator: ", "))
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction(.default) {
+                    if !isBusy {
+                        action()
+                    }
+                }
+        } else if let action {
+            button(action)
         } else {
             content.accessibilityElement(children: .combine)
         }
     }
     
+    private func button(_ action: @escaping () -> Void) -> some View {
+        // precheck:ignore red-button-rest: the page that has the row sets it.
+        WitlySteadyButton(role: isDanger ? .destructive : nil, action: action) { content }
+            .buttonStyle(WitlyBoardPressedStyle())
+            .disabled(isBusy)
+            .accessibilityValue(Text(L10n.commonLoading), isEnabled: isBusy)
+    }
+    
     private var content: some View {
         WitlyBoardRowLayout(isPicture: icon.isPicture) {
-            WitlyBoardRowText(title: title, spokenTitle: spokenTitle, note: note, value: value, isDanger: isDanger, needsYou: needsYou)
+            WitlyBoardRowText(title: title, note: note, value: value, isDanger: isDanger, needsYou: needsYou)
         } icon: {
             WitlyBoardIconView(icon: icon, isDanger: isDanger)
         } end: {
@@ -329,7 +345,6 @@ struct WitlyBoardRowText: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     let title: String
-    var spokenTitle: String?
     var note: String?
     var value: String?
     var isDanger = false
@@ -352,8 +367,6 @@ struct WitlyBoardRowText: View {
                     .font(WitlyTokens.Fonts.body)
                     .foregroundStyle(titleColor)
                     .witlyTitleOfButton()
-                    // On the words: a button didn't take it from around the row.
-                    .accessibilityLabel(Text(spokenTitle ?? title), isEnabled: spokenTitle != nil)
                 if let note {
                     Text(note)
                         .font(WitlyTokens.Fonts.note)
