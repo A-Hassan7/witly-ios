@@ -1465,7 +1465,7 @@ struct WitlyBridgePausesTests {
 
 /// `POST /bridges/prepare`. Every request goes to a stubbed `URLProtocol`.
 struct WitlyPrepareBridgesTests {
-    @Test("One empty request goes out, and none is tried again after a failure", arguments: [204, 401, 404, 500])
+    @Test("One empty request goes out, and none is tried again after a failure", arguments: [204, 401, 404, 422, 500])
     func oneRequest(status: Int) async {
         PrepareURLProtocol.reset(status: status)
         

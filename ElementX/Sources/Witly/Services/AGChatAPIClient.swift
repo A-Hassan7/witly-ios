@@ -531,7 +531,7 @@ nonisolated struct AGChatAPIClient: Sendable {
     // MARK: - Bridges
     
     /// Says that the user is choosing an app to connect, so that the server starts the apps that wait switched off. Nothing depends on
-    /// it: whoever calls it ignores the error, also the `404` of a server without this route.
+    /// it: whoever calls it ignores the error, also the `422` of a server without this route.
     func prepareBridges() async throws {
         // `retried`: a 401 is left to the requests that matter.
         _ = try await send("/bridges/prepare", method: "POST", retried: true)
