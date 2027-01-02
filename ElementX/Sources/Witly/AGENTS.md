@@ -451,12 +451,13 @@ screens and tests give it a search.
 - **Send takes no tap for half a second once the picture is there** (`WitlyTapRest`, "Late taps" in §13), on the card and on the page: it comes up where a picture of the list was, and the second of two quick taps on that one would send it. It looks as always meanwhile. VoiceOver doesn't wait, as it starts on the title.
 - **While a picture is open the list isn't there at all,** on the card and on the page, and comes back where it was (`WitlyPopularPlace`). That place is used once, as the list also appears again after the chat's info. Its `ScrollPosition` belongs to the list (`witlyComesBack`), so it is new each time: setting the same place again moves nothing. Hidden with `opacity(0)`, `accessibilityHidden` and `accessibilityElement(children: .ignore)`, its buttons were still found on iOS 27.
 - **Hidden until our server says that it is on** (`WitlyPopular.isAvailable`), and again once KLIPY refuses the key.
-- **It searches after a tap on Search or the return key, not at every letter:** KLIPY answers only so many requests an hour. Clearing the field
+- **It searches after a tap on "Search" on the keyboard or on the arrow in the field, not at every letter:** KLIPY answers only so many requests an hour. The arrow is filled in the accent colour as soon as something other than spaces is typed. Clearing the field
   brings back what is popular. `WitlyPopularSearch` drops the answer to an older search, however late it comes.
 - **What goes wrong while more is loading** stands below the results, which stay.
 - **KLIPY's only mark is "Search KLIPY" in the field**, which its rules ask for, so the whole words have to fit. With the accessibility sizes the
   field has a row of its own, without the magnifier, and doesn't grow beyond the second of them.
-- **"Memes" and "GIFs" have the same letter size and the same height** (`WitlyPopularTabs`): both take the largest text size at which the wider word
+- **"GIFs" stands first and then "Memes", on the page and on the card** (`WitlyPopularTabs`). That is only the order: from Make and the menu of the mascot the page starts with Memes chosen, and from the card with the tab that was chosen there.
+- **Both have the same letter size and the same height:** both take the largest text size at which the wider word
   fits into half of the row. Don't give one a `minimumScaleFactor`, as it would get smaller by itself.
 - **Three beside each other** (`WitlyPopularLayout`): each is 30% of the phone's width high, from 94 to 116. **A meme is whole in its place**, on
   `WitlyTokens.soft`, as its words are the joke. A GIF fills its place, so its sides or its top and bottom can be cut off. The page after a tap shows

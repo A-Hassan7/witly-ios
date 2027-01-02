@@ -1179,6 +1179,7 @@ extension WitlyIdeasTests {
         #expect(!viewModel.isPopularPresented, "Not while the menu is still there")
         viewModel.mascotMenuClosed()
         #expect(viewModel.isPopularPresented)
+        #expect(viewModel.popularPage.kind == .meme, "GIFs only stand first")
         #expect(viewModel.assistant.isPanelPresented)
         
         viewModel.assistant.actions.send(.showCredits)

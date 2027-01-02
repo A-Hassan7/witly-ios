@@ -16,6 +16,10 @@ final class WitlyPopularUITests: XCTestCase {
         let app = open("popular")
         let item = app.buttons["Preview Just one song"].firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: 10))
+        // The GIFs stand first, and the page still starts with the memes.
+        XCTAssertLessThan(app.buttons["GIFs"].frame.maxX, app.buttons["Memes"].frame.minX)
+        XCTAssertTrue(app.buttons["Memes"].isSelected)
+        XCTAssertFalse(app.buttons["GIFs"].isSelected)
         attach(app, "Popular-Memes")
         item.tap()
         
@@ -110,8 +114,15 @@ final class WitlyPopularUITests: XCTestCase {
         if app.frame.height >= 716 {
             assertBecomesTrue { field.frame.minY < top }
         }
+        let arrow = app.buttons["witly-popular-search"]
+        let empty = ground(of: arrow)
+        XCTAssertEqual(empty.count, 3)
         field.typeText("karaoke")
         assertBecomesTrue { app.buttons["Clear"].exists }
+        assertBecomesTrue { self.difference(self.ground(of: arrow), empty) > 150 }
+        attach(app, "Popular-Typed")
+        // Long enough for an answer, if typing did ask.
+        Thread.sleep(forTimeInterval: 1)
         XCTAssertTrue(onlyPopular.exists)
         
         app.buttons["witly-popular-search"].tap()
@@ -129,6 +140,24 @@ final class WitlyPopularUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Clear"].waitForExistence(timeout: 5))
         app.buttons["Clear"].tap()
         XCTAssertTrue(app.buttons["Preview Good morning"].firstMatch.waitForExistence(timeout: 5))
+        assertBecomesTrue { self.difference(self.ground(of: arrow), empty) < 30 }
+    }
+    
+    func testTheKeyOnTheKeyboardSearches() {
+        let app = open("popular")
+        let onlyPopular = app.buttons["Preview Nailed it"].firstMatch
+        XCTAssertTrue(app.buttons["Preview Just one song"].firstMatch.waitForExistence(timeout: 10))
+        let field = app.textFields["witly-popular-field"]
+        field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
+        field.typeText("karaoke")
+        let key = app.keyboards.buttons.matching(NSPredicate(format: "label ==[c] 'search'")).firstMatch
+        XCTAssertTrue(key.waitForExistence(timeout: 5))
+        XCTAssertTrue(onlyPopular.exists)
+        attach(app, "Popular-Keyboard")
+        key.tap()
+        XCTAssertTrue(onlyPopular.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Preview Just one song"].firstMatch.exists)
     }
     
     func testScrollingAsksForMore() {
@@ -480,6 +509,24 @@ final class WitlyPopularUITests: XCTestCase {
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", textSize]
         app.launch()
         return app
+    }
+    
+    /// Red, green and blue beside the icon of a round button, each up to 255.
+    private func ground(of button: XCUIElement) -> [Int] {
+        guard let image = button.screenshot().image.cgImage,
+              let point = image.cropping(to: CGRect(x: image.width * 9 / 44, y: image.height / 2, width: 1, height: 1)) else { return [] }
+        var pixel = [UInt8](repeating: 0, count: 4)
+        pixel.withUnsafeMutableBytes { bytes in
+            CGContext(data: bytes.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
+                .draw(point, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        }
+        return pixel.prefix(3).map(Int.init)
+    }
+    
+    /// Of all three together, so that it works with any accent.
+    private func difference(_ one: [Int], _ other: [Int]) -> Int {
+        zip(one, other).reduce(0) { $0 + abs($1.0 - $1.1) }
     }
     
     private func assertBecomesTrue(line: UInt = #line, _ condition: () -> Bool) {

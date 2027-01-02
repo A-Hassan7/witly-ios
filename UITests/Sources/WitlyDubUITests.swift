@@ -170,6 +170,7 @@ final class WitlyDubUITests: XCTestCase {
         assertIsInPlace(item)
         XCTAssertFalse(card(in: app).exists)
         XCTAssertTrue(app.buttons["GIFs"].isSelected)
+        XCTAssertLessThan(app.buttons["GIFs"].frame.maxX, app.buttons["Memes"].frame.minX)
         XCTAssertEqual(app.buttons["witly-popular-card-search"].label, "Search KLIPY")
         let field = app.textViews.matching(identifier: A11yIdentifiers.roomScreen.messageComposer).firstMatch
         XCTAssertLessThanOrEqual(element("witly-popular-card", in: app).frame.maxY, field.frame.minY + 0.5)
@@ -278,6 +279,7 @@ final class WitlyDubUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Preview On repeat"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["GIFs"].firstMatch.isSelected)
         attach(app, "dubGifs-Search")
         app.buttons["witly-popular-close"].tap()
         XCTAssertTrue(field.waitForNonExistence(timeout: 5))
