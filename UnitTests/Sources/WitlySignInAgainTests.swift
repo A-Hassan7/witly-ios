@@ -88,9 +88,13 @@ final class WitlyChatLoginTests {
     private var whileItAsks: () async -> Void = { }
     private var time = Date(timeIntervalSince1970: 1_800_000_000)
     private var timesAsked = 0
-    private var isWorking = true
+    /// Nil while the homeserver can't say.
+    private var isWorking: Bool? = true
+    private var timesCheckedLogin = 0
     /// Nil while the server can't say.
     private var hasQuestion: Bool? = false
+    /// From which check of the login on the homeserver says yes.
+    private var acceptsFrom: Int?
     private var whileItLooks: () -> Void = { }
     /// Whether the pages were open each time that the server was asked about the question.
     private var timesAskedAboutQuestion = [Bool]()
@@ -204,22 +208,62 @@ final class WitlyChatLoginTests {
         #expect(timesAskedAboutQuestion == (isWorking ? [false] : []))
     }
     
-    @Test("The chats never stay for more than two hours without a login, also if one was asked for at the end of the first")
+    @Test("Without an answer the homeserver is asked three times whether the new login works", arguments: [2, 3, nil])
+    func asksAgainWhetherItWorks(acceptsFrom: Int?) async throws {
+        (isWorking, self.acceptsFrom) = (nil, acceptsFrom)
+        _ = try await makeChatLogin().renew()
+        #expect(await makeChatLogin().end() == .renewed)
+        #expect(timesCheckedLogin == acceptsFrom ?? 3)
+        #expect((defaults.object(forKey: WitlyChatLogin.waitingKey(userID)) == nil) == (acceptsFrom != nil))
+    }
+    
+    @Test("A new login opens the chats again, however long ago they first had none")
+    func newLoginAfterTheLimit() async throws {
+        isWorking = false
+        _ = try await makeChatLogin().renew()
+        #expect(await makeChatLogin().end() == .renewed)
+        #expect(timesCheckedLogin == 1, "A clear no is enough")
+        
+        time += 21 * 24 * 60 * 60
+        _ = try await makeChatLogin().renew()
+        #expect(await makeChatLogin().end() == .renewed)
+        #expect(await makeChatLogin().end() == .signedOut)
+    }
+    
+    @Test("Once a sign-out starts, no login is asked for any more")
+    func signOutStarts() async {
+        answers = Array(repeating: .failure(URLError(.timedOut)), count: 5)
+        _ = try? await makeChatLogin().renew()
+        whileItAsks = { [userID] in
+            _ = WitlySignOut { }.start(ClientProxyMock(.init(userID: userID)))
+        }
+        #expect(await makeChatLogin().end() == .signedOut)
+        #expect(timesAsked == 2)
+    }
+    
+    @Test("The chats never stay for more than two hours without a login, also if one is asked for shortly before")
     func twoHours() async {
         let start = time
         hasQuestion = true
         answers = Array(repeating: .failure(URLError(.timedOut)), count: 30)
         onQuestion { [unowned self] in
-            time += 59 * 60
+            time += 50 * 60
             Task { [unowned self] in
                 _ = try? await makeChatLogin().renew()
                 WitlyChatLogin.questionClosed(userID: userID)
             }
         }
-        whileItAsks = { [unowned self] in time += 10 * 60 }
+        var hasAskedAgain = false
+        whileItAsks = { [unowned self] in
+            time += 10 * 60
+            guard !hasAskedAgain, time.timeIntervalSince(start) >= 110 * 60 else { return }
+            // Counts for an hour of its own, so only the limit can end it.
+            hasAskedAgain = true
+            _ = try? await makeChatLogin().renew()
+        }
         #expect(await makeChatLogin().end() == .signedOut)
-        #expect(time.timeIntervalSince(start) > 110 * 60)
-        #expect(time.timeIntervalSince(start) <= 120 * 60)
+        #expect(hasAskedAgain)
+        #expect(time.timeIntervalSince(start) == 120 * 60)
         #expect(timesAskedAboutQuestion.count == 1)
     }
     
@@ -398,7 +442,13 @@ final class WitlyChatLoginTests {
             guard canSave else { return false }
             saved.append($0.matrixAccessToken)
             return true
-        }, isWorking: { [unowned self] in isWorking }, hasQuestion: { [unowned self] in
+        }, isWorking: { [unowned self] in
+            timesCheckedLogin += 1
+            if timesCheckedLogin == acceptsFrom {
+                isWorking = true
+            }
+            return isWorking
+        }, hasQuestion: { [unowned self] in
             timesAskedAboutQuestion.append($0)
             whileItLooks()
             return hasQuestion

@@ -83,10 +83,13 @@ struct WitlyStartFreshScreen: View {
                 Text(freshStart.question)
             }
         } buttons: {
-            WitlyMainButton(title: UntranslatedL10n.screenWitlyWasThisYouYes) { model.answer(itWasMe: true) }
-                .witlyWaitsUnderFirstTap()
-            WitlyTextButton(title: UntranslatedL10n.screenWitlyWasThisYouNo) { model.answer(itWasMe: false) }
-                .witlyWaitsUnderFirstTap()
+            // The same weight for both: a hurried tap must not land on the one that stands out.
+            VStack(spacing: WitlyTokens.Space.betweenGroups) {
+                WitlyQuietButton(title: UntranslatedL10n.screenWitlyWasThisYouYes, answerHeight: 52) { model.answer(itWasMe: true) }
+                    .witlyWaitsUnderFirstTap()
+                WitlyQuietButton(title: UntranslatedL10n.screenWitlyWasThisYouNo, answerHeight: 52) { model.answer(itWasMe: false) }
+                    .witlyWaitsUnderFirstTap()
+            }
         }
         .task { await model.loadAdvice() }
     }
@@ -319,7 +322,7 @@ struct WitlyStartFreshScreen: View {
         switch model.failure {
         case .nothingChanged: UntranslatedL10n.screenWitlyStartFreshFailedMessage
         case .othersStillSignedIn: UntranslatedL10n.screenWitlyTakeBackUnconfirmed
-        case .onlySignedOut: UntranslatedL10n.screenWitlyTakeBackNotBegun(model.freshStart?.shownName ?? UntranslatedL10n.screenWitlyDevicesUnnamed)
+        case .onlySignedOut: model.freshStart?.shownName.map { UntranslatedL10n.screenWitlyTakeBackNotBegun($0) } ?? UntranslatedL10n.screenWitlyTakeBackNotBegunUnnamed
         }
     }
     
@@ -356,14 +359,16 @@ struct WitlyStartFreshScreen: View {
 
 extension WitlyFreshStart {
     /// In quotation marks, so that it can't be read as a part of the sentence. It stays short and on one line.
-    var shownName: String {
+    /// Nil without a name: the sentences for that have no quotation marks.
+    var shownName: String? {
         let words = (deviceName ?? "").filter { !"“”„‟\"«»".contains($0) }.split(whereSeparator: \.isWhitespace)
         let name = WitlyDeviceName.trimmed(words.joined(separator: " "))
-        return name.isEmpty ? UntranslatedL10n.screenWitlyDevicesUnnamed : "“\(name)”"
+        return name.isEmpty ? nil : "“\(name)”"
     }
     
     var question: String {
-        UntranslatedL10n.screenWitlyWasThisYouMessage(shownName, shownDate())
+        guard let shownName else { return UntranslatedL10n.screenWitlyWasThisYouMessageUnnamed(shownDate()) }
+        return UntranslatedL10n.screenWitlyWasThisYouMessage(shownName, shownDate())
     }
     
     /// Day and time, with the year if it is another one.
@@ -377,7 +382,10 @@ extension WitlyFreshStart {
     
     /// What goes when the account is taken back from it.
     func goes(withOthers: Bool) -> String {
-        withOthers ? UntranslatedL10n.screenWitlyTakeBackGoesAll(shownName) : UntranslatedL10n.screenWitlyTakeBackGoesOne(shownName)
+        guard let shownName else {
+            return withOthers ? UntranslatedL10n.screenWitlyTakeBackGoesAllUnnamed : UntranslatedL10n.screenWitlyTakeBackGoesOneUnnamed
+        }
+        return withOthers ? UntranslatedL10n.screenWitlyTakeBackGoesAll(shownName) : UntranslatedL10n.screenWitlyTakeBackGoesOne(shownName)
     }
 }
 

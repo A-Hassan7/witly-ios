@@ -359,6 +359,10 @@ final class WitlyStartFreshUITests: XCTestCase {
             XCTAssertFalse(app.buttons["Back"].exists || app.buttons["Close"].exists || app.buttons["Cancel"].exists)
             swipeBack(in: app)
             attach(app, "was-this-you", appearance)
+            let (yes, no) = (app.buttons["It was me"].firstMatch.frame, app.buttons["It wasn’t me"].firstMatch.frame)
+            XCTAssertEqual(yes.size.height, no.size.height, accuracy: 1)
+            XCTAssertGreaterThanOrEqual(yes.height, 51.5)
+            XCTAssertLessThan(yes.maxY, no.minY)
             tapOnceRested(app.buttons["It was me"].firstMatch)
             XCTAssertTrue(app.staticTexts["Left: itWasMe"].firstMatch.waitForExistence(timeout: 5))
         }
@@ -387,9 +391,11 @@ final class WitlyStartFreshUITests: XCTestCase {
     
     func testTakingBackNotNow() {
         let app = launch("wasThisYou", .light, settings: ["WITLY_DEVICES": "two", "WITLY_NAME": "none"])
+        XCTAssertTrue(text("with your account on a device without a name, ", in: app).waitForExistence(timeout: 20))
+        attach(app, "was-this-you-without-name", .light)
         openTakeBack(in: app)
         app.buttons["Start fresh"].firstMatch.tapWhenThere()
-        XCTAssertTrue(text("Unnamed device is signed out.", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(text("A device without a name is signed out.", in: app).waitForExistence(timeout: 5))
         attach(app, "take-back-one-device", .light)
         app.buttons["Cancel"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Left: putOff"].firstMatch.waitForExistence(timeout: 5))
@@ -432,13 +438,34 @@ final class WitlyStartFreshUITests: XCTestCase {
         }
     }
     
+    /// Look at the pictures, also of the end of the page.
+    func testPicturesOfTakingBack() {
+        for size in ["L", "AccessibilityXXXL"] {
+            for appearance in Appearance.allCases {
+                let app = launch("wasThisYou", appearance, size: size, settings: ["WITLY_TAKE_BACK": "page"])
+                XCTAssertTrue(app.staticTexts["Take your account back"].firstMatch.waitForExistence(timeout: 20))
+                attach(app, "take-back-page-\(size)", appearance)
+                guard size != "L" else { continue }
+                app.swipe(.up)
+                attach(app, "take-back-page-\(size)-end", appearance)
+            }
+        }
+    }
+    
     func testTheQuestionInChats() {
-        for (appearance, size) in [(Appearance.light, "L"), (.dark, "L"), (.light, "AccessibilityXXXL")] {
+        for (appearance, size) in [(Appearance.light, "L"), (.dark, "L"), (.light, "AccessibilityXXXL"), (.dark, "AccessibilityXXXL")] {
             let app = launch("wasThisYouNotice", appearance, size: size)
             let notice = app.descendants(matching: .any)["witly-inbox-was_this_you"].firstMatch
             XCTAssertTrue(notice.waitForExistence(timeout: 20))
             attach(app, "was-this-you-chats-\(size)", appearance)
-            guard size == "L" else { continue }
+            let (yes, no) = (app.buttons["It was me"].firstMatch.frame, app.buttons["It wasn’t me"].firstMatch.frame)
+            XCTAssertEqual(yes.width, no.width, accuracy: 1)
+            XCTAssertGreaterThanOrEqual(min(yes.height, no.height), 43.5)
+            guard size == "L" else {
+                XCTAssertLessThan(yes.maxY, no.minY)
+                continue
+            }
+            XCTAssertEqual(yes.minY, no.minY, accuracy: 1)
             app.buttons["It was me"].firstMatch.tap()
             XCTAssertTrue(notice.waitForNonExistence(timeout: 5))
         }

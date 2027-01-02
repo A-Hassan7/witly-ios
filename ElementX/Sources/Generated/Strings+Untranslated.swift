@@ -4038,16 +4038,22 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyTakeBackGoesAll(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_take_back_goes_all", String(describing: p1))
     }
+    /// A device without a name and all your other devices are signed out.
+    internal static var screenWitlyTakeBackGoesAllUnnamed: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_take_back_goes_all_unnamed") }
     /// %1$@ is signed out.
     internal static func screenWitlyTakeBackGoesOne(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_take_back_goes_one", String(describing: p1))
     }
+    /// A device without a name is signed out.
+    internal static var screenWitlyTakeBackGoesOneUnnamed: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_take_back_goes_one_unnamed") }
     /// Signing that device out isn’t enough.
     internal static var screenWitlyTakeBackMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_take_back_message") }
     /// %1$@ is signed out, but starting fresh didn’t begin. Your account isn’t safe yet, so please try again.
     internal static func screenWitlyTakeBackNotBegun(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_take_back_not_begun", String(describing: p1))
     }
+    /// A device without a name is signed out, but starting fresh didn’t begin. Your account isn’t safe yet, so please try again.
+    internal static var screenWitlyTakeBackNotBegunUnnamed: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_take_back_not_begun_unnamed") }
     /// Witly can’t do this for your account yet. That’s on us, and nothing has changed. If you don’t recognise a device in Your devices, sign it out there.
     internal static var screenWitlyTakeBackNotYet: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_take_back_not_yet") }
     /// That signs the other device out too.
@@ -4061,6 +4067,10 @@ internal nonisolated enum UntranslatedL10n {
     /// Somebody started fresh with your account on %1$@, %2$@. If it was you, confirm this phone. If it wasn’t, take your account back.
     internal static func screenWitlyWasThisYouMessage(_ p1: Any, _ p2: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_was_this_you_message", String(describing: p1), String(describing: p2))
+    }
+    /// Somebody started fresh with your account on a device without a name, %1$@. If it was you, confirm this phone. If it wasn’t, take your account back.
+    internal static func screenWitlyWasThisYouMessageUnnamed(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_was_this_you_message_unnamed", String(describing: p1))
     }
     /// It wasn’t me
     internal static var screenWitlyWasThisYouNo: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_was_this_you_no") }
