@@ -76,7 +76,7 @@ extension WitlyRoomSuggestionsViewModel {
         }
         switch row {
         case .make: isMakePresented = true
-        case .popular: isPopularPresented = true
+        case .popular: openPopularPage()
         case .chat: onMenuItem?(.witly)
         case .ask: onMenuItem?(.ask)
         case .hint: ideaCard.isHintFocused = true

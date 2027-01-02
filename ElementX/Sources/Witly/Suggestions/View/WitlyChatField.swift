@@ -329,7 +329,7 @@ struct WitlyFieldMascotButton: View {
     
     private func tapped() {
         // A tap that closes the menu brings no idea, but one can wait.
-        let showsIdea = card.isMenuShown ? viewModel.hasWaitingIdea : viewModel.idea != nil && !viewModel.isDubShowing
+        let showsIdea = card.isMenuShown || card.isPopularShown ? viewModel.hasWaitingIdea : viewModel.idea != nil && !viewModel.isDubShowing
         card.lively.tapped(showsIdea: showsIdea)
         viewModel.fieldMascotTapped()
     }

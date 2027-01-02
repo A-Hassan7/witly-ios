@@ -19,6 +19,7 @@ final class WitlyDubUITests: XCTestCase {
                                  ("dubAgain", "witly-idea-thinking"),
                                  ("dubMake", "witly-dub-make-video"),
                                  ("dubHint", "witly-dub-hint_field"),
+                                 ("dubGifs", "witly-dub-gifs"),
                                  ("dubLow", "witly-mood-dry"),
                                  ("dubSwipe", "witly-dub-suggestions"),
                                  ("dubSwipeStill", "witly-dub-suggestions")]
@@ -148,6 +149,158 @@ final class WitlyDubUITests: XCTestCase {
             XCTAssertEqual(button.frame.midY, middle, accuracy: 1.5)
         }
         XCTAssertTrue(idea(1, in: app).exists, "the reply stays")
+    }
+    
+    /// A tap on the mascot, "GIFs", a picture, back to the list, back to the reply, and away.
+    func testGIFs() {
+        let app = open("dubGifs")
+        let pill = app.buttons["witly-dub-gifs"]
+        XCTAssertTrue(pill.waitForExistence(timeout: 20))
+        assertIsInPlace(pill)
+        XCTAssertEqual(pill.label, "GIFs and memes")
+        let (make, suggestions) = (app.buttons["witly-dub-make"].frame, app.buttons["witly-dub-suggestions"].frame)
+        XCTAssertLessThan(make.maxX, pill.frame.minX + 0.5)
+        XCTAssertLessThan(pill.frame.maxX, suggestions.minX + 0.5)
+        XCTAssertEqual(pill.frame.midY, suggestions.midY, accuracy: 1)
+        attach(app, "dubGifs-Row")
+        
+        pill.tap()
+        let item = app.buttons["Preview On repeat"].firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 10))
+        assertIsInPlace(item)
+        XCTAssertFalse(card(in: app).exists)
+        XCTAssertTrue(app.buttons["GIFs"].isSelected)
+        XCTAssertEqual(app.buttons["witly-popular-card-search"].label, "Search KLIPY")
+        let field = app.textViews.matching(identifier: A11yIdentifiers.roomScreen.messageComposer).firstMatch
+        XCTAssertLessThanOrEqual(element("witly-popular-card", in: app).frame.maxY, field.frame.minY + 0.5)
+        attach(app, "dubGifs-Card")
+        
+        item.tap()
+        let send = app.buttons["witly-popular-send"]
+        XCTAssertTrue(send.waitForExistence(timeout: 10))
+        XCTAssertEqual(send.label, "Send to Priya")
+        XCTAssertTrue(app.staticTexts["GIF"].exists)
+        XCTAssertTrue(app.images["On repeat"].exists)
+        Thread.sleep(forTimeInterval: 1)
+        attach(app, "dubGifs-Opened")
+        
+        let back = app.buttons["witly-popular-back"].firstMatch
+        XCTAssertEqual(back.label, "Back")
+        // Nothing of the list is there for VoiceOver.
+        XCTAssertEqual(app.buttons.matching(identifier: "witly-popular-back").count, 1)
+        XCTAssertFalse(item.exists)
+        XCTAssertFalse(app.buttons["witly-popular-card-search"].exists)
+        back.tap()
+        XCTAssertTrue(send.waitForNonExistence(timeout: 5))
+        assertIsInPlace(item)
+        XCTAssertEqual(back.label, "Back to Make and Suggestions")
+        back.tap()
+        XCTAssertTrue(idea(1, in: app).waitForExistence(timeout: 5), "The same reply")
+        XCTAssertFalse(item.exists)
+        
+        assertIsInPlace(pill)
+        pill.tap()
+        XCTAssertTrue(item.waitForExistence(timeout: 5))
+        app.buttons["Put Dub away"].tap()
+        XCTAssertTrue(item.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(pill.exists)
+        XCTAssertFalse(card(in: app).exists)
+    }
+    
+    /// The row and the card in dark and with the largest text, for pictures.
+    func testGIFsInDarkAndWithTheLargestText() {
+        for (screen, identifier) in [("dubGifs", "witly-dub-gifs"), ("dubGifsCard", "witly-popular-item")] {
+            for (name, isDark, textSize) in [("Dark", true, "UICTContentSizeCategoryL"), ("Largest-Text", false, "UICTContentSizeCategoryAccessibilityXXXL")] {
+                let app = open(screen, isDark: isDark, textSize: textSize)
+                XCTAssertTrue(element(identifier, in: app).waitForExistence(timeout: 20), "\(screen), \(name)")
+                Thread.sleep(forTimeInterval: 1)
+                attach(app, "\(screen)-\(name)-For-UX")
+            }
+        }
+    }
+    
+    func testBackOnTheCardLeadsToWhereTheListWasScrolled() throws {
+        let app = open("dubGifsCard")
+        let items = app.buttons.matching(identifier: "witly-popular-item")
+        XCTAssertTrue(items.firstMatch.waitForExistence(timeout: 20))
+        assertIsInPlace(items.firstMatch)
+        try WitlyPopularUITests.assertKeepsPlace(items, in: app, back: app.buttons["witly-popular-back"]) {
+            let start = element("witly-popular-card", in: app).coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.85))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: -90)), withVelocity: .default, thenHoldForDuration: 0.3)
+        }
+    }
+    
+    /// Send comes up where the second row was, so the second of two quick taps on a picture there would send it.
+    func testASecondQuickTapOnAPictureSendsNothing() throws {
+        let app = open("dubGifsCardSlow")
+        let items = app.buttons.matching(identifier: "witly-popular-item")
+        XCTAssertTrue(items.firstMatch.waitForExistence(timeout: 20))
+        assertIsInPlace(items.firstMatch)
+        // First only where Send is.
+        items.firstMatch.tap()
+        let send = app.buttons["witly-popular-send"]
+        XCTAssertTrue(send.waitForExistence(timeout: 10))
+        let button = send.frame
+        app.buttons["witly-popular-back"].firstMatch.tap()
+        XCTAssertTrue(send.waitForNonExistence(timeout: 5))
+        assertIsInPlace(items.firstMatch)
+        
+        let card = element("witly-popular-card", in: app).frame
+        let shared = items.allElementsBoundByIndex.map { $0.frame.intersection(button).intersection(card) }.first { $0.width > 20 && $0.height > 10 }
+        let place = try XCTUnwrap(shared, "There has to be a picture where Send comes up, or this proves nothing")
+        let point = app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: place.midX, dy: place.midY))
+        // `doubleTap()` proves nothing: its second tap never reaches what the first one brought.
+        point.tap()
+        point.tap()
+        XCTAssertTrue(send.waitForExistence(timeout: 5))
+        // One that counted would keep it busy, and so inactive.
+        XCTAssertTrue(send.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        // And one that surely comes after the picture.
+        point.tap()
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertTrue(send.exists && send.isEnabled, "The second tap sent it")
+        attach(app, "dubGifs-Tapped-Twice")
+        
+        // Each tap started the twelve seconds again.
+        Thread.sleep(forTimeInterval: 13)
+        point.tap()
+        XCTAssertTrue(send.wait(for: \.isEnabled, toEqual: false, timeout: 5), "A tap there has to count in the end")
+    }
+    
+    /// The field on the card opens the page with the same tab and the keyboard, and closing that leads back to the card.
+    func testSearchingFromTheCard() {
+        let app = open("dubGifsCard")
+        let search = app.buttons["witly-popular-card-search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 20))
+        assertIsInPlace(search)
+        search.tap()
+        let field = app.textFields["witly-popular-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Preview On repeat"].firstMatch.waitForExistence(timeout: 10))
+        attach(app, "dubGifs-Search")
+        app.buttons["witly-popular-close"].tap()
+        XCTAssertTrue(field.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        assertIsInPlace(search)
+    }
+    
+    /// It costs none, so it is there under the line about the credits, and back leads to that line.
+    func testGIFsWithoutCredits() {
+        let app = open("dubGifsOut")
+        let pill = app.buttons["witly-dub-gifs"]
+        XCTAssertTrue(pill.waitForExistence(timeout: 20))
+        assertIsInPlace(pill)
+        XCTAssertTrue(app.staticTexts["Out of AI credits"].exists)
+        XCTAssertFalse(app.buttons["witly-dub-suggestions"].exists)
+        XCTAssertGreaterThan(pill.frame.minY, app.buttons["See credits"].frame.maxY - 0.5)
+        attach(app, "dubGifs-Without-Credits")
+        pill.tap()
+        XCTAssertTrue(app.buttons["Preview On repeat"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["Out of AI credits"].exists)
+        app.buttons["witly-popular-back"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Out of AI credits"].waitForExistence(timeout: 5))
+        XCTAssertTrue(pill.exists)
     }
     
     func testMakeOpensTheSheet() {
@@ -578,7 +731,7 @@ final class WitlyDubUITests: XCTestCase {
     /// Nothing in the row or on the card leaves the screen, and it all stands above the message field.
     private func checkRow(in app: XCUIApplication, _ place: String) {
         let field = app.textViews.matching(identifier: A11yIdentifiers.roomScreen.messageComposer).firstMatch.frame
-        let names = ["witly-dub-back", "witly-dub-make", "witly-dub-suggestions", "witly-dub-all", "witly-dub-hint", "witly-dub-hint_field",
+        let names = ["witly-dub-back", "witly-dub-make", "witly-dub-gifs", "witly-dub-suggestions", "witly-dub-all", "witly-dub-hint", "witly-dub-hint_field",
                      "witly-dub-hint_send", "witly-dub-make-meme", "witly-dub-make-image", "witly-dub-make-video"]
         for name in names {
             let part = element(name, in: app)
@@ -603,6 +756,16 @@ final class WitlyDubUITests: XCTestCase {
         start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: distance)), withVelocity: .init(abs(distance)),
                     thenHoldForDuration: 0)
         Thread.sleep(forTimeInterval: 1.5)
+    }
+    
+    /// It comes up with a movement, which has to end before a tap.
+    private func assertIsInPlace(_ button: XCUIElement, line: UInt = #line) {
+        var last = CGRect.null
+        for _ in 0..<25 where !(button.isHittable && button.frame == last) {
+            last = button.exists ? button.frame : .null
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        XCTAssertTrue(button.isHittable, line: line)
     }
     
     private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {

@@ -84,7 +84,7 @@ extension WitlyRoomSuggestionsViewModel {
             } else {
                 getIdea()
             }
-        case .row(.popular): isPopularPresented = true
+        case .row(.popular): openPopularPage()
         case .row(.chat): onMenuItem?(.witly)
         case .row(.ask): onMenuItem?(.ask)
         case .hint(let hint): giveHint(hint)

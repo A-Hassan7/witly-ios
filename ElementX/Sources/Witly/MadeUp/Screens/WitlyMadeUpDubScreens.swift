@@ -34,6 +34,8 @@ class WitlyMadeUpDubScreen: WitlyMadeUpScreen {
         case swipeStill
         /// The credits were used up after the replies were made, and the user has asked for one more.
         case out
+        /// The card with popular memes and GIFs, from "GIFs" in the row.
+        case gifsCard
     }
     
     override class var name: String {
@@ -161,6 +163,53 @@ class WitlyMadeUpDubMakeScreen: WitlyMadeUpDubScreen {
     }
 }
 
+/// "GIFs" between Make and Suggestions, as the popular memes and GIFs are on.
+class WitlyMadeUpDubGIFsScreen: WitlyMadeUpDubScreen {
+    override class var name: String {
+        "dubGifs"
+    }
+    
+    override var shown: Case {
+        .reply
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(WitlyMadeUp.popularAnswers) { $1 }
+    }
+}
+
+class WitlyMadeUpDubGIFsCardScreen: WitlyMadeUpDubGIFsScreen {
+    override class var name: String {
+        "dubGifsCard"
+    }
+    
+    override var shown: Case {
+        .gifsCard
+    }
+}
+
+/// Send takes no tap for twelve seconds once the picture is there, as a UI test is slower than a person.
+final class WitlyMadeUpDubGIFsCardSlowScreen: WitlyMadeUpDubGIFsCardScreen {
+    override static var name: String {
+        "dubGifsCardSlow"
+    }
+    
+    override var view: AnyView {
+        AnyView(super.view.environment(\.witlyPopularRestTime, .seconds(12)))
+    }
+}
+
+/// No credits and no reply, so the row has only "GIFs".
+final class WitlyMadeUpDubGIFsOutScreen: WitlyMadeUpDubGIFsScreen {
+    override static var name: String {
+        "dubGifsOut"
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(WitlyMadeUp.noCredits) { $1 }
+    }
+}
+
 final class WitlyMadeUpDubMakeLoadedScreen: WitlyMadeUpDubMakeScreen {
     override class var name: String {
         "dubMakeLoaded"
@@ -285,8 +334,7 @@ final class WitlyMadeUpDubOutScreen: WitlyMadeUpDubScreen {
     }
     
     override var answers: [String: WitlyMadeUpAnswer] {
-        super.answers.merging(["GET /ai/credits": #"{"tokens_allocated": 2000000, "tokens_remaining": 0, "reset_period": "month", "last_reset_at": "2026-12-01T00:00:00Z"}"#,
-                               "POST /suggestions": .init(#"{"detail": {"code": "credit_exceeded", "message": "Token budget exceeded"}}"#, status: 402)]) { $1 }
+        super.answers.merging(WitlyMadeUp.noCredits) { $1 }
     }
 }
 
@@ -299,6 +347,13 @@ final class WitlyMadeUpDubOutRepliesScreen: WitlyMadeUpDubScreen {
     override var shown: Case {
         .out
     }
+}
+
+private extension WitlyMadeUp {
+    static let noCredits: [String: WitlyMadeUpAnswer] = [
+        "GET /ai/credits": #"{"tokens_allocated": 2000000, "tokens_remaining": 0, "reset_period": "month", "last_reset_at": "2026-12-01T00:00:00Z"}"#,
+        "POST /suggestions": .init(#"{"detail": {"code": "credit_exceeded", "message": "Token budget exceeded"}}"#, status: 402)
+    ]
 }
 
 private struct WitlyMadeUpDubView: View {
@@ -370,6 +425,10 @@ private struct WitlyMadeUpDubView: View {
             await open(.make)
         case .hint:
             await open(.hint)
+        case .gifsCard:
+            await open(.makeAndSuggestions)
+            await suggestions.assistant.popular.refresh()
+            suggestions.openPopular()
         case .away:
             suggestions.fieldMascotTapped()
         }

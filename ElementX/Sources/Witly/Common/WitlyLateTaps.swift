@@ -23,6 +23,8 @@ enum WitlyRestTime {
     nonisolated static let undo: Duration = .seconds(1)
     /// Send and the buttons beside it, where "Stop making" was. They wait by themselves (`WitlyTapRest`), as VoiceOver has to wait there too.
     nonisolated static let send: Duration = .seconds(1)
+    /// Send below a popular meme or GIF that has just opened, where a picture of the list was. VoiceOver doesn't wait there.
+    nonisolated static let popular: Duration = .milliseconds(500)
     /// As long as a place can rest in all, whatever is tapped meanwhile. Send has the same.
     nonisolated static let most: Duration = .seconds(3)
     /// Not a rest: how long a stop is kept once it is over. The app can hear only then of a tap that was made in time, if it was busy. Nothing is

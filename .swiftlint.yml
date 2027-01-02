@@ -126,8 +126,8 @@ custom_rules:
     message: "VoiceOver and tests can still find this on iOS 27.0. Take it out with an if, and keep its space with witlyKeepsPlace()."
     severity: error
     included: "ElementX/Sources/.*\\.swift"
-    # Element's. The last one is ours and is repaired in pull request 474: take it out after that.
-    excluded: "(CollapsedInPlaceModifier|TimelineScrollButton|SecureBackupRecoveryKeyScreen|WitlyPopularSheet)\\.swift"
+    # Element's.
+    excluded: "(CollapsedInPlaceModifier|TimelineScrollButton|SecureBackupRecoveryKeyScreen)\\.swift"
 
   witly_sheet_bounce: # WITLY SEAM (sheet height)
     regex: "\\.basedOnSize\\b(?!,\\s*axes:\\s*\\.horizontal\\s*\\))"

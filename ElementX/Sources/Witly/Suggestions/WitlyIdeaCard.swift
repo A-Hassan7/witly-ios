@@ -238,7 +238,12 @@ final class WitlyIdeaCard {
     
     /// An iPhone on its side, where the keyboard leaves no room for anything but the message field. Set by `WitlyIdeaCardArea` too.
     var isOnSide = false {
-        didSet { changed(from: oldValue, to: isOnSide) }
+        didSet {
+            if isOnSide {
+                closePopular()
+            }
+            changed(from: oldValue, to: isOnSide)
+        }
     }
     
     /// A long idea gets at most 60% of the room above the field and about a sixth of the screen, so that some of the chat stays in sight. On
@@ -353,6 +358,26 @@ final class WitlyIdeaCard {
         roomWithoutNote.map { $0 - Self.spaceAboveMenu - Self.spaceBelowMenu }
     }
     
+    /// The card with popular memes and GIFs is never lower.
+    private static let leastPopularHeight: CGFloat = 250
+    
+    /// Around the card with popular memes and GIFs.
+    static let spaceAroundPopular: CGFloat = 10
+    
+    /// Of the card with popular memes and GIFs: 40% of the screen, with some of the chat above it. With the largest text it goes up to the top bar.
+    var popularHeight: CGFloat {
+        guard let roomWithoutNote else { return Self.leastPopularHeight }
+        let room = roomWithoutNote - 2 * Self.spaceAroundPopular
+        guard !hasLargestText, let phoneHeight else { return max(Self.leastPopularHeight, room) }
+        return max(Self.leastPopularHeight, min(phoneHeight * 0.4, room - Self.chatAboveMenu))
+    }
+    
+    /// Whether the row fits under the note that stands in place of a reply.
+    var hasRoomForRowUnderNote: Bool {
+        guard note != nil, hasRoomForNote else { return false }
+        return roomWithoutNote.map { $0 - noteHeight >= Self.rowHeight } ?? true
+    }
+    
     private var leastHeightNow: CGFloat {
         guard note != nil, hasRoomForNote else { return leastHeight }
         return leastHeightBesideNote ?? leastHeight
@@ -459,6 +484,11 @@ final class WitlyIdeaCard {
     /// Whether the menu of the mascot is there, in place of the card. An idea that comes meanwhile waits.
     private(set) var isMenuShown = false {
         didSet { changed(from: oldValue, to: isMenuShown) }
+    }
+    
+    /// Whether popular memes and GIFs stand in place of the card, the row and a note. Those stay as they are behind it, for the way back.
+    private(set) var isPopularShown = false {
+        didSet { changed(from: oldValue, to: isPopularShown) }
     }
     
     let menuSlide = WitlyMenuSlide()
@@ -584,6 +614,7 @@ final class WitlyIdeaCard {
                         // For a reply, for example. A hint that has the place of the field gives it back, or the field could never take the cursor.
                         isRowHintFocused = false
                         closeMenu()
+                        closePopular()
                     }
                 }
             }
@@ -866,6 +897,7 @@ final class WitlyIdeaCard {
     /// it leaves too little room.
     func openMenu() {
         guard !isMenuShown else { return }
+        closePopular()
         close()
         menuHint = ""
         hasMascotToFocus = false
@@ -889,8 +921,26 @@ final class WitlyIdeaCard {
         return hasMascotToFocus && !isFieldFocused
     }
     
+    /// The keyboard goes, and what the user has typed stays.
+    func openPopular() {
+        guard !isPopularShown, canTakeIdea else { return }
+        closeMenu()
+        if isFieldFocused {
+            putKeyboardAway()
+        }
+        isPopularShown = true
+    }
+    
+    /// Back to what was there before.
+    func closePopular() {
+        if isPopularShown {
+            isPopularShown = false
+        }
+    }
+    
     private func closeMenuWithoutField() {
         if !hasField || !isFieldShown {
+            closePopular()
             closeMenu()
         }
     }
@@ -1064,6 +1114,7 @@ final class WitlyIdeaCard {
         if new.text != old.text || new.isFormatted != old.isFormatted {
             if !isLastCorrection(new) {
                 closeMenu()
+                closePopular()
                 closeForTyping()
             }
             // After an edit, or once it was sent, there is nothing left to undo.
@@ -1072,6 +1123,7 @@ final class WitlyIdeaCard {
         } else if new.isFree != old.isFree {
             close()
             closeMenu()
+            closePopular()
         }
     }
     
@@ -1124,19 +1176,19 @@ extension WitlyRoomSuggestionsViewModel {
     }
     
     var isIdeaShowing: Bool {
-        guard let ideaCard else { return false }
+        guard let ideaCard, !ideaCard.isPopularShown else { return false }
         return ideaCard.isOpen && ideaCard.canTakeIdea && ideaCard.hasRoom && idea != nil
     }
     
     /// Whether the card says that the idea the user asked for is being made.
     var isThinkingShowing: Bool {
-        guard let ideaCard, idea == nil, state.phase == .generating, !isOff else { return false }
+        guard let ideaCard, !ideaCard.isPopularShown, idea == nil, state.phase == .generating, !isOff else { return false }
         return ideaCard.isOpen && ideaCard.canTakeIdea && ideaCard.hasRoom
     }
     
     /// While the user writes a hint the row stays, though the keyboard can leave no room for the card.
     private var isHintShowing: Bool {
-        guard let ideaCard, idea != nil || state.phase == .generating, !isOff else { return false }
+        guard let ideaCard, !ideaCard.isPopularShown, idea != nil || state.phase == .generating, !isOff else { return false }
         return ideaCard.isOpen && ideaCard.canTakeIdea && ideaCard.row == .hint
     }
     
@@ -1215,7 +1267,7 @@ extension WitlyRoomSuggestionsViewModel {
     /// For VoiceOver: what a tap on the mascot does.
     /// - Parameter mascot: The one the user chose.
     func fieldMascotLabel(_ mascot: WitlyMascot) -> String {
-        if isDubShowing || ideaCard?.isMenuShown == true {
+        if isDubShowing || ideaCard?.isMenuShown == true || ideaCard?.isPopularShown == true {
             UntranslatedL10n.screenWitlyDubPutAway(mascot.name)
         } else if idea != nil, ideaCard?.canGetRoom == false, ideaCard?.hasWaitingNote != true {
             UntranslatedL10n.screenWitlyIdeasMascot
@@ -1232,8 +1284,12 @@ extension WitlyRoomSuggestionsViewModel {
     
     private func tapMascot() {
         guard let ideaCard else { return }
+        // It may not be known yet, if the phone was offline when the app started.
+        Task { await assistant.popular.refresh() }
         if ideaCard.isMenuShown {
             ideaCard.closeMenu()
+        } else if ideaCard.isPopularShown {
+            putPopularAway()
         } else if isDubShowing {
             ideaCard.putAway()
         } else if ideaCard.hasWaitingNote {

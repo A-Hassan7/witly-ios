@@ -410,11 +410,11 @@ final class WitlyAssistant {
 
 extension WitlyAssistant {
     /// One that never answers, for tests and previews of the screens around it.
-    static func inert(knows: WitlyKnows = .inert(), styleControls: WitlyStyleControlsStore = .init(),
+    static func inert(knows: WitlyKnows = .inert(), styleControls: WitlyStyleControlsStore = .init(), popular: WitlyPopular = .init(),
                       loadCredits: @escaping () async throws -> WitlyCreditsResponse = { throw CancellationError() }) -> WitlyAssistant {
         WitlyAssistant(askService: InertService(), creationService: InertService(), historyService: InertService(),
                        loadCredits: loadCredits, sources: InertSourceLoader(), knows: knows,
-                       styleControls: styleControls, notificationCenter: .init())
+                       styleControls: styleControls, popular: popular, notificationCenter: .init())
     }
     
     private struct InertSourceLoader: WitlyAskSourceLoaderProtocol {

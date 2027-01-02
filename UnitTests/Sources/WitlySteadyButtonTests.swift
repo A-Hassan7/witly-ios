@@ -351,6 +351,43 @@ struct WitlySteadyButtonTests {
         }
     }
     
+    @Test("Below a popular GIF that has just opened VoiceOver sends at once, on the page and on the card", arguments: [true, false])
+    func popularPictureDoesNotHoldVoiceOver(isCard: Bool) async throws {
+        let klipy = PopularFake()
+        await klipy.draw(UIGraphicsImageRenderer(size: .init(width: 40, height: 30)).pngData { $0.fill(.init(x: 0, y: 0, width: 40, height: 30)) })
+        let page = WitlyPopularItemPage(popular: .init(client: klipy), item: PopularFake.item("cat", kind: .gif), isFull: true, sendTitle: "Send to Priya",
+                                        onBack: { }, onConfirm: { presses.count += 1 })
+            .environment(\.witlyIsPopularCard, isCard)
+            .environment(\.witlyPopularRestTime, .seconds(60))
+        try await withWindow(showing: page) { window in
+            try await waitUntil { window.accessibleButton("Send to Priya")?.accessibilityTraits.contains(.notEnabled) == false }
+            _ = window.accessibleButton("Send to Priya")?.accessibilityActivate()
+            try await waitUntil { presses.count == 1 }
+        }
+    }
+    
+    @Test("A rest that leaves VoiceOver alone still stops a finger")
+    func restForFingersOnly() {
+        #expect(WitlyRestTime.popular == .milliseconds(500))
+        let (finger, rest) = (WitlyFinger(), WitlyTapRest(stopsVoiceOver: false))
+        let start = ContinuousClock.now
+        rest.began()
+        #expect(rest.takesPressWithoutFinger())
+        rest.shown(for: WitlyRestTime.popular, at: start)
+        finger.touched(at: 400, time: start + .milliseconds(300))
+        finger.lifted(at: start + .milliseconds(350))
+        #expect(!rest.takesPress(of: finger, at: start + .milliseconds(350)))
+        #expect(rest.takesPressWithoutFinger())
+        // Half a second after that one.
+        finger.touched(at: 400, time: start + .milliseconds(850))
+        finger.lifted(at: start + .milliseconds(900))
+        #expect(rest.takesPress(of: finger, at: start + .milliseconds(900)))
+        
+        let forAll = WitlyTapRest()
+        forAll.began()
+        #expect(!forAll.takesPressWithoutFinger())
+    }
+    
     @Test("With VoiceOver too somebody who presses again and again gets to send in the end")
     func voiceOverHasTheLimitToo() async throws {
         let rest = WitlyTapRest()
