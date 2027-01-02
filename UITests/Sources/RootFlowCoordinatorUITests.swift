@@ -256,7 +256,7 @@ class RootFlowCoordinatorUITests: XCTestCase {
         
         let logoutButton = app.buttons["witly-account-logout"]
         XCTAssertTrue(logoutButton.waitForExistence(timeout: 5.0))
-        waitUntilStill(logoutButton) // It moves down once the credits above it have loaded or failed to.
+        waitUntilRowIsStill(logoutButton) // It moves down once the credits above it have loaded or failed to.
         logoutButton.tap()
         
         // The question is an alert of iOS, whose buttons have no identifiers.
@@ -265,7 +265,7 @@ class RootFlowCoordinatorUITests: XCTestCase {
         question.buttons["Log out"].firstMatch.tap()
     }
     
-    private func waitUntilStill(_ element: XCUIElement) {
+    private func waitUntilRowIsStill(_ element: XCUIElement) {
         var frame = CGRect.null
         for _ in 0..<10 {
             let newFrame = element.frame
