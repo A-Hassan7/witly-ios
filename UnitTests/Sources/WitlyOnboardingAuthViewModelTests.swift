@@ -5,8 +5,8 @@
 
 @testable import ElementX
 import os
+import SwiftUI
 import Testing
-import UIKit
 
 /// Covers the sign-up chooser's routing (mode transitions, back navigation) and its honest gating of
 /// Apple while its `WitlyConfig` capability flag is off. Apple is enabled
@@ -523,5 +523,73 @@ struct WitlySupportedOAuthProviderTests {
     func microsoftMapsToAzureProviderIDWithEmailScope() {
         #expect(WitlySupportedOAuthProvider.microsoft.supabaseProviderID == "azure")
         #expect(WitlySupportedOAuthProvider.microsoft.scopes == "email")
+    }
+}
+
+/// What iOS is told about the fields for an email and a password, which decides whether it offers a saved password.
+@MainActor
+struct WitlyOnboardingAuthFieldTests {
+    /// Neither says that somebody signs in, and the password isn't a new one either: that brings up iOS's own sheet.
+    @Test
+    func aNewAccountAsksForNoSavedPassword() async throws {
+        let shown = try ShownAuthForm(intent: .signUp)
+        defer { shown.close() }
+        try await shown.expect(email: .emailAddress, password: nil)
+    }
+    
+    @Test
+    func somebodyWithAnAccountIsOfferedTheSavedPassword() async throws {
+        let shown = try ShownAuthForm(intent: .signIn)
+        defer { shown.close() }
+        try await shown.expect(email: .username, password: .password)
+    }
+    
+    /// The same form goes on for signing in.
+    @Test
+    func signingInInsteadOffersTheSavedPassword() async throws {
+        let shown = try ShownAuthForm(intent: .signUp)
+        defer { shown.close() }
+        try await shown.expect(email: .emailAddress, password: nil)
+        shown.viewModel.process(viewAction: .signInInstead)
+        try await shown.expect(email: .username, password: .password)
+    }
+}
+
+/// The form for an email and a password, in a window.
+@MainActor
+private final class ShownAuthForm {
+    let viewModel: WitlyOnboardingAuthViewModel
+    private let window: UIWindow
+    
+    init(intent: WitlyOnboardingAuthIntent) throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        window = UIWindow(windowScene: scene)
+        viewModel = WitlyOnboardingAuthViewModel(witlySession: WitlySession(), presentationAnchor: window, intent: intent)
+        viewModel.process(viewAction: .showEmailPassword)
+        window.rootViewController = UIHostingController(rootView: WitlyOnboardingAuthScreen(context: viewModel.context))
+        window.makeKeyAndVisible()
+    }
+    
+    func expect(email: UITextContentType, password: UITextContentType?, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+        let expected = [email.rawValue, password?.rawValue ?? ""]
+        for _ in 0..<500 where contentTypes != expected {
+            window.layoutIfNeeded()
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(contentTypes == expected, sourceLocation: sourceLocation)
+    }
+    
+    func close() {
+        window.isHidden = true
+    }
+    
+    /// Of the email, then of the password. Empty where there is none.
+    private var contentTypes: [String] {
+        let fields = Self.textFields(in: window)
+        return (fields.filter { !$0.isSecureTextEntry } + fields.filter(\.isSecureTextEntry)).map { $0.textContentType?.rawValue ?? "" }
+    }
+    
+    private static func textFields(in view: UIView) -> [UITextField] {
+        [view as? UITextField].compactMap(\.self) + view.subviews.flatMap(textFields)
     }
 }
