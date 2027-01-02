@@ -371,6 +371,55 @@ struct SessionVerificationViewModelTests {
         }
     }
     
+    @Test("A device that has asked says what the other one has to do until the emojis come, the first time and after \"Try again\"",
+          arguments: [Flow.deviceInitiator, .deviceResponder, .userInitiator, .userResponder], ["Priya", nil] as [String?])
+    func waitingWords(flow: Flow, name: String?) async throws {
+        sessionVerificationController.requestDeviceVerificationClosure = { .success(()) }
+        sessionVerificationController.requestUserVerificationClosure = { _ in .success(()) }
+        sessionVerificationController.startSasVerificationClosure = { .success(()) }
+        let person = UserProfile(userID: "@bob:matrix.org", displayName: name)
+        let clientProxy = ClientProxyMock(.init())
+        clientProxy.profileForReturnValue = .success(person)
+        let details = SessionVerificationRequestDetails(senderProfile: person, flowID: "123", deviceID: "CODEMISTAKE", deviceDisplayName: nil, firstSeenDate: .init(timeIntervalSince1970: 0))
+        let screenFlow: SessionVerificationScreenFlow = switch flow {
+        case .deviceInitiator: .deviceInitiator
+        case .deviceResponder: .deviceResponder(requestDetails: details)
+        case .userInitiator: .userInitiator(userID: person.id)
+        case .userResponder: .userResponder(requestDetails: details)
+        }
+        let isForDevice = flow == .deviceInitiator || flow == .deviceResponder
+        let title = isForDevice ? "Check your other device" : "Waiting for \(name ?? person.id)…"
+        let message = isForDevice ? "Open Witly there and accept the request." : "Ask them to open Witly and accept the request."
+        
+        // The device that was asked only asks itself after "Try again".
+        for isAgain in screenFlow.isResponder ? [true] : [false, true] {
+            let viewModel = makeViewModel(flow: screenFlow, verificationState: isAgain ? .cancelled : .initial, clientProxy: clientProxy)
+            #expect(viewModel.context.viewState.title != title)
+            
+            let deferred = deferFulfillment(viewModel.context.$viewState) { $0.title == title }
+            viewModel.context.send(viewAction: isAgain ? .witlyTryAgain : .requestVerification)
+            try await deferred.fulfill()
+            #expect(viewModel.context.viewState.verificationState == .requestingVerification)
+            #expect(viewModel.context.viewState.message == message)
+            
+            let deferredStart = deferFulfillment(viewModel.context.$viewState) { $0.verificationState == .sasVerificationStarted }
+            sessionVerificationController.actions.send(.acceptedVerificationRequest)
+            sessionVerificationController.actions.send(.startedSasVerification)
+            try await deferredStart.fulfill()
+            #expect(viewModel.context.viewState.title == title)
+            #expect(viewModel.context.viewState.message == message)
+        }
+    }
+    
+    @Test("A device that was asked doesn't say that it waits for the other one")
+    func wordsAfterAccepting() {
+        for state: SessionVerificationScreenStateMachine.State in [.acceptingVerificationRequest, .verificationRequestAccepted, .sasVerificationStarted] {
+            let viewState = makeViewModel(flow: .deviceResponder(requestDetails: requestDetails), verificationState: state).context.viewState
+            #expect(viewState.title == L10n.screenSessionVerificationRequestTitle)
+            #expect(viewState.message == L10n.screenSessionVerificationRequestSubtitle)
+        }
+    }
+    
     @Test("After the emojis didn't match, a next verification that fails for another reason doesn't say so")
     func failureAfterMismatch() async throws {
         sessionVerificationController.declineVerificationClosure = { .success(()) }
@@ -634,10 +683,11 @@ struct SessionVerificationViewModelTests {
     }
     
     private func makeViewModel(flow: SessionVerificationScreenFlow,
-                               verificationState: SessionVerificationScreenStateMachine.State = .initial) -> SessionVerificationScreenViewModel {
+                               verificationState: SessionVerificationScreenStateMachine.State = .initial,
+                               clientProxy: ClientProxyMock = ClientProxyMock(.init())) -> SessionVerificationScreenViewModel {
         SessionVerificationScreenViewModel(sessionVerificationControllerProxy: sessionVerificationController,
                                            flow: flow,
-                                           userSession: UserSessionMock(.init()),
+                                           userSession: UserSessionMock(.init(clientProxy: clientProxy)),
                                            verificationState: verificationState)
     }
     

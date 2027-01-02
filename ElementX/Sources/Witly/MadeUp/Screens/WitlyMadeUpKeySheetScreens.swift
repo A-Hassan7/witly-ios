@@ -158,9 +158,11 @@ final class WitlyMadeUpCompareEmojisScreen: WitlyMadeUpScreen {
         controller.requestUserVerificationClosure = { [weak controller] _ in
             await controller?.requestDeviceVerification() ?? .failure(.failedRequestingVerification)
         }
+        let clientProxy = ClientProxyMock(.init())
+        clientProxy.profileForReturnValue = .success(.mockBob)
         return .init(sessionVerificationControllerProxy: controller,
                      flow: flow,
-                     userSession: UserSessionMock(.init()),
+                     userSession: UserSessionMock(.init(clientProxy: clientProxy)),
                      verificationState: ["failed", "asked", "person"].contains(setting) ? .cancelled : .showingChallenge(emojis: SessionVerificationControllerProxyMock.emojis))
     }()
     

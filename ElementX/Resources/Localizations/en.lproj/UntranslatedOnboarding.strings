@@ -67,6 +67,12 @@
 /* The same when it was about another person. */
 "screen_witly_emoji_check_failed_person_message" = "Nothing was confirmed. Try again when you’re both in Witly.";
 "screen_witly_emoji_check_failed_title" = "That didn’t work";
+"screen_witly_emoji_check_waiting_device_message" = "Open Witly there and accept the request.";
+/* While this device waits for another one of the same person, before the emoji come. */
+"screen_witly_emoji_check_waiting_device_title" = "Check your other device";
+"screen_witly_emoji_check_waiting_person_message" = "Ask them to open Witly and accept the request.";
+/* The same with another person, by name. Localazy: change %1$@ -> %1$s */
+"screen_witly_emoji_check_waiting_person_title" = "Waiting for %1$@…";
 "screen_witly_instagram_error_not_approved" = "Instagram didn’t let this login through. Please log in again.";
 "screen_witly_instagram_log_in" = "Log in";
 "screen_witly_instagram_skip" = "Skip for now";

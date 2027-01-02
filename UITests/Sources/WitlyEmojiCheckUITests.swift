@@ -5,7 +5,7 @@
 
 import XCTest
 
-/// What the page says after a check with emojis that failed, in today's look and in the redesign, light and dark. Run it on an iPhone.
+/// What the page says after a check with emojis that failed, and while it waits for the next one, in today's look and in the redesign, light and dark. Run it on an iPhone.
 @MainActor
 final class WitlyEmojiCheckUITests: XCTestCase {
     private enum Look: String, CaseIterable {
@@ -21,7 +21,8 @@ final class WitlyEmojiCheckUITests: XCTestCase {
         let device = "The device wasn’t confirmed. Keep Witly open on both devices, then try again."
         check("failed", title: "That didn’t work", message: device)
         check("asked", title: "That didn’t work", message: device, otherButton: "Done")
-        check("person", title: "That didn’t work", message: "Nothing was confirmed. Try again when you’re both in Witly.", otherButton: "Cancel")
+        check("person", title: "That didn’t work", message: "Nothing was confirmed. Try again when you’re both in Witly.", otherButton: "Cancel",
+              waiting: ("Waiting for Bob…", "Ask them to open Witly and accept the request."))
     }
     
     func testEmojisThatDontMatchAreSaidWhereSomebodyTappedIt() {
@@ -35,7 +36,9 @@ final class WitlyEmojiCheckUITests: XCTestCase {
     
     // MARK: - Helpers
     
-    private func check(_ setting: String, title: String, message: String, otherButton: String? = nil, before: (XCUIApplication) -> Void = { _ in }) {
+    private func check(_ setting: String, title: String, message: String, otherButton: String? = nil,
+                       waiting: (title: String, message: String) = ("Check your other device", "Open Witly there and accept the request."),
+                       before: (XCUIApplication) -> Void = { _ in }) {
         for look in Look.allCases {
             for isDark in [false, true] {
                 let app = launch(setting, look, isDark: isDark)
@@ -43,7 +46,8 @@ final class WitlyEmojiCheckUITests: XCTestCase {
                 XCTAssertTrue(app.staticTexts[title].firstMatch.waitForExistence(timeout: 20))
                 // The made-up check says a second time that it ended, after a second.
                 Thread.sleep(forTimeInterval: 2)
-                attach(app, "emoji-\(setting.isEmpty ? "different" : setting)-\(look)-\(isDark ? "dark" : "light")")
+                let name = "emoji-\(setting.isEmpty ? "different" : setting)-\(look)-\(isDark ? "dark" : "light")"
+                attach(app, name)
                 XCTAssertTrue(app.staticTexts[message].firstMatch.exists)
                 if let otherButton {
                     XCTAssertTrue(app.buttons[otherButton].firstMatch.isHittable)
@@ -51,8 +55,10 @@ final class WitlyEmojiCheckUITests: XCTestCase {
                 let tryAgain = app.buttons["Try again"].firstMatch
                 XCTAssertTrue(tryAgain.isHittable)
                 
-                guard !isDark else { continue }
                 tryAgain.tap()
+                XCTAssertTrue(app.staticTexts[waiting.title].firstMatch.waitForExistence(timeout: 2))
+                attach(app, "\(name)-waiting")
+                XCTAssertTrue(app.staticTexts[waiting.message].firstMatch.exists)
                 XCTAssertTrue(app.buttons[A11yIdentifiers.sessionVerificationScreen.acceptChallenge].firstMatch.waitForExistence(timeout: 15))
                 XCTAssertFalse(app.staticTexts[title].exists)
             }

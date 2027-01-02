@@ -91,6 +91,11 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
         switch flow {
         case .deviceResponder(let details), .userResponder(let details):
             witlyAcknowledge(details) // WITLY SEAM (emoji check)
+        case .userInitiator(let userID): // WITLY SEAM (emoji check): for the title while the page waits.
+            Task { [weak self] in
+                guard case .success(let profile) = await userSession.clientProxy.profile(for: userID) else { return }
+                self?.state.witlyPersonName = profile.displayName
+            }
         default:
             break
         }

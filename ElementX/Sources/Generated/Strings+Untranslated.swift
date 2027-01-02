@@ -2734,6 +2734,16 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyEmojiCheckFailedPersonMessage: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_emoji_check_failed_person_message") }
     /// That didn’t work
     internal static var screenWitlyEmojiCheckFailedTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_emoji_check_failed_title") }
+    /// Open Witly there and accept the request.
+    internal static var screenWitlyEmojiCheckWaitingDeviceMessage: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_emoji_check_waiting_device_message") }
+    /// Check your other device
+    internal static var screenWitlyEmojiCheckWaitingDeviceTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_emoji_check_waiting_device_title") }
+    /// Ask them to open Witly and accept the request.
+    internal static var screenWitlyEmojiCheckWaitingPersonMessage: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_emoji_check_waiting_person_message") }
+    /// Waiting for %1$@…
+    internal static func screenWitlyEmojiCheckWaitingPersonTitle(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_emoji_check_waiting_person_title", String(describing: p1))
+    }
     /// Instagram didn’t let this login through. Please log in again.
     internal static var screenWitlyInstagramErrorNotApproved: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_instagram_error_not_approved") }
     /// Log in

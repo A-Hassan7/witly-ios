@@ -37,6 +37,8 @@ struct SessionVerificationScreenViewState: BindableState {
     var witlyEmojisDiffer = false
     /// WITLY SEAM (emoji check): whether the request is this device's own. It goes to all the others, so a device that asked before isn't named.
     var witlyAsksItself = false
+    /// WITLY SEAM (emoji check): the name of the person in `.userInitiator`, once it is known.
+    var witlyPersonName: String?
     
     var headerIcon: (keyPath: KeyPath<CompoundIcons, Image>, style: BigIcon.Style) {
         switch verificationState {
@@ -62,7 +64,28 @@ struct SessionVerificationScreenViewState: BindableState {
         verificationState == .verified ? A11yIdentifiers.sessionVerificationScreen.verificationComplete : ""
     }
     
+    /// WITLY SEAM (emoji check): whether this device has asked and waits for the other one, until the emojis come.
+    private var witlyWaitsForTheOther: Bool {
+        switch verificationState {
+        case .requestingVerification, .verificationRequestAccepted, .startingSasVerification, .sasVerificationStarted: !flow.isResponder || witlyAsksItself
+        default: false
+        }
+    }
+    
+    /// WITLY SEAM (emoji check): with the ID for somebody on Matrix without a name.
+    private func witlyWaitingTitle(name: String?, userID: String) -> String {
+        UntranslatedL10n.screenWitlyEmojiCheckWaitingPersonTitle(WitlyPersonName.inChat(name, of: userID, isLoaded: true, platform: .unknown))
+    }
+    
     var title: String? {
+        if witlyWaitsForTheOther { // WITLY SEAM (emoji check)
+            switch flow {
+            case .deviceInitiator, .deviceResponder: return UntranslatedL10n.screenWitlyEmojiCheckWaitingDeviceTitle
+            case .userInitiator(let userID): return witlyWaitingTitle(name: witlyPersonName, userID: userID)
+            case .userResponder(let details): return witlyWaitingTitle(name: details.senderProfile.displayName, userID: details.senderProfile.id)
+            }
+        }
+        
         switch verificationState {
         case .initial, .acceptingVerificationRequest, .requestingVerification,
              .verificationRequestAccepted, .startingSasVerification, .sasVerificationStarted,
@@ -95,6 +118,13 @@ struct SessionVerificationScreenViewState: BindableState {
     }
     
     var message: String {
+        if witlyWaitsForTheOther { // WITLY SEAM (emoji check)
+            switch flow {
+            case .deviceInitiator, .deviceResponder: return UntranslatedL10n.screenWitlyEmojiCheckWaitingDeviceMessage
+            case .userInitiator, .userResponder: return UntranslatedL10n.screenWitlyEmojiCheckWaitingPersonMessage
+            }
+        }
+        
         switch verificationState {
         case .initial, .acceptingVerificationRequest, .requestingVerification,
              .verificationRequestAccepted, .startingSasVerification, .sasVerificationStarted,
