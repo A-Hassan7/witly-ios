@@ -1174,3 +1174,58 @@ final class WitlyFirstDeviceRecoveryTests {
         Issue.record("It never happened")
     }
 }
+
+/// The set-up from the sign-up to the chats.
+extension WitlyFirstDeviceRecoveryTests {
+    /// The app is closed or the user logs out while the set-up waits for a backup that comes after the sign-up's limit.
+    @Test(arguments: [true, false])
+    func leavingWhileItWaitsForTheBackupWritesNothingAndTheNextStartGoesOn(isLogOut: Bool) async throws {
+        server.state.withLock { $0.isBackupHeld = true }
+        await signUp()
+        becomeVerified()
+        let setup = openApp()
+        try await waitUntil { setup.isRunning }
+        
+        let running = setup.stop()
+        server.state.withLock { $0.backup = .enabled }
+        await running?.value
+        #expect(!setup.isRunning)
+        security.send(security.value)
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(server.enableCalls == 0)
+        #expect(server.deleteCalls == 0)
+        #expect(try savedCode() == nil)
+        #expect(recovery().isUnfinished)
+        
+        if isLogOut {
+            // The same account signs in again. It isn't the first time any more.
+            await signUp(isFirstInstall: false)
+            #expect(server.enableCalls == 0)
+        }
+        let next = openApp()
+        try await waitUntil { !self.recovery().isUnfinished }
+        #expect(server.enableCalls == 1)
+        #expect(try savedCode() == server.passphrase)
+        withExtendedLifetime(next) { }
+    }
+    
+    @Test
+    func theChatsGetTheSetUpOfTheSignUpWithAllItsTries() async throws {
+        var tries = 0
+        let verified = CurrentValueSubject<SessionSecurityState, Never>(.init(verificationState: .verified, recoveryState: .disabled))
+        let setup = WitlyRecoverySetup(isUnfinished: { true }, attempt: {
+            tries += 1
+            return false
+        }, securityState: verified.asCurrentValuePublisher(), reachability: reachability.asCurrentValuePublisher(),
+        notificationCenter: NotificationCenter(), delay: .zero)
+        try await waitUntil { tries == 5 }
+        
+        let userSession = UserSessionMock(.init(clientProxy: ClientProxyMock(.init(userID: session.userId))))
+        setup.handOver(with: userSession)
+        let another = UserSessionMock(.init(clientProxy: ClientProxyMock(.init(userID: "@another:one.example.com"))))
+        #expect(WitlyRecoverySetup.forChats(of: another) !== setup)
+        #expect(WitlyRecoverySetup.forChats(of: userSession) === setup)
+        try await waitUntil { tries == 10 }
+        #expect(WitlyRecoverySetup.forChats(of: userSession) !== setup, "Only once")
+    }
+}

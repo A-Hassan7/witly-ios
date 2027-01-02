@@ -28,6 +28,8 @@ struct WitlyOnboardingFlowCoordinatorParameters {
     var usualSetupTime = Duration.seconds(120)
     /// How long the early answer about the connected apps counts. After that, another phone may have connected one.
     var appsAnswerLifetime = Duration.seconds(30)
+    /// What goes on with the recovery set-up if it isn't done when the session is ready.
+    var makeRecoverySetup: (UserSessionProtocol) -> WitlyRecoverySetup? = { WitlyRecoverySetup(userSession: $0) }
     /// In the place of the servers and the Matrix SDK, for tests.
     var setupSteps: WitlyOnboardingSetupSteps?
 }
@@ -65,6 +67,8 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
     private var setupStartedAt: ContinuousClock.Instant?
     /// Whether an app is connected, asked while the session is still being opened.
     private var earlyAppsQuestion: (askedAt: ContinuousClock.Instant, task: Task<Bool?, Never>)?
+    /// From when the session is ready until the chats take it over. Nobody waits for it.
+    private var recoverySetup: WitlyRecoverySetup?
     /// The page of that wait, "Setting up", while it shows. Taken away before this flow itself closes it, so that anything else is Back.
     private var setupPage: WitlyOnboardingAccountSetupCoordinator?
     /// Cleans up after a set-up that was left. The next one waits for it.
@@ -345,9 +349,12 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
         
         // As at every other log-out with chats Welcome waits for it: a new sign-in must not meet the old keys, or be ended with the old one.
         sessionGate = nil
+        earlyAppsQuestion.take()?.task.cancel()
+        let recoveryTry = recoverySetup.take()?.stop()
         showLoadingIndicator()
         endingTask = Task { [endingTask] in
             await endingTask?.value
+            await recoveryTry?.value
             if let userSession = await gate.end() {
                 delegate?.witlyOnboardingFlowCoordinatorWillLogOut()
                 parameters.userSessionManager.addNewSession(userSession)
@@ -402,6 +409,7 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
             // Otherwise the page says itself what is wrong.
             await self?.leaveSetupIfSignedOut()
         }, onReady: { [weak self] userSession, credentials in
+            self?.goOnWithRecovery(of: userSession)
             if credentials.isFirstInstall {
                 await self?.markIfGenuinelyVerifiedFirstInstall(userSession: userSession)
             }
@@ -409,6 +417,13 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
         sessionGate = gate
         gate.start()
         return gate
+    }
+    
+    /// The restore waits only a moment for the device and its message backup. Also for a set-up that the app was closed in, which isn't
+    /// the first sign-in of this device any more. Without anything left to do it stays idle.
+    private func goOnWithRecovery(of userSession: UserSessionProtocol) {
+        guard sessionGate != nil, !Task.isCancelled else { return }
+        recoverySetup = parameters.makeRecoverySetup(userSession)
     }
     
     /// Ends a set-up that was left, by "Log out" or by signing in again, and removes the Matrix sign-in that it saved. Otherwise the
@@ -420,6 +435,7 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
         sessionGate = nil
         gate.cancel()
         earlyAppsQuestion.take()?.task.cancel()
+        let recoveryTry = recoverySetup.take()?.stop()
         // The app can be closed during the wait. Its next start then removes the sign-in.
         let unfinishedSetup = parameters.unfinishedSetup
         let leftUserID = gate.holdsKeys ? gate.userID : nil
@@ -428,6 +444,7 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
         }
         endingTask = Task { [endingTask, userSessionManager = parameters.userSessionManager] in
             await endingTask?.value
+            await recoveryTry?.value
             guard let userSession = await gate.end() else {
                 // Nothing was saved.
                 if let leftUserID {
@@ -467,6 +484,7 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
                 }
                 guard sessionGate === gate else { return }
                 setupPage = nil // The chats take its place, which isn't Back.
+                recoverySetup.take()?.handOver(with: userSession)
                 delegate?.witlyOnboardingFlowCoordinator(didLoginWithSession: userSession)
             } catch {
                 WitlyLog.error("Onboarding session not ready: \(error)")
