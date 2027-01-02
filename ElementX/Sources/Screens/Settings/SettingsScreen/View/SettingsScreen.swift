@@ -90,6 +90,7 @@ struct SettingsScreen: View {
                 .padding(.horizontal, ListRowPadding.horizontal)
                 .padding(.vertical, 8)
             }
+            .accessibilityIdentifier(A11yIdentifiers.settingsScreen.profile) // WITLY SEAM (account tests)
         })
     }
     
