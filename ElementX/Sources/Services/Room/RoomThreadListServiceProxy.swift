@@ -87,6 +87,7 @@ class RoomThreadListProxy: RoomThreadListServiceProxyProtocol {
         
         let sender = TimelineItemSender(senderID: threadListItemEvent.sender, senderProfile: threadListItemEvent.senderProfile)
             .witlyNamed(in: eventStringBuilder.witlyPlatform) // WITLY SEAM (person names)
+            .witlyMarked(ownUserID: eventStringBuilder.stateEventStringBuilder.userID) // WITLY SEAM (no bot)
         let timestamp = Date(timeIntervalSince1970: TimeInterval(threadListItemEvent.timestamp / 1000))
         
         let message: AttributedString? = if let content = threadListItemEvent.content {

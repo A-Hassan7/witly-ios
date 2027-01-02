@@ -64,20 +64,24 @@ struct TimelineItemMenu: View {
     private var messagePreview: some View {
         VStack(alignment: .leading, spacing: 20) {
             HStack(alignment: .top, spacing: 0.0) {
-                LoadableAvatarImage(url: item.sender.avatarURL,
-                                    name: item.sender.displayName,
-                                    contentID: item.sender.id,
-                                    avatarSize: .user(on: .timeline),
-                                    mediaProvider: context.mediaProvider)
-                    .accessibilityHidden(true)
-                
-                Spacer(minLength: 8.0)
+                if !item.sender.witlyIsBot { // WITLY SEAM (no bot)
+                    LoadableAvatarImage(url: item.sender.avatarURL,
+                                        name: item.sender.displayName,
+                                        contentID: item.sender.id,
+                                        avatarSize: .user(on: .timeline),
+                                        mediaProvider: context.mediaProvider)
+                        .accessibilityHidden(true)
+                    
+                    Spacer(minLength: 8.0)
+                }
                 
                 VStack(alignment: .leading, spacing: 0) {
-                    Text(item.sender.displayName ?? item.sender.id)
-                        .font(.compound.bodySMSemibold)
-                        .foregroundColor(.compound.textPrimary)
-                        .textSelection(.enabled)
+                    if !item.sender.witlyIsBot { // WITLY SEAM (no bot)
+                        Text(item.sender.displayName ?? item.sender.id)
+                            .font(.compound.bodySMSemibold)
+                            .foregroundColor(.compound.textPrimary)
+                            .textSelection(.enabled)
+                    }
                     
                     Text(item.timelineMenuDescription)
                         .font(.compound.bodyMD)

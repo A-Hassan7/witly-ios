@@ -17,6 +17,8 @@ nonisolated struct TimelineItemSender: Identifiable, Hashable {
     let isDisplayNameAmbiguous: Bool
     let avatarURL: URL?
     let status: UserStatus
+    /// WITLY SEAM (no bot): the bot of one of the user's own bridges, whose name and picture never show. Set by `witlyMarked(ownUserID:)`.
+    var witlyIsBot = false
     
     init(id: String,
          displayName: String? = nil,

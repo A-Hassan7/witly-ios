@@ -247,7 +247,7 @@ private struct WitlyVoiceQuote: View {
     var body: some View {
         if case .loaded(let sender, _, let content) = details {
             let words = WitlyVoiceQuoteLine.words(of: content)
-            WitlyVoiceQuoteLine(name: sender.disambiguatedDisplayName ?? sender.id,
+            WitlyVoiceQuoteLine(name: sender.witlyIsBot ? nil : sender.disambiguatedDisplayName ?? sender.id,
                                 text: timeline.viewState.buildMessagePreview(formattedBody: words.formatted, plainBody: words.plain),
                                 onCancel: onCancel)
         } else {

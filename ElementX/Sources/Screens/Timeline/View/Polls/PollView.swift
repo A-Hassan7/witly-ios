@@ -70,7 +70,9 @@ struct PollView: View {
         questionView
             .accessibilityRepresentation {
                 HStack(spacing: 0) {
-                    Text(senderString)
+                    if !sender.witlyIsBot { // WITLY SEAM (no bot)
+                        Text(senderString)
+                    }
                     questionView
                 }
                 .accessibilityElement(children: .combine)
