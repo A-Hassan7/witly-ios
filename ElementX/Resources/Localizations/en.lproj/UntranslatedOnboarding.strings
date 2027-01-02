@@ -59,6 +59,14 @@
 "screen_witly_diagnostics_sent_message" = "Thanks, the report was sent.";
 "screen_witly_diagnostics_sent_title" = "Diagnostics sent";
 "screen_witly_diagnostics_share" = "Share diagnostics";
+/* After a check with emoji, only on the device where somebody tapped that they don’t match. */
+"screen_witly_emoji_check_different_message" = "The device wasn’t confirmed. Try again, and if they’re different again, don’t confirm it.";
+"screen_witly_emoji_check_different_title" = "The emoji didn’t match";
+/* After a check with emoji that failed for any other reason, and on the other device. */
+"screen_witly_emoji_check_failed_message" = "The device wasn’t confirmed. Keep Witly open on both devices, then try again.";
+/* The same when it was about another person. */
+"screen_witly_emoji_check_failed_person_message" = "Nothing was confirmed. Try again when you’re both in Witly.";
+"screen_witly_emoji_check_failed_title" = "That didn’t work";
 "screen_witly_instagram_error_not_approved" = "Instagram didn’t let this login through. Please log in again.";
 "screen_witly_instagram_log_in" = "Log in";
 "screen_witly_instagram_skip" = "Skip for now";

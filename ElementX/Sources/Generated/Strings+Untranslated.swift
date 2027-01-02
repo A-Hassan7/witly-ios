@@ -2710,6 +2710,16 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyDiagnosticsSentTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_diagnostics_sent_title") }
     /// Share diagnostics
     internal static var screenWitlyDiagnosticsShare: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_diagnostics_share") }
+    /// The device wasn’t confirmed. Try again, and if they’re different again, don’t confirm it.
+    internal static var screenWitlyEmojiCheckDifferentMessage: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_emoji_check_different_message") }
+    /// The emoji didn’t match
+    internal static var screenWitlyEmojiCheckDifferentTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_emoji_check_different_title") }
+    /// The device wasn’t confirmed. Keep Witly open on both devices, then try again.
+    internal static var screenWitlyEmojiCheckFailedMessage: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_emoji_check_failed_message") }
+    /// Nothing was confirmed. Try again when you’re both in Witly.
+    internal static var screenWitlyEmojiCheckFailedPersonMessage: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_emoji_check_failed_person_message") }
+    /// That didn’t work
+    internal static var screenWitlyEmojiCheckFailedTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_emoji_check_failed_title") }
     /// Instagram didn’t let this login through. Please log in again.
     internal static var screenWitlyInstagramErrorNotApproved: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_instagram_error_not_approved") }
     /// Log in

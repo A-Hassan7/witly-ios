@@ -140,12 +140,29 @@ final class WitlyMadeUpEnterRecoveryCodeScreen: WitlyMadeUpScreen {
     }
 }
 
-/// The emojis of another device, to be compared. "They match" confirms a made-up one.
+/// The emojis of another device, to be compared. "They match" confirms a made-up one. With `WITLY_EMOJIS=failed` the check has failed, with
+/// `asked` on the device that was asked for it, and with `person` it was about another person. "Try again" brings new emojis.
 final class WitlyMadeUpCompareEmojisScreen: WitlyMadeUpScreen {
-    private let viewModel = SessionVerificationScreenViewModel(sessionVerificationControllerProxy: SessionVerificationControllerProxyMock.configureMock(),
-                                                               flow: .deviceInitiator,
-                                                               userSession: UserSessionMock(.init()),
-                                                               verificationState: .showingChallenge(emojis: SessionVerificationControllerProxyMock.emojis))
+    private let viewModel: SessionVerificationScreenViewModel = {
+        let setting = ProcessInfo.witlySetting("WITLY_EMOJIS")
+        let flow: SessionVerificationScreenFlow = switch setting {
+        case "asked": .deviceResponder(requestDetails: .init(senderProfile: .mockAlice,
+                                                             flowID: "made-up",
+                                                             deviceID: "MADEUP",
+                                                             deviceDisplayName: "Witly iOS",
+                                                             firstSeenDate: .now))
+        case "person": .userInitiator(userID: UserProfile.mockBob.id)
+        default: .deviceInitiator
+        }
+        let controller = SessionVerificationControllerProxyMock.configureMock()
+        controller.requestUserVerificationClosure = { [weak controller] _ in
+            await controller?.requestDeviceVerification() ?? .failure(.failedRequestingVerification)
+        }
+        return .init(sessionVerificationControllerProxy: controller,
+                     flow: flow,
+                     userSession: UserSessionMock(.init()),
+                     verificationState: ["failed", "asked", "person"].contains(setting) ? .cancelled : .showingChallenge(emojis: SessionVerificationControllerProxyMock.emojis))
+    }()
     
     override class var name: String {
         "compareEmojis"

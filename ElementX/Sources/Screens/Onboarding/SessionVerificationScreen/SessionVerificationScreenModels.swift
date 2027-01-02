@@ -18,6 +18,8 @@ enum SessionVerificationScreenViewAction {
     case ignoreVerificationRequest
     case requestVerification
     case restart
+    /// WITLY SEAM (emoji check)
+    case witlyTryAgain
     case accept
     case decline
     case cancel
@@ -25,11 +27,14 @@ enum SessionVerificationScreenViewAction {
 }
 
 struct SessionVerificationScreenViewState: BindableState {
-    let flow: SessionVerificationScreenFlow
+    var flow: SessionVerificationScreenFlow // WITLY SEAM (emoji check): a page whose check failed can show the next request.
     let learnMoreURL: URL
     var ownProfile: UserProfile
     
     var verificationState: SessionVerificationScreenStateMachine.State
+    
+    /// WITLY SEAM (emoji check): whether somebody tapped on this device that the emojis don't match. What happened on the other one isn't known.
+    var witlyEmojisDiffer = false
     
     var headerIcon: (keyPath: KeyPath<CompoundIcons, Image>, style: BigIcon.Style) {
         switch verificationState {
@@ -82,7 +87,8 @@ struct SessionVerificationScreenViewState: BindableState {
                 return L10n.commonVerificationComplete
             }
         case .cancelled:
-            return L10n.commonVerificationFailed
+            // WITLY SEAM (emoji check)
+            return witlyEmojisDiffer ? UntranslatedL10n.screenWitlyEmojiCheckDifferentTitle : UntranslatedL10n.screenWitlyEmojiCheckFailedTitle
         }
     }
     
@@ -117,7 +123,13 @@ struct SessionVerificationScreenViewState: BindableState {
             }
             
         case .cancelled:
-            return L10n.screenSessionVerificationFailedSubtitle
+            // WITLY SEAM (emoji check)
+            switch flow {
+            case .deviceInitiator, .deviceResponder:
+                return witlyEmojisDiffer ? UntranslatedL10n.screenWitlyEmojiCheckDifferentMessage : UntranslatedL10n.screenWitlyEmojiCheckFailedMessage
+            case .userInitiator, .userResponder:
+                return UntranslatedL10n.screenWitlyEmojiCheckFailedPersonMessage
+            }
         }
     }
     
@@ -128,6 +140,15 @@ struct SessionVerificationScreenViewState: BindableState {
             true
         default:
             false
+        }
+    }
+    
+    /// WITLY SEAM (emoji check): the way out while this device, which was asked before, waits for an answer to its own request.
+    var witlyShowsCancelButton: Bool {
+        switch flow {
+        case .deviceInitiator: false
+        case .deviceResponder: verificationState == .requestingVerification
+        case .userInitiator, .userResponder: true
         }
     }
     
