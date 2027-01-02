@@ -276,6 +276,19 @@ struct WitlyMakingStatusTests {
         #expect(words(status) == "Making 2")
     }
     
+    @Test("You has the small sign also before a swipe, and the other pages only after it")
+    func theSignOfYou() async throws {
+        let store = makeStore(PricedServer())
+        let status = makeStatus(store)
+        #expect(status.sign == nil)
+        let id = try await make(in: store).id
+        #expect(status.small == nil && status.pill != nil)
+        #expect(status.sign?.sign == .making)
+        #expect(status.sign?.opens?.id == id)
+        status.putAway()
+        #expect(status.small != nil && status.small == status.sign)
+    }
+    
     @Test("After a restart it is still small")
     func smallAfterARestart() throws {
         let name = "WitlyMakingStatusTests.small"

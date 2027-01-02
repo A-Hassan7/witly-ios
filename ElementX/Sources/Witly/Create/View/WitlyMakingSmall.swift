@@ -13,6 +13,8 @@ struct WitlyMakingSmall: View {
     let assistant: WitlyAssistant
     /// The same as that of the pill on this page.
     let pillPlace: WitlyPillPlace
+    /// On a page that never has the pill, and not only once that was swiped away.
+    var isAlways = false
     
     @State private var hop: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -22,7 +24,7 @@ struct WitlyMakingSmall: View {
     }
     
     var body: some View {
-        if let small = status.small {
+        if let small = isAlways ? status.sign : status.small {
             button(small)
                 .opacity(pillPlace.isShrinking ? 0 : 1)
                 .background { WitlyPillMark { pillPlace.smallView = $0 }.allowsHitTesting(false).accessibilityHidden(true) }
@@ -46,8 +48,12 @@ struct WitlyMakingSmall: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label(of: small))
-        .accessibilityAction(named: UntranslatedL10n.screenWitlyMakingShowInFull) {
-            withAnimation(.easeOut(duration: reduceMotion ? 0.12 : 0.18)) { status.showInFull() }
+        .accessibilityActions {
+            if !isAlways {
+                Button(UntranslatedL10n.screenWitlyMakingShowInFull) {
+                    withAnimation(.easeOut(duration: reduceMotion ? 0.12 : 0.18)) { status.showInFull() }
+                }
+            }
         }
         .accessibilityIdentifier("witly-making-small")
     }

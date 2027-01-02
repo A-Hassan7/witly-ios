@@ -114,8 +114,13 @@ final class WitlyMakingStatus {
     
     /// Nil while the pill shows, and without anything to say.
     var small: Small? {
+        isSmall ? sign : nil
+    }
+    
+    /// The small sign also while the pill shows, for You, which has no pill. Nil without anything to say.
+    var sign: Small? {
         let waiting = waiting
-        return isSmall(waiting) ? small(of: waiting) : nil
+        return waiting.isEmpty ? nil : small(of: waiting)
     }
     
     /// - Parameter shown: oldest first, and at least one.

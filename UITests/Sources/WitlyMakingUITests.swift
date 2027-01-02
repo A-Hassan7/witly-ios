@@ -899,7 +899,8 @@ final class WitlyMakingUITests: XCTestCase {
     
     func testThreeWithOneBeingMade() {
         let app = open("making-three")
-        let words = app.buttons["2 ready · 1 making, open Your creations"]
+        // The small sign says the same.
+        let words = app.buttons.matching(identifier: "witly-making-open").matching(NSPredicate(format: "label == %@", "2 ready · 1 making, open Your creations")).firstMatch
         XCTAssertTrue(words.waitForExistence(timeout: 20))
         let pictures = app.buttons.matching(identifier: "witly-making-picture")
         XCTAssertEqual(pictures.count, 2)
@@ -987,22 +988,6 @@ final class WitlyMakingUITests: XCTestCase {
         XCTAssertTrue(pill.waitForNonExistence(timeout: 5))
         _ = small(app, says: "Making your picture, open in Make")
         attach(app, "Chats-After-Swipe")
-    }
-    
-    /// The page scrolls below it. Once the title has gone, it stands at the top.
-    func testYou() {
-        let app = open("making-you", switches: ["WITLY_BAR", "WITLY_BOARD"], textSize: "UICTContentSizeCategoryXXXL")
-        let pill = pill(app, says: "Making your picture")
-        let place = pill.frame
-        XCTAssertGreaterThanOrEqual(place.minY, app.buttons["witly-board-find"].firstMatch.frame.maxY - 0.5)
-        app.swipeUp()
-        waitForRest()
-        attach(app, "You-Scrolled")
-        XCTAssertLessThan(pill.frame.minY, place.minY - 20, "The title has gone.")
-        XCTAssertTrue(pill.isHittable)
-        app.swipeDown()
-        waitForRest()
-        XCTAssertEqual(pill.frame.minY, place.minY, accuracy: 1)
     }
     
     func testAskWitly() {
@@ -1187,9 +1172,28 @@ final class WitlyMakingUITests: XCTestCase {
     }
 }
 
-// MARK: - Over a chat
+// MARK: - What it leaves free
 
 extension WitlyMakingUITests {
+    /// The pill would cover the name there, so You has the small sign from the start, left of Find a setting. It opens the same.
+    func testYou() {
+        let app = open("making-you", switches: ["WITLY_BAR", "WITLY_BOARD"])
+        let small = small(app, says: "Making your picture, open in Make", timeout: 20)
+        XCTAssertEqual(app.buttons.matching(identifier: "witly-making-small").count, 1)
+        XCTAssertFalse(app.buttons["witly-making-open"].exists)
+        let find = app.buttons["witly-board-find"].firstMatch
+        XCTAssertTrue(find.waitForExistence(timeout: 10))
+        waitForRest()
+        XCTAssertLessThanOrEqual(small.frame.maxX, find.frame.minX + 0.5)
+        XCTAssertEqual(small.frame.midY, find.frame.midY, accuracy: 2)
+        XCTAssertTrue(find.isHittable)
+        small.tap()
+        XCTAssertTrue(app.buttons["witly-creation-stop"].waitForExistence(timeout: 10))
+        app.swipeDown(velocity: .fast)
+        XCTAssertTrue(small.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["witly-making-open"].exists)
+    }
+    
     func testItLeavesThePinnedMessageFree() {
         let app = open("making-pinned")
         let pill = pill(app, says: "Making your picture")
@@ -1261,7 +1265,10 @@ extension WitlyMakingUITests {
         var screens: [XCUIScreenshot] = []
         for picture in pictures {
             let found = try fullPills(in: picture.screen, between: place.minX, and: place.maxX, of: app)
-            XCTAssertLessThanOrEqual(found.count, 1, "It is in two places.")
+            if found.count > 1 {
+                attach(picture.screen, "\(name)-Two-Places")
+            }
+            XCTAssertLessThanOrEqual(found.count, 1, "It is in two places: \(found)")
             guard let height = found.first else { continue }
             if let last = heights.last, last - height > 60 {
                 attach(picture.screen, "\(name)-On-Its-Way-\(Int(height))")
@@ -1294,7 +1301,8 @@ extension WitlyMakingUITests {
         add(attachment)
     }
     
-    /// The middle of each stretch from top to bottom that is mostly in the full accent, and as high as a pill at least is.
+    /// The middle of each stretch from top to bottom that is mostly in the full accent, and as high as a pill at least is. In the middle of the
+    /// larger pill the mascot and the words together can take most of a few rows, which still belong to it. What is higher than one pill is two.
     private func fullPills(in picture: XCUIScreenshot, between left: CGFloat, and right: CGFloat, of app: XCUIApplication) throws -> [CGFloat] {
         let coral = [0xFF, 0x6B, 0x4A]
         let image = try XCTUnwrap(picture.image.cgImage)
@@ -1309,24 +1317,28 @@ extension WitlyMakingUITests {
             context.draw(strip, in: .init(x: 0, y: 0, width: width, height: height))
         }
         var found: [CGFloat] = []
-        var length = 0
-        for y in 0...Int(CGFloat(height) / scale) {
+        var rows: [Int] = []
+        func endStretch() {
+            if let first = rows.first, let last = rows.last, rows.count >= 24 {
+                let middle = CGFloat(first + last + 1) / 2
+                found += last - first + 1 > 60 ? [middle, middle] : [middle]
+            }
+            rows = []
+        }
+        for y in 0..<Int(CGFloat(height) / scale) {
             let row = Int(CGFloat(y) * scale)
-            // Every fourth is enough. The words and the wheel take less than half of it.
             let columns = Array(stride(from: 0, to: width, by: 4))
-            let matches = row < height ? columns.count { column in
+            let matches = columns.count { column in
                 let start = (row * width + column) * 4
                 return (0..<3).allSatisfy { abs(Int(bytes[start + $0]) - coral[$0]) <= 14 }
-            } : 0
-            if matches * 5 > columns.count * 2 {
-                length += 1
-            } else {
-                if length >= 24 {
-                    found.append(CGFloat(y) - CGFloat(length) / 2)
-                }
-                length = 0
             }
+            guard matches * 5 > columns.count * 2 else { continue }
+            if let last = rows.last, y - last > 5 {
+                endStretch()
+            }
+            rows.append(y)
         }
+        endStretch()
         return found
     }
 }

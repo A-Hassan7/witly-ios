@@ -5,7 +5,7 @@
 
 import SwiftUI
 
-/// The pill under the title of Chats, a chat, You and Ask Witly. It floats: the page runs on underneath and keeps no room for it, so this
+/// The pill under the title of Chats, a chat and Ask Witly. It floats: the page runs on underneath and keeps no room for it, so this
 /// belongs in an overlay. Nothing while there is nothing to say, or once it was swiped into the title line (`WitlyMakingSmall`).
 /// It owns the sheets that open from both.
 struct WitlyMakingPillContainer: View {
@@ -38,6 +38,8 @@ struct WitlyMakingPillContainer: View {
     var paddingTop = WitlyMakingPillContainer.paddingVertical
     /// At the right, as in Chats, and not in the middle.
     var isTrailing = false
+    /// The page always has the small sign, and never the pill. Then this only has the sheets, and nothing travels here.
+    var isSmallOnly = false
     var measuredSize: Binding<CGSize> = .constant(.zero)
     /// One of its sheets came or went.
     var onPresented: (Bool) -> Void = { _ in }
@@ -64,7 +66,7 @@ struct WitlyMakingPillContainer: View {
     }
     
     var body: some View {
-        let isSmall = assistant.making.isSmall
+        let isSmall = isSmallOnly || assistant.making.isSmall
         let content = leaving ?? (isSmall ? nil : pillPlace.shown(of: assistant.making.content))
         // Always there, so that a sheet stays when the pill goes.
         VStack(spacing: 0) {
@@ -115,7 +117,9 @@ struct WitlyMakingPillContainer: View {
             pillPlace.isTrailing = isTrailing
             pillPlace.onOpen = open
             pillPlace.onOpenSmall = openSmall
-            assistant.making.travel.add(pillPlace)
+            if !isSmallOnly {
+                assistant.making.travel.add(pillPlace)
+            }
         }
         .onDisappear {
             isOnScreen = false
@@ -180,7 +184,7 @@ struct WitlyMakingPillContainer: View {
     
     /// What the pill opens, and with several "Your creations".
     private func openSmall() {
-        guard let small = assistant.making.small else { return }
+        guard let small = isSmallOnly ? assistant.making.sign : assistant.making.small else { return }
         if case .failed(let creation) = small.sign {
             tryAgain(creation, isSmall: true)
         } else if let creation = small.opens {

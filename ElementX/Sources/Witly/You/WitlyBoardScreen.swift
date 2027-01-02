@@ -26,7 +26,7 @@ struct WitlyBoardScreen: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     let model: WitlyBoardModel
-    /// For the pill about what is being made.
+    /// For the sign of what is being made.
     var assistant: WitlyAssistant?
     let onOpen: (WitlySetting) -> Void
     let onOpenNeed: (WitlyBoardModel.Need) -> Void
@@ -34,18 +34,12 @@ struct WitlyBoardScreen: View {
     
     @State private var areNeedsPresented = false
     @State private var pillPlace = WitlyPillPlace()
-    /// Of the title, with the line about the connection.
-    @State private var topHeight: CGFloat = 0
-    @State private var isTopGone = false
     @State private var refreshes = 0
-    
-    private static let paddingVertical: CGFloat = 6
     
     var body: some View {
         ScrollView {
             VStack(spacing: WitlyTokens.Space.betweenGroups) {
                 top
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { topHeight = $0 }
                 VStack(spacing: WitlyTokens.Space.betweenTiles) {
                     accountTile
                     rulesTile
@@ -57,13 +51,10 @@ struct WitlyBoardScreen: View {
                 rows
             }
             .padding(.horizontal, WitlyTokens.Space.screenEdge)
-            .padding(.vertical, Self.paddingVertical)
+            .padding(.vertical, 6)
             .witlySteadyButtons()
         }
-        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, scrolled in
-            isTopGone = topHeight > 0 && scrolled >= Self.paddingVertical + topHeight
-        }
-        .overlay(alignment: .top) { pill }
+        .background { sheetsOfSmall }
         .background { WitlyTokens.paper.ignoresSafeArea() }
         .toolbarVisibility(.hidden, for: .navigationBar)
         .witlyFindsWindowButtons()
@@ -87,16 +78,6 @@ struct WitlyBoardScreen: View {
     }
     
     // MARK: - Top
-    
-    /// It stays there while the page scrolls below it, and goes up once the title has gone.
-    @ViewBuilder
-    private var pill: some View {
-        // Not before its place is known, or it would move there.
-        if let assistant, WitlyRedesign.showsCreations, topHeight > 0 {
-            WitlyMakingPillContainer(assistant: assistant, pillPlace: pillPlace,
-                                     paddingTop: isTopGone ? WitlyMakingPillContainer.paddingVertical : Self.paddingVertical + topHeight + 4)
-        }
-    }
     
     private var top: some View {
         titleRow
@@ -131,7 +112,15 @@ struct WitlyBoardScreen: View {
     @ViewBuilder
     private var small: some View {
         if let assistant {
-            WitlyMakingSmall(assistant: assistant, pillPlace: pillPlace)
+            WitlyMakingSmall(assistant: assistant, pillPlace: pillPlace, isAlways: true)
+        }
+    }
+    
+    /// What the sign opens. The pill would cover the name on the account, so You has none.
+    @ViewBuilder
+    private var sheetsOfSmall: some View {
+        if let assistant, WitlyRedesign.showsCreations {
+            WitlyMakingPillContainer(assistant: assistant, pillPlace: pillPlace, isSmallOnly: true)
         }
     }
     
