@@ -23,6 +23,8 @@ struct WitlyKnowsTopicsScreen: View {
             }
         }
         .witlyKnowsPrivacy(lock, title: UntranslatedL10n.screenWitlyKnowsEverything)
+        .witlyMakesRoomForConnectionNotice(on: isNewLook ? WitlyKnowsSurface.soft.page : .compound.bgSubtleSecondaryLevel0,
+                                           space: isNewLook ? 12 : 0, isPaused: lock.isCovered)
         .navigationBarTitleDisplayMode(.inline)
     }
     
@@ -78,6 +80,8 @@ struct WitlyKnowsTopicScreen: View {
         .witlyKnowsMessages(of: model)
         // The private one can have the person's name in it.
         .witlyKnowsPrivacy(lock, title: UntranslatedL10n.screenWitlyKnowsTitle, privateTitle: look.title(of: kind, for: model.chat))
+        .witlyMakesRoomForConnectionNotice(on: look.isNew ? WitlyKnowsSurface.soft.page : .compound.bgSubtleSecondaryLevel0,
+                                           space: look.isNew ? 12 : 0, isPaused: lock.isCovered)
         .navigationBarTitleDisplayMode(.inline)
         .witlyKnowsForget($forgetting, lock: lock)
         .task(id: lock.isOpen) {

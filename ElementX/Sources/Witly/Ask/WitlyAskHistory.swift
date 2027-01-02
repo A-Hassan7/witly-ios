@@ -14,11 +14,26 @@ nonisolated struct WitlyAskPastConversation: Equatable, Sendable, Decodable, Ide
     /// The chat it was asked from.
     var roomID: String?
     let updatedAt: Date
+    /// What was made in it. Text, as this app may not know every kind.
+    var kind: String?
     
     enum CodingKeys: String, CodingKey {
-        case id, title
+        case id, title, kind
         case roomID = "room_id"
         case updatedAt = "updated_at"
+    }
+}
+
+extension WitlyAskPastConversation {
+    /// What a list calls it: without words, the kind of what was made.
+    var shownTitle: String {
+        guard title.isEmpty else { return title }
+        return switch kind.flatMap(WitlyCreationKind.init) {
+        case .image: UntranslatedL10n.screenWitlyCreationsKindPicture
+        case .meme: UntranslatedL10n.screenWitlyCreationsKindMeme
+        case .video: L10n.commonVideo
+        case nil: UntranslatedL10n.screenWitlyAskHistoryUntitled
+        }
     }
 }
 

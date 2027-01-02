@@ -38,6 +38,7 @@ struct WitlyFlirtingScreen: View {
                 .padding(.top, WitlyTokens.Space.betweenGroups)
             }
         }
+        .witlyMakesRoomForConnectionNotice(on: WitlyTokens.paper)
         .task { await styleControls.load() }
         .task { await model.waitForChats() }
         .task { await model.keepAppsCurrent() }

@@ -147,6 +147,7 @@ struct WitlyIdeaCardArea: View {
             
             if hasRow {
                 WitlyDubRow(viewModel: viewModel, card: card, row: card.row, isNarrow: isNarrow)
+                    .background { WitlyPillMark { viewModel.assistant.making.travel.add(row: $0) }.allowsHitTesting(false) }
                     .padding(.horizontal, WitlyTokens.Space.chatEdge)
                     .padding(.top, viewModel.isCardUp ? 0 : WitlyIdeaCard.spaceBelow)
                     .padding(.bottom, WitlyDubRow.spaceBelow)

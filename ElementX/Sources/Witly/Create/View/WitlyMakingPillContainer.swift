@@ -43,6 +43,8 @@ struct WitlyMakingPillContainer: View {
     let assistant: WitlyAssistant
     /// The chat it stands in. What was made for this one opens right here, where it can be sent.
     var chat: WitlyAssistant.Destination?
+    /// On that of the chat itself, and not of a page about it.
+    var isOnWallpaper = false
     /// Whether it may take the room it needs. Nil if it always can. The list of Chats gives and takes it when nothing moves under a finger.
     var hasRoom: Bool?
     /// One of its sheets came or went.
@@ -63,24 +65,24 @@ struct WitlyMakingPillContainer: View {
     }
     
     var body: some View {
-        let content = hasRoom == false ? nil : assistant.making.content
+        let content = hasRoom == false ? nil : travelPlace.shown(of: assistant.making.content)
         // Always there, so that a sheet stays when the pill goes.
         VStack(spacing: 0) {
             if let content {
-                WitlyMakingPill(content: content, status: assistant.making, store: store, onOpen: open, onOpenAll: { sheet = .everything },
-                                onTryAgain: tryAgain)
+                WitlyMakingPill(content: content, status: assistant.making, store: store, isFull: travelPlace.isFull,
+                                canPutAway: travelPlace.canPutAway, onOpen: open, onOpenAll: { sheet = .everything }, onTryAgain: tryAgain)
                     .padding(.vertical, Self.paddingVertical)
                     .padding(.horizontal, Self.paddingHorizontal)
                     // It has its room already, so that nothing moves once it is here.
-                    .opacity(travelPlace.isAwaited ? 0 : 1)
+                    .opacity(travelPlace.isHidden ? 0 : 1)
                     .transition(reduceMotion ? .opacity : .asymmetric(insertion: .offset(y: -6).combined(with: .opacity),
                                                                       removal: .offset(y: -18).combined(with: .opacity)))
             }
         }
         .frame(maxWidth: .infinity, minHeight: hasRoom == true ? Self.height : nil)
-        .animation(.easeOut(duration: reduceMotion ? 0.12 : 0.18), value: content == nil)
+        .animation(roomAnimation, value: content == nil)
         .background { WitlyPillMark { travelPlace.view = $0 }.allowsHitTesting(false) }
-        .onChange(of: content == nil && hasRoom != false, initial: true) { _, isFree in travelPlace.isFree = isFree }
+        .onChange(of: hasRoom != false, initial: true) { _, canShow in travelPlace.canShow = canShow }
         .onChange(of: chat?.roomID, initial: true) { _, roomID in travelPlace.roomID = roomID }
         .sheet(item: $sheet) { page(of: $0) }
         .onChange(of: sheet == nil) { _, isGone in onPresented(!isGone) }
@@ -88,13 +90,25 @@ struct WitlyMakingPillContainer: View {
         .onAppear {
             isOnScreen = true
             travelPlace.paddingTop = Self.paddingVertical
+            travelPlace.onOpen = open
             assistant.making.travel.add(travelPlace)
         }
         .onDisappear { isOnScreen = false }
         .task { await store.loadIfNeeded() }
+        .modifier(WitlyPillWallpaper(isInChat: isOnWallpaper, hasShadow: travelPlace.isFull))
     }
     
     // MARK: - Private
+    
+    private var roomAnimation: Animation {
+        if travelPlace.isHidden {
+            .easeInOut(duration: WitlyTokens.Pill.roomComes * WitlyPillTravel.slowness)
+        } else if travelPlace.isFull {
+            .easeOut(duration: WitlyTokens.Pill.Reduced.appears * WitlyPillTravel.slowness)
+        } else {
+            .easeOut(duration: reduceMotion ? 0.12 : 0.18)
+        }
+    }
     
     private func open(_ creation: WitlyCreation) {
         guard let roomID = chat?.roomID, store.roomID(of: creation) == roomID else {
@@ -143,6 +157,40 @@ struct WitlyMakingPillContainer: View {
     }
 }
 
+/// The wallpaper of a chat behind the pill, cut off where the room for the pill ends.
+private struct WitlyPillWallpaper: ViewModifier {
+    let isInChat: Bool
+    /// The pill has just come, and its shadow is larger than that room.
+    let hasShadow: Bool
+    
+    func body(content: Content) -> some View {
+        if isInChat {
+            content
+                .background(alignment: .bottom) {
+                    // Its drawings go on in the list below.
+                    WitlyChatWallpaper().frame(height: WitlyWallpaper.tileSize.height)
+                }
+                .clipShape(WitlyPillClip(below: hasShadow ? 30 : 0))
+        } else {
+            content
+        }
+    }
+}
+
+private nonisolated struct WitlyPillClip: Shape {
+    /// How much shows below the room.
+    var below: CGFloat
+    
+    var animatableData: CGFloat {
+        get { below }
+        set { below = newValue }
+    }
+    
+    func path(in rect: CGRect) -> Path {
+        Path(CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height + below))
+    }
+}
+
 extension View {
     /// What stands at the top of a chat, over its messages: the way back to an answer of Ask Witly, and above that the pill, which has
     /// a place of its own.
@@ -150,14 +198,10 @@ extension View {
         overlay(alignment: .top) { WitlyBackToAnswerContainer(viewModel: viewModel) }
             .safeAreaInset(edge: .top, spacing: 0) {
                 if WitlyRedesign.showsCreations {
-                    WitlyMakingPillContainer(assistant: viewModel.assistant, chat: .init(roomID: viewModel.roomID, name: viewModel.room.name)) {
+                    WitlyMakingPillContainer(assistant: viewModel.assistant, chat: .init(roomID: viewModel.roomID, name: viewModel.room.name),
+                                             isOnWallpaper: true) {
                         viewModel.isCreationPresented = $0
                     }
-                    .background(alignment: .bottom) {
-                        // Its drawings go on in the list below.
-                        WitlyChatWallpaper().frame(height: WitlyWallpaper.tileSize.height)
-                    }
-                    .clipped()
                     .witlyRowAboveCard(.making, viewModel.ideaCard)
                 }
             }

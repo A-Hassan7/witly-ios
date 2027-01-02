@@ -77,6 +77,8 @@ final nonisolated class WitlyFirstDeviceServer: WitlyMatrix4SDefaultKeyProbing, 
         var isWaitCutShort = false
         var isBackupSlow = false
         var isCutOff = false
+        /// The homeserver has the code, and the phone doesn't have that answer yet.
+        var isAnswerHeld = false
         var triedPassphrases = [String]()
         var passphrase: String?
         var enableCalls = 0
@@ -262,7 +264,8 @@ final nonisolated class WitlyFirstDeviceServer: WitlyMatrix4SDefaultKeyProbing, 
         encryption.backupStateClosure = { self.state.withLock { $0.passphrase != nil && $0.isBackupSlow ? .unknown : $0.backup } }
         encryption.waitForE2eeInitializationTasksClosure = {
             while self.state.withLock({ $0.backup == .creating && !$0.isWaitCutShort }) {
-                try? await Task.sleep(for: .milliseconds(5))
+                // Like the SDK's, this wait goes on if whoever waits is cancelled.
+                await Task { try? await Task.sleep(for: .milliseconds(5)) }.value
             }
         }
         encryption.enableRecoveryWaitForBackupsToUploadKeyProgressListenerClosure = { _, key, _ in
@@ -279,6 +282,9 @@ final nonisolated class WitlyFirstDeviceServer: WitlyMatrix4SDefaultKeyProbing, 
                 if $0.isIdentityReplacedMeanwhile {
                     ($0.masterKey, $0.holdsIdentity) = ("made-elsewhere", false)
                 }
+            }
+            while self.state.withLock({ $0.isAnswerHeld }) {
+                await Task { try? await Task.sleep(for: .milliseconds(5)) }.value
             }
             return "export-key"
         }

@@ -133,9 +133,9 @@ struct WitlyAskPage: View {
                 // Over a chat Element's message stands below this bar, as on every page there.
                 .witlySaysConnection(room == nil ? WitlyPageSignal.ask : nil)
                 .witlyConnectionLine(WitlyPageSignal.ask, isOverAChat: room != nil)
-            // Not over a chat, which has it itself.
-            if room == nil, WitlyRedesign.showsCreations {
-                WitlyMakingPillContainer(assistant: assistant) { assistant.isPanelPresented = $0 }
+            if WitlyRedesign.showsCreations {
+                // Over a chat too: that one is covered, and what was just made here has to be seen here.
+                WitlyMakingPillContainer(assistant: assistant, chat: room.map { .init(roomID: $0.id, name: $0.name) }) { assistant.isPanelPresented = $0 }
             }
             messages
         }
@@ -550,6 +550,7 @@ struct WitlyAskPage: View {
                 isFocused = false
                 conversation.send()
             }
+            .background { WitlyPillMark { assistant.making.travel.add(field: $0) }.allowsHitTesting(false) }
         }
         .witlyIsFoot()
         .padding(.top, 4)
