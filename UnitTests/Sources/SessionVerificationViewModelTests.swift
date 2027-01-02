@@ -588,6 +588,43 @@ struct SessionVerificationViewModelTests {
         }
     }
     
+    @Test("A page that waits for the other side has a wheel in place of its buttons, and the emojis keep theirs")
+    func wheelWhileWaiting() {
+        let emojis = SessionVerificationControllerProxyMock.emojis
+        let waiting: [SessionVerificationScreenStateMachine.State] = [.acceptingVerificationRequest, .requestingVerification, .verificationRequestAccepted,
+                                                                      .startingSasVerification, .sasVerificationStarted, .cancelling]
+        let others: [SessionVerificationScreenStateMachine.State] = [.initial, .showingChallenge(emojis: emojis), .acceptingChallenge(emojis: emojis),
+                                                                     .decliningChallenge(emojis: emojis), .verified, .cancelled]
+        for flow in [Flow.deviceInitiator, .deviceResponder, .userInitiator, .userResponder] {
+            for state in waiting {
+                let viewState = makeViewModel(flow: screenFlow(flow), verificationState: state).context.viewState
+                #expect(viewState.witlyShowsWheel, "\(flow), \(state)")
+                // That page has the back button, see `OnboardingFlowCoordinatorTests`.
+                #expect(viewState.witlyShowsCancelButton || flow == .deviceInitiator, "\(flow), \(state)")
+            }
+            for state in others {
+                #expect(!makeViewModel(flow: screenFlow(flow), verificationState: state).context.viewState.witlyShowsWheel, "\(flow), \(state)")
+            }
+        }
+    }
+    
+    @Test("\"Cancel\" stops the request and closes the sheet", arguments: [Flow.deviceResponder, .userInitiator, .userResponder])
+    func cancellingARequest(flow: Flow) async throws {
+        sessionVerificationController.requestDeviceVerificationClosure = { .success(()) }
+        sessionVerificationController.requestUserVerificationClosure = { _ in .success(()) }
+        sessionVerificationController.cancelVerificationClosure = { .success(()) }
+        let viewModel = makeViewModel(flow: screenFlow(flow), verificationState: .cancelled)
+        viewModel.context.send(viewAction: .witlyTryAgain)
+        #expect(viewModel.context.viewState.verificationState == .requestingVerification)
+        
+        let deferredAction = deferFulfillment(viewModel.actions) { $0 == .finished }
+        let deferred = deferFulfillment(viewModel.context.$viewState) { $0.verificationState == .cancelled }
+        viewModel.context.send(viewAction: .cancel)
+        try await deferredAction.fulfill()
+        try await deferred.fulfill()
+        #expect(sessionVerificationController.cancelVerificationCallsCount == 1)
+    }
+    
     @Test("The warning about the emojis stays when a request comes, which \"Try again\" then shows",
           arguments: [Flow.deviceResponder, .userInitiator, .userResponder])
     func nextRequestAfterMismatch(flow: Flow) async throws {

@@ -54,11 +54,19 @@ final class WitlyEmojiCheckUITests: XCTestCase {
                 }
                 let tryAgain = app.buttons["Try again"].firstMatch
                 XCTAssertTrue(tryAgain.isHittable)
+                let titleTop = app.staticTexts[title].firstMatch.frame.minY
                 
                 tryAgain.tap()
                 XCTAssertTrue(app.staticTexts[waiting.title].firstMatch.waitForExistence(timeout: 2))
                 attach(app, "\(name)-waiting")
                 XCTAssertTrue(app.staticTexts[waiting.message].firstMatch.exists)
+                XCTAssertEqual(app.staticTexts[waiting.title].firstMatch.frame.minY, titleTop, accuracy: 1, "The words stay where they are")
+                XCTAssertFalse(app.buttons["Start verification"].exists)
+                XCTAssertFalse(app.buttons["Ignore"].exists)
+                XCTAssertFalse(app.activityIndicators.firstMatch.exists, "VoiceOver reads only the words")
+                // In the app the first two are on a page that was opened from another one, and the others in a sheet.
+                let wayOut = ["", "failed"].contains(setting) ? app.navigationBars.buttons.firstMatch : app.buttons["Cancel"].firstMatch
+                XCTAssertTrue(wayOut.isHittable, "There is a way out")
                 XCTAssertTrue(app.buttons[A11yIdentifiers.sessionVerificationScreen.acceptChallenge].firstMatch.waitForExistence(timeout: 15))
                 XCTAssertFalse(app.staticTexts[title].exists)
             }
