@@ -87,6 +87,62 @@ final class WitlyStartFreshTests {
         #expect(server.state.withLock { $0.isDeviceSigned })
     }
     
+    // MARK: The time of the new start
+    
+    private var newStart: WitlyNewStart {
+        .init(userID: session.userId, defaults: defaults)
+    }
+    
+    @Test("The account remembers when it was, by the homeserver's clock")
+    func timeOfTheStart() async throws {
+        #expect(try await run(makeStartFresh()) == .done(#require(newCode)))
+        #expect(newStart.date == Date(timeIntervalSince1970: 1_798_884_000))
+        try await waitUntil { !self.newStart.isToBeSent }
+        #expect(server.state.withLock { $0.newStart } == #"{"at":1798884000000}"#)
+    }
+    
+    @Test("When that can't be written the account has started fresh all the same, and it is written later")
+    func timeIsSentLater() async throws {
+        server.state.withLock { $0.isNewStartRefused = true }
+        #expect(try await run(makeStartFresh()) == .done(#require(newCode)))
+        #expect(newStart.isToBeSent)
+        
+        server.state.withLock { $0.isNewStartRefused = false }
+        await newStart.send(to: session, with: stores.ownKeys)
+        #expect(!newStart.isToBeSent)
+        #expect(server.state.withLock { $0.newStart } == #"{"at":1798884000000}"#)
+    }
+    
+    @Test("Without the homeserver's time there is none, as the phone's clock can be wrong", arguments: [nil, "yesterday"])
+    func noTime(time: String?) async throws {
+        server.state.withLock { $0.time = time }
+        #expect(try await run(makeStartFresh()) == .done(#require(newCode)))
+        #expect(newStart.date == nil)
+    }
+    
+    @Test("If the app was closed right after the new identity, the time from before that counts")
+    func timeAfterARestart() async throws {
+        mark.begin(before: .masterKey("old"), recoveryKeyID: "old-key", time: 1_798_880_000_000)
+        try server.state.withLock { try $0.resetIdentity(with: "witly-reset-invented") }
+        #expect(await makeStartFresh().lookAgain() == nil)
+        #expect(newStart.date == Date(timeIntervalSince1970: 1_798_880_000))
+    }
+    
+    @Test("As long as the account has its old identity there is no new start")
+    func noStart() async {
+        server.state.withLock { $0.passAnswers = [.refused] }
+        #expect(await run(makeStartFresh()) == .nothingChanged(.startOver))
+        #expect(newStart.date == nil)
+        #expect(server.state.withLock { $0.newStartWrites } == 0)
+    }
+    
+    private func waitUntil(_ condition: () -> Bool) async throws {
+        for _ in 0..<300 where !condition() {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(condition())
+    }
+    
     // MARK: Nothing has changed
     
     nonisolated enum Stop: CaseIterable {

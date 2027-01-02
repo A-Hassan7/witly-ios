@@ -232,6 +232,37 @@ final class WitlyMadeUpLostCodeScreen: WitlyMadeUpScreen {
     }
 }
 
+/// "Confirm your digital identity" on a phone whose saved code was replaced on another device. With `WITLY_CODE=offline` nobody can say that.
+/// With `WITLY_IDENTITY=both` another device could confirm this one too.
+final class WitlyMadeUpChangedCodeScreen: WitlyMadeUpScreen {
+    private nonisolated struct OldCode: WitlyRecoveryCodeStoring {
+        func loadCode(for account: WitlyCanonicalAccount) throws -> WitlyRecoveryCode? {
+            .init(rawValue: "made-up")
+        }
+        
+        func saveCode(_ code: WitlyRecoveryCode, for account: WitlyCanonicalAccount) throws { }
+    }
+    
+    private let viewModel: IdentityConfirmationScreenViewModel = {
+        let clientProxy = WitlyMadeUp.clientProxy
+        clientProxy.hasDevicesToVerifyAgainstReturnValue = .success(ProcessInfo.witlySetting("WITLY_IDENTITY") == "both")
+        let userSession = UserSessionMock(.init(clientProxy: clientProxy))
+        userSession.sessionSecurityStatePublisher = .init(SessionSecurityState(verificationState: .unverified, recoveryState: .incomplete))
+        let isOffline = ProcessInfo.witlySetting("WITLY_CODE") == "offline"
+        let savedCode = WitlySavedRecoveryCode(account: .init(userID: WitlyMadeUp.me.id, homeserverURL: "https://example.com"), recoveryCodes: OldCode(),
+                                               confirm: { _ in false }, check: { _ in isOffline ? .unknown : .outdated })
+        return IdentityConfirmationScreenViewModel(userSession: userSession, userSettings: .mock(), witlySavedCode: savedCode, witlyCanDeleteAccount: true)
+    }()
+    
+    override static var name: String {
+        "changedCode"
+    }
+    
+    override var view: AnyView {
+        AnyView(WitlyMadeUpLostCodeView(viewModel: viewModel))
+    }
+}
+
 private struct WitlyMadeUpLostCodeView: View {
     let viewModel: IdentityConfirmationScreenViewModel
     

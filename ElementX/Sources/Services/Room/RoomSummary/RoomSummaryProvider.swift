@@ -128,6 +128,14 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
                 self?.diffsContinuation.yield([])
             }
             .store(in: &cancellables)
+        
+        // WITLY SEAM (locked-messages): the same for every row, as any of them can end with an older message.
+        WitlyNewStart.changes(for: eventStringBuilder.stateEventStringBuilder.userID)
+            .sink { [weak self] _ in
+                self?.witlyRenewsAllRows = true
+                self?.diffsContinuation.yield([])
+            }
+            .store(in: &cancellables)
     }
     
     deinit {
@@ -309,10 +317,12 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
     
     /// WITLY SEAM (bridge notices): the chats of which it is known by now what their last message was missing.
     private var witlyFoundRoomIDs = Set<String>()
+    /// WITLY SEAM (locked-messages)
+    private var witlyRenewsAllRows = false
     
     private func witlyFoundRows() -> [RoomListEntriesUpdate] {
-        defer { witlyFoundRoomIDs = [] }
-        return rooms.enumerated().filter { witlyFoundRoomIDs.contains($0.element.id) }.map { .set(index: UInt32($0.offset), value: $0.element.room) }
+        defer { (witlyFoundRoomIDs, witlyRenewsAllRows) = ([], false) }
+        return rooms.enumerated().filter { witlyRenewsAllRows || witlyFoundRoomIDs.contains($0.element.id) }.map { .set(index: UInt32($0.offset), value: $0.element.room) }
     }
     
     fileprivate func updateRoomsWithDiffs(_ diffs: [RoomListEntriesUpdate]) async {
@@ -402,7 +412,8 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
                 // WITLY SEAM: a message that can't be read counts for the order, and the row says only that there is one.
                 var witlyBuilder = eventStringBuilder
                 witlyBuilder.witlyMedium = WitlyMissingMediaLookup.shared.medium(ofLast: content, from: senderID, at: timestamp, in: room) // WITLY SEAM (bridge notices)
-                attributedLastMessage = content.witlyUnreadableText(isOwn: isOwn, isUnread: roomInfo.witlyIsUnread)
+                attributedLastMessage = content.witlyLockedText(from: Date(timeIntervalSince1970: TimeInterval(timestamp / 1000)), ownUserID: room.ownUserId()) // WITLY SEAM (locked-messages)
+                    ?? content.witlyUnreadableText(isOwn: isOwn, isUnread: roomInfo.witlyIsUnread)
                     ?? witlyBuilder.buildAttributedString(for: content, sender: sender, isOutgoing: isOwn)
                 lastMessageDate = Date(timeIntervalSince1970: TimeInterval(timestamp / 1000))
             case .remoteInvite(let senderID, let profile):

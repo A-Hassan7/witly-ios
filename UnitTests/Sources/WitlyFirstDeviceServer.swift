@@ -84,6 +84,12 @@ final nonisolated class WitlyFirstDeviceServer: WitlyMatrix4SDefaultKeyProbing, 
         var enableCalls = 0
         var recoverCalls = 0
         var probeCalls = 0
+        /// The `Date` of its answers. Nil if it doesn't say.
+        var time: String? = "Sat, 02 Jan 2027 10:00:00 GMT"
+        /// What the account has under `WitlyNewStart.eventType`.
+        var newStart: String?
+        var newStartWrites = 0
+        var isNewStartRefused = false
         
         /// Whether the homeserver has a backup.
         var isShown: Bool {
@@ -208,6 +214,11 @@ final nonisolated class WitlyFirstDeviceServer: WitlyMatrix4SDefaultKeyProbing, 
             guard !$0.isOffline else { throw URLError(.notConnectedToInternet) }
             if request.httpMethod == "PUT" {
                 guard $0.stop != .backupsStayOff else { return (502, "") }
+                if url.lastPathComponent == WitlyNewStart.eventType {
+                    guard !$0.isNewStartRefused else { return (502, "") }
+                    $0.newStart = request.httpBody.flatMap { String(data: $0, encoding: .utf8) }
+                    $0.newStartWrites += 1
+                }
                 if url.lastPathComponent == "m.key_backup" {
                     #expect(request.httpBody == Data(#"{"enabled":true}"#.utf8))
                     $0.isSwitchedOff = false
@@ -244,13 +255,18 @@ final nonisolated class WitlyFirstDeviceServer: WitlyMatrix4SDefaultKeyProbing, 
                 return (200, #"{"version":"\#($0.backupVersion)","count":\#($0.backupCount),"auth_data":{"signatures":{"\#($0.userID)":{\#(signatures)}}}}"#)
             case "m.secret_storage.default_key" where $0.remote == .present:
                 return (200, #"{"key":"\#($0.recoveryKeyID)"}"#)
+            case "whoami":
+                return (200, "{}")
+            case WitlyNewStart.eventType where $0.newStart != nil:
+                return (200, $0.newStart ?? "")
             case "m.key_backup" where $0.isSwitchedOff:
                 return (200, #"{"enabled":false}"#)
             default:
                 return (404, #"{"errcode":"M_NOT_FOUND"}"#)
             }
         }
-        return try (Data(body.utf8), #require(HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)))
+        let headers = state.withLock { $0.time }.map { ["Date": $0] }
+        return try (Data(body.utf8), #require(HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: headers)))
     }
     
     func encryption() -> EncryptionSDKMock {

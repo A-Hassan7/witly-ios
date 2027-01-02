@@ -93,7 +93,7 @@ class SecureBackupRecoveryKeyScreenViewModel: SecureBackupRecoveryKeyScreenViewM
                     actionsSubject.send(.complete)
                 case .failure(let error):
                     MXLog.error("Failed confirming recovery key with error: \(error)")
-                    state.keyValidity = .init(witlyError: error) // WITLY SEAM (new-code)
+                    witlyShow(error) // WITLY SEAM (new-code)
                 }
                 
                 hideLoadingIndicator()
@@ -158,9 +158,20 @@ class SecureBackupRecoveryKeyScreenViewModel: SecureBackupRecoveryKeyScreenViewM
             case .success:
                 await witlyFinishCheck() // WITLY SEAM (log-out question)
             case .failure(let error):
-                state.keyValidity = .init(witlyError: error) // WITLY SEAM (new-code)
+                witlyShow(error) // WITLY SEAM (new-code)
             }
         }
+    }
+    
+    /// WITLY SEAM (new-code): a code that was replaced is no use any more, so the field is free for the new one.
+    private func witlyShow(_ error: SecureBackupControllerError) {
+        guard error == .witlyCodeReplaced else {
+            state.keyValidity = .init(witlyError: error)
+            return
+        }
+        state.keyValidity = .unchecked
+        state.witlyIsCodeReplaced = true
+        state.bindings.confirmationRecoveryKey = ""
     }
     
     /// WITLY SEAM (log-out question): a right key opens nothing when the backup is gone, and the SDK doesn't say so. Without an answer of the
