@@ -77,8 +77,8 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
     private var witlyPutAway: (mode: ComposerMode, content: ComposerContent)?
     /// What a draft switched the formatting bar to, until the view reports that switch.
     private var witlyDraftFormatting: Bool?
-    /// WITLY SEAM (typed text): whether the text under the voice message is that of an edit, and not one that was typed for a new message.
-    private var witlyHasEditUnderVoice = false
+    /// WITLY SEAM (typed text): the edit that the text under the voice message belongs to, if it wasn't typed for a new message.
+    private var witlyEditUnderVoice: (mode: ComposerMode, original: ComposerContent?)?
     
     init(initialText: String? = nil,
          roomProxy: JoinedRoomProxyProtocol,
@@ -313,7 +313,7 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
             witlyReplaced = nil
             witlyPutAway = nil
             // WITLY SEAM (typed text): also what was typed under a voice message.
-            if state.composerMode.isComposingNewMessage || (state.isVoiceMessageModeActivated && !witlyHasEditUnderVoice), mode.isEdit {
+            if state.composerMode.isComposingNewMessage || (state.isVoiceMessageModeActivated && witlyEditUnderVoice == nil), mode.isEdit {
                 handleSaveDraft(isVolatile: true)
             } else if state.composerMode.isEdit, mode.replyEventID != nil {
                 cancelEdit() // WITLY SEAM (reply stays): else the text of the edit goes out as the reply.
@@ -351,6 +351,9 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
             // Not once the text has changed: it was written for the message that the field replies to now.
             guard let putAway = witlyPutAway, state.composerMode.replyEventID != nil, currentContent == putAway.content else { return }
             witlyReplyForIdeas(putAway.mode, focuses: false)
+        // WITLY SEAM (typed text)
+        case .witlyVoiceMessageEnded:
+            witlyVoiceMessageEnded()
         }
     }
     
@@ -370,7 +373,7 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
     
     func saveDraft() {
         // WITLY SEAM (typed text): the text of the edit isn't a new message. What was typed before it is.
-        if state.isVoiceMessageModeActivated, witlyHasEditUnderVoice {
+        if state.isVoiceMessageModeActivated, witlyEditUnderVoice != nil {
             let typed = draftService.loadVolatileDraft()
             Task {
                 if let typed {
@@ -433,6 +436,19 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
                 set(mode: replyMode)
             }
         }
+    }
+    
+    /// WITLY SEAM (typed text): goes back to what the voice message was recorded over, without popping the keyboard.
+    private func witlyVoiceMessageEnded() {
+        // A second tap on the bin, or an edit that was started while the voice message was sent.
+        guard state.isVoiceMessageModeActivated else { return }
+        guard let edit = witlyEditUnderVoice else {
+            set(mode: .default)
+            return
+        }
+        state.voiceMessageReply = nil
+        state.composerMode = edit.mode
+        originalEditContent = edit.original
     }
     
     // WITLY SEAM (reply stays)
@@ -759,7 +775,7 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
         
         // WITLY SEAM (typed text)
         if !state.isVoiceMessageModeActivated {
-            witlyHasEditUnderVoice = state.composerMode.isEdit
+            witlyEditUnderVoice = state.composerMode.isEdit ? (state.composerMode, originalEditContent) : nil
         }
         
         state.composerMode = mode

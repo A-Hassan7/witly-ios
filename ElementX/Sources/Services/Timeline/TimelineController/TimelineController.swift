@@ -412,7 +412,7 @@ class TimelineController: TimelineControllerProtocol {
                                                      inReplyToEventID: inReplyToEventID,
                                                      requestHandle: requestHandle).mapError(TimelineControllerError.timelineProxyError) {
         case .success:
-            callbacks.send(.messageSentOrEdited)
+            // WITLY SEAM (typed text): no `.messageSentOrEdited`, which clears the message field. Nothing in there was sent.
             callbacks.send(.witlySent) // WITLY SEAM (stays there)
             return .success(())
         case .failure(let error):
