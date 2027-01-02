@@ -35,6 +35,38 @@ final class WitlyPopularUITests: XCTestCase {
         XCTAssertTrue(item.isHittable)
     }
     
+    /// The list is gone while one is open.
+    func testBackLeadsToWhereTheListWasScrolled() throws {
+        let app = open("popular-gifs")
+        let items = app.buttons.matching(identifier: "witly-popular-item")
+        XCTAssertTrue(items.firstMatch.waitForExistence(timeout: 10))
+        try WitlyPopularUITests.assertKeepsPlace(items, in: app, back: app.buttons["Back"]) {
+            let start = app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.85))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: -150)), withVelocity: .default, thenHoldForDuration: 0.3)
+        }
+    }
+    
+    /// Scrolls, opens one that can be seen and goes back: the same one is at the same place.
+    static func assertKeepsPlace(_ items: XCUIElementQuery, in app: XCUIApplication, back: XCUIElement, line: UInt = #line, scroll: () -> Void) throws {
+        let top = items.firstMatch.frame.minY
+        scroll()
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertFalse(items.allElementsBoundByIndex.contains { abs($0.frame.minY - top) < 2 }, "It has to scroll, or this proves nothing", line: line)
+        let item = try XCTUnwrap(items.allElementsBoundByIndex.first { $0.isHittable && $0.frame.minY > top }, line: line)
+        let (label, frame) = (item.label, item.frame)
+        item.tap()
+        let send = app.buttons["witly-popular-send"]
+        XCTAssertTrue(send.waitForExistence(timeout: 5), line: line)
+        XCTAssertEqual(items.count, 0, line: line)
+        back.tap()
+        XCTAssertTrue(send.waitForNonExistence(timeout: 5), line: line)
+        Thread.sleep(forTimeInterval: 1)
+        let isThere = items.allElementsBoundByIndex.contains {
+            $0.label == label && abs($0.frame.minY - frame.minY) <= 2 && abs($0.frame.minX - frame.minX) <= 2
+        }
+        XCTAssertTrue(isThere, "\(label) isn't at \(frame) any more", line: line)
+    }
+    
     func testHoldingOneReportsIt() {
         let app = open("popular-gifs")
         let item = app.buttons["Preview On repeat"].firstMatch

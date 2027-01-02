@@ -112,6 +112,7 @@ struct WitlyPopularCard: View {
     
     @State private var choice: WitlyPopularChoice
     @State private var position = ScrollPosition(edge: .top)
+    @State private var place = WitlyPopularPlace()
     @State private var finger = WitlyFinger()
     @State private var height: CGFloat = 250
     /// The place of the result that VoiceOver is on.
@@ -137,13 +138,13 @@ struct WitlyPopularCard: View {
         let shape = RoundedRectangle(cornerRadius: 22)
         let opened = choice.opened
         ZStack {
-            list
-                .witlyIsUnderPicture(opened != nil)
             if let opened {
                 WitlyPopularItemPage(popular: assistant.popular, item: opened.item, isFull: false,
                                      sendTitle: opened.isReport ? nil : destination.sendTitle, onBack: choice.close, onPullDown: onPutAway) {
                     try await choice.confirm(opened, to: roomID, through: assistant.actions)
                 }
+            } else {
+                list
             }
         }
         .background(WitlyTokens.paper)
@@ -154,6 +155,7 @@ struct WitlyPopularCard: View {
         .environment(\.witlyIsPopularCard, true)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         .witlyEndsNotice(of: choice)
+        .witlyAnswersHold(of: choice)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("witly-popular-card")
         .onAppear {
@@ -165,7 +167,10 @@ struct WitlyPopularCard: View {
         .onChange(of: choice.opened) { old, new in
             guard new == nil else { return }
             // VoiceOver can't go to it before it is there again.
-            Task { focusedIndex = old?.index }
+            Task {
+                try? await Task.sleep(for: .milliseconds(150))
+                focusedIndex = old?.index
+            }
         }
         .onChange(of: message?.title) { _, title in
             if let title {
@@ -192,6 +197,11 @@ struct WitlyPopularCard: View {
         return content
     }
     
+    private func open(_ item: WitlyKlipyItem, at index: Int, isReport: Bool = false) {
+        place.leave()
+        choice.open(item, at: index, foundWith: "", isReport: isReport)
+    }
+    
     private var list: some View {
         VStack(spacing: WitlyPopularLayout.gap) {
             if !isLargestText {
@@ -210,7 +220,7 @@ struct WitlyPopularCard: View {
                 // Or a slow scroll also opens the one it starts on: Apple's FB18927179, see `WitlyMessageMenu`.
                 .simultaneousGesture(TapGesture())
             }
-            .scrollPosition($position)
+            .witlyComesBack(to: place, with: $position)
             .overlay(alignment: .bottom) {
                 if let notice = choice.notice {
                     WitlyUndoNotice(text: notice)
@@ -262,9 +272,8 @@ struct WitlyPopularCard: View {
         } else {
             if !feed.items.isEmpty {
                 WitlyPopularGrid(popular: assistant.popular, search: search, columns: 3, tileHeight: Self.tileHeight,
-                                 canMove: choice.opened == nil && !isCovered, finger: finger, focusedIndex: $focusedIndex,
-                                 onOpen: { choice.open($0, at: $1, foundWith: "") },
-                                 onReport: { choice.open($0, at: $1, foundWith: "", isReport: true) })
+                                 canMove: !isCovered, finger: finger, focusedIndex: $focusedIndex,
+                                 onOpen: { open($0, at: $1) }, onReport: { open($0, at: $1, isReport: true) })
             }
             if let message {
                 WitlyPopularMessage(content: message) { _ in search.tryAgain() }

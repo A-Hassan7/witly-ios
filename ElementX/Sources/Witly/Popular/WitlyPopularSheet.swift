@@ -51,7 +51,6 @@ struct WitlyPopularSheet: View {
                                 onOpen: { choice.open($0, at: $1, foundWith: search.searchedWords) },
                                 onReport: { choice.open($0, at: $1, foundWith: search.searchedWords, isReport: true) }, onSearching: { isPulledUp = true },
                                 onClose: { dismiss() })
-                .witlyIsUnderPicture(opened != nil)
             if let opened {
                 WitlyPopularItemPage(popular: assistant.popular, item: opened.item, isFull: isFull,
                                      sendTitle: opened.isReport ? nil : destination.sendTitle,
@@ -73,9 +72,13 @@ struct WitlyPopularSheet: View {
             guard new == nil else { return }
             chosenChat = nil
             // VoiceOver can't go to it before it is there again.
-            Task { focusedIndex = old?.index }
+            Task {
+                try? await Task.sleep(for: .milliseconds(150))
+                focusedIndex = old?.index
+            }
         }
         .witlyEndsNotice(of: choice)
+        .witlyAnswersHold(of: choice)
     }
     
     // MARK: - Private
@@ -232,7 +235,7 @@ struct WitlyPopularTabs: View {
 private struct WitlyPopularResults: View {
     let popular: WitlyPopular
     @Bindable var search: WitlyPopularSearch
-    /// One of them is open over it, so nothing moves here.
+    /// One of them is open in its place. Nothing of this is there then, but what was typed and the place in the list stay.
     let isCovered: Bool
     /// Whether the sheet is at its full height.
     let isFull: Bool
@@ -251,6 +254,7 @@ private struct WitlyPopularResults: View {
     let onClose: () -> Void
     
     @State private var position = ScrollPosition(edge: .top)
+    @State private var place = WitlyPopularPlace()
     @State private var finger = WitlyFinger()
     @State private var width: CGFloat = 375
     @State private var hasAppeared = false
@@ -260,25 +264,13 @@ private struct WitlyPopularResults: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     
     var body: some View {
-        VStack(spacing: 0) {
-            // The low sheet is pulled up by it.
-            header.witlyTakesPulls(isFull)
-            ScrollView {
-                results
-                    // Or a slow scroll also opens the one it starts on: Apple's FB18927179, see `WitlyMessageMenu`.
-                    .simultaneousGesture(TapGesture())
+        ZStack {
+            if !isCovered {
+                page
             }
-            .scrollPosition($position)
-            // A finger on it pulls at the results behind it.
-            .overlay(alignment: .bottom) { noticeAtEnd.allowsHitTesting(false) }
         }
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .background { WitlyFingerMoveWatch(finger: finger) }
         .environment(\.witlyFinger, finger)
-        .scrollDismissesKeyboard(.immediately)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(UntranslatedL10n.screenWitlyCreateSheetPopular)
-        .accessibilityAction(.escape, onClose)
         .onAppear {
             guard !hasAppeared else { return }
             hasAppeared = true
@@ -302,6 +294,26 @@ private struct WitlyPopularResults: View {
     
     private var isLargestText: Bool {
         dynamicTypeSize.isAccessibilitySize
+    }
+    
+    private var page: some View {
+        VStack(spacing: 0) {
+            // The low sheet is pulled up by it.
+            header.witlyTakesPulls(isFull)
+            ScrollView {
+                results
+                    // Or a slow scroll also opens the one it starts on: Apple's FB18927179, see `WitlyMessageMenu`.
+                    .simultaneousGesture(TapGesture())
+            }
+            .witlyComesBack(to: place, with: $position)
+            // A finger on it pulls at the results behind it.
+            .overlay(alignment: .bottom) { noticeAtEnd.allowsHitTesting(false) }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .scrollDismissesKeyboard(.immediately)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(UntranslatedL10n.screenWitlyCreateSheetPopular)
+        .accessibilityAction(.escape, onClose)
     }
     
     private var header: some View {
@@ -404,7 +416,7 @@ private struct WitlyPopularResults: View {
         let feed = search.feed
         let columns = WitlyPopularLayout.columns(inWidth: width, isOnItsSide: verticalSizeClass == .compact)
         return VStack(spacing: 0) {
-            WitlyPopularGrid(popular: popular, search: search, columns: columns, tileHeight: WitlyPopularLayout.tileHeight(inWidth: width), canMove: !isCovered,
+            WitlyPopularGrid(popular: popular, search: search, columns: columns, tileHeight: WitlyPopularLayout.tileHeight(inWidth: width), canMove: true,
                              finger: finger, focusedIndex: focusedIndex, onOpen: open, onReport: report)
             if let message = WitlyPopularMessage.Content(feed: feed, isSearch: !search.searchedWords.isEmpty) {
                 WitlyPopularMessage(content: message, onButton: press)
@@ -451,11 +463,13 @@ private struct WitlyPopularResults: View {
     
     private func open(_ item: WitlyKlipyItem, at index: Int) {
         isSearching = false
+        place.leave()
         onOpen(item, index)
     }
     
     private func report(_ item: WitlyKlipyItem, at index: Int) {
         isSearching = false
+        place.leave()
         onReport(item, index)
     }
 }
@@ -504,8 +518,6 @@ private struct WitlyPopularTile: View {
     
     @State private var isVisible = false
     @State private var hold: Task<Void, Never>?
-    /// Goes up with every one that is held, for the phone to answer.
-    @State private var holds = 0
     
     var body: some View {
         Button(action: finger.pressing(onOpen)) {
@@ -518,7 +530,6 @@ private struct WitlyPopularTile: View {
                 .contentShape(.rect(cornerRadius: WitlyPopularLayout.pictureRadius))
         }
         .buttonStyle(WitlyPopularTileStyle(onPress: pressed))
-        .sensoryFeedback(.impact(weight: .heavy), trigger: holds)
         // One that is scrolled away can stay in the list, and would go on moving there.
         .onScrollVisibilityChange(threshold: 0.01) { isVisible = $0 }
         .onDisappear { hold?.cancel() }
@@ -536,7 +547,6 @@ private struct WitlyPopularTile: View {
         hold = Task {
             try? await Task.sleep(for: Self.holdTime)
             guard !Task.isCancelled, !finger.isScrolling() else { return }
-            holds += 1
             onReport()
         }
     }

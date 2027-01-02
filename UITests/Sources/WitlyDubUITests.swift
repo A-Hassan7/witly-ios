@@ -219,6 +219,17 @@ final class WitlyDubUITests: XCTestCase {
         }
     }
     
+    func testBackOnTheCardLeadsToWhereTheListWasScrolled() throws {
+        let app = open("dubGifsCard")
+        let items = app.buttons.matching(identifier: "witly-popular-item")
+        XCTAssertTrue(items.firstMatch.waitForExistence(timeout: 20))
+        assertIsInPlace(items.firstMatch)
+        try WitlyPopularUITests.assertKeepsPlace(items, in: app, back: app.buttons["witly-popular-back"]) {
+            let start = element("witly-popular-card", in: app).coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.85))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: -90)), withVelocity: .default, thenHoldForDuration: 0.3)
+        }
+    }
+    
     /// Send comes up where the second row was, so the second of two quick taps on a picture there would send it.
     func testASecondQuickTapOnAPictureSendsNothing() throws {
         let app = open("dubGifsCardSlow")
