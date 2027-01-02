@@ -18,6 +18,8 @@ enum SessionVerificationScreenViewAction {
     case ignoreVerificationRequest
     case requestVerification
     case restart
+    /// WITLY SEAM (emoji check)
+    case witlyTryAgain
     case accept
     case decline
     case cancel
@@ -25,11 +27,18 @@ enum SessionVerificationScreenViewAction {
 }
 
 struct SessionVerificationScreenViewState: BindableState {
-    let flow: SessionVerificationScreenFlow
+    var flow: SessionVerificationScreenFlow // WITLY SEAM (emoji check): a page whose check failed can show the next request.
     let learnMoreURL: URL
     var ownProfile: UserProfile
     
     var verificationState: SessionVerificationScreenStateMachine.State
+    
+    /// WITLY SEAM (emoji check): whether somebody tapped on this device that the emojis don't match. What happened on the other one isn't known.
+    var witlyEmojisDiffer = false
+    /// WITLY SEAM (emoji check): whether the request is this device's own. It goes to all the others, so a device that asked before isn't named.
+    var witlyAsksItself = false
+    /// WITLY SEAM (emoji check): the name of the person in `.userInitiator`, once it is known.
+    var witlyPersonName: String?
     
     var headerIcon: (keyPath: KeyPath<CompoundIcons, Image>, style: BigIcon.Style) {
         switch verificationState {
@@ -55,7 +64,29 @@ struct SessionVerificationScreenViewState: BindableState {
         verificationState == .verified ? A11yIdentifiers.sessionVerificationScreen.verificationComplete : ""
     }
     
+    /// WITLY SEAM (emoji check): whether this device has asked and waits for the other one, until the emojis come. Also while a check that
+    /// couldn't start is being ended, or the words of the first page would flash up.
+    private var witlyWaitsForTheOther: Bool {
+        switch verificationState {
+        case .requestingVerification, .verificationRequestAccepted, .startingSasVerification, .sasVerificationStarted, .cancelling: !flow.isResponder || witlyAsksItself
+        default: false
+        }
+    }
+    
+    /// WITLY SEAM (emoji check): with the ID for somebody on Matrix without a name.
+    private func witlyWaitingTitle(name: String?, userID: String) -> String {
+        UntranslatedL10n.screenWitlyEmojiCheckWaitingPersonTitle(WitlyPersonName.inChat(name, of: userID, isLoaded: true, platform: .unknown))
+    }
+    
     var title: String? {
+        if witlyWaitsForTheOther { // WITLY SEAM (emoji check)
+            switch flow {
+            case .deviceInitiator, .deviceResponder: return UntranslatedL10n.screenWitlyEmojiCheckWaitingDeviceTitle
+            case .userInitiator(let userID): return witlyWaitingTitle(name: witlyPersonName, userID: userID)
+            case .userResponder(let details): return witlyWaitingTitle(name: details.senderProfile.displayName, userID: details.senderProfile.id)
+            }
+        }
+        
         switch verificationState {
         case .initial, .acceptingVerificationRequest, .requestingVerification,
              .verificationRequestAccepted, .startingSasVerification, .sasVerificationStarted,
@@ -82,11 +113,19 @@ struct SessionVerificationScreenViewState: BindableState {
                 return L10n.commonVerificationComplete
             }
         case .cancelled:
-            return L10n.commonVerificationFailed
+            // WITLY SEAM (emoji check)
+            return witlyEmojisDiffer ? UntranslatedL10n.screenWitlyEmojiCheckDifferentTitle : UntranslatedL10n.screenWitlyEmojiCheckFailedTitle
         }
     }
     
     var message: String {
+        if witlyWaitsForTheOther { // WITLY SEAM (emoji check)
+            switch flow {
+            case .deviceInitiator, .deviceResponder: return UntranslatedL10n.screenWitlyEmojiCheckWaitingDeviceMessage
+            case .userInitiator, .userResponder: return UntranslatedL10n.screenWitlyEmojiCheckWaitingPersonMessage
+            }
+        }
+        
         switch verificationState {
         case .initial, .acceptingVerificationRequest, .requestingVerification,
              .verificationRequestAccepted, .startingSasVerification, .sasVerificationStarted,
@@ -117,7 +156,13 @@ struct SessionVerificationScreenViewState: BindableState {
             }
             
         case .cancelled:
-            return L10n.screenSessionVerificationFailedSubtitle
+            // WITLY SEAM (emoji check)
+            switch flow {
+            case .deviceInitiator, .deviceResponder:
+                return witlyEmojisDiffer ? UntranslatedL10n.screenWitlyEmojiCheckDifferentMessage : UntranslatedL10n.screenWitlyEmojiCheckFailedMessage
+            case .userInitiator, .userResponder:
+                return UntranslatedL10n.screenWitlyEmojiCheckFailedPersonMessage
+            }
         }
     }
     
@@ -128,6 +173,23 @@ struct SessionVerificationScreenViewState: BindableState {
             true
         default:
             false
+        }
+    }
+    
+    /// WITLY SEAM (emoji check): whether the page waits without any buttons below. With the emojis they stay.
+    var witlyShowsWheel: Bool {
+        switch verificationState {
+        case .showingChallenge, .acceptingChallenge, .decliningChallenge: false
+        default: isWaiting
+        }
+    }
+    
+    /// WITLY SEAM (emoji check): the way out of a sheet while it waits. The page that isn't in one has the back button.
+    var witlyShowsCancelButton: Bool {
+        switch flow {
+        case .deviceInitiator: false
+        case .deviceResponder: isWaiting
+        case .userInitiator, .userResponder: true
         }
     }
     

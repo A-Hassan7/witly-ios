@@ -84,7 +84,7 @@ class SessionVerificationScreenStateMachine {
         stateMachine.addRoutes(event: .didAcceptVerificationRequest, transitions: [.acceptingVerificationRequest => .verificationRequestAccepted,
                                                                                    .requestingVerification => .verificationRequestAccepted])
         
-        stateMachine.addRoutes(event: .didFail, transitions: [.requestingVerification => .initial,
+        stateMachine.addRoutes(event: .didFail, transitions: [.requestingVerification => .cancelled, // WITLY SEAM (emoji check): else the page doesn't say that it failed.
                                                               .acceptingVerificationRequest => .initial])
         
         stateMachine.addRoutes(event: .restart, transitions: [.cancelled => .initial])
@@ -102,13 +102,20 @@ class SessionVerificationScreenStateMachine {
             case (.acceptingChallenge(let emojis), .didFail):
                 return .showingChallenge(emojis: emojis)
                 
-            case (.acceptingChallenge, .didAcceptChallenge):
+            case (.acceptingChallenge, .didAcceptChallenge),
+                 (.showingChallenge, .didAcceptChallenge): // WITLY SEAM (emoji check): the SDK finishes only what was confirmed here. Its answer to that can get lost.
                 return .verified
                 
             case (.showingChallenge(let emojis), .declineChallenge):
                 return .decliningChallenge(emojis: emojis)
             case (.decliningChallenge(let emojis), .didFail):
                 return .showingChallenge(emojis: emojis)
+                
+            // WITLY SEAM (emoji check): the two events below. Otherwise the page waits for a check that can't start any more.
+            case (.verificationRequestAccepted, .didFail), (.startingSasVerification, .didFail), (.sasVerificationStarted, .didFail):
+                return .cancelling
+            case (.cancelling, .didFail):
+                return .cancelled
                 
             case (_, .cancel):
                 return .cancelling

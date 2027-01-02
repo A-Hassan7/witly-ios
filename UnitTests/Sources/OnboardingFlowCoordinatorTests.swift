@@ -15,9 +15,13 @@ struct OnboardingFlowCoordinatorTests {
     private let sessionSecurityStateSubject = CurrentValueSubject<SessionSecurityState, Never>(.init(verificationState: .unknown, recoveryState: .unknown))
     private let navigationStackCoordinator = NavigationStackCoordinator()
     private let onboardingFlowCoordinator: OnboardingFlowCoordinator
+    /// WITLY SEAM (emoji check)
+    private let sessionVerificationController = SessionVerificationControllerProxyMock.configureMock()
     
     init() {
-        let userSession = UserSessionMock(.init())
+        let clientProxy = ClientProxyMock(.init()) // WITLY SEAM (emoji check)
+        clientProxy.sessionVerificationController = sessionVerificationController
+        let userSession = UserSessionMock(.init(clientProxy: clientProxy))
         userSession.sessionSecurityStatePublisher = sessionSecurityStateSubject.asCurrentValuePublisher()
         
         let flowParameters = CommonFlowParameters(userSession: userSession,
@@ -47,6 +51,30 @@ struct OnboardingFlowCoordinatorTests {
         try await deferred.fulfill()
         
         #expect(navigationStackCoordinator.stackCoordinators.last is NotificationPermissionsScreenCoordinator)
+    }
+    
+    /// WITLY SEAM (emoji check)
+    @Test("The page that asks another device opens over the first one, and going back from it stops the request")
+    func backFromAskingAnotherDevice() async throws {
+        sessionSecurityStateSubject.send(.init(verificationState: .unverified, recoveryState: .unknown))
+        onboardingFlowCoordinator.start()
+        let firstPage = try #require(navigationStackCoordinator.rootCoordinator as? IdentityConfirmationScreenCoordinator)
+        let firstViewModel = try #require(Mirror(reflecting: firstPage).descendant("viewModel") as? IdentityConfirmationScreenViewModel)
+        
+        let opened = deferFulfillment(navigationStackCoordinator.observe(\.stackCoordinators.count)) { $0 == 1 }
+        firstViewModel.context.send(viewAction: .otherDevice)
+        try await opened.fulfill()
+        let page = try #require(navigationStackCoordinator.stackCoordinators.last as? SessionVerificationScreenCoordinator)
+        let viewModel = try #require(Mirror(reflecting: page).descendant("viewModel") as? SessionVerificationScreenViewModel)
+        viewModel.context.send(viewAction: .requestVerification)
+        #expect(viewModel.context.viewState.witlyShowsWheel)
+        
+        let deferred = deferFulfillment(viewModel.context.$viewState) { $0.verificationState == .cancelled }
+        navigationStackCoordinator.pop()
+        try await deferred.fulfill()
+        #expect(navigationStackCoordinator.stackCoordinators.isEmpty)
+        #expect(sessionVerificationController.requestDeviceVerificationCallsCount == 1)
+        #expect(sessionVerificationController.cancelVerificationCallsCount == 1)
     }
     
     /// WITLY SEAM (account-deletion)
