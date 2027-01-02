@@ -124,7 +124,8 @@ struct WitlySessionRestorer {
     
     // MARK: - Recovery set-up
     
-    /// Never fails the restore itself. When the wait runs out, `WitlyRecoverySetup` goes on once the device is verified.
+    /// Never fails the restore itself. When the wait runs out, `WitlyRecoverySetup` goes on as soon as the
+    /// device is verified and has its backup, behind whatever page shows then.
     private func setUpRecovery(_ recovery: WitlyFirstDeviceRecovery) async {
         guard await Self.waitUntilReady(encryption: recovery.encryption,
                                         timeout: recoveryBootstrapVerificationTimeout,

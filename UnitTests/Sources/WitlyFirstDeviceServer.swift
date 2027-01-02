@@ -262,7 +262,8 @@ final nonisolated class WitlyFirstDeviceServer: WitlyMatrix4SDefaultKeyProbing, 
         encryption.backupStateClosure = { self.state.withLock { $0.passphrase != nil && $0.isBackupSlow ? .unknown : $0.backup } }
         encryption.waitForE2eeInitializationTasksClosure = {
             while self.state.withLock({ $0.backup == .creating && !$0.isWaitCutShort }) {
-                try? await Task.sleep(for: .milliseconds(5))
+                // Like the SDK's, this wait goes on if whoever waits is cancelled.
+                await Task { try? await Task.sleep(for: .milliseconds(5)) }.value
             }
         }
         encryption.enableRecoveryWaitForBackupsToUploadKeyProgressListenerClosure = { _, key, _ in
