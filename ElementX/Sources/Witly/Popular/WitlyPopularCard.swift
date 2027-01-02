@@ -1,0 +1,357 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Compound
+import SwiftUI
+
+extension WitlyRoomSuggestionsViewModel {
+    /// Whether the row under the card has "GIFs". It costs no AI credits, so it is there without any too.
+    var hasPopularPill: Bool {
+        assistant.popular.isAvailable
+    }
+    
+    /// Whether the row has only "GIFs": after a tap on the mascot that brought a note and no reply.
+    var isOnlyPopularPillUp: Bool {
+        guard let ideaCard, hasPopularPill, !isOff, !isCardUp, !isRowUp(isOnSide: ideaCard.isOnSide) else { return false }
+        return ideaCard.canTakeIdea && !ideaCard.isMenuShown && !ideaCard.isPopularShown && ideaCard.hasRoomForRowUnderNote
+    }
+    
+    var isPopularUp: Bool {
+        guard let ideaCard, !isOff else { return false }
+        return ideaCard.isPopularShown && ideaCard.canTakeIdea
+    }
+    
+    /// "GIFs". Asks KLIPY only for what is popular, as the page does. An iPhone on its side has no room for the card, and gets the page.
+    func openPopular() {
+        guard let ideaCard else { return }
+        if ideaCard.isOnSide {
+            openPopularPage(popularSearch.kind)
+        } else {
+            movePopular { ideaCard.openPopular() }
+        }
+    }
+    
+    /// Back to the row, with the same reply or note.
+    func closePopular() {
+        movePopular { ideaCard?.closePopular() }
+    }
+    
+    /// A tap on the mascot, or a pull: all of it goes.
+    func putPopularAway() {
+        guard let ideaCard else { return }
+        movePopular {
+            ideaCard.closePopular()
+            if isDubShowing {
+                ideaCard.putAway()
+            } else {
+                ideaCard.close()
+            }
+        }
+    }
+    
+    /// - Parameter isTyping: Whether it opens with the cursor in the field.
+    func openPopularPage(_ kind: WitlyKlipyKind = .meme, isTyping: Bool = false) {
+        popularPage = (kind, isTyping)
+        isPopularPresented = true
+    }
+    
+    private func movePopular(_ change: () -> Void) {
+        WitlyTokens.Motion.play(UIAccessibility.isReduceMotionEnabled ? nil : WitlyTokens.Motion.cardRoom, change)
+    }
+}
+
+/// The place of the card with popular memes and GIFs, right above the message field. Usually empty.
+struct WitlyPopularCardArea: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.witlyNeedsButtonRow) private var hasButtonRow
+    @ObservedObject var viewModel: WitlyRoomSuggestionsViewModel
+    let card: WitlyIdeaCard
+    
+    var body: some View {
+        // The stack is there without the card too, so that it can grow.
+        VStack(spacing: 0) {
+            if viewModel.isPopularUp {
+                WitlyPopularCard(assistant: viewModel.assistant, roomID: viewModel.roomID, roomName: viewModel.room.name, search: viewModel.popularSearch,
+                                 isCovered: viewModel.isPopularPresented, onBack: viewModel.closePopular,
+                                 onSearch: { viewModel.openPopularPage(viewModel.popularSearch.kind, isTyping: true) },
+                                 onPutAway: viewModel.putPopularAway)
+                    .frame(height: card.popularHeight)
+                    .padding(.horizontal, WitlyTokens.Space.chatEdge)
+                    .padding(.vertical, WitlyIdeaCard.spaceAroundPopular)
+                    .transition(transition)
+            }
+        }
+    }
+    
+    /// As the card with the reply.
+    private var transition: AnyTransition {
+        reduceMotion ? .opacity.animation(.easeOut(duration: 0.2))
+            : .init(WitlyIdeaCardTransition(card: card, isRightToLeft: layoutDirection == .rightToLeft, fieldHeight: hasButtonRow ? card.fieldHeight : nil))
+    }
+}
+
+/// Popular memes and GIFs in place of the reply idea and its row. It has the results, the picture and the sending of the page, and a tap on
+/// its search field opens that page. So nobody types here.
+struct WitlyPopularCard: View {
+    /// Around what is in it.
+    static let edge: CGFloat = 10
+    private static let tileHeight: CGFloat = 106
+    
+    let assistant: WitlyAssistant
+    let roomID: String
+    let roomName: String
+    let search: WitlyPopularSearch
+    /// The page is over it, so nothing moves here.
+    let isCovered: Bool
+    let onBack: () -> Void
+    let onSearch: () -> Void
+    let onPutAway: () -> Void
+    
+    @State private var choice: WitlyPopularChoice
+    @State private var place = WitlyPopularPlace()
+    @State private var finger = WitlyFinger()
+    @State private var height: CGFloat = 250
+    /// The place of the result that VoiceOver is on.
+    @AccessibilityFocusState private var focusedIndex: Int?
+    @AccessibilityFocusState private var isBackFocused: Bool
+    @Environment(\.witlyAccent) private var accent
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    
+    init(assistant: WitlyAssistant, roomID: String, roomName: String, search: WitlyPopularSearch, isCovered: Bool,
+         onBack: @escaping () -> Void, onSearch: @escaping () -> Void, onPutAway: @escaping () -> Void) {
+        self.assistant = assistant
+        self.roomID = roomID
+        self.roomName = roomName
+        self.search = search
+        self.isCovered = isCovered
+        self.onBack = onBack
+        self.onSearch = onSearch
+        self.onPutAway = onPutAway
+        _choice = State(initialValue: .init(popular: assistant.popular))
+    }
+    
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 22)
+        let opened = choice.opened
+        ZStack {
+            if let opened {
+                WitlyPopularItemPage(popular: assistant.popular, item: opened.item, isFull: false,
+                                     sendTitle: opened.isReport ? nil : destination.sendTitle, onBack: choice.close, onPullDown: onPutAway) {
+                    try await choice.confirm(opened, to: roomID, through: assistant.actions)
+                }
+            } else {
+                list
+            }
+        }
+        .background(WitlyTokens.paper)
+        .clipShape(shape)
+        .overlay {
+            // In dark the shadow can't be seen, and the card is as dark as the chat.
+            if colorScheme == .dark {
+                shape.strokeBorder(WitlyTokens.edge, lineWidth: 1).allowsHitTesting(false)
+            }
+        }
+        .background { shape.fill(WitlyTokens.paper).shadow(color: accent.fill.opacity(0.3), radius: 8, y: 5) }
+        .background { WitlyFingerMoveWatch(finger: finger).allowsHitTesting(false) }
+        .environment(\.witlyFinger, finger)
+        .environment(\.witlyIsPopularCard, true)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        .witlyEndsNotice(of: choice)
+        .witlyAnswersHold(of: choice)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("witly-popular-card")
+        .onAppear {
+            search.start()
+            isBackFocused = true
+        }
+        .onDisappear { search.stop() }
+        .onChange(of: choice.opened) { old, new in
+            guard new == nil else { return }
+            // VoiceOver can't go to it before it is there again.
+            Task {
+                try? await Task.sleep(for: .milliseconds(150))
+                focusedIndex = old?.index
+            }
+        }
+        .onChange(of: message?.title) { _, title in
+            if let title {
+                AccessibilityNotification.Announcement(title).post()
+            }
+        }
+    }
+    
+    // MARK: - Private
+    
+    private var isLargestText: Bool {
+        dynamicTypeSize.isAccessibilitySize
+    }
+    
+    private var destination: WitlyAssistant.Destination {
+        .init(roomID: roomID, name: assistant.sources.roomName(for: roomID) ?? roomName)
+    }
+    
+    /// Nil while there are results, or tiles in their place.
+    private var message: WitlyPopularMessage.Content? {
+        guard search.feed.phase != .searching, var content = WitlyPopularMessage.Content(feed: search.feed, isSearch: false) else { return nil }
+        // It stands right below, in the message field.
+        content.mascot = nil
+        return content
+    }
+    
+    private func open(_ item: WitlyKlipyItem, at index: Int, isReport: Bool = false) {
+        place.leave()
+        choice.open(item, at: index, foundWith: "", isReport: isReport)
+    }
+    
+    private var list: some View {
+        VStack(spacing: WitlyPopularLayout.gap) {
+            if !isLargestText {
+                topLine.witlyPullsCardDown(onPutAway)
+                tabs
+            }
+            ScrollView {
+                VStack(spacing: WitlyPopularLayout.gap) {
+                    if isLargestText {
+                        topLine
+                        tabs
+                    }
+                    results
+                }
+                .padding(.bottom, Self.edge)
+                // Or a slow scroll also opens the one it starts on: Apple's FB18927179, see `WitlyMessageMenu`.
+                .simultaneousGesture(TapGesture())
+            }
+            .witlyComesBack(to: place, among: search.kind)
+            .overlay(alignment: .bottom) {
+                if let notice = choice.notice {
+                    WitlyUndoNotice(text: notice)
+                        .padding(.bottom, Self.edge)
+                        .allowsHitTesting(false)
+                        .transition(.opacity)
+                }
+            }
+        }
+        .padding([.top, .horizontal], Self.edge)
+        .accessibilityElement(children: .contain)
+        .accessibilityAction(.escape, onBack)
+    }
+    
+    private var topLine: some View {
+        HStack(spacing: WitlyPopularLayout.gap) {
+            WitlyPopularBackButton(title: UntranslatedL10n.screenWitlyDubBack, action: onBack)
+                .accessibilityFocused($isBackFocused)
+            WitlySteadyButton(action: onSearch) {
+                WitlyPopularSearchWords()
+                    .foregroundStyle(WitlyTokens.muted)
+                    .padding(.horizontal, 13)
+                    .frame(maxWidth: .infinity, minHeight: WitlyTokens.tapSize, alignment: .leading)
+                    .background(WitlyTokens.field, in: .capsule)
+                    .contentShape(.capsule)
+            }
+            .buttonStyle(WitlyBoardPressedStyle())
+            .accessibilityLabel(UntranslatedL10n.screenWitlyPopularSearch)
+            .accessibilityIdentifier("witly-popular-card-search")
+        }
+    }
+    
+    private var tabs: some View {
+        WitlyPopularTabs(chosen: search.kind) { search.show($0) }
+    }
+    
+    @ViewBuilder
+    private var results: some View {
+        let feed = search.feed
+        if feed.phase == .searching {
+            waitingTiles
+        } else {
+            if !feed.items.isEmpty {
+                WitlyPopularGrid(popular: assistant.popular, search: search, columns: 3, tileHeight: Self.tileHeight,
+                                 canMove: !isCovered, finger: finger, focusedIndex: $focusedIndex,
+                                 onOpen: { open($0, at: $1) }, onReport: { open($0, at: $1, isReport: true) })
+            }
+            if let message {
+                WitlyPopularMessage(content: message) { _ in search.tryAgain() }
+                    .frame(minHeight: feed.items.isEmpty && !isLargestText ? roomForResults : nil)
+            } else if feed.phase == .loadingMore {
+                Text(UntranslatedL10n.screenWitlyPopularLoadingMore)
+                    .font(WitlyTokens.Fonts.note)
+                    .foregroundStyle(WitlyTokens.muted)
+            }
+        }
+    }
+    
+    /// Below the top line and the tabs.
+    private var roomForResults: CGFloat {
+        max(0, height - 2 * Self.edge - 2 * (WitlyTokens.tapSize + WitlyPopularLayout.gap))
+    }
+    
+    private var waitingTiles: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: WitlyPopularLayout.gap), count: 3), spacing: WitlyPopularLayout.gap) {
+            ForEach(0..<6, id: \.self) { _ in
+                RoundedRectangle(cornerRadius: WitlyPopularLayout.pictureRadius)
+                    .fill(WitlyTokens.soft)
+                    .frame(height: Self.tileHeight)
+            }
+        }
+        .accessibilityElement()
+        .accessibilityLabel(UntranslatedL10n.screenWitlyPopularSearching)
+    }
+}
+
+/// KLIPY's rules ask for these words. They are its only mark on the card, so they are never cut: where they don't fit, the magnifier goes first,
+/// and only then do they get smaller.
+struct WitlyPopularSearchWords: View {
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: WitlyPopularLayout.gap) {
+                CompoundIcon(\.search, size: .custom(19), relativeTo: WitlyTokens.Fonts.body)
+                words
+            }
+            words
+        }
+    }
+    
+    private var words: some View {
+        Text(UntranslatedL10n.screenWitlyPopularSearch)
+            .font(WitlyTokens.Fonts.body)
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
+    }
+}
+
+/// The arrow at the top left of the card.
+struct WitlyPopularBackButton: View {
+    let title: String
+    let action: () -> Void
+    
+    @Environment(\.witlyAccent) private var accent
+    
+    var body: some View {
+        WitlySteadyButton(action: action) {
+            Image(systemName: "arrow.backward")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(accent.text)
+                .frame(width: WitlyTokens.tapSize, height: WitlyTokens.tapSize)
+                .contentShape(.rect)
+        }
+        .buttonStyle(WitlyBoardPressedStyle())
+        .accessibilityLabel(title)
+        .accessibilityIdentifier("witly-popular-back")
+    }
+}
+
+extension View {
+    /// For the top line of the card: a pull of more than 40 down puts the card away.
+    func witlyPullsCardDown(_ action: @escaping () -> Void) -> some View {
+        contentShape(.rect)
+            .simultaneousGesture(DragGesture(minimumDistance: WitlyFinger.slack, coordinateSpace: .global).onEnded { pull in
+                if pull.translation.height > 40, pull.translation.height > abs(pull.translation.width) {
+                    action()
+                }
+            })
+    }
+}

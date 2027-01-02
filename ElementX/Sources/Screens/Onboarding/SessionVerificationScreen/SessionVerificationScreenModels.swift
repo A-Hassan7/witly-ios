@@ -20,6 +20,8 @@ enum SessionVerificationScreenViewAction {
     case restart
     /// WITLY SEAM (emoji check)
     case witlyTryAgain
+    /// WITLY SEAM (emoji check)
+    case witlyAskAgain
     case accept
     case decline
     case cancel
@@ -37,6 +39,8 @@ struct SessionVerificationScreenViewState: BindableState {
     var witlyEmojisDiffer = false
     /// WITLY SEAM (emoji check): whether the request is this device's own. It goes to all the others, so a device that asked before isn't named.
     var witlyAsksItself = false
+    /// WITLY SEAM (emoji check): whether nobody has answered for a while, so that the page offers to ask again.
+    var witlyOffersToAskAgain = false
     /// WITLY SEAM (emoji check): the name of the person in `.userInitiator`, once it is known.
     var witlyPersonName: String?
     
@@ -66,7 +70,7 @@ struct SessionVerificationScreenViewState: BindableState {
     
     /// WITLY SEAM (emoji check): whether this device has asked and waits for the other one, until the emojis come. Also while a check that
     /// couldn't start is being ended, or the words of the first page would flash up.
-    private var witlyWaitsForTheOther: Bool {
+    var witlyWaitsForTheOther: Bool {
         switch verificationState {
         case .requestingVerification, .verificationRequestAccepted, .startingSasVerification, .sasVerificationStarted, .cancelling: !flow.isResponder || witlyAsksItself
         default: false
@@ -76,6 +80,19 @@ struct SessionVerificationScreenViewState: BindableState {
     /// WITLY SEAM (emoji check): with the ID for somebody on Matrix without a name.
     private func witlyWaitingTitle(name: String?, userID: String) -> String {
         UntranslatedL10n.screenWitlyEmojiCheckWaitingPersonTitle(WitlyPersonName.inChat(name, of: userID, isLoaded: true, platform: .unknown))
+    }
+    
+    /// WITLY SEAM (emoji check): the sentence over "Ask again".
+    var witlyAskAgainMessage: String {
+        let name: String?
+        switch flow {
+        case .deviceInitiator, .deviceResponder: return UntranslatedL10n.screenWitlyEmojiCheckNoAnswerDeviceMessage
+        case .userInitiator(let userID): name = WitlyPersonName.known(witlyPersonName, of: userID)
+        case .userResponder(let details): name = WitlyPersonName.known(details.senderProfile.displayName, of: details.senderProfile.id)
+        }
+        
+        guard let name else { return UntranslatedL10n.screenWitlyEmojiCheckNoAnswerPersonUnknownMessage }
+        return UntranslatedL10n.screenWitlyEmojiCheckNoAnswerPersonMessage(name)
     }
     
     var title: String? {

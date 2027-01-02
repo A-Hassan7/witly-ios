@@ -34,7 +34,37 @@ final class WitlyEmojiCheckUITests: XCTestCase {
         }
     }
     
+    func testAPageThatWaitsInVainOffersToAskAgain() {
+        checkAskAgain("noAnswer", title: "Check your other device",
+                      message: "Nothing there? Unlock your other device and open Witly. If it still doesn’t show, ask again.")
+        checkAskAgain("noAnswerPerson", title: "Waiting for Bob…",
+                      message: "Nothing there for Bob? Ask them to open Witly. If it still doesn’t show, ask again.")
+    }
+    
     // MARK: - Helpers
+    
+    private func checkAskAgain(_ setting: String, title: String, message: String) {
+        for look in Look.allCases {
+            for isDark in [false, true] {
+                let app = launch(setting, look, isDark: isDark)
+                XCTAssertTrue(app.staticTexts[title].firstMatch.waitForExistence(timeout: 20))
+                XCTAssertTrue(app.staticTexts[message].firstMatch.waitForExistence(timeout: 2))
+                let name = "emoji-\(setting)-\(look)-\(isDark ? "dark" : "light")"
+                attach(app, name)
+                let titleTop = app.staticTexts[title].firstMatch.frame.minY
+                let askAgain = app.buttons["Ask again"].firstMatch
+                XCTAssertTrue(askAgain.isHittable)
+                XCTAssertLessThan(app.staticTexts[message].firstMatch.frame.maxY, askAgain.frame.minY, "The sentence is over the button")
+                
+                askAgain.tap()
+                XCTAssertTrue(askAgain.waitForNonExistence(timeout: 1))
+                attach(app, "\(name)-again")
+                XCTAssertFalse(app.staticTexts[message].exists)
+                XCTAssertEqual(app.staticTexts[title].firstMatch.frame.minY, titleTop, accuracy: 1, "The words stay where they are")
+                XCTAssertTrue(app.buttons[A11yIdentifiers.sessionVerificationScreen.acceptChallenge].firstMatch.waitForExistence(timeout: 15))
+            }
+        }
+    }
     
     private func check(_ setting: String, title: String, message: String, otherButton: String? = nil,
                        waiting: (title: String, message: String) = ("Check your other device", "Open Witly there and accept the request."),

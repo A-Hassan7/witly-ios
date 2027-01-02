@@ -19,6 +19,7 @@ struct WitlySuggestionsBarContainer: View {
         VStack(spacing: 0) {
             if let ideaCard = viewModel.ideaCard {
                 WitlyIdeaCardArea(viewModel: viewModel, card: ideaCard)
+                WitlyPopularCardArea(viewModel: viewModel, card: ideaCard)
                 WitlyMascotCard(viewModel: viewModel, card: ideaCard)
             } else if viewModel.isOff {
                 WitlyOffNote()
@@ -44,7 +45,8 @@ struct WitlySuggestionsBarContainer: View {
                               draft: .init(scope: .room(id: viewModel.roomID)))
         }
         .sheet(isPresented: $viewModel.isPopularPresented) {
-            WitlyPopularSheet(assistant: viewModel.assistant, roomID: viewModel.roomID)
+            WitlyPopularSheet(assistant: viewModel.assistant, roomID: viewModel.roomID,
+                              search: .init(popular: viewModel.assistant.popular, kind: viewModel.popularPage.kind), isTyping: viewModel.popularPage.isTyping)
         }
         .sheet(item: $viewModel.draftToMake) { draft in
             WitlyMakeSheet(assistant: viewModel.assistant, draft: draft, chosenIdea: viewModel.ideaToFillIn(for: draft.kind),

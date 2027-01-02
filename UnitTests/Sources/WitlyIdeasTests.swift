@@ -1150,9 +1150,13 @@ extension WitlyIdeasTests {
         let viewModel = makeViewModelWithCard(assistant: assistant)
         IdeasURLProtocol.server.ideas = [Self.popularGIF("i0"), Self.meme("i1"), Self.meme("i2")]
         viewModel.generate()
-        try await waitUntil { viewModel.state.phase == .ready && viewModel.peekingIdeas.count == 2 }
-        #expect(viewModel.peekingIdeas.map(\.id) == ["i1", "i2"])
+        try await waitUntil { viewModel.state.phase == .ready && viewModel.state.ideas.count == 2 && (isOn || viewModel.peekingIdeas.count == 2) }
         #expect(viewModel.state.ideas.map(\.id) == ["i1", "i2"])
+        #expect(viewModel.peekingIdeas.map(\.id) == (isOn ? [] : ["i1", "i2"]), "With \"GIFs\" the row has no room for any beside it")
+        // With the moods in the row there is room again.
+        viewModel.ideaCard?.show(.moods)
+        try await waitUntil { viewModel.peekingIdeas.count == 2 }
+        #expect(viewModel.peekingIdeas.map(\.id) == ["i1", "i2"])
         #expect(await klipy.asked.isEmpty)
     }
     

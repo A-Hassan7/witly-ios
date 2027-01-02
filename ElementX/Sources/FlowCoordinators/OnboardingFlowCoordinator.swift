@@ -330,9 +330,8 @@ class OnboardingFlowCoordinator: FlowCoordinatorProtocol {
     }
     
     private func presentSessionVerificationScreen() {
-        guard let sessionVerificationController = userSession.clientProxy.sessionVerificationController else {
-            fatalError("The sessionVerificationController should aways be valid at this point")
-        }
+        // WITLY SEAM (emoji check): making it can have failed. Then the page says that the check didn't work, and "Try again" makes it.
+        let sessionVerificationController = WitlyLateVerificationController.controller(of: userSession.clientProxy)
         
         let parameters = SessionVerificationScreenCoordinatorParameters(sessionVerificationControllerProxy: sessionVerificationController,
                                                                         flow: .deviceInitiator,

@@ -544,6 +544,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyDubMoreSuggestions: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_dub_more_suggestions") }
     /// Next reply
     internal static var screenWitlyDubNext: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_dub_next") }
+    /// GIFs and memes
+    internal static var screenWitlyDubPopular: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_dub_popular") }
     /// Previous reply
     internal static var screenWitlyDubPrevious: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_dub_previous") }
     /// Put %1$@ away
@@ -2752,6 +2754,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyDiagnosticsSentTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_diagnostics_sent_title") }
     /// Share diagnostics
     internal static var screenWitlyDiagnosticsShare: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_diagnostics_share") }
+    /// Ask again
+    internal static var screenWitlyEmojiCheckAskAgain: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_emoji_check_ask_again") }
     /// The device wasn’t confirmed. Try again, and if they’re different again, don’t confirm it.
     internal static var screenWitlyEmojiCheckDifferentMessage: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_emoji_check_different_message") }
     /// The emoji didn’t match
@@ -2762,6 +2766,14 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyEmojiCheckFailedPersonMessage: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_emoji_check_failed_person_message") }
     /// That didn’t work
     internal static var screenWitlyEmojiCheckFailedTitle: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_emoji_check_failed_title") }
+    /// Nothing there? Unlock your other device and open Witly. If it still doesn’t show, ask again.
+    internal static var screenWitlyEmojiCheckNoAnswerDeviceMessage: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_emoji_check_no_answer_device_message") }
+    /// Nothing there for %1$@? Ask them to open Witly. If it still doesn’t show, ask again.
+    internal static func screenWitlyEmojiCheckNoAnswerPersonMessage(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_emoji_check_no_answer_person_message", String(describing: p1))
+    }
+    /// Nothing there for them? Ask them to open Witly. If it still doesn’t show, ask again.
+    internal static var screenWitlyEmojiCheckNoAnswerPersonUnknownMessage: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_emoji_check_no_answer_person_unknown_message") }
     /// Open Witly there and accept the request.
     internal static var screenWitlyEmojiCheckWaitingDeviceMessage: String { return UntranslatedL10n.tr("UntranslatedOnboarding", "screen_witly_emoji_check_waiting_device_message") }
     /// Check your other device

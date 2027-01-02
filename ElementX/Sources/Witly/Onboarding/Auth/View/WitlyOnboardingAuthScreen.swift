@@ -350,6 +350,7 @@ struct WitlyOnboardingAuthScreen: View {
                 .textFieldStyle(WitlyWayInFieldStyle(accessibilityIdentifier: "witlyEmailField"))
                 .focused($focus, equals: .email)
                 .keyboardType(.emailAddress)
+                .textContentType(context.viewState.intent == .signIn ? .username : .emailAddress)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .witlyDialogField()
@@ -366,6 +367,8 @@ struct WitlyOnboardingAuthScreen: View {
                         SecureField(UntranslatedL10n.screenWitlySignUpPasswordHint, text: $context.password)
                             .textFieldStyle(WitlyWayInFieldStyle(accessibilityIdentifier: "witlyPasswordField"))
                             .focused($focus, equals: .password)
+                            // `.newPassword` brings up iOS's own sheet, whose password may not be offered again without an associated domain.
+                            .textContentType(context.viewState.intent == .signIn ? .password : nil)
                     }
                     if let passwordError = context.viewState.passwordError {
                         Text(passwordError)
