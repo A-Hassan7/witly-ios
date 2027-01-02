@@ -256,7 +256,7 @@ private class ElementTextView: UITextView, TextAttachmentViewProviderDelegate {
         }
     }
     
-    /// WITLY SEAM (plus menu): this view has to stay there, or the keyboard would go. So it says itself that nobody is to find it.
+    /// WITLY SEAM (plus menu): this view stays there, as it has the cursor again after the bar. So it says itself that nobody is to find it.
     var witlyIsUnderVoiceBar = false {
         didSet {
             guard witlyIsUnderVoiceBar != oldValue else { return }

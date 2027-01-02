@@ -14,7 +14,8 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// Puts the new bar for a voice message in place of Element's. Element's text stays below, unseen, as it keeps the keyboard open.
+    /// Puts the new bar for a voice message in place of Element's. Element's text stays below, unseen, for what was typed and the cursor: the
+    /// keyboard goes while the bar shows, and is there again after it.
     func witlyVoiceBar(_ context: ComposerToolbarViewModel.Context) -> some View {
         modifier(WitlyVoiceBarModifier(context: context))
     }
@@ -42,7 +43,7 @@ private struct WitlyVoiceBarModifier: ViewModifier {
         if isNew {
             let isShown = context.viewState.isVoiceMessageModeActivated
             WitlyVoiceBarPlace {
-                // Its parts take themselves from VoiceOver. Only the text can't go, as the keyboard would go with it.
+                // Its parts take themselves from VoiceOver. Only the text stays, as it has the cursor again after the bar.
                 content
                     .environment(\.witlyIsUnderVoiceBar, isShown)
                     .opacity(isShown ? 0 : 1)

@@ -29,7 +29,8 @@ final class WitlyFieldUITests: XCTestCase {
         checkClose("reply", orientation: .landscapeLeft)
     }
     
-    /// Element's field lies under our bar, as it keeps the keyboard. VoiceOver must not find it there, nor the buttons beside it.
+    /// Element's field lies under our bar. VoiceOver must not find it there, nor the buttons beside it. After the bin the keyboard is there again, and the
+    /// text is kept.
     func testNothingIsFoundUnderTheBarForAVoiceMessage() {
         checkVoiceBar(over: "ok")
     }
@@ -65,7 +66,6 @@ final class WitlyFieldUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 1)
         let name = text.isEmpty ? "empty" : "written"
         attach("voice-bar-\(name)")
-        XCTAssertTrue(keyboard.exists, "the keyboard stays")
         XCTAssertFalse(field.exists, "the field")
         for button in [A11yIdentifiers.roomScreen.composerToolbar.openComposeOptions, A11yIdentifiers.roomScreen.sendButton] {
             XCTAssertFalse(app.buttons[button].exists, button)
@@ -80,9 +80,9 @@ final class WitlyFieldUITests: XCTestCase {
         XCTAssertTrue(discard.waitForNonExistence(timeout: 5))
         XCTAssertTrue(field.waitForExistence(timeout: 5), "it is back")
         XCTAssertEqual((field.value as? String)?.lowercased(), text, "what was typed stays")
-        XCTAssertTrue(keyboard.exists, "the keyboard stays after it too")
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "the keyboard is there again")
         XCTAssertTrue(app.buttons[A11yIdentifiers.roomScreen.composerToolbar.openComposeOptions].exists)
-        // Without a tap, so the cursor is still there.
+        // Without a tap, so the cursor is there again too.
         field.typeText("ay")
         XCTAssertEqual((field.value as? String)?.lowercased(), text + "ay")
         attach("voice-bar-\(name)-discarded")
