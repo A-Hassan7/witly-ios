@@ -21,6 +21,8 @@ struct WitlyMakingPill: View {
     let store: WitlyCreationStore
     /// It has just come, and has the full accent so that it is seen.
     var isFull = false
+    /// Not while a new one is on its way to it: that one would be put away too, before anybody has seen it here.
+    var canPutAway = true
     let onOpen: (WitlyCreation) -> Void
     /// Opens "Your creations", where all are that wait.
     let onOpenAll: () -> Void
@@ -28,6 +30,8 @@ struct WitlyMakingPill: View {
     
     /// How far the finger has pulled it up.
     @State private var lift: CGFloat = 0
+    /// The finger came down while it could be put away.
+    @State private var isPulled = false
     @Environment(\.witlyAccent) private var accent
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
@@ -72,9 +76,12 @@ struct WitlyMakingPill: View {
         .gesture(WitlyPullUp { recognizer in
             let distance = -recognizer.translation(in: nil).y
             switch recognizer.state {
-            case .began, .changed:
+            case .began:
+                isPulled = canPutAway
+                lift = isPulled ? max(0, distance) : 0
+            case .changed where isPulled && canPutAway:
                 lift = max(0, distance)
-            case .ended where distance > Self.enough:
+            case .ended where isPulled && canPutAway && distance > Self.enough:
                 status.putAway()
                 // What waited behind one that wasn't made takes its place. Without another it goes from where the finger left it.
                 if status.content != nil {
@@ -90,6 +97,13 @@ struct WitlyMakingPill: View {
     }
     
     // MARK: - Private
+    
+    /// What VoiceOver has in place of the swipe.
+    private func putAway() {
+        if canPutAway {
+            status.putAway()
+        }
+    }
     
     private var fill: Color {
         if case .failed = content {
@@ -138,7 +152,7 @@ struct WitlyMakingPill: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(creation == nil ? UntranslatedL10n.screenWitlyMakingOpenAll(title) : UntranslatedL10n.screenWitlyMakingOpen(title))
-        .accessibilityAction(named: UntranslatedL10n.screenWitlyIdeasPutAway, status.putAway)
+        .accessibilityAction(named: UntranslatedL10n.screenWitlyIdeasPutAway, putAway)
         .accessibilityIdentifier("witly-making-open")
     }
     
@@ -169,7 +183,7 @@ struct WitlyMakingPill: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(UntranslatedL10n.screenWitlyMakingOpen(status.title(of: creation)))
-            .accessibilityAction(named: UntranslatedL10n.screenWitlyIdeasPutAway, status.putAway)
+            .accessibilityAction(named: UntranslatedL10n.screenWitlyIdeasPutAway, putAway)
             .accessibilityHidden(isHidden)
             .accessibilityIdentifier("witly-making-picture")
         }
@@ -192,7 +206,7 @@ struct WitlyMakingPill: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(UntranslatedL10n.screenWitlyMakingFailedLabel)
-        .accessibilityAction(named: UntranslatedL10n.screenWitlyIdeasPutAway, status.putAway)
+        .accessibilityAction(named: UntranslatedL10n.screenWitlyIdeasPutAway, putAway)
         .accessibilityIdentifier("witly-making-try-again")
     }
     

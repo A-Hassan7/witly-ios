@@ -67,8 +67,8 @@ struct WitlyMakingPillContainer: View {
         // Always there, so that a sheet stays when the pill goes.
         VStack(spacing: 0) {
             if let content {
-                WitlyMakingPill(content: content, status: assistant.making, store: store, isFull: travelPlace.isFull, onOpen: open,
-                                onOpenAll: { sheet = .everything }, onTryAgain: tryAgain)
+                WitlyMakingPill(content: content, status: assistant.making, store: store, isFull: travelPlace.isFull,
+                                canPutAway: travelPlace.canPutAway, onOpen: open, onOpenAll: { sheet = .everything }, onTryAgain: tryAgain)
                     .padding(.vertical, Self.paddingVertical)
                     .padding(.horizontal, Self.paddingHorizontal)
                     // It has its room already, so that nothing moves once it is here.

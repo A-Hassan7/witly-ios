@@ -786,33 +786,42 @@ final class WitlyMakingUITests: XCTestCase {
         let make = openMakeFromASticker(app)
         make.tap()
         // Nothing is looked up meanwhile, as a test would first wait until all stands still.
-        var pictures: [XCUIScreenshot] = []
+        var pictures: [(time: Date, screen: XCUIScreenshot)] = []
         let end = Date.now + 18
         while Date.now < end {
-            pictures.append(XCUIScreen.main.screenshot())
+            pictures.append((.now, XCUIScreen.main.screenshot()))
             Thread.sleep(forTimeInterval: 0.2)
         }
         _ = pill(app, says: "Making your meme")
         let place = app.descendants(matching: .any)["witly-making"].firstMatch.frame
         
         var heights: [CGFloat] = []
+        var times: [Date] = []
         for picture in pictures {
-            let found = try fullPills(in: picture, between: place.minX, and: place.maxX, of: app)
+            let found = try fullPills(in: picture.screen, between: place.minX, and: place.maxX, of: app)
             XCTAssertLessThanOrEqual(found.count, 1, "It is in two places.")
             guard let height = found.first else { continue }
             if heights.last.map({ $0 - height > 60 }) ?? true {
-                let attachment = XCTAttachment(screenshot: picture)
+                let attachment = XCTAttachment(screenshot: picture.screen)
                 attachment.name = "On-Its-Way-\(Int(height))"
                 attachment.lifetime = .keepAlways
                 add(attachment)
             }
             heights.append(height)
+            times.append(picture.time)
         }
-        let first = try XCTUnwrap(heights.first, "It never had its full colour.")
-        XCTAssertGreaterThan(first, app.frame.height * 0.6, "It starts far below: \(heights)")
-        XCTAssertGreaterThan(heights.count { abs($0 - first) < 4 }, 1, "It waits there: \(heights)")
-        XCTAssertGreaterThan(heights.count { $0 < first - 20 && $0 > place.midY + 20 }, 2, "It can be seen on its way: \(heights)")
-        XCTAssertTrue(zip(heights, heights.dropFirst()).allSatisfy { $0 >= $1 - 5 }, "It only goes up: \(heights)")
+        // It waits for 1.4 seconds at this pace. Without the wait it stays at one height for less than half a second there.
+        let start = try XCTUnwrap(heights.indices.first { index in
+            let stay = heights[index...].prefix { abs($0 - heights[index]) <= 2 }
+            return times[stay.endIndex - 1].timeIntervalSince(times[index]) >= 0.7
+        }, "It stands nowhere: \(heights)")
+        let standing = heights[start]
+        XCTAssertGreaterThan(standing, app.frame.height * 0.6, "It waits far below: \(heights)")
+        // While it still fades in, only a part of it may have the full colour.
+        XCTAssertTrue(heights[..<start].allSatisfy { abs($0 - standing) < 25 }, "It appears where it waits: \(heights)")
+        XCTAssertGreaterThan(heights.count { $0 < standing - 20 && $0 > place.midY + 20 }, 2, "It can be seen on its way: \(heights)")
+        let way = heights[start...]
+        XCTAssertTrue(zip(way, way.dropFirst()).allSatisfy { $0 >= $1 - 5 }, "It only goes up: \(heights)")
         XCTAssertEqual(heights.last ?? 0, place.midY, accuracy: 5)
     }
     

@@ -66,11 +66,18 @@ final class WitlyPillTravel {
     func go(from sheet: WitlyPillSheet, to place: WitlyPillPlace, held: WitlyMakingStatus.Content?, pill: some View, reduceMotion: Bool,
             onAppear: () -> Void, onOpen: @escaping () -> Void) async {
         place.held = held
-        guard await hasGone(sheet) else {
+        // iOS brings a keyboard back that was open before the sheet, such as that of the search in Chats.
+        let putKeyboardAway = { [self] in
+            if !reduceMotion {
+                putAwayKeyboardInTheWay(of: place)
+            }
+        }
+        guard await hasGone(sheet, meanwhile: putKeyboardAway) else {
             giveUp(place)
             return
         }
         try? await Task.sleep(for: .seconds(Numbers.afterSheet * Self.slowness))
+        putKeyboardAway()
         if reduceMotion {
             await fadeIn(at: place, onAppear: onAppear)
         } else {
@@ -109,13 +116,21 @@ final class WitlyPillTravel {
     }
     
     /// A sheet is in the window until its last frame, also after a swipe or a slow closing.
-    private func hasGone(_ sheet: WitlyPillSheet) async -> Bool {
+    private func hasGone(_ sheet: WitlyPillSheet, meanwhile: () -> Void) async -> Bool {
         let limit = ContinuousClock.now + .seconds(3)
         while sheet.controller?.viewIfLoaded?.window != nil {
             guard ContinuousClock.now < limit else { return false }
+            meanwhile()
             try? await Task.sleep(for: .milliseconds(16))
         }
         return true
+    }
+    
+    /// Without a message field the pill would start behind the keyboard.
+    private func putAwayKeyboardInTheWay(of place: WitlyPillPlace) {
+        guard let target = place.view, let window = target.window,
+              fieldTop(on: target.convert(target.bounds, to: nil), in: window) == nil else { return }
+        window.endEditing(true)
     }
     
     private func fadeIn(at place: WitlyPillPlace, onAppear: () -> Void) async {
@@ -218,16 +233,21 @@ final class WitlyPillTravel {
         withExtendedLifetime(host) { }
     }
     
-    /// The top of the message field on this page, which stands above the keyboard. Without a field that of what is at the foot of the page.
+    /// The top of the message field. Without one that of what is at the foot of the page.
     private func lowerEdge(of page: CGRect, around target: UIView, in window: UIWindow) -> CGFloat {
-        let tops = fields.allObjects.filter { $0.window === window }.map { $0.convert($0.bounds, to: nil) }
-            .filter { $0.minX < page.midX && $0.maxX > page.midX && $0.height > 0 }
-            .map(\.minY)
-        if let top = tops.max(), top < window.bounds.maxY {
+        if let top = fieldTop(on: page, in: window) {
             return top
         }
         guard let view = WitlyPillSheet.controller(of: target)?.view else { return window.bounds.maxY - window.safeAreaInsets.bottom }
         return view.convert(view.safeAreaLayoutGuide.layoutFrame, to: nil).maxY
+    }
+    
+    /// A message field stands above the keyboard.
+    private func fieldTop(on page: CGRect, in window: UIWindow) -> CGFloat? {
+        fields.allObjects.filter { $0.window === window }.map { $0.convert($0.bounds, to: nil) }
+            .filter { $0.minX < page.midX && $0.maxX > page.midX && $0.height > 0 && $0.minY < window.bounds.maxY }
+            .map(\.minY)
+            .max()
     }
     
     private func animate(_ duration: TimeInterval, _ curve: UIView.AnimationOptions, _ changes: @escaping () -> Void) {
@@ -267,6 +287,11 @@ final class WitlyPillPlace {
     /// Whether it takes its room without being drawn.
     var isHidden: Bool {
         isAwaited && held == nil
+    }
+    
+    /// Whether a swipe or VoiceOver may put away what stands here.
+    var canPutAway: Bool {
+        !isAwaited
     }
     
     /// - Parameter content: what there is to say by now.

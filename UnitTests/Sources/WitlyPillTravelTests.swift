@@ -87,7 +87,7 @@ final class WitlyPillTravelTests {
         #expect(!place.isFull)
     }
     
-    @Test("A pill that is there stays as it is until the new one has come")
+    @Test("A pill that is there stays as it is until the new one has come, and can't be swiped away with it")
     func ontoAnother() async throws {
         let place = addPlace(roomID: sam, y: 100)
         #expect(travel.expect(from: pillSheet, roomID: sam, held: other) === place)
@@ -96,8 +96,30 @@ final class WitlyPillTravelTests {
         sheet.dismiss(animated: false)
         try await waitUntil { copy != nil }
         #expect(place.shown(of: making) == other && !place.isHidden)
+        #expect(!place.canPutAway)
         await going.value
         #expect(place.shown(of: making) == making)
+        #expect(place.canPutAway)
+    }
+    
+    @Test("Without a message field the keyboard of the page goes with the sheet. One of a message field stays", arguments: [false, true])
+    func keyboard(hasMessageField: Bool) async throws {
+        let place = addPlace(roomID: sam, y: 100)
+        if hasMessageField {
+            addField(y: 560)
+        }
+        let search = UITextField(frame: .init(x: 16, y: 160, width: 288, height: 44))
+        page.view.addSubview(search)
+        #expect(travel.expect(from: pillSheet, roomID: sam, held: nil) === place)
+        sheet.dismiss(animated: false)
+        try await waitUntil { sheet.viewIfLoaded?.window == nil }
+        window.makeKey()
+        #expect(search.becomeFirstResponder())
+        
+        let going = go(to: place)
+        try await waitUntil { copy != nil }
+        #expect(search.isFirstResponder == hasMessageField)
+        await going.value
     }
     
     @Test("If the user goes to another page on the way, nothing of it stays there")
