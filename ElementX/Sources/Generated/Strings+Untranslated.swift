@@ -2654,6 +2654,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyPopularQuickWow: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_quick_wow") }
     /// Yes
     internal static var screenWitlyPopularQuickYes: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_quick_yes") }
+    /// Don’t reply to this message
+    internal static var screenWitlyPopularRemoveReply: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_remove_reply") }
     /// Report to KLIPY
     internal static var screenWitlyPopularReport: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_report") }
     /// Report this GIF?

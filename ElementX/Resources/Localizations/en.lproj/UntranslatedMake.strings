@@ -300,6 +300,8 @@
 "screen_witly_popular_limit_message" = "Try KLIPY again later.";
 /* For VoiceOver: the title of a meme or GIF. Localazy: change %x$@ -> %x$s */
 "screen_witly_popular_preview" = "Preview %1$@";
+/* For VoiceOver: the × of the message that a meme or GIF will reply to. It then goes without a reply */
+"screen_witly_popular_remove_reply" = "Don’t reply to this message";
 "screen_witly_popular_report_meme" = "Report this meme?";
 "screen_witly_popular_report_gif" = "Report this GIF?";
 "screen_witly_popular_report" = "Report to KLIPY";

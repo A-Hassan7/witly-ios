@@ -228,7 +228,7 @@ final class WitlyDubUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 1)
         attach(app, "dubGifsReply-Opened")
         
-        quote.buttons["Close"].tap()
+        quote.buttons["Don’t reply to this message"].tap()
         XCTAssertTrue(quote.waitForNonExistence(timeout: 5))
         XCTAssertTrue(send.exists)
         attach(app, "dubGifsReply-Without-Quote")
