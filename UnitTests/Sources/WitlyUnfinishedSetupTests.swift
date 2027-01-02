@@ -28,6 +28,7 @@ final class WitlyUnfinishedSetupTests {
         SetupURLProtocol.isAGChatAway.withLock { $0 = false }
         SetupURLProtocol.connectedApp.withLock { $0 = "whatsapp" }
         SetupURLProtocol.appQuestions.withLock { $0 = [] }
+        SetupURLProtocol.earlyStarts.withLock { $0 = 0 }
     }
     
     isolated deinit {
@@ -104,8 +105,10 @@ final class WitlyUnfinishedSetupTests {
         if connectedApp == nil {
             try await wait { stack?.stackCoordinators.last is WitlyOnboardingConnectCoordinator }
             #expect(steps.signedIn.isEmpty)
+            try await wait { SetupURLProtocol.earlyStarts.withLock { $0 } == 1 }
         } else {
             try await wait { steps.signedIn == ["@a:example.com"] }
+            #expect(SetupURLProtocol.earlyStarts.withLock { $0 } == 0, "Nobody chooses an app")
         }
         #expect(SetupURLProtocol.appQuestions.withLock { $0 } == ["/bridges"])
     }
@@ -489,6 +492,8 @@ private final nonisolated class SetupURLProtocol: URLProtocol {
     static let connectedApp = OSAllocatedUnfairLock<String?>(initialState: "whatsapp")
     /// The paths that were asked for about the apps.
     static let appQuestions = OSAllocatedUnfairLock<[String]>(initialState: [])
+    /// How often the app said that the user is choosing an app.
+    static let earlyStarts = OSAllocatedUnfairLock(initialState: 0)
     
     override static func canInit(with request: URLRequest) -> Bool {
         true
@@ -507,7 +512,9 @@ private final nonisolated class SetupURLProtocol: URLProtocol {
         guard let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil) else { return }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         let isAboutApps = url.path().hasPrefix("/bridges")
-        if isAboutApps {
+        if request.httpMethod == "POST", url.path() == "/bridges/prepare" {
+            Self.earlyStarts.withLock { $0 += 1 }
+        } else if isAboutApps {
             Self.appQuestions.withLock { $0.append(url.path()) }
         }
         let connectedApp = Self.connectedApp.withLock { $0 }

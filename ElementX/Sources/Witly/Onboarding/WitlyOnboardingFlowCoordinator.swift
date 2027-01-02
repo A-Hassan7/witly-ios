@@ -282,6 +282,7 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
         let prepareApp = parameters.setupSteps?.prepareApp
         // Not through this flow, which lets go of it when the set-up is left. A page that still waits then hears that it is stopped.
         let recoverySetup = recoverySetup
+        let startAppsEarly: @Sendable () async throws -> Void = { [apiClient] in try await apiClient.prepareBridges() }
         let flow = WitlyFirstAppFlow(navigationStackCoordinator: navigationStackCoordinator,
                                      parameters: .init(witlySession: witlySession,
                                                        matrixDeviceID: sessionGate?.deviceID,
@@ -289,7 +290,8 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
                                                        prepareInstagramBridge: prepareApp,
                                                        prepareSlackBridge: prepareApp,
                                                        waitForRecovery: { await recoverySetup?.finish() ?? true },
-                                                       diagnostics: makeDiagnosticsReporter())) { [weak self] in
+                                                       diagnostics: makeDiagnosticsReporter()),
+                                     startAppsEarly: startAppsEarly) { [weak self] in
             self?.finishOnboarding()
         }
         firstAppFlow = flow

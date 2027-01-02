@@ -124,6 +124,7 @@ final class WitlyPlatformsFlowCoordinator {
     private let diagnostics: WitlyDiagnosticsReporter
     private let service: any WitlyPlatformsService
     private let prepareApp: (@Sendable () async throws -> Void)?
+    private let startAppsEarly: (@Sendable () async throws -> Void)?
     /// Asked before any sign-in to an app, see `WitlyRecoverySetup.waitInConnectedApps(of:)`.
     private let waitForRecovery: (() async -> Bool)?
     /// Closes the whole sheet, where there is one.
@@ -141,7 +142,9 @@ final class WitlyPlatformsFlowCoordinator {
     
     /// - Parameters:
     ///   - appsWithChats: `witlyAppsWithChats` of the client.
+    ///   - service: in the place of the server, for tests. Then nothing is sent when the list opens either, unless `startAppsEarly` is set.
     ///   - prepareApp: in the place of the server, for tests.
+    ///   - startAppsEarly: sent once when the list opens, in place of `AGChatAPIClient.prepareBridges()`. Nobody waits for it.
     init(navigationStackCoordinator: NavigationStackCoordinator,
          witlySession: WitlySession,
          matrixDeviceID: String?,
@@ -149,7 +152,8 @@ final class WitlyPlatformsFlowCoordinator {
          diagnostics: WitlyDiagnosticsReporter,
          waitForRecovery: (() async -> Bool)? = nil,
          service: (any WitlyPlatformsService)? = nil,
-         prepareApp: (@Sendable () async throws -> Void)? = nil) {
+         prepareApp: (@Sendable () async throws -> Void)? = nil,
+         startAppsEarly: (@Sendable () async throws -> Void)? = nil) {
         self.waitForRecovery = waitForRecovery
         self.prepareApp = prepareApp
         self.navigationStackCoordinator = navigationStackCoordinator
@@ -157,7 +161,14 @@ final class WitlyPlatformsFlowCoordinator {
         self.matrixDeviceID = matrixDeviceID
         self.appsWithChats = appsWithChats
         self.diagnostics = diagnostics
-        self.service = service ?? AGChatAPIClient(session: witlySession, matrixDeviceID: matrixDeviceID)
+        if let service {
+            self.service = service
+            self.startAppsEarly = startAppsEarly
+        } else {
+            let apiClient = AGChatAPIClient(session: witlySession, matrixDeviceID: matrixDeviceID)
+            self.service = apiClient
+            self.startAppsEarly = startAppsEarly ?? { try await apiClient.prepareBridges() }
+        }
     }
     
     func start(opening step: WitlyConnectedAppsStep? = nil) {
@@ -165,6 +176,7 @@ final class WitlyPlatformsFlowCoordinator {
         navigationStackCoordinator.push(makeListCoordinator()) { [weak self] in
             self?.hasScreens = false
         }
+        tellServer()
         open(step)
     }
     
@@ -172,10 +184,16 @@ final class WitlyPlatformsFlowCoordinator {
     func startAsRoot(opening step: WitlyConnectedAppsStep? = nil, onClose: @escaping () -> Void) {
         self.onClose = onClose
         navigationStackCoordinator.setRootCoordinator(makeListCoordinator())
+        tellServer()
         open(step)
     }
     
     // MARK: - Private
+    
+    private func tellServer() {
+        guard let startAppsEarly else { return }
+        Task { try? await startAppsEarly() }
+    }
     
     private func open(_ step: WitlyConnectedAppsStep?) {
         switch step {
