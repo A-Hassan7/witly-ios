@@ -11,7 +11,8 @@ import Testing
 
 /// Photos and videos in the new look, and what was shared in Instagram.
 struct WitlyReelsTests {
-    private static let reel = "https://www.instagram.com/reel/MadeUp/"
+    /// Also for the arguments of a test, which are made outside of the main actor.
+    private nonisolated static let reel = "https://www.instagram.com/reel/MadeUp/"
     private static let tall = CGSize(width: 720, height: 1280)
     
     // MARK: - The link
