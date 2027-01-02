@@ -2096,7 +2096,7 @@ extension WitlyMoodTests {
         let automation = try WitlyTestAutomation()
         defer { automation.end() }
         func app(hasChat: Bool) -> some View {
-            VStack {
+            VStack(spacing: 0) {
                 Button("Below") { }
                 Spacer()
                 if hasChat {
@@ -2133,6 +2133,42 @@ extension WitlyMoodTests {
         
         let (next, _) = await chatWithPopular([])
         #expect(next.popularSearch.words.isEmpty && next.popularSearch.feed.items.isEmpty, "The next account finds nothing of it")
+    }
+    
+    @Test("A chat that is built anew keeps its sheet, whether the new view comes before the old one goes or after", arguments: [true, false])
+    func popularStaysInNewView(isNewFirst: Bool) async {
+        let (viewModel, _) = await chatWithPopular([])
+        let (spot, layer) = (viewModel.popularSpot, WitlyPopularLayer.shared)
+        let (narrow, wide) = (CGRect(x: 0, y: 300, width: 400, height: 500), CGRect(x: 300, y: 200, width: 600, height: 200))
+        defer { layer.remove(viewModel) }
+        func come(_ area: String, _ room: CGRect) {
+            spot.measured(room, of: area)
+            layer.appeared(viewModel, area: area)
+            spot.cameIntoView(area: area, in: nil)
+        }
+        func go(_ area: String) {
+            spot.wentOutOfView(area: area)
+            layer.disappeared(viewModel, area: area)
+            spot.forget(area: area)
+        }
+        var isThere: Bool {
+            layer.chats.contains { $0 === viewModel } && spot.isInView
+        }
+        come("old", narrow)
+        #expect(isThere && spot.room == narrow)
+        if isNewFirst {
+            come("new", wide)
+            // The old one can still move on its way out.
+            spot.measured(.zero, of: "old")
+            go("old")
+        } else {
+            go("old")
+            #expect(!isThere)
+            come("new", wide)
+        }
+        #expect(isThere && spot.room == wide)
+        go("new")
+        #expect(!isThere)
     }
     
     @Test("An iPhone that is turned on its side keeps the sheet, which is the full page there")

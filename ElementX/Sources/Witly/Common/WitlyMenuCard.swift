@@ -236,6 +236,7 @@ private struct WitlyMenuRow<ID: Hashable>: View {
     }
     
     var body: some View {
+        // precheck:ignore red-button-rest: the red rows, which the menu of a held chat has, ask first.
         WitlySteadyButton(role: item.isDanger ? .destructive : nil, action: action) {
             layout {
                 icon
