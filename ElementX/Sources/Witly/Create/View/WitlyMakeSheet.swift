@@ -235,6 +235,16 @@ struct WitlyMakeSheet: View {
                 ideas.settle()
             }
         }
+        .onChange(of: isNoteEmpty, initial: true) { _, isEmpty in
+            if !isEmpty {
+                ideas.noteWasFilled()
+            }
+        }
+        .onChange(of: ideas.saysNothingFound) { _, saysNothingFound in
+            if saysNothingFound {
+                announce(UntranslatedL10n.screenWitlyCreateSheetNothingFound, isPolite: true)
+            }
+        }
         .onChange(of: latestIdeas) { ideasCame() }
         .onChange(of: lateIdea) { ideasCame() }
         .onChange(of: isLooking) { ideasCame() }
@@ -244,6 +254,10 @@ struct WitlyMakeSheet: View {
     /// An idea that comes now will be filled in.
     private var isWaitingForIdea: Bool {
         ideas.isLooking && !ideas.isSettled && !form.startsFromPhoto
+    }
+    
+    private var isNoteEmpty: Bool {
+        form.content.prompt.isEmpty && form.content.lettering.isEmpty && !form.startsFromPhoto
     }
     
     private var starts: [WitlyMakeIdea] {
@@ -282,7 +296,8 @@ struct WitlyMakeSheet: View {
                         .padding(.top, 16)
                         .padding(.bottom, room.isShort ? 0 : 8)
                 }
-                WitlyMakeNote(form: form, kind: kind, isTextComing: isTextComing, isWaiting: isWaitingForIdea, keepsHintRoom: keepsHintRoom, focus: $focus,
+                WitlyMakeNote(form: form, kind: kind, isTextComing: isTextComing, isWaiting: isWaitingForIdea, saysNothingFound: ideas.saysNothingFound,
+                              keepsHintRoom: keepsHintRoom, focus: $focus,
                               onAddPhoto: { isPickerPresented = true }, onOptions: { show(.options) })
                     .padding(.top, focus == nil || quote != nil ? 16 : 10)
                 if !saysMissingPhotosFirst {
@@ -378,7 +393,7 @@ struct WitlyMakeSheet: View {
         var isFilledIn = false
         withAnimation(reduceMotion ? nil : WitlyTokens.Make.ideasCome) {
             ideas.take(latestIdeas, isLooking: isLooking)
-            if let lateIdea, !ideas.isSettled, starts.contains(.witly(lateIdea)) {
+            if let lateIdea, ideas.canFillIn, starts.contains(.witly(lateIdea)) {
                 isFilledIn = form.fillInLate(lateIdea)
             }
         }
@@ -520,12 +535,17 @@ struct WitlyMakeSheet: View {
         assistant.actions.send(.showCredits)
     }
     
-    private func announce(_ text: String?) {
+    /// - Parameter isPolite: it waits until VoiceOver has said what it is saying.
+    private func announce(_ text: String?, isPolite: Bool = false) {
         guard let text else { return }
+        var announcement = AttributedString(text)
+        if isPolite {
+            announcement.accessibilitySpeechAnnouncementPriority = .low
+        }
         Task {
             // Moving to another field would talk over it.
             try? await Task.sleep(for: .milliseconds(500))
-            AccessibilityNotification.Announcement(text).post()
+            AccessibilityNotification.Announcement(announcement).post()
         }
     }
 }
@@ -549,6 +569,8 @@ private struct WitlyMakeNote: View {
     let isTextComing: Bool
     /// An idea that comes now will be filled in.
     let isWaiting: Bool
+    /// Witly looked for an idea and has none.
+    let saysNothingFound: Bool
     /// The empty note is as high as with the hint that waits for one.
     let keepsHintRoom: Bool
     let focus: FocusState<WitlyMakeKind.Box.Field?>.Binding
@@ -604,14 +626,16 @@ private struct WitlyMakeNote: View {
     // MARK: - Private
     
     private func scene(_ box: WitlyMakeKind.Box) -> some View {
-        let hint = form.canKeepPhoto ? UntranslatedL10n.screenWitlyCreateSheetSceneOrKeepPhoto
+        let usualHint = form.canKeepPhoto ? UntranslatedL10n.screenWitlyCreateSheetSceneOrKeepPhoto
             : UntranslatedL10n.screenWitlyCreateSheetDescribePlaceholder(kind.name.lowercased())
         let waitingHint = UntranslatedL10n.screenWitlyCreateSheetDescribeOrWait(kind.name.lowercased())
+        // Both are announced, and are no name for the field.
+        let passingHint = isWaiting ? waitingHint : saysNothingFound ? UntranslatedL10n.screenWitlyCreateSheetNothingFound : nil
         return ZStack(alignment: .topLeading) {
             if form.content.prompt.isEmpty {
                 // The field's own placeholder stays on one line. This makes the note as high as all of it.
-                placeholder(isWaiting ? waitingHint : hint)
-                    .id(isWaiting)
+                placeholder(passingHint ?? usualHint)
+                    .id(isWaiting ? 1 : saysNothingFound ? 2 : 0)
                     .transition(.opacity)
                 if keepsHintRoom {
                     placeholder(waitingHint)
@@ -619,7 +643,7 @@ private struct WitlyMakeNote: View {
                 }
             }
             // Its own one isn't seen, and is there for VoiceOver.
-            TextField(text: $form.content.prompt, prompt: isWaiting ? nil : Text(hint).foregroundStyle(.clear), axis: .vertical) { }
+            TextField(text: $form.content.prompt, prompt: passingHint != nil ? nil : Text(usualHint).foregroundStyle(.clear), axis: .vertical) { }
                 .foregroundStyle(WitlyTokens.ink)
                 .witlyMakeLines(2, upTo: 2)
                 .modifier(WitlyMakeTextFade(isTextComing: isTextComing))

@@ -231,7 +231,7 @@ class WitlyMadeUpDubMakeIdeasScreen: WitlyMadeUpDubMakeScreen {
     }
 }
 
-/// The same ideas, 15 seconds later, so that the sheet can be open by then.
+/// The same ideas after 25 seconds. A sheet that is open by then has said that there is none.
 final class WitlyMadeUpDubMakeLateScreen: WitlyMadeUpDubMakeIdeasScreen {
     override class var name: String {
         "dubMakeLate"
@@ -244,7 +244,7 @@ final class WitlyMadeUpDubMakeLateScreen: WitlyMadeUpDubMakeIdeasScreen {
     
     override var answers: [String: WitlyMadeUpAnswer] {
         var answers = super.answers
-        answers["GET /ai/stream/made-up-stickers"]?.delay = 15
+        answers["GET /ai/stream/made-up-stickers"]?.delay = 25
         return answers
     }
 }
