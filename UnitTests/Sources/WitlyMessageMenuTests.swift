@@ -824,6 +824,19 @@ struct WitlyMessageMenuTests {
         #expect(!form.canMake)
     }
     
+    @Test("\"Use these words\" has all that a text message says, and no other message has it")
+    func wordsToUse() throws {
+        let viewModel = makeSuggestions(assistant: .inert())
+        let long = String(repeating: "one song, ", count: 200) + "then we go"
+        viewModel.makeSomething(from: text(body: " \(long)\n"), isQuoted: true)
+        #expect(viewModel.photoToMakeFrom?.words == long)
+        
+        viewModel.makeSomething(from: photo(caption: "The stage"), isQuoted: true)
+        #expect(try #require(viewModel.photoToMakeFrom).words == nil)
+        viewModel.makeSomething(from: PollRoomTimelineItem.mock(poll: .emptyDisclosed), isQuoted: true)
+        #expect(try #require(viewModel.photoToMakeFrom).words == nil)
+    }
+    
     @Test("A photo is named above the description, and the form waits for it")
     func makeFromPhoto() throws {
         let assistant = WitlyAssistant.inert()

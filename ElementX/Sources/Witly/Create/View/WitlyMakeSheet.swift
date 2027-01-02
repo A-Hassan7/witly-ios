@@ -27,6 +27,8 @@ struct WitlyMakeSheet: View {
     /// The message it is made from. It is only shown, and never sent anywhere.
     let quote: String?
     let author: WitlyMakeAuthor?
+    /// What "Use these words" beside that message puts into the description. Nil leaves the button out.
+    let words: String?
     /// The idea it was filled in from has gone, and the sheet closes by itself. Whoever opened it says why.
     let onIdeaGone: () -> Void
     /// An idea is being made, or one that was chosen in the sheet turned out to be gone. Either way it shouldn't be offered any more.
@@ -90,13 +92,14 @@ struct WitlyMakeSheet: View {
     }
     
     init(assistant: WitlyAssistant, form: WitlyMakeForm, lateIdea: WitlyIdea? = nil, isLooking: Bool = false, ideas: [WitlyIdea] = [], quote: String? = nil,
-         author: WitlyMakeAuthor? = nil,
+         author: WitlyMakeAuthor? = nil, words: String? = nil,
          page: Page = .form, library: WitlyPhotoLibraryProtocol = WitlyPhotoLibrary(),
          onIdeaGone: @escaping () -> Void = { }, onIdeaOver: @escaping (WitlyIdea.ID) -> Void = { _ in },
          onMade: @escaping (WitlyCreation) -> Void) {
         self.assistant = assistant
         self.quote = quote
         self.author = author
+        self.words = words
         self.onIdeaGone = onIdeaGone
         self.onIdeaOver = onIdeaOver
         self.onMade = onMade
@@ -289,7 +292,8 @@ struct WitlyMakeSheet: View {
                     missingPhotosLine
                 }
                 if let quote {
-                    WitlyMakeOrigin(text: quote, author: author)
+                    WitlyMakeOrigin(text: quote, author: author, onUse: words.map { words in { use(words) } },
+                                    canUse: !form.isLocked && words.map(form.isUsing) != true)
                         .padding(.top, room.isShort ? 6 : 16)
                 }
                 if focus == nil {
@@ -453,6 +457,12 @@ struct WitlyMakeSheet: View {
             assistant.creations.counts.tapped(idea)
         }
         form.choose(idea)
+    }
+    
+    private func use(_ words: String) {
+        ideas.settle()
+        form.use(words: words)
+        announce(UntranslatedL10n.screenWitlyCreateSheetWordsAdded)
     }
     
     private func choose(_ kind: WitlyCreationKind) {

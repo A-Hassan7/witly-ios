@@ -1723,6 +1723,8 @@ struct WitlyPhotoInChat: Identifiable {
     var quote: String?
     /// Beside the quote.
     var author: WitlyMakeAuthor?
+    /// All that a text message says, for "Use these words". Nil for anything else.
+    var words: String?
     /// Whether there is a photo to load, not only words.
     var isPhoto = true
 }
