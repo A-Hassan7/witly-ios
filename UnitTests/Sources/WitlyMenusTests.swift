@@ -44,6 +44,22 @@ struct WitlyMenusTests {
         #expect(choices.rows.isEmpty)
     }
     
+    @Test("A row that opened under the finger isn't chosen by a shake, only after the finger has left it")
+    func rowUnderTheFinger() {
+        hold()
+        finger.moved(to: 132, x: 50)
+        #expect(slide.highlighted == nil)
+        finger.lifted()
+        #expect(choices.rows.isEmpty)
+        
+        hold()
+        finger.moved(to: 160, x: 50)
+        finger.moved(to: 120, x: 50)
+        #expect(slide.highlighted == AnyHashable(0))
+        finger.lifted()
+        #expect(choices.rows == [AnyHashable(0)])
+    }
+    
     @Test("The row under the finger shows, and lifting there chooses it once")
     func slideToARow() {
         hold()

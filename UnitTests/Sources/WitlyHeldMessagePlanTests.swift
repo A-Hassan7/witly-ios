@@ -200,7 +200,51 @@ struct WitlyHeldMessagePlanTests {
         #expect(places.frame(of: "held") == nil)
     }
     
+    @Test("The pictures of the chat go with the menu, although the finger's slide stays")
+    func picturesGo() async throws {
+        let slide = WitlyMenuSlide()
+        let window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        defer { window.isHidden = true }
+        weak let picture = try show(slide, in: window)
+        try await waitUntil { slide.onChoose != nil }
+        #expect(picture != nil)
+        
+        window.rootViewController = UIViewController()
+        try await waitUntil { slide.onChoose == nil && picture == nil }
+    }
+    
+    @Test("Only on a link the menu of a message waits for the one of iOS")
+    func link() throws {
+        let text = MessageTextView(usingTextLayoutManager: false)
+        text.textContainerInset = .zero
+        text.textContainer.lineFragmentPadding = 0
+        text.frame = .init(x: 0, y: 0, width: 350, height: 100)
+        let words = NSMutableAttributedString(string: "the place from before is example.com", attributes: [.font: UIFont.systemFont(ofSize: 17)])
+        let link = (words.string as NSString).range(of: "example.com")
+        try words.addAttribute(.link, value: #require(URL(string: "https://example.com")), range: link)
+        text.attributedText = words
+        text.layoutManager.ensureLayout(for: text.textContainer)
+        
+        let place = text.layoutManager.boundingRect(forGlyphRange: link, in: text.textContainer)
+        #expect(text.witlyHasLink(at: .init(x: place.midX, y: place.midY)))
+        #expect(!text.witlyHasLink(at: .init(x: 5, y: 10)))
+        #expect(!text.witlyHasLink(at: .init(x: place.midX, y: 90)), "Below the text")
+    }
+    
     // MARK: - Helpers
+    
+    /// The menu over an invented chat. Nothing here keeps the picture that it returns.
+    private func show(_ slide: WitlyMenuSlide, in window: UIWindow) throws -> UIImage {
+        let picture = UIGraphicsImageRenderer(size: .init(width: 120, height: 40)).image { _ in }
+        let held = WitlyHeldMessage(frame: .init(x: 20, y: 200, width: 120, height: 40), picture: picture, background: nil, ground: nil,
+                                    window: .init(size: .init(width: 393, height: 852)))
+        let actions = try #require(TimelineItemMenuActions(isReactable: true, actions: [Self.reply, .copy], secondaryActions: [],
+                                                           emojiProvider: EmojiProvider(userSettings: .mock())))
+        let layer = WitlyHeldMessageLayer(item: text(), actions: actions, held: held, slide: slide) { _ in } onClose: { }
+        window.rootViewController = UIHostingController(rootView: layer.environmentObject(TimelineViewModel.mock(timelineKind: .live).context))
+        window.isHidden = false
+        return picture
+    }
     
     /// A green list with a red row at each of these heights, all with the same message.
     private func list(with places: WitlyMenuPlaces, rowsAt heights: [CGFloat]) throws -> (window: UIWindow, cells: [UITableViewCell]) {
