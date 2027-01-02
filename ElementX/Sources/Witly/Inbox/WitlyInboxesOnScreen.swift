@@ -185,7 +185,8 @@ final class WitlyInboxPlace {
     
     /// The pages from the right of which the last one has this view in it. Nil if another page lies over it above this height.
     static func stack(showing view: UIView, in window: UIWindow, startingAbove height: CGFloat) -> UINavigationController? {
-        guard view.window === window, front(in: window, startingAbove: height) == nil else { return nil }
+        // A page that fills the screen and has the view in it, as Delete account over the tabs, doesn't lie over it.
+        guard view.window === window, front(in: window, startingAbove: height)?.viewIfLoaded.map(view.isDescendant(of:)) ?? true else { return nil }
         var found: UINavigationController?
         for controller in sequence(first: view as UIResponder, next: \.next).lazy.compactMap({ $0 as? UIViewController }) {
             guard let stack = controller.parent as? UINavigationController, stack.viewControllers.contains(controller) else { continue }

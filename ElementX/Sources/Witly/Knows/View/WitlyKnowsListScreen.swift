@@ -172,6 +172,8 @@ struct WitlyKnowsListScreen: View {
         .accessibilityIdentifier(WitlyKnowsA11yIdentifiers.list)
         .scrollDismissesKeyboard(.interactively)
         .witlyKnowsPrivacy(lock, title: UntranslatedL10n.screenWitlyKnowsTitle, isFirstPage: onClose != nil)
+        .witlyMakesRoomForConnectionNotice(on: isNewLook ? WitlyKnowsSurface.paper.page : .compound.bgSubtleSecondaryLevel0,
+                                           space: isNewLook ? 12 : 0, isPaused: lock.isCovered)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if let onClose {

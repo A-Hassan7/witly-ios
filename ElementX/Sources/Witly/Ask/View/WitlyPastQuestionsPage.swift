@@ -48,6 +48,7 @@ struct WitlyPastQuestionsPage: View {
         .witlyRestsWhenRowsGo(list.conversations.map(\.id), isPaused: isDeletionPresented)
         .witlyRestsOnceClosed(isDeletionPresented)
         .background(WitlyTokens.paper.ignoresSafeArea())
+        .witlyMakesRoomForConnectionNotice(on: WitlyTokens.paper)
         .navigationTitle(UntranslatedL10n.screenWitlyAskPastTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.visible, for: .navigationBar)

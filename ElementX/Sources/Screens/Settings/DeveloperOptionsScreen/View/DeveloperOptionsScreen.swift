@@ -229,6 +229,7 @@ struct DeveloperOptionsScreen: View {
         .particleEffect(confetti)
         // This screen is presented over the app's own snow, which it would otherwise hide.
         .particleEffect(context.snowEnabled ? .snow : nil)
+        .witlyMakesRoomForConnectionNotice(on: .compound.bgSubtleSecondaryLevel0) // WITLY SEAM (chat-signal)
         .navigationTitle(L10n.commonDeveloperOptions)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { toolbar }

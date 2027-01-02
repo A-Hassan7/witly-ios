@@ -19,6 +19,7 @@ struct RoomNotificationSettingsUserDefinedScreen: View {
             deleteButton
         }
         .compoundList()
+        .witlyMakesRoomForConnectionNotice(on: .compound.bgSubtleSecondaryLevel0) // WITLY SEAM (chat-signal)
         .navigationTitle(context.viewState.navigationTitle)
         .alert(item: $context.alertInfo)
         .track(screen: .RoomNotifications)

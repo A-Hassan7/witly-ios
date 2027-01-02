@@ -58,6 +58,7 @@ struct WitlyCreditsScreen: View {
             .padding(.bottom, 16)
         }
         .background { WitlyTokens.paper.ignoresSafeArea() }
+        .witlyMakesRoomForConnectionNotice(on: WitlyTokens.paper, space: 12)
         .navigationTitle(UntranslatedL10n.screenWitlyCreditsTitle)
         .navigationBarTitleDisplayMode(.inline)
         .task { await model.refreshCredits() }

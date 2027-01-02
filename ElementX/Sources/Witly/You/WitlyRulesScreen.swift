@@ -54,6 +54,7 @@ struct WitlyRulesScreen: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background { WitlyTokens.paper.ignoresSafeArea() }
             .witlyKnowsPrivacy(lock, title: UntranslatedL10n.screenWitlySettingsRulesTitle)
+            .witlyMakesRoomForConnectionNotice(on: WitlyTokens.paper, space: 6, isPaused: isLeaving || lock.isCovered)
             .navigationBarTitleDisplayMode(.inline)
             // Also stops the swipe, which would lose what was typed.
             .navigationBarBackButtonHidden(hasChanges)

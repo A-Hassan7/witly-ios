@@ -53,6 +53,7 @@ struct WitlyFindSettingScreen: View {
         }
         .scrollDismissesKeyboard(.immediately)
         .background { WitlyTokens.paper.ignoresSafeArea() }
+        .witlyMakesRoomForConnectionNotice(on: WitlyTokens.paper, space: 6)
         .navigationTitle(UntranslatedL10n.screenWitlySettingsFind)
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {

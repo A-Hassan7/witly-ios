@@ -42,6 +42,7 @@ struct WitlyLookScreen: View {
         }
         .foregroundStyle(WitlyTokens.ink)
         .background(WitlyTokens.paper)
+        .witlyMakesRoomForConnectionNotice(on: WitlyTokens.paper, space: 12)
         .environment(\.witlyMascot, context.viewState.mascot)
         .environment(\.witlyAccent, accent)
         .navigationTitle(UntranslatedL10n.screenWitlyLookTitle)
