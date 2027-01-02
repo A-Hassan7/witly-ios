@@ -17,6 +17,8 @@ nonisolated struct RoomEventStringBuilder {
     var witlyPlatform = WitlyPlatformIdentity.unknown
     /// WITLY SEAM (bridge notices): what is missing in the message, if the message itself doesn't say.
     var witlyMedium: WitlyNotice.Medium?
+    /// WITLY SEAM (bridge notices): whether something in the chat is unread. False where that isn't known.
+    var witlyIsUnread = false
     
     func buildAttributedString(for eventItemProxy: EventTimelineItemProxy) -> AttributedString? {
         buildAttributedString(for: eventItemProxy.content,
@@ -47,7 +49,7 @@ nonisolated struct RoomEventStringBuilder {
                 // WITLY SEAM (bridge notices)
                 if let notice = WitlyNotice(messageContent.msgType, from: sender.id, ownUserID: stateEventStringBuilder.userID, roomPlatform: witlyPlatform,
                                             medium: witlyMedium) {
-                    guard let text = notice.shortText(by: displayName) else { return nil }
+                    guard let text = notice.shortText(by: displayName, isUnread: witlyIsUnread) else { return nil }
                     // A line has the name in it, if it needs one.
                     return notice.line(by: displayName) == nil ? prefix(text, with: displayName, isOutgoing: isOutgoing) : AttributedString(text)
                 }

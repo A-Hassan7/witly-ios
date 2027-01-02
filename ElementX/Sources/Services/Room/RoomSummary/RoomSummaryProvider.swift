@@ -376,7 +376,7 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
                                                            serviceMembers: roomInfo.serviceMembers,
                                                            isSpace: roomInfo.isSpace,
                                                            ownUserID: room.ownUserId())
-        let eventStringBuilder = eventStringBuilder.witlyPreviewBuilder(isDirect: roomInfo.isDirect, platform: witlyPlatform)
+        let eventStringBuilder = eventStringBuilder.witlyPreviewBuilder(isDirect: roomInfo.isDirect, platform: witlyPlatform, isUnread: roomInfo.witlyIsUnread)
         
         var attributedLastMessage: AttributedString?
         var lastMessageDate: Date?
@@ -402,7 +402,7 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
                 // WITLY SEAM: a message that can't be read counts for the order, and the row says only that there is one.
                 var witlyBuilder = eventStringBuilder
                 witlyBuilder.witlyMedium = WitlyMissingMediaLookup.shared.medium(ofLast: content, from: senderID, at: timestamp, in: room) // WITLY SEAM (bridge notices)
-                attributedLastMessage = content.witlyUnreadableText(isOwn: isOwn)
+                attributedLastMessage = content.witlyUnreadableText(isOwn: isOwn, isUnread: roomInfo.witlyIsUnread)
                     ?? witlyBuilder.buildAttributedString(for: content, sender: sender, isOutgoing: isOwn)
                 lastMessageDate = Date(timeIntervalSince1970: TimeInterval(timestamp / 1000))
             case .remoteInvite(let senderID, let profile):
