@@ -83,10 +83,15 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         didSet { sheetsChanged() }
     }
     
-    /// Popular memes and GIFs, from the menu of the mascot.
+    /// The page for popular memes and GIFs, from the menu of the mascot or from their card. Opened by `openPopularPage(_:isTyping:)`.
     @Published var isPopularPresented = false {
         didSet { sheetsChanged() }
     }
+    
+    /// How that page opens.
+    var popularPage = (kind: WitlyKlipyKind.meme, isTyping: false)
+    /// What the card with popular memes and GIFs shows. It keeps the last tab for as long as the chat is open.
+    private(set) lazy var popularSearch = WitlyPopularSearch(popular: assistant.popular, kind: .gif)
     
     /// Making something for this chat, from the menu of the mascot.
     @Published var isMakePresented = false {
@@ -396,6 +401,10 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     func closeMenus() {
         closeChatMenu()
         ideaCard?.closeMenu()
+        if let ideaCard, ideaCard.isPopularShown {
+            ideaCard.closePopular()
+            ideaCard.close()
+        }
     }
     
     /// User-initiated regenerate or retry, for the same request if there was one. Always allowed, regardless of
@@ -513,6 +522,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             // A message may have just come in, and its own round be about to start.
             watcher.answeredNewestMessage()
             if let ideaCard {
+                ideaCard.closePopular()
                 show(on: ideaCard)
             } else if [.idle, .failed].contains(state.phase) {
                 generate()
@@ -802,6 +812,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         latestRound = .idle
         ideaCard?.close()
         ideaCard?.closeMenu()
+        ideaCard?.closePopular()
         offerUndo(nil)
     }
     

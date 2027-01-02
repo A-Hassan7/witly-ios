@@ -292,13 +292,35 @@ final class WitlyPopularUITests: XCTestCase {
     /// Witly thought of a popular GIF as well, which shows nowhere. The page is over the Make sheet, and both have to go for the chat.
     func testSendingFromTheMakeSheet() {
         let app = open("stickers-popular", switches: ["WITLY_IDEA_CARD", "WITLY_MAKE"])
-        let sticker = app.buttons["witly-idea-peek"]
-        XCTAssertTrue(sticker.waitForExistence(timeout: 20))
-        XCTAssertTrue(sticker.label.hasPrefix("Meme idea"), sticker.label)
+        XCTAssertTrue(app.buttons["witly-dub-gifs"].waitForExistence(timeout: 20))
+        XCTAssertFalse(app.buttons["witly-idea-peek"].exists, "With GIFs in the row there is no room beside it")
         XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Popular GIF idea'")).firstMatch.exists)
         sendFromTheMakeSheet(app)
         WitlySendAtOnceUITests.assertIsSentOnce(in: app)
         attach(app, "Popular-Sent-From-Make")
+    }
+    
+    /// From "GIFs" in the row under the reply: only Send sends, and then the card goes.
+    func testSendingFromTheCard() {
+        let app = open("stickers-popular", switches: ["WITLY_IDEA_CARD", "WITLY_MAKE"])
+        let pill = app.buttons["witly-dub-gifs"]
+        XCTAssertTrue(pill.waitForExistence(timeout: 20))
+        assertBecomesTrue { pill.isHittable }
+        pill.tap()
+        let item = app.buttons["Preview On repeat"].firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 10))
+        assertBecomesTrue { item.isHittable }
+        item.tap()
+        let send = app.buttons["witly-popular-send"]
+        XCTAssertTrue(send.waitForExistence(timeout: 5))
+        assertBecomesTrue { send.isEnabled }
+        XCTAssertEqual(send.label, "Send to Priya")
+        // A second tap must not send it twice.
+        send.doubleTap()
+        XCTAssertTrue(send.waitForNonExistence(timeout: 10))
+        WitlySendAtOnceUITests.assertIsSentOnce(in: app)
+        XCTAssertFalse(app.buttons["witly-popular-card-search"].exists)
+        attach(app, "Popular-Sent-From-Card")
     }
     
     /// The finger starts on Send, moves for a second and lifts while it is still over it. The tap at the end shows that Send worked all
@@ -383,10 +405,12 @@ final class WitlyPopularUITests: XCTestCase {
     /// From the idea for a meme to make.
     /// - Returns: Send, once it can be pressed.
     private func openPreviewFromTheMakeSheet(_ app: XCUIApplication) -> XCUIElement {
-        let sticker = app.buttons["witly-idea-peek"]
-        XCTAssertTrue(sticker.waitForExistence(timeout: 20))
-        assertBecomesTrue { sticker.label.hasPrefix("Meme idea") && sticker.isHittable }
-        sticker.tap()
+        for name in ["witly-dub-make", "witly-dub-make-meme"] {
+            let button = app.buttons[name]
+            XCTAssertTrue(button.waitForExistence(timeout: 20), name)
+            assertBecomesTrue { button.isHittable }
+            button.tap()
+        }
         let title = app.buttons["witly-make-kind"]
         XCTAssertTrue(title.waitForExistence(timeout: 10))
         // The sheet takes no tap for 0.7 seconds once it opens.

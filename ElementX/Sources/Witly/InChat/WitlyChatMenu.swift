@@ -46,6 +46,7 @@ extension WitlyRoomSuggestionsViewModel {
     func openChatMenu() {
         guard !isChatMenuShown else { return }
         ideaCard?.closeMenu()
+        ideaCard?.closePopular()
         WitlyTokens.Motion.play(UIAccessibility.isReduceMotionEnabled ? nil : WitlyTokens.Motion.menu) { isChatMenuShown = true }
     }
     

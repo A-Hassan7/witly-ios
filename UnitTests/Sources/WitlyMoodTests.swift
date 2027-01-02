@@ -1963,6 +1963,117 @@ extension WitlyMoodTests {
         #expect(MoodURLProtocol.server.asked.count == 1)
     }
     
+    @Test("\"GIFs\" takes the place of the reply and the row, and back brings the same reply and row")
+    func popularCard() async throws {
+        let klipy = PopularFake()
+        await klipy.answer("", in: .gif, with: ["cat"])
+        let assistant = WitlyAssistant.inert(popular: .init(client: klipy))
+        let viewModel = try await finishedRound(assistant: assistant)
+        let card = try #require(viewModel.ideaCard)
+        #expect(!viewModel.hasPopularPill, "Not before the server has said that they are on")
+        await assistant.popular.refresh()
+        #expect(viewModel.hasPopularPill)
+        let reply = viewModel.idea?.id
+        #expect(viewModel.isIdeaShowing)
+        
+        viewModel.openPopular()
+        #expect(viewModel.isPopularUp)
+        #expect(!viewModel.isDubShowing)
+        #expect(!viewModel.isRowUp(isOnSide: false))
+        #expect(viewModel.popularSearch.kind == .gif)
+        #expect(viewModel.popularSearch.words.isEmpty)
+        viewModel.popularSearch.start()
+        try await waitUntil { viewModel.popularSearch.feed.phase == .ready }
+        #expect(await klipy.asked == ["gifs  1"], "No word goes to KLIPY")
+        
+        viewModel.closePopular()
+        #expect(!viewModel.isPopularUp)
+        #expect(viewModel.isIdeaShowing)
+        #expect(viewModel.idea?.id == reply)
+        #expect(card.row == .makeAndSuggestions)
+        
+        viewModel.openPopular()
+        viewModel.fieldMascotTapped()
+        #expect(!viewModel.isPopularUp)
+        #expect(!viewModel.isDubShowing, "A tap on the mascot puts all of it away")
+        #expect(MoodURLProtocol.server.asked.count == 1, "None of it costs credits")
+    }
+    
+    @Test("Without credits the row has only \"GIFs\", after a tap, and back leads to the same line")
+    func popularWithoutCredits() async {
+        let assistant = WitlyAssistant.inert(popular: .init(client: PopularFake()))
+        await assistant.popular.refresh()
+        assistant.credits.requestWasRefused()
+        let viewModel = makeViewModel(assistant: assistant)
+        #expect(!viewModel.isOnlyPopularPillUp, "It never comes by itself")
+        viewModel.fieldMascotTapped()
+        #expect(viewModel.ideaCard?.note == .outOfCredits)
+        #expect(viewModel.isOnlyPopularPillUp)
+        
+        viewModel.openPopular()
+        #expect(viewModel.isPopularUp)
+        #expect(!viewModel.isOnlyPopularPillUp)
+        viewModel.closePopular()
+        #expect(viewModel.ideaCard?.note == .outOfCredits)
+        #expect(viewModel.isOnlyPopularPillUp)
+        
+        viewModel.ideaCard?.roomHeight = 120
+        #expect(!viewModel.isOnlyPopularPillUp, "The note comes first where both don't fit")
+    }
+    
+    @Test("The search field of the card opens the page with the same tab, and an iPhone on its side gets the page at once")
+    func popularPage() async throws {
+        let assistant = WitlyAssistant.inert(popular: .init(client: PopularFake()))
+        await assistant.popular.refresh()
+        let viewModel = try await finishedRound(assistant: assistant)
+        let card = try #require(viewModel.ideaCard)
+        viewModel.openPopular()
+        viewModel.openPopularPage(viewModel.popularSearch.kind, isTyping: true)
+        #expect(viewModel.isPopularPresented)
+        #expect(viewModel.popularPage.kind == .gif)
+        #expect(viewModel.popularPage.isTyping)
+        #expect(viewModel.isPopularUp, "It is there again once the page is closed")
+        
+        viewModel.isPopularPresented = false
+        card.isOnSide = true
+        #expect(!viewModel.isPopularUp)
+        viewModel.openPopular()
+        #expect(!viewModel.isPopularUp)
+        #expect(viewModel.isPopularPresented)
+        #expect(viewModel.popularPage.kind == .gif)
+        #expect(!viewModel.popularPage.isTyping)
+    }
+    
+    @Test("The card is 40% of the screen, at least 250, and leaves 88 of the chat. With the largest text it goes up to the top bar")
+    func popularHeight() {
+        let card = WitlyIdeaCard(composer: composer.context)
+        #expect(card.popularHeight == 250)
+        card.phoneHeight = 850
+        card.roomHeight = 700
+        card.fieldHeight = 60
+        #expect(card.popularHeight == 340)
+        card.roomHeight = 460
+        #expect(card.popularHeight == 292)
+        card.roomHeight = 300
+        #expect(card.popularHeight == 250)
+        card.roomHeight = 700
+        card.hasLargestText = true
+        #expect(card.popularHeight == 620)
+    }
+    
+    @Test("Going somewhere, as sending does, closes the card and keeps the draft")
+    func popularCardClosesForSending() async throws {
+        let viewModel = try await finishedRound(assistant: .inert(popular: .init(client: PopularFake())))
+        composer.context.plainComposerText = .init(string: "My own words")
+        viewModel.openPopular()
+        #expect(viewModel.isPopularUp)
+        // What every action of the assistant starts with.
+        viewModel.closeMenus()
+        #expect(!viewModel.isPopularUp)
+        #expect(!viewModel.isDubShowing)
+        #expect(composer.context.plainComposerText.string == "My own words")
+    }
+    
     @Test("An idea that comes by itself brings the same row")
     func rowOfAnAutomaticIdea() async throws {
         let viewModel = try await finishedRound()
