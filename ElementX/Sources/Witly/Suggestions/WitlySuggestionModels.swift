@@ -74,9 +74,10 @@ nonisolated struct WitlyRoomSuggestionsState: Equatable, Sendable {
         suggestions.append(suggestion)
     }
     
-    /// Only beside replies: a round that failed or was taken away gets none.
+    /// Only beside replies: a round that failed or was taken away gets none. But one that the user asked for while the replies were made stays when
+    /// those fail (`keepAsked(_:)`).
     mutating func add(_ idea: WitlyIdea) {
-        guard [.generating, .streaming, .ready].contains(phase), ideas.count < Self.maxIdeas,
+        guard [.generating, .streaming, .ready].contains(phase) || (idea.isAsked && phase == .failed), ideas.count < Self.maxIdeas,
               !ideas.contains(where: { $0.id == idea.id }) else { return }
         var idea = idea
         idea.place = ideaCount

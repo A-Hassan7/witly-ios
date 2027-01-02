@@ -117,6 +117,8 @@
 "screen_witly_create_sheet_looking" = "Looking…";
 /* VoiceOver says it then */
 "screen_witly_create_sheet_looking_spoken" = "Looking for an idea";
+/* In the empty note, once Witly has looked and has no idea, for whatever reason. VoiceOver says it too */
+"screen_witly_create_sheet_nothing_found" = "No idea this time. What’s yours?";
 /* Ideas to start from: what stands below the picture, what is to be seen, and the words on the meme */
 "screen_witly_create_sheet_idea_cat" = "Not today";
 "screen_witly_create_sheet_idea_cat_scene" = "A grumpy cat that refuses to leave the sofa.";

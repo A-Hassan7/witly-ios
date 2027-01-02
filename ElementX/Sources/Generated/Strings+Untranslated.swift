@@ -2370,6 +2370,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyCreateSheetNotCancelledMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_not_cancelled_message") }
     /// Couldn’t stop it
     internal static var screenWitlyCreateSheetNotCancelledTitle: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_not_cancelled_title") }
+    /// No idea this time. What’s yours?
+    internal static var screenWitlyCreateSheetNothingFound: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_nothing_found") }
     /// %1$@ options
     internal static func screenWitlyCreateSheetOptions(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_options", String(describing: p1))

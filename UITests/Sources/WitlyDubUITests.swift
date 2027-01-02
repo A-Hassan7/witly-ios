@@ -207,20 +207,26 @@ final class WitlyDubUITests: XCTestCase {
         }
     }
     
-    /// They come 15 seconds after the replies, and the one for the kind fills the empty field.
+    /// They come after 25 seconds. The sheet has said after 10 that there is none, so nothing is filled in any more.
     func testLateIdeas() {
         let app = openMakeSheetBeforeItsIdeas()
         attach(app, "dubMakeLate-Before")
-        XCTAssertTrue(app.buttons["JUST ONE SONG…"].firstMatch.waitForExistence(timeout: 30))
-        XCTAssertTrue(app.buttons["On my way"].firstMatch.waitForNonExistence(timeout: 5))
+        let scene = app.textFields["witly-make-prompt"].firstMatch
+        XCTAssertTrue(app.buttons["Not today"].firstMatch.waitForExistence(timeout: 15))
         XCTAssertFalse(element("witly-make-looking", in: app).exists)
-        XCTAssertTrue(app.buttons["JUST ONE SONG…"].firstMatch.isSelected)
-        let words = app.textFields["witly-make-prompt"].firstMatch.value as? String ?? ""
-        XCTAssertTrue(words.hasPrefix("Jonah taking the stage."), words)
-        XCTAssertEqual(app.textFields["witly-make-lettering"].firstMatch.value as? String, "JUST ONE SONG…")
-        // The words fade in.
+        XCTAssertEqual(scene.label, "Describe the meme", "The field keeps its name")
         Thread.sleep(forTimeInterval: 1)
+        attach(app, "dubMakeLate-Nothing")
+        let meme = app.buttons["JUST ONE SONG…"].firstMatch
+        XCTAssertTrue(meme.waitForExistence(timeout: 40))
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertFalse(meme.isSelected)
+        XCTAssertFalse((scene.value as? String ?? "").hasPrefix("Jonah"))
         attach(app, "dubMakeLate-After")
+        meme.tap()
+        expectation(for: .init { _, _ in (scene.value as? String ?? "").hasPrefix("Jonah taking the stage.") }, evaluatedWith: nil)
+        waitForExpectations(timeout: 5)
+        XCTAssertEqual(app.textFields["witly-make-lettering"].firstMatch.value as? String, "JUST ONE SONG…")
     }
     
     /// Only the row under a reply asks for an idea in the field.
@@ -234,7 +240,7 @@ final class WitlyDubUITests: XCTestCase {
         make.tap()
         XCTAssertTrue(app.buttons["Not today"].firstMatch.waitForExistence(timeout: 10), "Before they are there")
         let meme = app.buttons["JUST ONE SONG…"].firstMatch
-        XCTAssertTrue(meme.waitForExistence(timeout: 30))
+        XCTAssertTrue(meme.waitForExistence(timeout: 40))
         Thread.sleep(forTimeInterval: 1)
         XCTAssertFalse(meme.isSelected)
         XCTAssertFalse((app.textFields["witly-make-prompt"].firstMatch.value as? String ?? "").hasPrefix("Jonah"))
@@ -247,13 +253,14 @@ final class WitlyDubUITests: XCTestCase {
         let scene = app.textFields["witly-make-prompt"].firstMatch
         scene.tap()
         // Longer than they take.
-        Thread.sleep(forTimeInterval: 20)
+        Thread.sleep(forTimeInterval: 30)
         XCTAssertFalse((scene.value as? String ?? "").hasPrefix("Jonah"))
     }
     
     /// The first one still comes to the place that waits for it, and nothing else changes.
     func testLateIdeasAfterATap() {
-        let app = openMakeSheetBeforeItsIdeas()
+        let app = open("dubMakeLook")
+        openMakeSheet("meme", in: app)
         let snail = app.buttons["On my way"].firstMatch
         snail.tap()
         XCTAssertTrue(element("witly-make-looking", in: app).exists)
@@ -307,13 +314,15 @@ final class WitlyDubUITests: XCTestCase {
         XCTAssertGreaterThan(waiting - room(), 50)
     }
     
-    /// When there is none the sheet is as always, and the next one doesn't look again.
+    /// When there is none the empty note says so, and the next sheet is as always and doesn't look again.
     func testMakeFindsNoIdea() {
         let app = open("dubMakeLook")
         openMakeSheet("video", in: app)
         XCTAssertTrue(app.buttons["Not today"].firstMatch.waitForExistence(timeout: 20))
         XCTAssertFalse(element("witly-make-looking", in: app).exists)
         XCTAssertFalse(app.buttons["Not today"].firstMatch.isSelected)
+        XCTAssertEqual(app.textFields["witly-make-prompt"].firstMatch.label, "Describe the video", "The field keeps its name")
+        Thread.sleep(forTimeInterval: 1)
         attach(app, "dubMakeLook-Nothing")
         app.buttons["witly-make-close"].tap()
         XCTAssertTrue(app.buttons["witly-make-kind"].waitForNonExistence(timeout: 5))

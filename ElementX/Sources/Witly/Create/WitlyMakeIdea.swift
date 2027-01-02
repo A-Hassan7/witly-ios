@@ -86,6 +86,12 @@ final class WitlyMakeSheetIdeas {
     private(set) var isLooking: Bool
     /// Witly looked when the sheet came up. What it finds often has two lines, so there is room for them from then on and the sheet keeps its height.
     let hasLooked: Bool
+    /// Witly looked for this sheet and found no idea, whatever the reason, and the empty note says so.
+    private(set) var saysNothingFound = false
+    /// Once it was said, an idea that comes after all is only there to be tapped.
+    private var hasSaidNothingFound = false
+    /// Somebody has begun with something, so the note says no such thing, also when it is cleared again.
+    private var wasNoteFilled = false
     /// How often a finger has left the screen.
     private(set) var lifts = 0
     
@@ -101,18 +107,34 @@ final class WitlyMakeSheetIdeas {
         isLooking ? ideas.count : nil
     }
     
+    /// Whether an idea that comes now may go into the note by itself.
+    var canFillIn: Bool {
+        !isSettled && !hasSaidNothingFound
+    }
+    
     /// Fills only the places that Witly had no idea for. One that is there stays, also if it isn't among the latest any more.
     /// - Parameter isLooking: Witly still looks for this sheet. What it finds takes the place that waits for it, also after a tap elsewhere.
     ///   Once that is over it doesn't begin again, as the picture there could be under a finger.
     func take(_ latest: [WitlyIdea], isLooking isStillLooking: Bool = false) {
-        let places = isSettled ? (isLooking ? 1 : 0) : WitlyMakeIdea.count - ideas.count
+        let places = isSettled ? (isLooking || saysNothingFound ? 1 : 0) : WitlyMakeIdea.count - ideas.count
         let new = latest.filter { idea in !ideas.contains { $0.id == idea.id } }.prefix(max(places, 0))
         if !new.isEmpty {
             ideas += new
+            saysNothingFound = false
         }
         if isLooking, !new.isEmpty || !isStillLooking {
             isLooking = false
+            if new.isEmpty, !wasNoteFilled {
+                saysNothingFound = true
+                hasSaidNothingFound = true
+            }
         }
+    }
+    
+    /// There are words or a photo in the note now.
+    func noteWasFilled() {
+        wasNoteFilled = true
+        saysNothingFound = false
     }
     
     /// The user has tapped or typed.
