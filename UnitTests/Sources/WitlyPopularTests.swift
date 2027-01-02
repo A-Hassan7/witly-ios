@@ -231,7 +231,7 @@ struct WitlyPopularTests {
     
     @Test("The quick words, in their order")
     func quickWords() {
-        #expect(WitlyPopularQuickWord.allCases.map(\.title) == ["Haha", "Yes", "No", "Love", "Thanks", "Wow", "Sad", "Hi"])
+        #expect(WitlyPopularQuickWord.allCases.map { $0.title } == ["Haha", "Yes", "No", "Love", "Thanks", "Wow", "Sad", "Hi"])
     }
     
     @Test("Memes and GIFs share the words, and each keeps its own results")

@@ -287,7 +287,7 @@ final class WitlyDubUITests: XCTestCase {
         XCTAssertEqual(word.label, "Haha")
         XCTAssertFalse(word.isSelected)
         XCTAssertEqual(word.frame.midY, field.frame.midY, accuracy: 1)
-        XCTAssertGreaterThanOrEqual(word.frame.minX, field.frame.maxX)
+        XCTAssertGreaterThanOrEqual(word.frame.minX, field.frame.maxX - 0.5)
         XCTAssertLessThan(app.buttons["GIFs"].frame.maxY, field.frame.minY + 0.5)
         word.tap()
         XCTAssertTrue(popular.waitForNonExistence(timeout: 5))

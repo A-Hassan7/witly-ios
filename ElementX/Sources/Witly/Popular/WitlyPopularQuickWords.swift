@@ -6,9 +6,11 @@
 import SwiftUI
 
 /// Words to search for with one tap. The same for everybody and in this order, never taken from a chat.
-enum WitlyPopularQuickWord: String, CaseIterable {
+nonisolated enum WitlyPopularQuickWord: String, CaseIterable {
     case haha, yes, no, love, thanks, wow, sad, hi
-    
+}
+
+extension WitlyPopularQuickWord {
     /// What it says, and what KLIPY is asked for.
     var title: String {
         switch self {
