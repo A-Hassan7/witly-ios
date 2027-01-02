@@ -15,6 +15,7 @@ import SwiftUI
     private(set) var isImporting = false
     
     @ObservationIgnored private let limit: Duration
+    @ObservationIgnored private let patience: Duration
     @ObservationIgnored private let interval: Duration
     @ObservationIgnored private let clock: any Clock<Duration>
     @ObservationIgnored private let readImport: @MainActor () async -> WitlyHistoryImport?
@@ -23,17 +24,21 @@ import SwiftUI
     @ObservationIgnored private var hasMore = false
     @ObservationIgnored private var isAtTop = false
     @ObservationIgnored private var oldestEventID: String?
+    /// The chat has been empty for so long that the wheel may show in its middle.
+    @ObservationIgnored private var hasStayedEmpty = false
     /// Nothing came for too long, or loading failed.
     @ObservationIgnored private var hasGivenUp = false
     @ObservationIgnored private var waiting: Task<Void, Never>?
     
     /// - Parameters:
     ///   - limit: how long it shows while nothing comes.
+    ///   - patience: how long a chat has to be empty before it shows, as the list of one that opens can be empty for a moment.
     ///   - interval: between two looks at the import.
     ///   - readImport: gets what the bridge of the chat's app says about bringing in chats.
-    init(limit: Duration = .seconds(30), clock: any Clock<Duration> = ContinuousClock(), interval: Duration = .seconds(3),
+    init(limit: Duration = .seconds(30), patience: Duration = .milliseconds(500), clock: any Clock<Duration> = ContinuousClock(), interval: Duration = .seconds(3),
          readImport: @escaping @MainActor () async -> WitlyHistoryImport?) {
         self.limit = limit
+        self.patience = patience
         self.interval = interval
         self.clock = clock
         self.readImport = readImport
@@ -55,13 +60,14 @@ import SwiftUI
     /// Older messages came if the oldest one is another one now. What is new at the end doesn't count.
     func update(items: [RoomTimelineItemProtocol]) {
         let isEmpty = items.allSatisfy { $0 is PaginationIndicatorRoomTimelineItem }
-        if self.isEmpty != isEmpty {
+        let isOther = self.isEmpty != isEmpty
+        if isOther {
             self.isEmpty = isEmpty
         }
         let oldest = items.first { $0.id.eventID != nil }?.id.eventID
         let hasMoved = oldest != oldestEventID
         oldestEventID = oldest
-        update(startsAnew: hasMoved)
+        update(startsAnew: hasMoved || isOther)
     }
     
     func update(hasMore: Bool) {
@@ -107,17 +113,31 @@ import SwiftUI
             waiting = nil
             hasGivenUp = false
         }
+        if !isWanted || !isEmpty {
+            hasStayedEmpty = false
+        }
         if isWanted, !hasGivenUp, waiting == nil {
-            waiting = Task { [weak self, clock, limit] in
+            let needsPatience = isEmpty && !hasStayedEmpty
+            waiting = Task { [weak self, clock, limit, patience] in
+                if needsPatience {
+                    try? await clock.sleep(for: patience)
+                    guard !Task.isCancelled else { return }
+                    self?.stayedEmpty()
+                }
                 try? await clock.sleep(for: limit)
                 guard !Task.isCancelled else { return }
                 self?.giveUp()
             }
         }
-        let isShown = isWanted && !hasGivenUp
+        let isShown = isWanted && !hasGivenUp && (!isEmpty || hasStayedEmpty)
         if self.isShown != isShown {
             self.isShown = isShown
         }
+    }
+    
+    private func stayedEmpty() {
+        hasStayedEmpty = true
+        update()
     }
     
     private func giveUp() {

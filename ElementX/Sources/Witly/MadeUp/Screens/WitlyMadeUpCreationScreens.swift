@@ -7,11 +7,12 @@
 import SwiftUI
 
 extension WitlyMadeUp {
-    /// As if these had been asked for on this phone, so that the pill shows them.
+    /// As if these had been asked for on this phone, so that the pill shows them. With `WITLY_SMALL=1` it was swiped away before.
     static var creationMemory: WitlyCreationMemory {
         let memory = WitlyCreationMemory()
         for creation in [readyMeme, readyPicture, tallPicture, runningPicture, runningVideo, failedPicture] {
             memory.asked(for: creation.id)
+            memory.setSmall(WitlyRedesign.isOn("WITLY_SMALL"), creation.id)
         }
         return memory
     }
@@ -208,6 +209,21 @@ class WitlyMadeUpCreationMakingScreen: WitlyMadeUpCreationReadyScreen {
     }
 }
 
+/// The chat has a pinned message, which stays free.
+final class WitlyMadeUpMakingPinnedScreen: WitlyMadeUpCreationMakingScreen {
+    override class var name: String {
+        "making-pinned"
+    }
+    
+    override var clientProxy: ClientProxyMock {
+        let clientProxy = super.clientProxy
+        clientProxy.roomForIdentifierClosure = { id in
+            WitlyMadeUp.chats.first { $0.id == id }.map { .joined($0.infoRoomProxy(hasPins: true)) }
+        }
+        return clientProxy
+    }
+}
+
 /// It gets ready after 40 seconds, which is time enough to open its page and ask to stop it.
 final class WitlyMadeUpCreationFinishesScreen: WitlyMadeUpCreationMakingScreen {
     override class var name: String {
@@ -315,6 +331,17 @@ class WitlyMadeUpMakingChatsScreen: WitlyMadeUpCreationMakingScreen {
     
     override var route: AppRoute? {
         nil
+    }
+}
+
+/// The same with one that is ready.
+final class WitlyMadeUpMakingChatsReadyScreen: WitlyMadeUpMakingChatsScreen {
+    override class var name: String {
+        "making-chats-ready"
+    }
+    
+    override var creation: WitlyCreation {
+        WitlyMadeUp.readyPicture
     }
 }
 

@@ -123,13 +123,17 @@ private extension WitlyMadeUp {
         }
         return page(WitlyDeleteAccountScreen(context: viewModel.context, hasCloseButton: true, page: deletionPage), keeping: viewModel)
     }
-    
+}
+
+extension WitlyMadeUp {
     /// Says yes to everything, unless it is told otherwise. It asks no server.
     struct Deletion: WitlyAccountDeletionServiceProtocol {
         struct Account: WitlyAccountServiceProtocol {
+            var provider = "google"
+            
             func identity() async throws -> WitlyAccountIdentity {
                 .init(user: .init(id: "made-up", email: "sam@example.com", phone: nil, emailConfirmedAt: "2026-01-01T00:00:00Z",
-                                  appMetadata: .init(provider: "google", providers: ["google"])))
+                                  appMetadata: .init(provider: provider, providers: [provider])))
             }
             
             func credits() async throws -> WitlyCreditsState {
@@ -137,11 +141,15 @@ private extension WitlyMadeUp {
             }
         }
         
+        var challengeFailure: WitlyAccountDeletionError?
         var signInFailure: WitlyAccountDeletionError?
         var failure: WitlyAccountDeletionError?
         
         func requestChallenge() async throws -> WitlyDeletionChallenge {
-            .init(challengeID: "made-up", expiresAt: .now.addingTimeInterval(300), ttlSeconds: 300, maxAuthAgeSeconds: 300)
+            if let challengeFailure {
+                throw challengeFailure
+            }
+            return .init(challengeID: "made-up", expiresAt: .now.addingTimeInterval(300), ttlSeconds: 300, maxAuthAgeSeconds: 300)
         }
         
         func startReauthentication(_ method: WitlyReauthMethod) async throws { }
@@ -195,6 +203,7 @@ private struct WitlyMadeUpLockedAccountView: View {
     let viewModel: IdentityConfirmationScreenViewModel
     
     @State private var isDeleting = false
+    @State private var isStartingFresh = false
     
     var body: some View {
         ElementNavigationStack {
@@ -202,11 +211,11 @@ private struct WitlyMadeUpLockedAccountView: View {
         }
         // As `UserSessionFlowCoordinator` does.
         .onReceive(viewModel.actionsPublisher) { action in
-            if action == .witlyDeleteAccount {
-                isDeleting = true
-            }
+            isDeleting = action == .witlyDeleteAccount
+            isStartingFresh = action == .witlyStartFresh
         }
         .fullScreenCover(isPresented: $isDeleting) { WitlyMadeUp.deletion(.explain) }
+        .fullScreenCover(isPresented: $isStartingFresh) { WitlyMadeUp.startFresh(.init()) }
     }
 }
 
@@ -268,6 +277,7 @@ private struct WitlyMadeUpLostCodeView: View {
     
     @State private var lost: WitlyLostCode?
     @State private var isDeleting = false
+    @State private var isStartingFresh = false
     
     var body: some View {
         ElementNavigationStack {
@@ -276,6 +286,7 @@ private struct WitlyMadeUpLostCodeView: View {
                     WitlyLostCodeScreen(lost: lost, userProfile: viewModel.context.viewState.userProfile,
                                         mediaProvider: viewModel.context.mediaProvider) { action in
                         isDeleting = action == .deleteAccount
+                        isStartingFresh = action == .startFresh
                     }
                 }
         }
@@ -286,6 +297,7 @@ private struct WitlyMadeUpLostCodeView: View {
             }
         }
         .fullScreenCover(isPresented: $isDeleting) { WitlyMadeUp.deletion(.explain) }
+        .fullScreenCover(isPresented: $isStartingFresh) { WitlyMadeUp.startFresh(.init()) }
     }
 }
 

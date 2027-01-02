@@ -7,12 +7,12 @@ import Compound
 import SwiftUI
 
 extension WitlyRoomSuggestionsViewModel {
-    /// Whether the row under the card has "GIFs". It costs no AI credits, so it is there without any too.
+    /// Whether the row under the card has "GIFs and memes". It costs no AI credits, so it is there without any too.
     var hasPopularPill: Bool {
         assistant.popular.isAvailable
     }
     
-    /// Whether the row has only "GIFs": after a tap on the mascot that brought a note and no reply.
+    /// Whether the row has only "GIFs and memes": after a tap on the mascot that brought a note and no reply.
     var isOnlyPopularPillUp: Bool {
         guard let ideaCard, hasPopularPill, !isOff, !isCardUp, !isRowUp(isOnSide: ideaCard.isOnSide) else { return false }
         return ideaCard.canTakeIdea && !ideaCard.isMenuShown && !ideaCard.isPopularShown && ideaCard.hasRoomForRowUnderNote
@@ -23,12 +23,14 @@ extension WitlyRoomSuggestionsViewModel {
         return ideaCard.isPopularShown && ideaCard.canTakeIdea
     }
     
-    /// "GIFs". Asks KLIPY only for what is popular, as the page does. An iPhone on its side has no room for the card, and gets the page.
+    /// "GIFs and memes", on the tab used last. Asks KLIPY only for what is popular, as the page does. An iPhone on its side has
+    /// no room for the card, and gets the page.
     func openPopular() {
         guard let ideaCard else { return }
         if ideaCard.isOnSide {
-            openPopularPage(popularSearch.kind)
+            openPopularPage(assistant.popularTab.kind)
         } else {
+            popularSearch.show(assistant.popularTab.kind)
             movePopular { ideaCard.openPopular() }
         }
     }
@@ -276,7 +278,10 @@ struct WitlyPopularCard: View {
         HStack(spacing: WitlyPopularLayout.gap) {
             WitlyPopularBackButton(title: UntranslatedL10n.screenWitlyDubBack, action: onBack)
                 .accessibilityFocused($isBackFocused)
-            WitlyPopularTabs(chosen: search.kind) { search.show($0) }
+            WitlyPopularTabs(chosen: search.kind) {
+                assistant.popularTab.kind = $0
+                search.show($0)
+            }
         }
         .padding(.horizontal, Self.edge)
     }

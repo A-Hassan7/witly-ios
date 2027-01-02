@@ -183,6 +183,23 @@ final class WitlyCodeReminderTests {
         WitlyCodeReminder.forget(userID: "@other:example.com", defaults: defaults)
     }
     
+    @Test("After \"Later\" the row in You shows at once, and the card in Chats on another day")
+    func putOff() async {
+        let reminder = await open()
+        account.key = "SECOND"
+        WitlyCodeReminder.codeWasPutOff(userID: userID, defaults: defaults, now: now)
+        await reminder.refresh()
+        #expect(reminder.status.value.showsRow)
+        #expect(!reminder.status.value.showsCard)
+        #expect(!reminder.status.value.isUnseen, "They have seen it")
+        #expect(await !open().status.value.showsCard, "Also after a new start on the same day")
+        
+        nextDay()
+        #expect(await open().status.value.showsCard)
+        await open().codeWasKept()
+        #expect(await !open().status.value.showsRow)
+    }
+    
     /// Such as one that Witly made by itself again.
     @Test
     func aNewCodeStartsOver() async {

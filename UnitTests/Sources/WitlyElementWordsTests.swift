@@ -252,7 +252,7 @@ struct WitlyElementWordsTests {
                       ("NSMicrophoneUsageDescription", "Lets you record voice messages and film videos with sound.", false),
                       ("NSCameraUsageDescription", "Lets you take photos and videos to send, and pictures for your profile and groups.", false),
                       ("NSLocationWhenInUseUsageDescription", "Lets Ask Witly use your rough area for local answers, if you turn that on.", true),
-                      ("NSFaceIDUsageDescription", "Lets you unlock Witly, open What Witly knows and show your recovery code.", true)])
+                      ("NSFaceIDUsageDescription", "Lets you unlock Witly, open What Witly knows, show your recovery code and start fresh.", true)])
     func thePermissionQuestionsAreOurs(key: String, text: String, isInEachLanguage: Bool) {
         #expect(Bundle.app.infoDictionary?[key] as? String == text)
         for language in Bundle.app.localizations {

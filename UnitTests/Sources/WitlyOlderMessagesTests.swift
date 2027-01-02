@@ -39,15 +39,50 @@ struct WitlyOlderMessagesTests {
     }
     
     @Test("An empty chat shows it without being at the top of anything, until its first message is there")
-    func emptyChat() {
+    func emptyChat() async throws {
         olderMessages.update(items: [PaginationIndicatorRoomTimelineItem(position: .start)])
         #expect(olderMessages.isEmpty)
         #expect(!olderMessages.isShown)
-        olderMessages.update(hasMore: true)
-        #expect(olderMessages.isShown)
+        try await showInEmptyChat()
         olderMessages.update(items: Self.items(["$3"]))
         #expect(!olderMessages.isEmpty)
         #expect(!olderMessages.isShown)
+        #expect(!clock.hasPendingSleep)
+    }
+    
+    @Test("It never shows in the middle of a chat whose first messages come within half a second")
+    func emptyForAMoment() async {
+        olderMessages.update(hasMore: true)
+        olderMessages.update(items: Self.items([]))
+        #expect(await clock.waitForScheduledSleep() == .milliseconds(500))
+        clock.advance(by: .milliseconds(499))
+        #expect(clock.hasPendingSleep)
+        #expect(!olderMessages.isShown)
+        olderMessages.update(items: Self.items(["$3"]))
+        #expect(!clock.hasPendingSleep, "Nothing is left that could show it")
+        #expect(!olderMessages.isShown)
+    }
+    
+    @Test("A chat that gets empty again waits the half second again")
+    func emptyAgain() async throws {
+        olderMessages.update(items: Self.items([]))
+        try await showInEmptyChat()
+        olderMessages.update(items: Self.items(["$3"]))
+        olderMessages.update(items: Self.items([]))
+        #expect(!olderMessages.isShown)
+        try await showInEmptyChat()
+    }
+    
+    @Test("In an empty chat the 30 seconds start when it shows, and a pull brings it back at once")
+    func nothingComesInAnEmptyChat() async throws {
+        olderMessages.update(items: Self.items([]))
+        try await showInEmptyChat()
+        #expect(await clock.waitForScheduledSleep() == .seconds(30))
+        clock.advance(by: .seconds(30))
+        try await waitUntil { !olderMessages.isShown }
+        olderMessages.pulled()
+        #expect(olderMessages.isShown)
+        #expect(await clock.waitForScheduledSleep() == .seconds(30))
     }
     
     @Test("It goes once nothing has come for 30 seconds")
@@ -136,6 +171,14 @@ struct WitlyOlderMessagesTests {
         #expect(olderMessages.isShown)
     }
     
+    private func showInEmptyChat() async throws {
+        olderMessages.update(hasMore: true)
+        #expect(await clock.waitForScheduledSleep() == .milliseconds(500))
+        #expect(!olderMessages.isShown)
+        clock.advance(by: .milliseconds(500))
+        try await waitUntil { olderMessages.isShown }
+    }
+    
     private func showUntilItGoes() async throws {
         showAtTop()
         await clock.waitForScheduledSleep()
@@ -183,12 +226,16 @@ struct WitlyOlderMessagesInListTests {
     }
     
     @Test("A chat whose messages haven't been read yet isn't an empty one")
-    func opening() async {
+    func opening() async throws {
         await settle()
         #expect(!olderMessages.isShown)
         #expect(!olderMessages.isEmpty)
         await receive([])
         #expect(olderMessages.isEmpty)
+        // After half a second of the real clock.
+        for _ in 0..<300 where !olderMessages.isShown {
+            try await Task.sleep(for: .milliseconds(10))
+        }
         #expect(olderMessages.isShown)
     }
     

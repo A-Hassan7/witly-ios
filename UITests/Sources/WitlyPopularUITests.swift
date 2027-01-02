@@ -371,14 +371,14 @@ final class WitlyPopularUITests: XCTestCase {
     func testSendingFromTheMakeSheet() {
         let app = open("stickers-popular", switches: ["WITLY_IDEA_CARD", "WITLY_MAKE"])
         XCTAssertTrue(app.buttons["witly-dub-gifs"].waitForExistence(timeout: 20))
-        XCTAssertFalse(app.buttons["witly-idea-peek"].exists, "With GIFs in the row there is no room beside it")
+        XCTAssertFalse(app.buttons["witly-idea-peek"].exists, "With GIFs and memes in the row there is no room beside it")
         XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Popular GIF idea'")).firstMatch.exists)
         sendFromTheMakeSheet(app)
         WitlySendAtOnceUITests.assertIsSentOnce(in: app)
         attach(app, "Popular-Sent-From-Make")
     }
     
-    /// From "GIFs" in the row under the reply: only Send sends, and then the card goes.
+    /// From "GIFs and memes" in the row under the reply: only Send sends, and then the card goes.
     func testSendingFromTheCard() {
         let app = open("stickers-popular", switches: ["WITLY_IDEA_CARD", "WITLY_MAKE"])
         let pill = app.buttons["witly-dub-gifs"]

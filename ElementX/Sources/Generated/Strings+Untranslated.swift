@@ -2606,6 +2606,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyMakingOpenAll(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_making_open_all", String(describing: p1))
     }
+    /// Show in full
+    internal static var screenWitlyMakingShowInFull: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_making_show_in_full") }
     /// Making your %1$@
     internal static func screenWitlyMakingTitle(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_making_title", String(describing: p1))
@@ -3074,7 +3076,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyAccountDeletionStepTwo: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_deletion_step_two") }
     /// Verify
     internal static var screenWitlyAccountDeletionVerify: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_deletion_verify") }
-    /// Verify identity
+    /// Sign in
     internal static var screenWitlyAccountDeletionVerifyButton: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_deletion_verify_button") }
     /// Check it’s you
     internal static var screenWitlyAccountDeletionVerifyHeader: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_deletion_verify_header") }
@@ -3268,7 +3270,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyDevicesUnconfirmed: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_devices_unconfirmed") }
     /// Unnamed device
     internal static var screenWitlyDevicesUnnamed: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_devices_unnamed") }
-    /// This account has no recovery code and no other device to confirm this phone with. That’s why Witly can’t open it here. You can delete the account and start again with a new one.
+    /// This account has no recovery code and no other device to confirm this phone with, so your old messages can’t be opened. You can keep the account and start fresh without them.
     internal static var screenWitlyLockedAccountMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_locked_account_message") }
     /// Witly can’t connect right now. Try again in a moment.
     internal static var screenWitlyLockedAccountNoAnswer: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_locked_account_no_answer") }
@@ -3360,11 +3362,11 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyLookTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_look_title") }
     /// Enter recovery code
     internal static var screenWitlyLostCodeEnter: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_lost_code_enter") }
-    /// Your recovery code opens everything again, so look for it first: in your password manager, your photos, your notes or on paper. If it’s really gone, you can delete this account and start again with a new one.
+    /// Your recovery code opens everything again, so look for it first: in your password manager, your photos, your notes or on paper. If it’s really gone, you can keep this account and start fresh without your old messages.
     internal static var screenWitlyLostCodeMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_lost_code_message") }
-    /// Your recovery code or a device that’s still signed in to Witly opens everything again, so look for them first. The code may be in your password manager, your photos, your notes or on paper. If both are really gone, you can delete this account and start again with a new one.
+    /// Your recovery code or a device that’s still signed in to Witly opens everything again, so look for them first. The code may be in your password manager, your photos, your notes or on paper. If both are really gone, you can keep this account and start fresh without your old messages.
     internal static var screenWitlyLostCodeMessageNeither: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_lost_code_message_neither") }
-    /// A phone or iPad that’s still signed in to Witly can open everything again, so look for an old one first. If there’s really none, you can delete this account and start again with a new one.
+    /// A phone or iPad that’s still signed in to Witly can open everything again, so look for an old one first. If there’s really none, you can keep this account and start fresh without your old messages.
     internal static var screenWitlyLostCodeMessageNoDevice: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_lost_code_message_no_device") }
     /// I don’t have either
     internal static var screenWitlyLostCodeNeither: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_lost_code_neither") }
@@ -3518,6 +3520,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlySavedCodeFailed: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_saved_code_failed") }
     /// Try the saved code again
     internal static var screenWitlySavedCodeRetry: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_saved_code_retry") }
+    /// It opens your old messages on this phone.
+    internal static var screenWitlySavedCodeSubtitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_saved_code_subtitle") }
+    /// Enter your recovery code
+    internal static var screenWitlySavedCodeTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_saved_code_title") }
     /// Encrypted backup
     internal static var screenWitlySecurityBackup: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_backup") }
     /// With a backup and your recovery code, you can open your old messages on a new phone.
@@ -3936,8 +3942,96 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlySettingsYou: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_you") }
     /// You were signed out from another device.
     internal static var screenWitlySignedOutElsewhere: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_signed_out_elsewhere") }
+    /// Starting fresh also turns on the backup of your messages. You can turn it off again in Privacy and lock.
+    internal static var screenWitlyStartFreshBackupOn: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_backup_on") }
+    /// There’s nothing left to finish here.
+    internal static var screenWitlyStartFreshBeingDeletedMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_being_deleted_message") }
+    /// This account is being deleted
+    internal static var screenWitlyStartFreshBeingDeletedTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_being_deleted_title") }
+    /// Log out and sign in again to carry on.
+    internal static var screenWitlyStartFreshCannotFinishMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_cannot_finish_message") }
+    /// This can’t be finished on this phone
+    internal static var screenWitlyStartFreshCannotFinishTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_cannot_finish_title") }
+    /// Sign in again to carry on. Nothing has changed yet.
+    internal static var screenWitlyStartFreshCheckMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_check_message") }
+    /// Start fresh now?
+    internal static var screenWitlyStartFreshConfirmHeader: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_confirm_header") }
+    /// After this, your older messages can’t be brought back, not even if you find your old recovery code.
+    internal static var screenWitlyStartFreshConfirmMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_confirm_message") }
+    /// This is your new recovery code. You’ll need it to open your messages on a new phone. Write it down or put it in a password manager, so it isn’t only on this phone.
+    internal static var screenWitlyStartFreshDoneMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_done_message") }
+    /// Your new recovery code is ready. You’ll need it to open your messages on a new phone. Write it down or put it in a password manager, so it isn’t only on this phone.
+    internal static var screenWitlyStartFreshDoneMessageHidden: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_done_message_hidden") }
+    /// You’ve started fresh
+    internal static var screenWitlyStartFreshDoneTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_done_title") }
+    /// This account was started fresh on another device. Nothing was changed on this phone.
+    internal static var screenWitlyStartFreshElsewhereMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_elsewhere_message") }
+    /// Already started fresh
+    internal static var screenWitlyStartFreshElsewhereTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_elsewhere_title") }
+    /// Nothing has changed.
+    internal static var screenWitlyStartFreshFailedMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_failed_message") }
+    /// That didn’t work
+    internal static var screenWitlyStartFreshFailedTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_failed_title") }
+    /// Your old recovery code stops working.
+    internal static var screenWitlyStartFreshGoesCode: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_goes_code") }
+    /// Your other devices have to be confirmed again.
+    internal static var screenWitlyStartFreshGoesDevices: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_goes_devices") }
+    /// What goes
+    internal static var screenWitlyStartFreshGoesHeader: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_goes_header") }
+    /// Your older messages in Witly stay locked for good.
+    internal static var screenWitlyStartFreshGoesMessages: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_goes_messages") }
+    /// Later
+    internal static var screenWitlyStartFreshLater: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_later") }
+    /// That didn’t work. Nothing has changed. Try again.
+    internal static var screenWitlyStartFreshNotConfirmed: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_not_confirmed") }
+    /// That didn’t work. Try again.
+    internal static var screenWitlyStartFreshNotConfirmedFinishing: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_not_confirmed_finishing") }
+    /// Witly can’t finish this right now. Try again in a few minutes.
+    internal static var screenWitlyStartFreshNotNow: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_not_now") }
+    /// Nothing has changed yet.
+    internal static var screenWitlyStartFreshNothingChangedYet: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_nothing_changed_yet") }
+    /// Set a passcode first
+    internal static var screenWitlyStartFreshPasscodeHeader: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_passcode_header") }
+    /// This iPhone has no passcode, and Witly needs it to make sure it’s really you. Open the Settings app, set one there, then come back.
+    internal static var screenWitlyStartFreshPasscodeMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_passcode_message") }
+    /// This iPad has no passcode, and Witly needs it to make sure it’s really you. Open the Settings app, set one there, then come back.
+    internal static var screenWitlyStartFreshPasscodeMessageIpad: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_passcode_message_ipad") }
     /// Confirm that you want to start fresh.
     internal static var screenWitlyStartFreshReason: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_reason") }
+    /// This can take a minute. Keep Witly open.
+    internal static var screenWitlyStartFreshRunningMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_running_message") }
+    /// Starting fresh…
+    internal static var screenWitlyStartFreshRunningTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_running_title") }
+    /// Your account, your AI credits and your connected apps.
+    internal static var screenWitlyStartFreshStaysAccount: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_stays_account") }
+    /// Everything in %1$@ itself.
+    internal static func screenWitlyStartFreshStaysApp(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_stays_app", String(describing: p1))
+    }
+    /// Everything in %1$@ themselves.
+    internal static func screenWitlyStartFreshStaysApps(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_stays_apps", String(describing: p1))
+    }
+    /// What stays
+    internal static var screenWitlyStartFreshStaysHeader: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_stays_header") }
+    /// What Witly knows, and your questions to Ask Witly.
+    internal static var screenWitlyStartFreshStaysKnown: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_stays_known") }
+    /// Start fresh
+    internal static var screenWitlyStartFreshTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_title") }
+    /// Sign in again, and Witly does the rest. Your account, your AI credits and your connected apps stay.
+    internal static var screenWitlyStartFreshUnfinishedMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_unfinished_message") }
+    /// Starting fresh isn’t finished
+    internal static var screenWitlyStartFreshUnfinishedTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_unfinished_title") }
+    /// Witly can’t connect right now. It carries on by itself once it can. Keep Witly open.
+    internal static var screenWitlyStartFreshWaitingMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_waiting_message") }
+    /// Waiting for a connection
+    internal static var screenWitlyStartFreshWaitingTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_waiting_title") }
+    /// Your old messages can be opened on this phone after all. Nothing was changed.
+    internal static var screenWitlyStartFreshWayBackMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_way_back_message") }
+    /// No need to start fresh
+    internal static var screenWitlyStartFreshWayBackTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_way_back_title") }
+    /// Your account stays. Your old messages don’t.
+    internal static var screenWitlyStartFreshWhatChangesHeader: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_what_changes_header") }
 }
 // swiftlint:enable explicit_type_interface function_parameter_count identifier_name line_length
 // swiftlint:enable nesting type_body_length type_name vertical_whitespace_opening_braces

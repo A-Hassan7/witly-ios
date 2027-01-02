@@ -41,12 +41,14 @@ enum WitlyLostCode: CaseIterable {
 
 enum WitlyLostCodeA11yIdentifiers {
     static let question = "witly-lost-code-question"
+    static let startFresh = "witly-lost-code-start-fresh"
     static let delete = "witly-lost-code-delete"
 }
 
 enum WitlyLostCodeScreenCoordinatorAction {
     case recoveryKey
     case otherDevice
+    case startFresh
     case deleteAccount
 }
 
@@ -102,6 +104,10 @@ struct WitlyLostCodeScreen: View {
                         .buttonStyle(.compound(.primary))
                 }
                 
+                Button(UntranslatedL10n.screenWitlyStartFreshTitle) { onAction(.startFresh) }
+                    .witlyButtonStyle(isOutlined: true)
+                    .accessibilityIdentifier(WitlyLostCodeA11yIdentifiers.startFresh)
+                
                 Button(L10n.actionDeleteAccount, role: .destructive) { onAction(.deleteAccount) }
                     .buttonStyle(.compound(.tertiary))
                     .accessibilityIdentifier(WitlyLostCodeA11yIdentifiers.delete)
@@ -111,6 +117,19 @@ struct WitlyLostCodeScreen: View {
         .backgroundStyle(.compound.bgCanvasDefault)
         .navigationBarTitleDisplayMode(.inline)
         .interactiveDismissDisabled()
+    }
+}
+
+extension View {
+    /// Compound's large button. The outline is darker than elsewhere, at least 3 to 1 on the page, as these buttons lead to what can't be taken back.
+    @ViewBuilder
+    func witlyButtonStyle(isOutlined: Bool) -> some View {
+        if isOutlined {
+            buttonStyle(.compound(.secondary))
+                .overlay { Capsule().strokeBorder(Color.compound.borderInteractivePrimary).allowsHitTesting(false) }
+        } else {
+            buttonStyle(.compound(.primary))
+        }
     }
 }
 

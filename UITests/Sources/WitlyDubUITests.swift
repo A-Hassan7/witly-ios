@@ -151,13 +151,14 @@ final class WitlyDubUITests: XCTestCase {
         XCTAssertTrue(idea(1, in: app).exists, "the reply stays")
     }
     
-    /// A tap on the mascot, "GIFs", a picture, back to the list, back to the reply, and away.
+    /// A tap on the mascot, "GIFs and memes", a picture, back to the list, back to the reply, and away.
     func testGIFs() {
         let app = open("dubGifs")
         let pill = app.buttons["witly-dub-gifs"]
         XCTAssertTrue(pill.waitForExistence(timeout: 20))
         assertIsInPlace(pill)
         XCTAssertEqual(pill.label, "GIFs and memes")
+        XCTAssertEqual(pill.frame.width, app.frame.width <= 355 ? 62 : 68, accuracy: 0.5)
         let (make, suggestions) = (app.buttons["witly-dub-make"].frame, app.buttons["witly-dub-suggestions"].frame)
         XCTAssertLessThan(make.maxX, pill.frame.minX + 0.5)
         XCTAssertLessThan(pill.frame.maxX, suggestions.minX + 0.5)
@@ -206,6 +207,41 @@ final class WitlyDubUITests: XCTestCase {
         XCTAssertTrue(item.waitForNonExistence(timeout: 5))
         XCTAssertFalse(pill.exists)
         XCTAssertFalse(card(in: app).exists)
+    }
+    
+    /// One pill for both: it opens on the tab used last. Make and Suggestions still lead to their own rows, and Back from each to the same three.
+    func testThePillOpensTheTabUsedLast() {
+        let app = open("dubGifs")
+        let pill = app.buttons["witly-dub-gifs"]
+        XCTAssertTrue(pill.waitForExistence(timeout: 20))
+        for (button, next) in [("witly-dub-make", "witly-dub-make-meme"), ("witly-dub-suggestions", "witly-mood-dry")] {
+            assertIsInPlace(app.buttons[button])
+            app.buttons[button].tap()
+            XCTAssertTrue(app.buttons[next].firstMatch.waitForExistence(timeout: 5), button)
+            XCTAssertFalse(pill.exists, button)
+            assertIsInPlace(app.buttons["witly-dub-back"])
+            app.buttons["witly-dub-back"].tap()
+            XCTAssertTrue(pill.waitForExistence(timeout: 5), button)
+        }
+        
+        let (gifs, memes) = (app.buttons["GIFs"], app.buttons["Memes"])
+        let meme = app.buttons["Preview Just one song"].firstMatch
+        assertIsInPlace(pill)
+        pill.tap()
+        XCTAssertTrue(gifs.waitForExistence(timeout: 5))
+        XCTAssertTrue(gifs.isSelected, "At first GIFs")
+        assertIsInPlace(memes)
+        memes.tap()
+        XCTAssertTrue(meme.waitForExistence(timeout: 10))
+        XCTAssertTrue(memes.isSelected)
+        app.buttons["witly-popular-back"].firstMatch.tap()
+        
+        assertIsInPlace(pill)
+        pill.tap()
+        XCTAssertTrue(meme.waitForExistence(timeout: 10))
+        XCTAssertTrue(memes.isSelected)
+        XCTAssertFalse(gifs.isSelected)
+        attach(app, "dubGifs-Memes-Again")
     }
     
     /// The row and the card in dark and with the largest text, for pictures.
