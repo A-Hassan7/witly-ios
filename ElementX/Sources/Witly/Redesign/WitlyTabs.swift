@@ -30,6 +30,7 @@ final class WitlyTabs {
     private var visitedFrom: HomeTab?
     /// How long the first page of You shows before another page opens in place of one that was open. A sheet over that one closes meanwhile.
     private let pause: Duration
+    private let lateTaps: WitlyLateTaps
     /// Whether anything is open over the bar, also a sheet that a page shows by itself.
     var isPageCovered: () -> Bool = { false }
     
@@ -46,10 +47,11 @@ final class WitlyTabs {
     private(set) var foundChat: WitlyFoundChatFlowCoordinator?
     
     init(userSession: UserSessionProtocol, assistant: WitlyAssistant, navigationTabCoordinator: NavigationTabCoordinator<HomeTab>,
-         hasSearch: Bool = WitlyRedesign.barHasSearch, pause: Duration = .milliseconds(600)) {
+         hasSearch: Bool = WitlyRedesign.barHasSearch, pause: Duration = .milliseconds(600), lateTaps: WitlyLateTaps = .shared) {
         self.navigationTabCoordinator = navigationTabCoordinator
         self.assistant = assistant
         self.pause = pause
+        self.lateTaps = lateTaps
         ask = WitlyAskTabCoordinator(assistant: assistant, mediaProvider: userSession.mediaProvider)
         picture = WitlyTabPicture(profile: userSession.clientProxy.userProfilePublisher, mediaProvider: userSession.mediaProvider)
         searchStack = hasSearch ? NavigationStackCoordinator() : nil
@@ -146,18 +148,22 @@ final class WitlyTabs {
     }
     
     /// For the button of an alert over the tabs that opens a page. Its action runs while the alert may still be closing, and a page that opens
-    /// in that moment can stay empty as well. Nothing opens if the user went to another tab meanwhile.
+    /// in that moment can stay empty as well. Nothing opens if the user went to another tab meanwhile. The page below can be seen by then, and takes
+    /// no tap: a page of one of its rows would open first, and end up under the other.
     func afterAlert(_ open: @escaping () -> Void) {
         let tab = navigationTabCoordinator.selectedTab
-        Task { [weak self] in
+        lateTaps.stop(for: WitlyRestTime.page)
+        Task { [weak self, lateTaps] in
             // Not for ever, as something else may be open there.
             for _ in 0..<40 {
                 try? await Task.sleep(for: .milliseconds(50))
                 guard self?.isPageCovered() == true else { break }
             }
+            lateTaps.stop(for: WitlyRestTime.page)
             // SwiftUI may notice a little later than UIKit.
             try? await Task.sleep(for: .milliseconds(200))
             guard let self, navigationTabCoordinator.selectedTab == tab else { return }
+            lateTaps.stop(for: WitlyRestTime.page)
             open()
         }
     }
@@ -346,11 +352,14 @@ final class WitlyTabs {
     
     /// After You was started over.
     private func openPage(waits: Bool, _ open: @escaping () -> Void) {
+        lateTaps.stop(for: WitlyRestTime.page)
         guard waits else { return open() }
+        lateTaps.stop(for: pause)
         Task { [weak self, pause] in
             try? await Task.sleep(for: pause)
             // The user, or another request, may have opened something else.
             guard let self, isYouInFront, !Self.hasPushedPages(youStack) else { return }
+            lateTaps.stop(for: WitlyRestTime.page)
             open()
         }
     }

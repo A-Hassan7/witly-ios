@@ -83,6 +83,40 @@ struct WitlyBarTests {
         #expect(tab.details.barVisibility(in: .compact) == .automatic)
     }
     
+    /// "Show my code" in the question before a log-out: a second tap hit "Your devices" below it.
+    @Test("From the answer to an alert until its page is open the page below takes no tap")
+    func nothingBelowIsTappedWhileAPageOpens() async throws {
+        let lateTaps = WitlyLateTaps { [] }
+        let witlyTabs = WitlyTabs(userSession: UserSessionMock(.init(clientProxy: ClientProxyMock(.init()))), assistant: .preview(),
+                                  navigationTabCoordinator: App().tabs, lateTaps: lateTaps)
+        var (isAlertThere, isOpen) = (true, false)
+        witlyTabs.isPageCovered = { isAlertThere }
+        #expect(!lateTaps.stopsTap(at: .zero))
+        
+        witlyTabs.afterAlert { isOpen = true }
+        #expect(lateTaps.stopsTap(at: .zero))
+        try await Task.sleep(for: .milliseconds(200))
+        isAlertThere = false
+        try await waitUntil { isOpen }
+        #expect(lateTaps.stopsTap(at: .zero), "The page is on its way in")
+        #expect(!lateTaps.stopsTap(at: .zero, begunAt: .now + WitlyRestTime.page))
+    }
+    
+    @Test("A page of You that is opened from another tab stops taps too", arguments: [true, false])
+    func nothingInYouIsTappedWhileItsPageOpens(isVisit: Bool) {
+        let lateTaps = WitlyLateTaps { [] }
+        let witlyTabs = WitlyTabs(userSession: UserSessionMock(.init(clientProxy: ClientProxyMock(.init()))), assistant: .preview(),
+                                  navigationTabCoordinator: App().tabs, lateTaps: lateTaps)
+        var isOpen = false
+        if isVisit {
+            witlyTabs.visitYou { isOpen = true }
+        } else {
+            witlyTabs.showYou { isOpen = true }
+        }
+        #expect(isOpen)
+        #expect(lateTaps.stopsTap(at: .zero))
+    }
+    
     @Test
     func youShowsTheUsersPicture() async throws {
         let profile = CurrentValueSubject<UserProfile, Never>(.init(userID: "@me:example.com", displayName: "Me"))

@@ -33,7 +33,10 @@ extension SecureBackupControllerMock {
         // WITLY SEAM (own-devices, log-out question)
         waitForKeyBackupUploadUploadStateSubjectReturnValue = configuration.witlyIsBackedUp ? .success(()) : .failure(.failedUploadingForBackup)
         witlyHasCodeOnPhoneReturnValue = configuration.witlyHasCodeOnPhone
-        witlyIsBackupOnServerClosure = {
+        witlyIsBackupOnServerClosure = { [weak self] in
+            if let isOnServer = configuration.witlyIsBackupOnServer {
+                self?.witlyHasBackupOnServer = isOnServer // WITLY SEAM (lost-backup)
+            }
             if configuration.witlyIsBackupOnServer == false {
                 keyBackupStateSubject.send(.unknown) // As `SecureBackupController` does.
             }

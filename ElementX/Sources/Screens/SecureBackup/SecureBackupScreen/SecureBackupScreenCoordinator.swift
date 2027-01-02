@@ -42,9 +42,13 @@ final class SecureBackupScreenCoordinator: CoordinatorProtocol {
         witlyShowsCode = parameters.witlyShowsCode // WITLY SEAM (new-code)
         viewModel = SecureBackupScreenViewModel(secureBackupController: parameters.clientProxy.secureBackupController,
                                                 userIndicatorController: parameters.userIndicatorController,
-                                                chatBackupDetailsURL: parameters.userSettings.app.chatBackupDetailsURL) { [clientProxy] in
-            WitlyRecoverySaveCheck(clientProxy: clientProxy).isCodeCertain // WITLY SEAM (new-code)
-        }
+                                                chatBackupDetailsURL: parameters.userSettings.app.chatBackupDetailsURL,
+                                                witlyIsCodeCertain: { [clientProxy] in
+                                                    WitlyRecoverySaveCheck(clientProxy: clientProxy).isCodeCertain // WITLY SEAM (new-code)
+                                                },
+                                                witlyIsOnlyDevice: { [clientProxy] in
+                                                    await WitlyOwnDevices.isSurelyOnlyDevice(clientProxy) // WITLY SEAM (lost-backup)
+                                                })
     }
     
     func start() {

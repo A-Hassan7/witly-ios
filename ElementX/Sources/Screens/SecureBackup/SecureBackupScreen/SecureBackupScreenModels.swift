@@ -21,6 +21,15 @@ struct SecureBackupScreenViewState: BindableState {
     var witlyLostBackup: WitlyLostBackup? // WITLY SEAM (lost-backup)
     var witlyUnclearCode: WitlyUnclearCode? // WITLY SEAM (new-code): nobody knows which one counts, so none is shown.
     
+    /// WITLY SEAM (lost-backup): the page has just opened, and the server hasn't said yet whether it has a backup.
+    var witlyIsAskingServer = false
+    /// WITLY SEAM (lost-backup): it hasn't said whether it has one, or nobody knows yet why not.
+    var witlyHasNoAnswer = false
+    /// WITLY SEAM (lost-backup): whether no other device is signed in, for where to look for the code. Nil until that was asked.
+    var witlyIsOnlyDevice: Bool?
+    /// WITLY SEAM (lost-backup): after "Try again".
+    var witlyIsTryingAgain = false
+    
     /// WITLY SEAM (new-code): with an incomplete recovery only a code that somebody has helps, so that goes first, unless the backup is lost.
     /// The recovery is unknown after a start without a connection.
     var witlyIsStillChecking: Bool {
@@ -30,12 +39,33 @@ struct SecureBackupScreenViewState: BindableState {
     
     /// WITLY SEAM (lost-backup): no backup runs, and nobody can say that it is lost. The code from before may start it again all the same.
     var witlyOffersBothCodes: Bool {
+        witlyHasUnclearBackup && !witlyCanNotCheckBackup
+    }
+    
+    /// WITLY SEAM (lost-backup): the server was asked and didn't answer, so the page only says that.
+    var witlyCanNotCheckBackup: Bool {
+        witlyHasUnclearBackup && witlyHasNoAnswer && !witlyIsAskingServer
+    }
+    
+    private var witlyHasUnclearBackup: Bool {
         recoveryState == .enabled && keyBackupState == .unknown && witlyLostBackup == nil && !witlyIsStillChecking
     }
     
-    /// WITLY SEAM (lost-backup): nobody switches off a backup that is lost. It comes back with a code.
+    /// WITLY SEAM (lost-backup): where to look for the code. Another phone has it, or can get a new one.
+    var witlyFindCodeNote: String? {
+        guard witlyLostBackup == .unused, !witlyIsStillChecking, let witlyIsOnlyDevice else { return nil }
+        return witlyIsOnlyDevice ? UntranslatedL10n.screenWitlySecurityUnusedBackupFindCodeAlone : UntranslatedL10n.screenWitlySecurityUnusedBackupFindCode
+    }
+    
+    /// WITLY SEAM (lost-backup): until the server has answered the page says that it is looking, and not that the backup is off.
+    var witlyIsLookingForBackup: Bool {
+        witlyOffersBothCodes && witlyIsAskingServer
+    }
+    
+    /// WITLY SEAM (lost-backup): nobody switches off a backup that is lost, or that this phone doesn't use. It comes back with a code.
     var witlyShowsBackupSwitch: Bool {
         recoveryState != .incomplete && witlyLostBackup == nil && !(witlyIsStillChecking && recoveryState == .unknown)
+            && !witlyIsLookingForBackup && !witlyCanNotCheckBackup
     }
     
     var bindings: SecureBackupScreenViewStateBindings
@@ -53,5 +83,5 @@ struct SecureBackupScreenViewStateBindings {
 enum SecureBackupScreenViewAction {
     case recoveryKey
     case keyStorageToggled(Bool)
-    case witlyEnterCode // WITLY SEAM (lost-backup)
+    case witlyEnterCode, witlyCheckBackup // WITLY SEAM (lost-backup)
 }

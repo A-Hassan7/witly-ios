@@ -84,7 +84,12 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
                     }
                     return
                 case .backupLost: // WITLY SEAM (lost-backup)
-                    state.securityBannerMode = .show(witlyRecoverySaveCheck.startsBackupWithCode ? .witlyStartBackup : .witlyBackupLost)
+                    state.securityBannerMode = switch witlyRecoverySaveCheck.lostBackup {
+                    case .hasCode: .show(.witlyStartBackup)
+                    case .noCode: .show(.witlyBackupLostWithoutCode)
+                    case .unsure, nil: .show(.witlyBackupLost)
+                    case .unused: .show(.recoveryOutOfSync) // Nothing is lost, only the code is missing. `lostBackup` never says it here.
+                    }
                     return
                 case .notConfirmed:
                     // An interrupted Witly attempt must not offer paths that could reset or

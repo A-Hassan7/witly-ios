@@ -21,13 +21,13 @@ struct SecureBackupScreen: View {
             let isStillChecking = context.viewState.witlyIsStillChecking // WITLY SEAM (new-code)
             if isStillChecking, let unclearCode = context.viewState.witlyUnclearCode {
                 WitlyRecoveryNote(title: UntranslatedL10n.screenWitlyNewCodeUnclearTitle, message: unclearCode.stillCheckingMessage)
-                if [.enabled, .disabled].contains(context.viewState.recoveryState) {
+                if [.enabled, .disabled].contains(context.viewState.recoveryState), context.viewState.witlyLostBackup != .unused {
                     recoveryKeySection
                 }
             }
-            if let lostBackup = context.viewState.witlyLostBackup, !isStillChecking || context.viewState.recoveryState == .incomplete {
+            if let lostBackup = context.viewState.witlyLostBackup, !isStillChecking || context.viewState.recoveryState == .incomplete || lostBackup == .unused {
                 if !isStillChecking {
-                    WitlyRecoveryNote(title: lostBackup.title, message: lostBackup.message)
+                    WitlyRecoveryNote(title: lostBackup.title, message: lostBackup.message, note: context.viewState.witlyFindCodeNote)
                 }
                 WitlyLostBackupButtons(lostBackup: lostBackup) { context.send(viewAction: $0.viewAction) }
             } else if context.viewState.recoveryState == .incomplete {
@@ -43,6 +43,19 @@ struct SecureBackupScreen: View {
                 } else if context.viewState.witlyOffersBothCodes { // WITLY SEAM (lost-backup)
                     WitlyLostBackupButtons(lostBackup: .unsure) { context.send(viewAction: $0.viewAction) }
                 }
+            } else if context.viewState.witlyCanNotCheckBackup { // WITLY SEAM (lost-backup)
+                WitlyRecoveryNote(title: UntranslatedL10n.screenWitlySecurityBackupUncheckedTitle, message: UntranslatedL10n.screenWitlySecurityBackupUncheckedMessage)
+                Section {
+                    ListRow(label: .action(title: L10n.actionTryAgain, icon: \.restart), details: .isWaiting(context.viewState.witlyIsTryingAgain),
+                            kind: .button { context.send(viewAction: .witlyCheckBackup) })
+                        .disabled(context.viewState.witlyIsTryingAgain)
+                        .accessibilityIdentifier("witlyCheckBackup")
+                }
+            } else if context.viewState.witlyIsLookingForBackup { // WITLY SEAM (lost-backup)
+                Section {
+                    ListRow(label: .plain(title: L10n.commonLoading), details: .isWaiting(true), kind: .label)
+                }
+                WitlyLostBackupButtons(lostBackup: .unsure) { context.send(viewAction: $0.viewAction) }
             }
         }
         .compoundList()

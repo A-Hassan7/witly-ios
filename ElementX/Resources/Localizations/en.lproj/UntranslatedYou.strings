@@ -426,6 +426,13 @@
 "screen_witly_security_lost_backup_message" = "Enter the recovery code you saved to start your backup again. If you can’t find it, get a new one. The old one then stops working.";
 /* The same for somebody who never had a code, or if the app can't tell. */
 "screen_witly_security_lost_backup_no_code_message" = "Get a recovery code to start your backup again.";
+/* When the server has a backup that this phone doesn't use yet, as its code is missing here. */
+"screen_witly_security_unused_backup_title" = "Enter your recovery code";
+"screen_witly_security_unused_backup_message" = "It opens your old messages on this phone and turns on the backup here.";
+/* Smaller, under that text. */
+"screen_witly_security_unused_backup_find_code" = "Can’t find it? On your other phone, go to You → Privacy and lock → Recovery code. You can see it there or get a new one.";
+/* The same if no other device is signed in. */
+"screen_witly_security_unused_backup_find_code_alone" = "Can’t find it? It may be in your password manager, your photos, your notes or on paper.";
 /* Before a new code, on the redesign's page and before a log-out. Its button is "Get a new code". */
 "screen_witly_new_code_question_title" = "Get a new code?";
 /* The same on today's page, where the button is "Change recovery code". */
@@ -460,6 +467,9 @@
 "screen_witly_security_hide_code_foot" = "Hides after 30 seconds.";
 "screen_witly_security_backup" = "Encrypted backup";
 "screen_witly_security_backup_toggle" = "Back up my chats";
+/* On the page Recovery code, when no backup runs on this phone and the server doesn't answer. Its button is "Try again". */
+"screen_witly_security_backup_unchecked_title" = "We can’t check your backup right now";
+"screen_witly_security_backup_unchecked_message" = "Witly can’t connect at the moment. We’ll check again as soon as it can.";
 "screen_witly_security_backup_foot" = "With a backup and your recovery code, you can open your old messages on a new phone.";
 "screen_witly_settings_unblock_note" = "Only in Witly";
 /* Localazy: change %x$@ -> %x$s */

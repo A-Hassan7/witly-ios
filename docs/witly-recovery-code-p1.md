@@ -269,7 +269,7 @@ Each is the ID of the key that was the default one at the time (`m.secret_storag
 
 ## The server has lost the backup
 
-The code from before starts it again: the page Recovery code asks for it first, and the SDK makes a new backup that it opens, with every key of this phone. A backup that the server has is never deleted or replaced by a typed code. A right code that doesn't open the backup there says so. A new code starts the backup again too, but ends the old one, so the app asks before. See `Sources/Witly/AGENTS.md` §12.
+The code from before starts it again: the page Recovery code asks for it first, and the SDK makes a new backup that it opens, with every key of this phone. A backup that the server has is never deleted or replaced by a typed code. A right code that doesn't open the backup there says so. A new code starts the backup again too, but ends the old one, so the app asks before. The same words are on the page of a phone that doesn't use the backup the server has, as after another phone has started it again. Without a code Chats and You speak of the lost backup as the page does. See `Sources/Witly/AGENTS.md` §12.
 
 ## Checks before shipping
 
