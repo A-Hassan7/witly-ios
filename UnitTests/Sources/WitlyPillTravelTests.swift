@@ -143,6 +143,46 @@ final class WitlyPillTravelTests {
         #expect(WitlyPillTravel.start(of: size, scale: 1, to: end, above: 90) == end)
     }
     
+    @Test("With a row of buttons above the message field it starts above that row")
+    func aboveTheRow() async throws {
+        let place = addPlace(roomID: sam, y: 100)
+        addField(y: 560)
+        let row = UIView(frame: .init(x: 12, y: 504, width: 296, height: 48))
+        page.view.addSubview(row)
+        travel.add(row: row)
+        #expect(travel.expect(from: pillSheet, roomID: sam, held: nil) === place)
+        let going = go(to: place)
+        sheet.dismiss(animated: false)
+        try await waitUntil { copy != nil }
+        let pill = try #require(copy?.subviews.first)
+        #expect(abs(pill.center.y + 44 * 1.15 / 2 - 492) < 0.5)
+        place.view?.removeFromSuperview()
+        await going.value
+    }
+    
+    @Test("In a sheet with a pill of its own, such as Ask Witly over a chat, it goes there, from above the field there")
+    func inASheetWithAPlace() async throws {
+        let chat = addPlace(roomID: sam, y: 100)
+        addField(y: 580)
+        let ask = addPlace(roomID: sam, y: 60, in: sheet)
+        addField(y: 540, in: sheet)
+        let next = UIViewController()
+        next.modalPresentationStyle = .overFullScreen
+        sheet.present(next, animated: false)
+        next.view.addSubview(button)
+        try await waitForTheSheet()
+        #expect(travel.expect(from: pillSheet, roomID: sam, held: nil) === ask)
+        #expect(!chat.isAwaited)
+        
+        let going = go(to: ask)
+        next.dismiss(animated: false)
+        try await waitUntil { copy != nil }
+        let pill = try #require(copy?.subviews.first)
+        #expect(abs(pill.center.y + 44 * 1.15 / 2 - 528) < 0.5)
+        await going.value
+        #expect(!ask.isAwaited)
+    }
+    
     @Test("Beside the chat an iPad has Chats, and the page of a chat goes first")
     func theChatItIsFor() {
         let chats = addPlace(roomID: nil, y: 60)
@@ -199,9 +239,9 @@ final class WitlyPillTravelTests {
         }
     }
     
-    private func addField(y: CGFloat) {
+    private func addField(y: CGFloat, in controller: UIViewController? = nil) {
         let field = UIView(frame: .init(x: 16, y: y, width: 288, height: 44))
-        page.view.addSubview(field)
+        (controller ?? page).view.addSubview(field)
         views.append(field)
         travel.add(field: field)
     }
@@ -218,10 +258,10 @@ final class WitlyPillTravelTests {
         #expect(condition())
     }
     
-    private func addPlace(roomID: String?, y: CGFloat) -> WitlyPillPlace {
+    private func addPlace(roomID: String?, y: CGFloat, in controller: UIViewController? = nil) -> WitlyPillPlace {
         // As high as a container without a pill.
         let view = UIView(frame: .init(x: 0, y: y, width: 320, height: 0))
-        page.view.addSubview(view)
+        (controller ?? page).view.addSubview(view)
         views.append(view)
         let place = WitlyPillPlace()
         place.view = view

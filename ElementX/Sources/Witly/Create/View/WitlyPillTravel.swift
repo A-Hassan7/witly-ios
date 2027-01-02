@@ -18,6 +18,7 @@ final class WitlyPillTravel {
     
     private let places = NSHashTable<WitlyPillPlace>.weakObjects()
     private let fields = NSHashTable<UIView>.weakObjects()
+    private let rows = NSHashTable<UIView>.weakObjects()
     
     /// How many times slower than in the app, for a film or a test.
     static var slowness: Double {
@@ -38,6 +39,11 @@ final class WitlyPillTravel {
         fields.add(field)
     }
     
+    /// A row of buttons right above a message field. The pill starts above it then, and not on its buttons.
+    func add(row: UIView) {
+        rows.add(row)
+    }
+    
     /// Make was tapped. If a pill comes of it, it isn't drawn before `go` or `giveUp`.
     /// - Parameters:
     ///   - roomID: what it is made for. On an iPad the pill of Chats is on the screen beside that of the chat.
@@ -45,8 +51,10 @@ final class WitlyPillTravel {
     /// - Returns: where the pill will stand. Nil if that isn't seen once the sheet has closed.
     func expect(from sheet: WitlyPillSheet, roomID: String?, held: WitlyMakingStatus.Content?) -> WitlyPillPlace? {
         sheet.controller = WitlyPillSheet.controller(of: sheet.view)
-        guard let window = sheet.view?.window, let controller = sheet.controller, Self.isRightAboveThePage(controller) else { return nil }
-        let usable = places.allObjects.filter { $0.canShow && !$0.isAwaited && $0.view?.window === window }
+        guard let window = sheet.view?.window, let page = sheet.controller?.presentingViewController else { return nil }
+        // What shows once the sheet has closed: the app, or a sheet such as Ask Witly over a chat. "Your creations" has no place.
+        let shown: UIView = Self.root(of: page).view
+        let usable = places.allObjects.filter { $0.canShow && !$0.isAwaited && $0.view?.window === window && $0.view?.isDescendant(of: shown) == true }
         guard let place = usable.first(where: { $0.roomID != nil && $0.roomID == roomID }) ?? usable.first else { return nil }
         place.held = held
         place.hasRoom = false
@@ -109,10 +117,13 @@ final class WitlyPillTravel {
     
     // MARK: - Private
     
-    /// Whether the page shows once this sheet has closed, and not another sheet, such as "Your creations".
-    private static func isRightAboveThePage(_ sheet: UIViewController) -> Bool {
-        guard let page = sheet.presentingViewController else { return false }
-        return page.presentingViewController == nil
+    /// The outermost one of a sheet, or of what is below all sheets.
+    private static func root(of controller: UIViewController) -> UIViewController {
+        var root = controller
+        while let parent = root.parent {
+            root = parent
+        }
+        return root
     }
     
     /// A sheet is in the window until its last frame, also after a swipe or a slow closing.
@@ -129,7 +140,7 @@ final class WitlyPillTravel {
     /// Without a message field the pill would start behind the keyboard.
     private func putAwayKeyboardInTheWay(of place: WitlyPillPlace) {
         guard let target = place.view, let window = target.window,
-              fieldTop(on: target.convert(target.bounds, to: nil), in: window) == nil else { return }
+              fieldTop(on: target.convert(target.bounds, to: nil), around: target, in: window) == nil else { return }
         window.endEditing(true)
     }
     
@@ -233,21 +244,26 @@ final class WitlyPillTravel {
         withExtendedLifetime(host) { }
     }
     
-    /// The top of the message field. Without one that of what is at the foot of the page.
+    /// The top of the message field, or of the row of buttons above it. Without a field that of what is at the foot of the page.
     private func lowerEdge(of page: CGRect, around target: UIView, in window: UIWindow) -> CGFloat {
-        if let top = fieldTop(on: page, in: window) {
+        if let top = fieldTop(on: page, around: target, in: window) {
             return top
         }
         guard let view = WitlyPillSheet.controller(of: target)?.view else { return window.bounds.maxY - window.safeAreaInsets.bottom }
         return view.convert(view.safeAreaLayoutGuide.layoutFrame, to: nil).maxY
     }
     
-    /// A message field stands above the keyboard.
-    private func fieldTop(on page: CGRect, in window: UIWindow) -> CGFloat? {
-        fields.allObjects.filter { $0.window === window }.map { $0.convert($0.bounds, to: nil) }
-            .filter { $0.minX < page.midX && $0.maxX > page.midX && $0.height > 0 && $0.minY < window.bounds.maxY }
-            .map(\.minY)
-            .max()
+    /// A message field stands above the keyboard, and its row above that.
+    private func fieldTop(on page: CGRect, around target: UIView, in window: UIWindow) -> CGFloat? {
+        // A chat under the sheet that the pill stands in has a field too.
+        guard let shown = WitlyPillSheet.controller(of: target).map(Self.root)?.view else { return nil }
+        func tops(of views: NSHashTable<UIView>) -> [CGFloat] {
+            views.allObjects.filter { $0.window === window && $0.isDescendant(of: shown) }.map { $0.convert($0.bounds, to: nil) }
+                .filter { $0.minX < page.midX && $0.maxX > page.midX && $0.height > 0 && $0.minY < window.bounds.maxY }
+                .map(\.minY)
+        }
+        guard let field = tops(of: fields).max() else { return nil }
+        return min(field, tops(of: rows).max() ?? field)
     }
     
     private func animate(_ duration: TimeInterval, _ curve: UIView.AnimationOptions, _ changes: @escaping () -> Void) {
