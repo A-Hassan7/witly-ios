@@ -183,6 +183,35 @@ final class WitlyMakeUITests: XCTestCase {
         XCTAssertFalse(app.descendants(matching: .any)["witly-make-news"].firstMatch.exists, "Nothing was ordered.")
     }
     
+    /// A finger that stays at one height reaches every kind. The sheet of a picture was lower, so the next tap landed above it and closed it.
+    func testTheKindsStayInTheirPlace() {
+        for screen in ["make", "make-empty", "make-picture"] {
+            let app = open(screen, textSize: usual)
+            let kinds = kinds(in: app)
+            let (meme, picture, video) = (kinds.buttons["Meme"].firstMatch, kinds.buttons["Picture"].firstMatch, kinds.buttons["Video"].firstMatch)
+            XCTAssertTrue(meme.waitForExistence(timeout: 10), screen)
+            waitForRest()
+            // Until the sheet has come up and checked its height.
+            Thread.sleep(forTimeInterval: 1)
+            let (place, make) = (kinds.frame, app.buttons["witly-make-order"].firstMatch.frame)
+            let spot = app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: meme.frame.midX, dy: meme.frame.midY))
+            for kind in [picture, video, meme, video, picture] {
+                kind.tap()
+                assertBecomesTrue { kind.isSelected }
+                Thread.sleep(forTimeInterval: 0.6)
+                XCTAssertEqual(kinds.frame.minY, place.minY, accuracy: 1, "\(screen): \(kind.label)")
+                XCTAssertEqual(kinds.frame.height, place.height, accuracy: 1, "\(screen): \(kind.label)")
+                XCTAssertEqual(app.buttons["witly-make-order"].firstMatch.frame.minY, make.minY, accuracy: 1, "\(screen): \(kind.label)")
+            }
+            attach(app, "\(screen)-Kinds-Stay")
+            
+            // Where Meme was before any change.
+            spot.tap()
+            assertBecomesTrue { meme.exists && meme.isSelected }
+            XCTAssertTrue(app.buttons["witly-make-close"].exists, "\(screen): the sheet is still open")
+        }
+    }
+    
     /// With the largest text they stand below each other under the ×, each of them whole.
     func testTheKindsStandBelowEachOtherWithTheLargestText() {
         let app = open("make")
