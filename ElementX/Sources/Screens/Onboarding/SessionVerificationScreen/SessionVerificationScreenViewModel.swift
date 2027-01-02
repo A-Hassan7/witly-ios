@@ -13,9 +13,21 @@ typealias SessionVerificationViewModelType = StateStoreViewModel<SessionVerifica
 
 class SessionVerificationScreenViewModel: SessionVerificationViewModelType, SessionVerificationScreenViewModelProtocol {
     private let sessionVerificationControllerProxy: SessionVerificationControllerProxyProtocol
-    private let flow: SessionVerificationScreenFlow
+    /// WITLY SEAM (emoji check): changes with the next request.
+    private var flow: SessionVerificationScreenFlow {
+        didSet { state.flow = flow }
+    }
     
     private var stateMachine: SessionVerificationScreenStateMachine
+    
+    /// WITLY SEAM (emoji check): whether the SDK took the request that this page shows. Until then it may still hold another one.
+    private var witlyAcknowledgement: Task<Bool, Never>?
+    /// WITLY SEAM (emoji check): counts the checks on this page, as the SDK's answer about an earlier one may still arrive during the next.
+    private var witlyCheck = 0
+    /// WITLY SEAM (emoji check): whether this page's own request was sent. The SDK can only cancel it after that.
+    private var witlyRequest: Task<Bool, Never>?
+    /// WITLY SEAM (emoji check): what the page shows after the next tap, as a warning about the emojis stays until then.
+    private var witlyNextFlow: SessionVerificationScreenFlow?
     
     private var actionsSubject: PassthroughSubject<SessionVerificationScreenViewModelAction, Never> = .init()
     
@@ -46,8 +58,9 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
                 guard let self else { return }
                 
                 switch callback {
-                case .receivedVerificationRequest:
-                    break // Incoming verification requests are handled on the higher levels
+                case .receivedVerificationRequest(let details):
+                    // Incoming verification requests are handled on the higher levels
+                    self.witlyTakeNextRequest(details) // WITLY SEAM (emoji check): except while this page is in their way.
                 case .acceptedVerificationRequest:
                     self.stateMachine.processEvent(.didAcceptVerificationRequest)
                 case .startedSasVerification:
@@ -62,6 +75,7 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
                 case .finished:
                     self.stateMachine.processEvent(.didAcceptChallenge)
                 case .cancelled:
+                    self.witlyNextFlow = nil // WITLY SEAM (emoji check): the SDK holds that request by now, so it is the one that ended.
                     self.stateMachine.processEvent(.didCancel)
                 case .failed:
                     self.stateMachine.processEvent(.didFail)
@@ -76,8 +90,11 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
         
         switch flow {
         case .deviceResponder(let details), .userResponder(let details):
-            Task {
-                await self.sessionVerificationControllerProxy.acknowledgeVerificationRequest(details: details)
+            witlyAcknowledge(details) // WITLY SEAM (emoji check)
+        case .userInitiator(let userID): // WITLY SEAM (emoji check): for the title while the page waits.
+            Task { [weak self] in
+                guard case .success(let profile) = await userSession.clientProxy.profile(for: userID) else { return }
+                self?.state.witlyPersonName = profile.displayName
             }
         default:
             break
@@ -94,6 +111,8 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
             stateMachine.processEvent(.requestVerification)
         case .restart:
             stateMachine.processEvent(.restart)
+        case .witlyTryAgain: // WITLY SEAM (emoji check)
+            witlyTryAgain()
         case .accept:
             stateMachine.processEvent(.acceptChallenge)
         case .decline:
@@ -107,6 +126,9 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
     }
     
     func stop() {
+        // WITLY SEAM (emoji check): what the SDK says from now on is for another page. The answer to the cancel below comes directly.
+        cancellables.removeAll()
+        
         switch stateMachine.state {
         case .initial, .verified, .cancelled: // non-cancellable states
             return
@@ -127,24 +149,36 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
             case (.initial, .acceptVerificationRequest, .acceptingVerificationRequest):
                 acceptVerificationRequest()
             case (.initial, .requestVerification, .requestingVerification):
-                Task {
+                state.witlyAsksItself = true // WITLY SEAM (emoji check)
+                witlyRequest = Task { [check = witlyCheck] in // WITLY SEAM (emoji check): the result too.
                     switch await self.requestVerification() {
                     case .success:
                         // Need to wait for the callback from the remote
-                        break
+                        return true
                     case .failure:
-                        self.stateMachine.processEvent(.didFail)
+                        self.witlyProcess(.didFail, of: check) // WITLY SEAM (emoji check)
+                        return false
                     }
                 }
             case (.acceptingVerificationRequest, .didAcceptVerificationRequest, .verificationRequestAccepted),
                  (.requestingVerification, .didAcceptVerificationRequest, .verificationRequestAccepted):
                 // Either side may start the SAS verification, the SDK resolves the conflict if both do.
                 startSasVerification()
+            case (_, .restart, _): // WITLY SEAM (emoji check)
+                witlyCheck += 1
+                witlyRequest = nil
+                state.witlyAsksItself = false
+                state.witlyEmojisDiffer = false
+            case (_, .didStartSasVerification, _): // WITLY SEAM (emoji check): new emojis come, also if a page over this one asked for them.
+                state.witlyEmojisDiffer = false
             case (.showingChallenge, .acceptChallenge, .acceptingChallenge):
+                state.witlyEmojisDiffer = false // WITLY SEAM (emoji check)
                 acceptChallenge()
             case (.showingChallenge, .declineChallenge, .decliningChallenge):
+                state.witlyEmojisDiffer = true // WITLY SEAM (emoji check)
                 declineChallenge()
-            case (_, .cancel, .cancelling):
+            case (_, .cancel, .cancelling),
+                 (_, .didFail, .cancelling): // WITLY SEAM (emoji check): so that the other device doesn't wait either.
                 cancelVerification()
             case (_, _, .verified):
                 actionsSubject.send(.finished)
@@ -166,17 +200,22 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
     }
     
     private func acceptVerificationRequest() {
-        Task {
+        Task { [check = witlyCheck] in // WITLY SEAM (emoji check)
             guard flow.isResponder else {
                 fatalError("Incorrect API usage.")
             }
+            
+            // WITLY SEAM (emoji check): the SDK accepts the request it holds, whichever this page shows.
+            guard await witlyAcknowledgement?.value == true else { return }
+            // The page may have been closed meanwhile.
+            guard check == witlyCheck, stateMachine.state == .acceptingVerificationRequest else { return }
             
             switch await sessionVerificationControllerProxy.acceptVerificationRequest() {
             case .success:
                 // Need to wait for the callback from the remote
                 break
             case .failure:
-                stateMachine.processEvent(.didFail)
+                witlyProcess(.didFail, of: check)
             }
         }
     }
@@ -187,54 +226,146 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
             return await sessionVerificationControllerProxy.requestDeviceVerification()
         case .userInitiator(let userID):
             return await sessionVerificationControllerProxy.requestUserVerification(userID)
-        default:
-            fatalError("Incorrect API usage.")
+        // WITLY SEAM (emoji check): the two below, for "Try again" on the device that was asked. The other one can't be told to ask again.
+        case .deviceResponder:
+            return await sessionVerificationControllerProxy.requestDeviceVerification()
+        case .userResponder(let details):
+            return await sessionVerificationControllerProxy.requestUserVerification(details.senderProfile.id)
         }
     }
     
     private func cancelVerification() {
-        Task {
-            switch await sessionVerificationControllerProxy.cancelVerification() {
+        Task { [check = witlyCheck, request = witlyRequest] in // WITLY SEAM (emoji check)
+            // Until a request was sent, the SDK would cancel the one before it. One that couldn't be sent isn't held by the SDK.
+            guard await request?.value != false else { return }
+            
+            let result = await sessionVerificationControllerProxy.cancelVerification()
+            // The SDK may have said so before, and this page may be under another one that has begun a new check since.
+            guard stateMachine.state == .cancelling else { return }
+            
+            switch result {
             case .success:
-                stateMachine.processEvent(.didCancel)
+                witlyProcess(.didCancel, of: check)
             case .failure:
-                stateMachine.processEvent(.didFail)
+                witlyProcess(.didFail, of: check)
             }
         }
     }
     
     private func startSasVerification() {
-        Task {
+        Task { [check = witlyCheck] in // WITLY SEAM (emoji check)
             switch await sessionVerificationControllerProxy.startSasVerification() {
             case .success:
                 // Need to wait for the callback from the remote
                 break
             case .failure:
-                stateMachine.processEvent(.didFail)
+                witlyProcess(.didFail, of: check)
             }
         }
     }
     
     private func acceptChallenge() {
-        Task {
+        Task { [check = witlyCheck] in // WITLY SEAM (emoji check)
             switch await sessionVerificationControllerProxy.approveVerification() {
             case .success:
                 // Need to wait for the callback from the remote
                 break
             case .failure:
-                stateMachine.processEvent(.didFail)
+                witlyProcess(.didFail, of: check)
             }
         }
     }
     
     private func declineChallenge() {
-        Task {
-            switch await sessionVerificationControllerProxy.declineVerification() {
+        Task { [check = witlyCheck] in // WITLY SEAM (emoji check)
+            let result = await sessionVerificationControllerProxy.declineVerification()
+            guard case .decliningChallenge = stateMachine.state else { return } // As in `cancelVerification()`.
+            
+            switch result {
             case .success:
-                stateMachine.processEvent(.didCancel)
+                witlyProcess(.didCancel, of: check)
             case .failure:
-                stateMachine.processEvent(.didFail)
+                witlyProcess(.didFail, of: check)
             }
         }
+    }
+    
+    // MARK: - WITLY SEAM (emoji check)
+    
+    /// What the SDK answered, unless the page shows another check by now.
+    private func witlyProcess(_ event: SessionVerificationScreenStateMachine.Event, of check: Int) {
+        guard check == witlyCheck else {
+            MXLog.info("Ignoring `\(event)`, which is about an earlier verification.")
+            return
+        }
+        stateMachine.processEvent(event)
+    }
+    
+    /// Closes the page if the SDK doesn't take the request.
+    private func witlyAcknowledge(_ details: SessionVerificationRequestDetails) {
+        witlyAcknowledgement = Task {
+            switch await sessionVerificationControllerProxy.acknowledgeVerificationRequest(details: details) {
+            case .success:
+                return true
+            case .failure where witlyNextFlow != nil:
+                witlyNextFlow = nil // The page still shows the warning, and "Try again" sends a request.
+                return false
+            case .failure:
+                // Back to the start first, or closing the page would cancel the other request.
+                if stateMachine.state == .acceptingVerificationRequest {
+                    stateMachine.processEvent(.didFail)
+                }
+                actionsSubject.send(.finished)
+                return false
+            }
+        }
+    }
+    
+    /// Sends a request of its own, also on the device that was asked before. Nothing of the failed check is used again.
+    private func witlyTryAgain() {
+        guard stateMachine.state == .cancelled else { return }
+        
+        if witlyNextFlow != nil {
+            witlyShowNextRequest() // The other device was faster, and the SDK would cancel both requests.
+            return
+        }
+        
+        stateMachine.processEvent(.restart)
+        stateMachine.processEvent(.requestVerification)
+    }
+    
+    /// After a failed check both devices say so, and "Try again" on one sends a request to the other. There this page is in the way of a
+    /// new one, so it shows the request itself. Otherwise it would stay open unseen, and the SDK cancels two requests at once.
+    ///
+    /// The warning that the emojis didn't match stays until somebody taps, or another device could take it away before it was read.
+    private func witlyTakeNextRequest(_ details: SessionVerificationRequestDetails) {
+        guard stateMachine.state == .cancelled else { return }
+        
+        let sender = details.senderProfile.id
+        switch flow {
+        case .deviceInitiator:
+            return // Not in a sheet, so a new page opens over it.
+        case .deviceResponder where sender == state.ownProfile.id:
+            witlyNextFlow = .deviceResponder(requestDetails: details)
+        case .userInitiator(let userID) where sender == userID:
+            witlyNextFlow = .userResponder(requestDetails: details)
+        case .userResponder(let earlier) where sender == earlier.senderProfile.id:
+            witlyNextFlow = .userResponder(requestDetails: details)
+        default:
+            return
+        }
+        
+        witlyAcknowledge(details)
+        if !state.witlyEmojisDiffer {
+            witlyShowNextRequest()
+        }
+    }
+    
+    private func witlyShowNextRequest() {
+        guard let nextFlow = witlyNextFlow else { return }
+        
+        witlyNextFlow = nil
+        flow = nextFlow
+        stateMachine.processEvent(.restart)
     }
 }

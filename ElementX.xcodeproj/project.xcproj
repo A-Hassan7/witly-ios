@@ -164,7 +164,7 @@
       "kind": "remote",
       "repository": "https://github.com/A-Hassan7/matrix-rust-components-swift",
       "version": {
-        "version": "26.12.17-witly.7",
+        "version": "26.12.17-witly.8",
       },
     }, {
       "kind": "remote",
@@ -5562,6 +5562,7 @@
             { "path": "WitlyDevSwitchesUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyDubUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyEarlierMessagesUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
+            { "path": "WitlyEmojiCheckUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyFieldNamesUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyFieldUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyFingers.swift", "target-membership": [ "UITests/compile-sources" ] },
