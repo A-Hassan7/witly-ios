@@ -271,13 +271,11 @@ final class WitlyStartFresh: WitlyStartingFresh {
         return await replace(credential: credential, challenge: challenge, isTakingBack: isTakingBack)
     }
     
-    /// Not if nobody can say what the account has. Whatever another device has changed since the pages opened is replaced later.
+    /// Asks the homeserver nothing before it, as another device can have ended this phone's login there. Whatever that one has changed is
+    /// replaced later, and not before the homeserver answers again.
     /// - Returns: Nil once the server has confirmed it, now or before with the same sign-in.
     private func signOutOthers(with credential: WitlyFreshCredential) async -> Reason? {
         guard credential.accessToken != signedOutWith else { return nil }
-        await recovery.encryption.waitForE2eeInitializationTasks()
-        guard opened != nil, await ownKeys.accountIdentity(for: session) != nil else { return .unclear }
-        
         onWaiting?(true)
         let reason = await actions.signOutOthers(credential)
         onWaiting?(false)

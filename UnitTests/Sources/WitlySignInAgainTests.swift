@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
+import Combine
 @testable import ElementX
 import Foundation
 import MatrixRustSDK
@@ -87,6 +88,10 @@ final class WitlyChatLoginTests {
     private var whileItAsks: () async -> Void = { }
     private var time = Date(timeIntervalSince1970: 1_800_000_000)
     private var timesAsked = 0
+    private var hasQuestion = false
+    /// Whether the pages were open each time that the server was asked about the question.
+    private var timesAskedAboutQuestion = [Bool]()
+    private var cancellables = Set<AnyCancellable>()
     
     deinit {
         UserDefaults().removePersistentDomain(forName: suite)
@@ -96,7 +101,82 @@ final class WitlyChatLoginTests {
     func signedOut() async {
         #expect(await makeChatLogin().end() == .signedOut)
         #expect(saved.isEmpty)
+        #expect(timesAskedAboutQuestion == [false])
     }
+    
+    // MARK: The question "Was this you?"
+    
+    @Test("While the server asks this phone, the chats stay. Once the others are signed out, they open with the new login")
+    func waitsForTheQuestion() async {
+        hasQuestion = true
+        onQuestion { [unowned self] in
+            Task { [unowned self] in
+                _ = try? await makeChatLogin().renew()
+                makeChatLogin().othersSignedOut()
+            }
+        }
+        #expect(await makeChatLogin().end() == .renewed)
+        #expect(saved == ["invented-new"])
+        #expect(defaults.object(forKey: WitlyChatLogin.waitingKey(userID)) == nil)
+    }
+    
+    @Test("If the account isn't taken back, the end is a sign-out after all")
+    func questionClosed() async {
+        hasQuestion = true
+        onQuestion { [userID] in WitlyChatLogin.questionClosed(userID: userID) }
+        #expect(await makeChatLogin().end() == .signedOut)
+        #expect(timesAsked == 0)
+    }
+    
+    @Test("While the account is taken back a newer login doesn't open the chats again before the others are signed out")
+    func endsWhileTakingBack() async throws {
+        hasQuestion = true
+        WitlyChatLogin.questionOpened(userID: userID)
+        _ = try await makeChatLogin().renew()
+        var isOver = false
+        onQuestion { [unowned self] in
+            Task { [unowned self] in
+                try? await Task.sleep(for: .milliseconds(20))
+                isOver = true
+                makeChatLogin().othersSignedOut()
+            }
+        }
+        #expect(await makeChatLogin().end() == .renewed)
+        #expect(isOver)
+        #expect(timesAskedAboutQuestion == [true])
+    }
+    
+    @Test("Without the server's word nothing waits, also while the pages are open")
+    func noAnswerAboutTheQuestion() async {
+        WitlyChatLogin.questionOpened(userID: userID)
+        #expect(await makeChatLogin().end() == .signedOut)
+        WitlyChatLogin.forget(userID: userID, defaults: defaults)
+    }
+    
+    @Test("The chats wait for an hour at most, and a restart of the app doesn't make it longer")
+    func questionRunsOut() async {
+        hasQuestion = true
+        onQuestion { [unowned self] in time += 40 * 60 }
+        let first = Task { await makeChatLogin().end() }
+        for _ in 0..<1000 where timesAskedAboutQuestion.isEmpty {
+            await Task.yield()
+        }
+        try? await Task.sleep(for: .milliseconds(20))
+        #expect(defaults.object(forKey: WitlyChatLogin.waitingKey(userID)) != nil)
+        // As after a restart.
+        #expect(await makeChatLogin().end() == .signedOut)
+        #expect(await first.value == .signedOut)
+        #expect(timesAskedAboutQuestion.count == 2)
+        
+        #expect(await makeChatLogin().end() == .signedOut)
+        #expect(timesAskedAboutQuestion.count == 2, "Nobody is asked any more")
+        WitlyChatLogin.forget(userID: userID, defaults: defaults)
+        hasQuestion = false
+        #expect(await makeChatLogin().end() == .signedOut)
+        #expect(timesAskedAboutQuestion.count == 3, "Only for the next sign-in")
+    }
+    
+    // MARK: A newer login
     
     @Test("The new login is kept, and the end of the old one is no sign-out. The next end is")
     func renewed() async throws {
@@ -230,7 +310,22 @@ final class WitlyChatLoginTests {
             guard canSave else { return false }
             saved.append($0.matrixAccessToken)
             return true
-        }), defaults: UserDefaults(suiteName: suite) ?? .standard) { [unowned self] in time }
+        }, hasQuestion: { [unowned self] in
+            timesAskedAboutQuestion.append($0)
+            return hasQuestion
+        }, checkDelay: .milliseconds(1)), defaults: defaults) { [unowned self] in time }
+    }
+    
+    private var defaults: UserDefaults {
+        UserDefaults(suiteName: suite) ?? .standard
+    }
+    
+    /// What happens once the question has to open.
+    private func onQuestion(_ action: @escaping () -> Void) {
+        WitlyChatLogin.questions
+            .filter { [userID] in $0 == userID }
+            .sink { _ in action() }
+            .store(in: &cancellables)
     }
 }
 

@@ -927,7 +927,7 @@ the new code, which covers the whole app: on an unconfirmed phone the first page
 in time it opens over them later. An interrupted start comes first. "It was me" answers at once. "It wasn’t me" leads to "Take your account
 back", and from there through the same pages of "Start fresh", with `isTakingBack`. It is answered only once the account has its new code (`onDone`). If that
 is put off, Chats has the question as a notice (`WitlyWasThisYouNotice`), and the page for the new code the quiet button "It wasn’t me". With
-`isTakingBack` `WitlyOtherDevices` first signs out all other devices, and **nothing is replaced before the server has confirmed that**. The phone may be confirmed, and no way back stops it. Never
+`isTakingBack` `WitlyOtherDevices` first signs out all other devices, and **nothing is replaced before the server has confirmed that**. Nothing is asked of the homeserver before it, as this phone's login there can have ended. The phone may be confirmed, and no way back stops it. Never
 make a new installation secret for an answer: `savedSecret(forSupabaseUserID:)` only reads. `docs/witly-recovery-code-p1.md` has the order.
 A start from before one that the user made or confirmed (`isReplaced`) never leads to a new one: "It wasn’t me" opens Your devices, with a line that says what to do there.
 
@@ -942,6 +942,13 @@ question in Chats, as the account isn't taken back by it. On a phone that isn't 
 **The chat login is got once more when an account is taken back** (`WitlyChatLogin`), and the phone keeps the new one. Some homeservers end the old one then. `UserSessionManager` asks `end()`
 before it removes an account after an auth error: a login that this phone has replaced opens the chats again, and while that isn't clear nothing is removed.
 A request without a clear answer counts for an hour (`patience`). After that the end of the login is a sign-out like any other.
+
+**If the login ends without this phone's doing, `end()` asks the server once whether "Was this you?" is open for this phone.** Only who still has the
+chats can take the account back from here. With a clear yes the chats stay and the question opens (`questions`). No answer, a refused
+sign-in, or nothing to ask: the phone signs out as always. Never ask at a sign-out that the user chose. The chats wait until the question is answered or put off or
+can't open, or the others are signed out, and **an hour at most**, counted from the first end and across restarts. Without a login nothing new comes in meanwhile.
+Once the others are signed out the chat login is got a second time. If the first had ended, the chats open again with it. Then the question
+comes once more, and starting fresh takes another sign-in: the open chats can't change their login.
 
 **When the account last started fresh** (`WitlyNewStart`) is in its account data as `com.witly.start_fresh`: `{"at": …}`, milliseconds by the
 homeserver's clock. Nothing else can tell it. It says which messages are locked (§8.9), on every phone. A failed write never stops

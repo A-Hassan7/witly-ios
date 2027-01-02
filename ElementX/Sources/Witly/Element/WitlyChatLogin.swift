@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
+import Combine
 import Foundation
 import MatrixRustSDK
 
@@ -14,6 +15,9 @@ final class WitlyChatLogin {
         /// Keeps the new login for the next time that the chats are opened.
         /// - Returns: Whether the phone has it now.
         var save: (InstallationSessionResponse) -> Bool
+        /// Whether the server wants to know from this phone if a fresh start was the user. False without a clear answer.
+        var hasQuestion: (_ isOpen: Bool) async -> Bool = { _ in false }
+        var checkDelay = Duration.seconds(1)
     }
     
     /// Why the homeserver doesn't know the login of the open chats any more.
@@ -29,6 +33,11 @@ final class WitlyChatLogin {
     /// The users whose chats are still open with the login from before.
     private static var renewed = Set<String>()
     private static var running = [String: Task<String, any Error>]()
+    /// The users who see "Was this you?" or take their account back, until the others are signed out.
+    private static var asking = Set<String>()
+    
+    /// The chats of this user have lost their login, and only stay for the question. So it has to open now.
+    static let questions = PassthroughSubject<String, Never>()
     
     private let userID: String
     private let deviceID: String?
@@ -37,6 +46,7 @@ final class WitlyChatLogin {
     private let now: () -> Date
     
     /// How long a request without a clear answer can be why the old login has ended. After that the end is a sign-out.
+    /// Also how long the chats wait for an answer to "Was this you?", counted from the first end, across restarts.
     static let patience: TimeInterval = 60 * 60
     
     init(userID: String, deviceID: String?, actions: Actions, defaults: UserDefaults = .standard, now: @escaping () -> Date = Date.init) {
@@ -51,9 +61,30 @@ final class WitlyChatLogin {
         "witly.chatLogin.\(userID)"
     }
     
+    static func waitingKey(_ userID: String) -> String {
+        "witly.chatsWaiting.\(userID)"
+    }
+    
     static func forget(userID: String, defaults: UserDefaults) {
         defaults.removeObject(forKey: key(userID))
+        defaults.removeObject(forKey: waitingKey(userID))
         renewed.remove(userID)
+        asking.remove(userID)
+    }
+    
+    static func questionOpened(userID: String) {
+        asking.insert(userID)
+    }
+    
+    /// Nothing waits for the question any more: it is answered or put off, or can't be shown.
+    static func questionClosed(userID: String) {
+        asking.remove(userID)
+    }
+    
+    /// From here on the phone can use the login that it has now.
+    func othersSignedOut() {
+        defaults.removeObject(forKey: Self.waitingKey(userID))
+        Self.questionClosed(userID: userID)
     }
     
     /// - Returns: The ID of the device that it is for.
@@ -64,6 +95,11 @@ final class WitlyChatLogin {
     /// Call when the homeserver doesn't know the login of the open chats, before anything is removed.
     func end() async -> End {
         _ = try? await Self.running[userID]?.value
+        let isOwnDoing = Self.renewed.contains(userID) || askedAt != nil
+        if !isOwnDoing || Self.asking.contains(userID) {
+            await waitForAnswer()
+            _ = try? await Self.running[userID]?.value
+        }
         if Self.renewed.remove(userID) != nil {
             return .renewed
         }
@@ -82,6 +118,27 @@ final class WitlyChatLogin {
     }
     
     // MARK: - Private
+    
+    /// Somebody else can have ended the login, and only who still has the chats can take the account back from here. Without the server's
+    /// word that it asks this phone, nothing waits.
+    private func waitForAnswer() async {
+        let since = defaults.object(forKey: Self.waitingKey(userID)) as? Date ?? now()
+        var isInTime: Bool {
+            abs(now().timeIntervalSince(since)) < Self.patience
+        }
+        let wasOpen = Self.asking.contains(userID)
+        guard isInTime, await actions.hasQuestion(wasOpen) else { return }
+        // The pages can have ended meanwhile.
+        if wasOpen, !Self.asking.contains(userID) { return }
+        
+        WitlyLog.warning("The chats have no login, and stay until the question is answered")
+        defaults.set(since, forKey: Self.waitingKey(userID))
+        Self.questionOpened(userID: userID)
+        Self.questions.send(userID)
+        while Self.asking.contains(userID), isInTime {
+            guard await (try? Task.sleep(for: actions.checkDelay)) != nil else { return }
+        }
+    }
     
     /// When a new one was asked for that this phone doesn't have. Nil if that is too long ago.
     private var askedAt: Date? {
@@ -143,7 +200,10 @@ extension WitlyChatLogin {
                 throw WitlyOtherDevices.MissingSecret()
             }
             return try await apiClient.createInstallationSession(installationSecret: secret)
-        }, save: { Self.save($0, of: userID, in: keychain) }), defaults: defaults)
+        }, save: { Self.save($0, of: userID, in: keychain) }, hasQuestion: { isOpen in
+            let wasThisYou = WitlyWasThisYou(userID: userID, session: session, apiClient: apiClient, secrets: secrets)
+            return await wasThisYou.look() == .known && wasThisYou.mayTakeBack(includesPutOff: isOpen)
+        }), defaults: defaults)
     }
     
     static func save(_ login: InstallationSessionResponse, of userID: String, in keychain: KeychainControllerProtocol) -> Bool {

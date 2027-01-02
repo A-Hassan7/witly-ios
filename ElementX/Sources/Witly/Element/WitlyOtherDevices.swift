@@ -15,6 +15,8 @@ final class WitlyOtherDevices {
         /// - Returns: The ID of the device that it is for.
         var logIn: () async throws -> String
         var signOutOthers: () async throws -> Void
+        /// The server has confirmed it, and the chat login was asked for once more.
+        var onSignedOut: () -> Void = { }
         var retryDelay = Duration.seconds(3)
     }
     
@@ -52,6 +54,9 @@ final class WitlyOtherDevices {
                 }
                 try await actions.signOutOthers()
                 WitlyLog.info("All other devices are signed out")
+                // Another device can have ended the login from before until now. If this fails, `WitlyChatLogin` asks again.
+                _ = try? await actions.logIn()
+                actions.onSignedOut()
                 return nil
             } catch {
                 WitlyLog.warning("The other devices aren't signed out yet, try \(attempt)")
@@ -95,6 +100,7 @@ final class WitlyOtherDevices {
 extension WitlyOtherDevices {
     convenience init(deviceID: String, session: WitlySession, apiClient: AGChatAPIClient, chatLogin: WitlyChatLogin) {
         self.init(deviceID: deviceID, actions: .init(install: { await session.establish(from: $0) }, logIn: { try await chatLogin.renew() },
-                                                     signOutOthers: { try await apiClient.signOutOtherDevices() }))
+                                                     signOutOthers: { try await apiClient.signOutOtherDevices() },
+                                                     onSignedOut: { chatLogin.othersSignedOut() }))
     }
 }

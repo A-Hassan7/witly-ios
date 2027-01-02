@@ -465,8 +465,9 @@ final class WitlyStartFreshModel {
                 return
             }
         }
-        // Without it nothing could tell later whether another device has changed something, and nothing would begin.
-        if await !opening.value, await !startFresh.rememberAccount() {
+        // Without it nothing could tell later whether another device has changed something, and nothing would begin. Taking the account back
+        // replaces that in any case.
+        if freshStart == nil, await !opening.value, await !startFresh.rememberAccount() {
             try Task.checkCancellation()
             throw WitlyAccountDeletionError.networkUnavailable
         }

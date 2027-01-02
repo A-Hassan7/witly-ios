@@ -117,6 +117,11 @@ final class WitlyWasThisYou {
         memory.ownStart.map { start.date < $0 } ?? false
     }
     
+    /// Whether one is left that the account can be taken back from.
+    func mayTakeBack(includesPutOff: Bool) -> Bool {
+        unanswered.contains { !isReplaced($0) && (includesPutOff || !isPutOff($0)) }
+    }
+    
     var takingBack: WitlyFreshStart? {
         memory.takingBack
     }
