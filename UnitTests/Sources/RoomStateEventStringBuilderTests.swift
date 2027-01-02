@@ -24,8 +24,10 @@ struct RoomStateEventStringBuilderTests {
     @Test("What a bridge's bot did to somebody is said without who did it")
     func changesByBot() {
         let whatsApp = "@whatsappbot:matrix.org", slack = "@slackbot:matrix.org"
-        #expect(words(.invited, by: whatsApp) == "Leila was added")
-        #expect(words(.invited, by: whatsApp, ofYou: true) == "You were added")
+        #expect(words(.invited, by: whatsApp) == "Leila is now in the group")
+        #expect(words(.invited, by: whatsApp, ofYou: true) == "You’re now in the group")
+        #expect(words(.invited, by: slack) == "Leila is now in the channel")
+        #expect(words(.invited, by: slack, ofYou: true) == "You’re now in the channel")
         for change in [MembershipChange.kicked, .banned, .kickedAndBanned] {
             #expect(words(change, by: whatsApp) == "Leila is no longer in the group")
             #expect(words(change, by: whatsApp, ofYou: true) == "You’re no longer in the group")

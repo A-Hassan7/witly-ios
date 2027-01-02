@@ -204,7 +204,8 @@ nonisolated extension MembershipChange {
     func witlyLineWithoutActor(memberName: String?, memberID: String, isYou: Bool, platform: WitlyPlatformIdentity) -> String? {
         let name = WitlyPersonName.shown(memberName, of: memberID)
         return switch (witlyWithoutActor, platform) {
-        case (.added?, _): isYou ? UntranslatedL10n.screenWitlyChatYouAdded : UntranslatedL10n.screenWitlyChatPersonAdded(name)
+        case (.added?, .slack): isYou ? UntranslatedL10n.screenWitlyChatYouHereChannel : UntranslatedL10n.screenWitlyChatPersonHereChannel(name)
+        case (.added?, _): isYou ? UntranslatedL10n.screenWitlyChatYouHereGroup : UntranslatedL10n.screenWitlyChatPersonHereGroup(name)
         case (.gone?, .slack): isYou ? UntranslatedL10n.screenWitlyChatYouGoneChannel : UntranslatedL10n.screenWitlyChatPersonGoneChannel(name)
         case (.gone?, _): isYou ? UntranslatedL10n.screenWitlyChatYouGoneGroup : UntranslatedL10n.screenWitlyChatPersonGoneGroup(name)
         case (.none, _): nil

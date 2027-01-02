@@ -228,7 +228,7 @@ struct TimelineControllerTests {
         let controller = makeController(liveTimeline: timeline)
         try await waitForTimelineItems(controller)
         #expect(controller.timelineItems.count == 2)
-        #expect((controller.timelineItems.last as? StateRoomTimelineItem)?.body == "Leila was added")
+        #expect((controller.timelineItems.last as? StateRoomTimelineItem)?.body == "Leila is now in the group")
     }
     
     @Test("A reaction that only the other app still has is never sent again, and what comes while the chat is open is said once")
