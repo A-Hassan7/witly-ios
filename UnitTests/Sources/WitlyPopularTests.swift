@@ -398,6 +398,66 @@ struct WitlyPopularTests {
         #expect(message(of: search)?.mascot == nil)
     }
     
+    // MARK: - Loading a picture
+    
+    @Test("A picture that is broken for good is asked for five times at most, and only where it tries again by itself", arguments: [(true, 5), (false, 1)])
+    func brokenPicture(triesAgain: Bool, times: Int) async throws {
+        // Without `draw(_:)` the answer is no picture.
+        let shown = ShownPicture(popular: popular, triesAgainAfter: triesAgain ? .milliseconds(5) : nil)
+        try await withWindow(showing: shown) {
+            try await waitUntil { shown.ends.count == times }
+            try await Task.sleep(for: .milliseconds(300))
+            #expect(shown.ends == .init(repeating: .failed, count: times))
+            #expect(await klipy.asked.count == times)
+        }
+    }
+    
+    @Test("Without a connection it goes on asking, and stops once the picture is there")
+    func pictureAfterNoConnection() async throws {
+        await klipy.fail(with: .noConnection)
+        await klipy.draw(Self.picture)
+        let shown = ShownPicture(popular: popular, triesAgainAfter: .milliseconds(1))
+        try await withWindow(showing: shown) {
+            try await waitUntil { shown.ends.count > 5 }
+            await klipy.fail(with: nil)
+            try await waitUntil { shown.ends.last == .some(nil) }
+            let count = await klipy.asked.count
+            try await Task.sleep(for: .milliseconds(300))
+            #expect(await klipy.asked.count == count)
+        }
+    }
+    
+    @Test("One that is scrolled away while it loads isn't asked for again and again, and loads when it comes back")
+    func pictureGoesWhileLoading() async throws {
+        await klipy.hold(true)
+        await klipy.draw(Self.picture)
+        let shown = ShownPicture(popular: popular, triesAgainAfter: .milliseconds(1))
+        try await withWindow(showing: shown) {
+            await klipy.waitUntilAsked(times: 1)
+            shown.isInView = false
+            try await Task.sleep(for: .milliseconds(100))
+            await klipy.hold(false)
+            try await Task.sleep(for: .milliseconds(300))
+            #expect(await klipy.asked.count == 1)
+            shown.isInView = true
+            try await waitUntil { shown.ends.last == .some(nil) }
+            try await Task.sleep(for: .milliseconds(300))
+            #expect(await klipy.asked.count == 2)
+        }
+    }
+    
+    private static var picture: Data {
+        UIGraphicsImageRenderer(size: .init(width: 40, height: 30)).pngData { $0.fill(.init(x: 0, y: 0, width: 40, height: 30)) }
+    }
+    
+    private func withWindow(showing shown: ShownPicture, _ body: () async throws -> Void) async throws {
+        let window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.rootViewController = UIHostingController(rootView: ShownPictureView(shown: shown))
+        window.isHidden = false
+        defer { window.isHidden = true }
+        try await body()
+    }
+    
     // MARK: - Sizes
     
     @Test("A result has the shape of its picture, up to twice as high as it is wide and never lower than a finger needs",
@@ -758,6 +818,35 @@ actor PopularFake: WitlyKlipyProtocol {
         }
         if let failure {
             throw failure
+        }
+    }
+}
+
+/// A picture as in the list, which can go and come back.
+@Observable
+private final class ShownPicture {
+    let popular: WitlyPopular
+    let triesAgainAfter: Duration?
+    var isInView = true
+    /// Nil for one that loaded.
+    @ObservationIgnored var ends = [WitlyKlipyError?]()
+    
+    init(popular: WitlyPopular, triesAgainAfter: Duration?) {
+        self.popular = popular
+        self.triesAgainAfter = triesAgainAfter
+    }
+}
+
+private struct ShownPictureView: View {
+    let shown: ShownPicture
+    
+    var body: some View {
+        ZStack {
+            if shown.isInView {
+                WitlyPopularPicture(popular: shown.popular, file: PopularFake.item("cat", kind: .gif).fileForList, isMoving: false,
+                                    triesAgainAfter: shown.triesAgainAfter) { shown.ends.append($0) }
+                    .frame(width: 120, height: 90)
+            }
         }
     }
 }

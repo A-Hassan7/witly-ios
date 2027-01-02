@@ -147,7 +147,7 @@ private struct WitlyPopularTile: View {
         let shape = RoundedRectangle(cornerRadius: WitlyPopularLayout.tileRadius)
         Button(action: finger.pressing(onOpen)) {
             WitlyPopularPicture(popular: popular, file: item.fileForList, isMoving: item.kind == .gif && canMove && isVisible,
-                                ground: .init(WitlyTokens.soft), triesAgain: true)
+                                ground: .init(WitlyTokens.soft), triesAgainAfter: .seconds(2))
                 .id(item.id)
                 .clipShape(shape)
                 .contentShape(shape)

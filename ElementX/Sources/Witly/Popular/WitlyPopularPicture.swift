@@ -14,8 +14,8 @@ struct WitlyPopularPicture: View {
     let isMoving: Bool
     /// Until it is there, and around one whose frame has another shape. Nil for `WitlyPopularWell`.
     var ground: AnyShapeStyle?
-    /// Whether it asks again by itself, later each time, while it is in view and didn't load.
-    var triesAgain = false
+    /// After how long it asks again by itself when it didn't load, and later each time, while it is in view. Nil for not at all.
+    var triesAgainAfter: Duration?
     /// Is called once with nil when it is there, or with what went wrong.
     var onEnd: (WitlyKlipyError?) -> Void = { _ in }
     
@@ -56,7 +56,7 @@ struct WitlyPopularPicture: View {
     
     /// Runs again whenever it comes back into view.
     private func load() async {
-        var pause = Duration.seconds(2)
+        var pause = triesAgainAfter
         var failures = 0
         while still == nil {
             do {
@@ -70,10 +70,10 @@ struct WitlyPopularPicture: View {
                 onEnd(problem)
                 failures += problem == .failed ? 1 : 0
                 // One that is broken for good isn't asked for again and again.
-                guard triesAgain, file != nil, problem.canTryAgain, failures < 5 else { return }
-                try? await Task.sleep(for: pause)
+                guard let now = pause, file != nil, problem.canTryAgain, failures < 5 else { return }
+                try? await Task.sleep(for: now)
                 guard !Task.isCancelled else { return }
-                pause = min(pause * 2, .seconds(30))
+                pause = min(now * 2, .seconds(30))
             }
         }
     }
