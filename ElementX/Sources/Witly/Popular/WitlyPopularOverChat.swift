@@ -5,6 +5,11 @@
 
 import SwiftUI
 
+extension EnvironmentValues {
+    /// For a Make sheet that a chat opened: it goes, and GIFs and memes open in the chat. False if they can't now.
+    @Entry var witlyOpensPopularInChat: (@MainActor () -> Bool)?
+}
+
 extension WitlyRoomSuggestionsViewModel {
     /// Whether the row under the card has "GIFs and memes". It costs no AI credits, so it is there without any too.
     var hasPopularPill: Bool {
@@ -33,6 +38,24 @@ extension WitlyRoomSuggestionsViewModel {
         popularSearch.showPopular(.gif)
         popularSpot.reset()
         movePopular { ideaCard.openPopular() }
+    }
+    
+    /// From a Make sheet of this chat, which goes first.
+    func openPopularFromMake() -> Bool {
+        guard let ideaCard, ideaCard.canTakeIdea, !popularTarget.isSending else { return false }
+        opensPopularAfterMake = true
+        photoToMakeFrom = nil
+        ideaToMake = nil
+        draftToMake = nil
+        isMakePresented = false
+        return true
+    }
+    
+    /// Once it is off the screen.
+    func makeSheetClosed() {
+        guard opensPopularAfterMake else { return }
+        opensPopularAfterMake = false
+        openPopular()
     }
     
     /// Back to the row, with the same reply or note.
@@ -64,8 +87,11 @@ extension WitlyRoomSuggestionsViewModel {
 final class WitlyPopularSpot {
     /// The full page, by the user or for a search.
     var isPulledUp = false
-    /// The room that the chat keeps for it, on the screen. It ends where the message field begins.
-    fileprivate(set) var room = CGRect.zero
+    /// The room that each view of the chat keeps for it. The chat can be built anew with the same model, as when a large iPhone is turned or a
+    /// window gets wider, and the new view can appear before the old one has gone.
+    private var rooms: [AnyHashable: CGRect] = [:]
+    /// The one that came last. Only that one counts.
+    private var area: AnyHashable?
     /// Not while another page is over the chat.
     fileprivate(set) var isInView = false
     fileprivate(set) var accent = WitlyAccent.coral
@@ -85,13 +111,39 @@ final class WitlyPopularSpot {
         place = .init()
     }
     
-    fileprivate func cameIntoView(in window: UIWindow?) {
+    /// The room on the screen. It ends where the message field begins.
+    var room: CGRect {
+        area.flatMap { rooms[$0] } ?? .zero
+    }
+    
+    func measured(_ room: CGRect, of area: AnyHashable) {
+        rooms[area] = room
+    }
+    
+    /// - Parameter area: Which view of the chat it is.
+    func appeared(area: AnyHashable) {
+        self.area = area
+    }
+    
+    func isInFront(area: AnyHashable) -> Bool {
+        area == self.area
+    }
+    
+    func cameIntoView(area: AnyHashable, in window: UIWindow?) {
+        appeared(area: area)
         self.window = window
         withAnimation(.easeOut(duration: 0.2)) { isInView = true }
     }
     
-    fileprivate func wentOutOfView() {
-        if isInView, choice.opened == nil {
+    /// It won't come back.
+    func forget(area: AnyHashable) {
+        wentOutOfView(area: area)
+        rooms[area] = nil
+    }
+    
+    func wentOutOfView(area: AnyHashable) {
+        guard isInView, isInFront(area: area) else { return }
+        if choice.opened == nil {
             // The list is a new one when it comes back.
             place.leave()
         }
@@ -106,11 +158,18 @@ final class WitlyPopularLayer {
     
     private(set) var chats: [WitlyRoomSuggestionsViewModel] = []
     
-    func add(_ chat: WitlyRoomSuggestionsViewModel) {
+    func appeared(_ chat: WitlyRoomSuggestionsViewModel, area: AnyHashable) {
+        chat.popularSpot.appeared(area: area)
         remove(chat)
         chats.append(chat)
     }
     
+    func disappeared(_ chat: WitlyRoomSuggestionsViewModel, area: AnyHashable) {
+        guard chat.popularSpot.isInFront(area: area) else { return }
+        remove(chat)
+    }
+    
+    /// For good.
     func remove(_ chat: WitlyRoomSuggestionsViewModel) {
         chats.removeAll { $0 === chat }
     }
@@ -126,6 +185,8 @@ struct WitlyPopularRoom: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @ObservedObject var viewModel: WitlyRoomSuggestionsViewModel
     let card: WitlyIdeaCard
+    /// Tells this view from another one of the same chat.
+    @State private var area = UUID()
     
     private var height: CGFloat {
         let isAlwaysFull = WitlyPopularLayout.isAlwaysFull(textSize: dynamicTypeSize, isOnItsSide: verticalSizeClass == .compact)
@@ -137,30 +198,38 @@ struct WitlyPopularRoom: View {
         Color.clear
             .frame(height: height)
             .allowsHitTesting(false)
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { spot.room = $0 }
-            .background { WitlyPopularWatch(spot: spot).allowsHitTesting(false).accessibilityHidden(true) }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { spot.measured($0, of: area) }
+            .background { WitlyPopularWatch(spot: spot, area: area).allowsHitTesting(false).accessibilityHidden(true) }
             .onChange(of: accent, initial: true) { spot.accent = accent }
             .onChange(of: restTime, initial: true) { spot.restTime = restTime }
-            .onAppear { WitlyPopularLayer.shared.add(viewModel) }
-            .onDisappear { WitlyPopularLayer.shared.remove(viewModel) }
+            .onAppear { WitlyPopularLayer.shared.appeared(viewModel, area: area) }
+            .onDisappear { WitlyPopularLayer.shared.disappeared(viewModel, area: area) }
     }
 }
 
 /// Says when the chat comes and goes, from the start of a swipe back. SwiftUI says it only once the other page is there.
 private struct WitlyPopularWatch: UIViewControllerRepresentable {
     let spot: WitlyPopularSpot
+    let area: UUID
     
     func makeUIViewController(context: Context) -> Controller {
-        .init(spot: spot)
+        .init(spot: spot, area: area)
     }
     
     func updateUIViewController(_ controller: Controller, context: Context) { }
     
+    /// The chat was taken away without going out of view first, as when all of the app changes at a sign-out.
+    static func dismantleUIViewController(_ controller: Controller, coordinator: ()) {
+        controller.spot.forget(area: controller.area)
+    }
+    
     final class Controller: UIViewController {
-        private let spot: WitlyPopularSpot
+        fileprivate let spot: WitlyPopularSpot
+        fileprivate let area: UUID
         
-        init(spot: WitlyPopularSpot) {
+        init(spot: WitlyPopularSpot, area: UUID) {
             self.spot = spot
+            self.area = area
             super.init(nibName: nil, bundle: nil)
         }
         
@@ -171,12 +240,20 @@ private struct WitlyPopularWatch: UIViewControllerRepresentable {
         
         override func viewIsAppearing(_ animated: Bool) {
             super.viewIsAppearing(animated)
-            spot.cameIntoView(in: view.window)
+            spot.cameIntoView(area: area, in: view.window)
+        }
+        
+        /// After a swipe back that was let go halfway, iOS may say only this.
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            if !spot.isInView {
+                spot.cameIntoView(area: area, in: view.window)
+            }
         }
         
         override func viewWillDisappear(_ animated: Bool) {
             super.viewWillDisappear(animated)
-            spot.wentOutOfView()
+            spot.wentOutOfView(area: area)
         }
     }
 }
@@ -196,8 +273,10 @@ private struct WitlyPopularOverChats: ViewModifier {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     
+    /// Only in the window of the chat, and so never over the app lock, which has one of its own.
     private var chat: WitlyRoomSuggestionsViewModel? {
-        WitlyPopularLayer.shared.chats.last { $0.popularSpot.isInView && $0.popularSpot.window === window }
+        guard let window else { return nil }
+        return WitlyPopularLayer.shared.chats.last { $0.popularSpot.isInView && $0.popularSpot.window === window }
     }
     
     /// Nothing of the chat can be seen then, so VoiceOver finds nothing of it either.

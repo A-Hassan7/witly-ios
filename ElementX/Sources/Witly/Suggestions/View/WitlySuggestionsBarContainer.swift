@@ -39,21 +39,24 @@ struct WitlySuggestionsBarContainer: View {
             WitlyMascotMenu(hasIdea: viewModel.mascotMenuIdea != nil, hasPopular: viewModel.assistant.popular.isAvailable,
                             hasNoCredits: viewModel.assistant.credits.isUsedUp, onChoose: viewModel.choose)
         }
-        .sheet(isPresented: $viewModel.isMakePresented) {
+        .sheet(isPresented: $viewModel.isMakePresented, onDismiss: viewModel.makeSheetClosed) {
             WitlyCreateScreen(assistant: viewModel.assistant, recipientName: viewModel.room.name, ideas: viewModel.ideasToMake,
                               onIdeaOver: { viewModel.removeIdea($0) }, onMade: { _ in },
                               draft: .init(scope: .room(id: viewModel.roomID)))
+                .environment(\.witlyOpensPopularInChat, viewModel.openPopularFromMake)
         }
-        .sheet(item: $viewModel.draftToMake) { draft in
+        .sheet(item: $viewModel.draftToMake, onDismiss: viewModel.makeSheetClosed) { draft in
             WitlyMakeSheet(assistant: viewModel.assistant, draft: draft, chosenIdea: viewModel.ideaToFillIn(for: draft.kind),
                            lateIdea: viewModel.lateIdeaToFillIn(for: draft.kind), isLooking: viewModel.isLookingForMakeSheet,
                            ideas: viewModel.ideasToMake,
                            onIdeaOver: { viewModel.removeIdea($0) }) { _ in viewModel.ideaCard?.show(.makeAndSuggestions) }
+                .environment(\.witlyOpensPopularInChat, viewModel.openPopularFromMake)
         }
-        .sheet(item: $viewModel.photoToMakeFrom) { photo in
+        .sheet(item: $viewModel.photoToMakeFrom, onDismiss: viewModel.makeSheetClosed) { photo in
             if photo.quote != nil {
                 WitlyMakeFromMessageSheet(assistant: viewModel.assistant, roomID: viewModel.roomID, message: photo, ideas: viewModel.ideasToMake,
                                           onIdeaOver: { viewModel.removeIdea($0) })
+                    .environment(\.witlyOpensPopularInChat, viewModel.openPopularFromMake)
             } else {
                 WitlyMakeSomethingScreen(assistant: viewModel.assistant, roomID: viewModel.roomID,
                                          recipientName: viewModel.room.name, loadPhoto: photo.load)

@@ -2040,7 +2040,14 @@ extension WitlyMoodTests {
                 #expect(!viewModel.isPopularUp, "Not while the menu is still there")
                 viewModel.mascotMenuClosed()
             },
-            { viewModel.openPopular(replyingTo: held) }
+            { viewModel.openPopular(replyingTo: held) },
+            {
+                viewModel.draftToMake = .init(scope: .room(id: viewModel.roomID), kind: .meme)
+                #expect(viewModel.openPopularFromMake())
+                #expect(viewModel.draftToMake == nil)
+                #expect(!viewModel.isPopularUp, "Not while the Make sheet is still there")
+                viewModel.makeSheetClosed()
+            }
         ]
         for (index, open) in ways.enumerated() {
             open()
@@ -2059,6 +2066,160 @@ extension WitlyMoodTests {
             #expect(!viewModel.isPopularUp, "\(index)")
         }
         #expect(MoodURLProtocol.server.asked.isEmpty, "None of it costs credits")
+    }
+    
+    @Test("A Make sheet that closes for anything else opens no GIFs and memes")
+    func makeClosesWithoutPopular() async {
+        let (viewModel, _) = await chatWithPopular([])
+        viewModel.make(.meme)
+        viewModel.draftToMake = nil
+        viewModel.makeSheetClosed()
+        #expect(!viewModel.isPopularUp)
+        
+        viewModel.make(.meme)
+        #expect(viewModel.openPopularFromMake())
+        viewModel.assistant.actions.send(.showCredits)
+        viewModel.makeSheetClosed()
+        #expect(!viewModel.isPopularUp, "The user goes somewhere else")
+    }
+    
+    @Test("The sheet is drawn over the app only while its chat is there, and never in another window, as that of the app lock")
+    func popularGoesWithItsChat() async throws {
+        let (viewModel, _) = await chatWithPopular([])
+        let card = try #require(viewModel.ideaCard)
+        let scene = try #require(UIApplication.shared.connectedScenes.first as? UIWindowScene)
+        let (window, lock) = (UIWindow(windowScene: scene), UIWindow(windowScene: scene))
+        defer {
+            window.isHidden = true
+            lock.isHidden = true
+        }
+        let automation = try WitlyTestAutomation()
+        defer { automation.end() }
+        func app(hasChat: Bool) -> some View {
+            VStack(spacing: 0) {
+                Button("Below") { }
+                Spacer()
+                if hasChat {
+                    WitlyPopularRoom(viewModel: viewModel, card: card)
+                }
+            }
+            .witlyPopularOverChats(in: window)
+        }
+        let host = UIHostingController(rootView: app(hasChat: true))
+        window.rootViewController = host
+        window.isHidden = false
+        lock.rootViewController = UIHostingController(rootView: Button("Unlock") { }.witlyPopularOverChats(in: lock))
+        lock.isHidden = false
+        
+        viewModel.openPopular()
+        try await waitUntil { window.accessibleButton("Close") != nil }
+        #expect(lock.accessibleButton("Unlock") != nil)
+        #expect(lock.accessibleButton("Close") == nil)
+        
+        host.rootView = app(hasChat: false)
+        try await waitUntil { window.accessibleButton("Close") == nil }
+        #expect(window.accessibleButton("Below") != nil)
+        #expect(!viewModel.popularSpot.isInView)
+        
+        // It comes back with its chat.
+        host.rootView = app(hasChat: true)
+        try await waitUntil { window.accessibleButton("Close") != nil }
+        
+        // The chat is closed for good, as at a sign-out, and its view may still be there for a moment.
+        viewModel.stop()
+        #expect(!viewModel.isPopularUp)
+        #expect(!WitlyPopularLayer.shared.chats.contains { $0 === viewModel })
+        try await waitUntil { window.accessibleButton("Close") == nil }
+        
+        let (next, _) = await chatWithPopular([])
+        #expect(next.popularSearch.words.isEmpty && next.popularSearch.feed.items.isEmpty, "The next account finds nothing of it")
+    }
+    
+    @Test("Going somewhere closes the sheet, and so does leaving the chat")
+    func popularClosesForOtherPages() async {
+        let (viewModel, _) = await chatWithPopular([])
+        viewModel.openPopular()
+        #expect(viewModel.isPopularUp)
+        viewModel.assistant.actions.send(.showCredits)
+        #expect(!viewModel.isPopularUp)
+        
+        viewModel.openPopular()
+        #expect(viewModel.isPopularUp)
+        viewModel.stop()
+        #expect(!viewModel.isPopularUp)
+    }
+    
+    @Test("On its side the keyboard for the search takes all the room, and the reply beside a draft is still there after it")
+    func popularSearchKeepsReply() async throws {
+        composer.context.plainComposerText = .init(string: "My own words")
+        let assistant = WitlyAssistant.inert(popular: .init(client: PopularFake()))
+        await assistant.popular.refresh()
+        let viewModel = try await finishedRound(assistant: assistant)
+        let card = try #require(viewModel.ideaCard)
+        card.isOnSide = true
+        card.roomHeight = 300
+        card.fieldHeight = 60
+        if !viewModel.isIdeaShowing {
+            viewModel.fieldMascotTapped()
+        }
+        // Long after a tap that put the keyboard away.
+        composer.context.composerFocused = true
+        composer.context.composerFocused = false
+        #expect(viewModel.isIdeaShowing)
+        let reply = viewModel.idea?.id
+        
+        viewModel.openPopular()
+        card.roomHeight = 115
+        // The × with the keyboard still there, which goes a moment later, in steps.
+        viewModel.closePopular()
+        card.roomHeight = 120
+        card.roomHeight = 300
+        #expect(viewModel.isIdeaShowing)
+        #expect(viewModel.idea?.id == reply)
+        
+        // The user's own keyboard still makes it wait.
+        composer.context.composerFocused = true
+        card.roomHeight = 115
+        composer.context.composerFocused = false
+        card.roomHeight = 300
+        #expect(!viewModel.isIdeaShowing)
+        #expect(viewModel.hasWaitingIdea)
+    }
+    
+    @Test("A chat that is built anew keeps its sheet, whether the new view comes before the old one goes or after", arguments: [true, false])
+    func popularStaysInNewView(isNewFirst: Bool) async {
+        let (viewModel, _) = await chatWithPopular([])
+        let (spot, layer) = (viewModel.popularSpot, WitlyPopularLayer.shared)
+        let (narrow, wide) = (CGRect(x: 0, y: 300, width: 400, height: 500), CGRect(x: 300, y: 200, width: 600, height: 200))
+        defer { layer.remove(viewModel) }
+        func come(_ area: String, _ room: CGRect) {
+            spot.measured(room, of: area)
+            layer.appeared(viewModel, area: area)
+            spot.cameIntoView(area: area, in: nil)
+        }
+        func go(_ area: String) {
+            spot.wentOutOfView(area: area)
+            layer.disappeared(viewModel, area: area)
+            spot.forget(area: area)
+        }
+        var isThere: Bool {
+            layer.chats.contains { $0 === viewModel } && spot.isInView
+        }
+        come("old", narrow)
+        #expect(isThere && spot.room == narrow)
+        if isNewFirst {
+            come("new", wide)
+            // The old one can still move on its way out.
+            spot.measured(.zero, of: "old")
+            go("old")
+        } else {
+            go("old")
+            #expect(!isThere)
+            come("new", wide)
+        }
+        #expect(isThere && spot.room == wide)
+        go("new")
+        #expect(!isThere)
     }
     
     @Test("An iPhone that is turned on its side keeps the sheet, which is the full page there")

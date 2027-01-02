@@ -347,7 +347,7 @@ final class WitlyDubUITests: XCTestCase {
         XCTAssertTrue(gifs.isSelected)
     }
     
-    /// Hold the mascot, "Popular memes and GIFs". What was typed stays, and a tap in the message field closes the sheet and brings the keyboard.
+    /// Hold the mascot, "GIFs and memes". What was typed stays, and a tap in the message field closes the sheet and brings the keyboard.
     func testGIFsFromTheMascotKeepTheDraft() {
         let app = open("dubGifs")
         assertIsInPlace(app.buttons["witly-dub-gifs"])
@@ -355,7 +355,8 @@ final class WitlyDubUITests: XCTestCase {
         field.tap()
         field.typeText("My own words")
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Show Dub' OR label BEGINSWITH 'Put Dub away'")).firstMatch.press(forDuration: 1)
-        let row = app.buttons["Popular memes and GIFs"].firstMatch
+        // The row under a reply has a button of that name too.
+        let row = element("witly-shortcuts", in: app).buttons["GIFs and memes"]
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         assertIsInPlace(row)
         row.tap()
@@ -453,6 +454,11 @@ final class WitlyDubUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Nothing found"].waitForExistence(timeout: 5))
         XCTAssertEqual(handle.label, "Show less")
         attach(app, "dubGifs-Nothing")
+        field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertLessThanOrEqual(app.buttons["Clear search"].frame.maxY, app.keyboards.firstMatch.frame.minY + 0.5, "The words stand above the keyboard")
+        attach(app, "dubGifs-Nothing-Keyboard")
         app.buttons["Clear search"].tap()
         XCTAssertTrue(app.buttons["Preview On repeat"].firstMatch.waitForExistence(timeout: 5))
         app.buttons["witly-popular-close"].tap()
@@ -610,7 +616,7 @@ final class WitlyDubUITests: XCTestCase {
             button.tap()
             let title = app.descendants(matching: .any)["witly-make-kind"].firstMatch
             XCTAssertTrue(title.waitForExistence(timeout: 10), kind)
-            XCTAssertTrue(app.buttons["Popular memes and GIFs"].firstMatch.waitForExistence(timeout: 10), kind)
+            XCTAssertTrue(app.buttons["GIFs and memes"].firstMatch.waitForExistence(timeout: 10), kind)
             attach(app, "dubMake-Sheet-\(kind)")
             // It takes no tap for 0.7 seconds once it opens.
             Thread.sleep(forTimeInterval: 0.8)
@@ -633,7 +639,7 @@ final class WitlyDubUITests: XCTestCase {
                 button.tap()
                 XCTAssertTrue(meme.waitForExistence(timeout: 10), kind)
                 XCTAssertTrue(video.exists, kind)
-                XCTAssertTrue(app.buttons["Popular memes and GIFs"].firstMatch.waitForExistence(timeout: 10), kind)
+                XCTAssertTrue(app.buttons["GIFs and memes"].firstMatch.waitForExistence(timeout: 10), kind)
                 XCTAssertEqual(meme.isSelected, kind != "video", kind)
                 XCTAssertEqual(video.isSelected, kind == "video", kind)
                 let words = scene.value as? String ?? ""
@@ -1181,8 +1187,98 @@ extension WitlyDubUITests {
             app.buttons["Clear search"].tap()
             XCTAssertTrue(item.waitForExistence(timeout: 5), look)
             XCUIDevice.shared.orientation = .landscapeLeft
-            picture("On-Its-Side")
+            XCTAssertTrue(item.waitForExistence(timeout: 5), look)
+            Thread.sleep(forTimeInterval: 1.5)
+            attachUpright("Sheet-On-Its-Side-\(look)-For-UX")
             XCUIDevice.shared.orientation = .portrait
         }
+    }
+    
+    /// The screen of an iPhone on its left side. The app's own picture is half black then, and both are turned.
+    private func attachUpright(_ name: String) {
+        guard let picture = XCUIScreen.main.screenshot().image.cgImage else { return XCTFail("No picture of \(name)") }
+        let turned = UIImage(cgImage: picture, scale: 1, orientation: picture.width < picture.height ? .left : .up)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        // Drawn anew, as not everything that shows a picture turns it.
+        let upright = UIGraphicsImageRenderer(size: turned.size, format: format).image { _ in turned.draw(at: .zero) }
+        let attachment = XCTAttachment(image: upright)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+    
+    /// "GIFs and memes" in a Make sheet of the chat leads to the sheet that floats there, and that back to the chat. With something written the Make
+    /// sheet stays below, and the page opens over it.
+    func testGIFsFromMake() {
+        for isWritten in [false, true] {
+            let app = open("dubMake")
+            assertIsInPlace(app.buttons["witly-dub-make-meme"])
+            app.buttons["witly-dub-make-meme"].tap()
+            let make = app.descendants(matching: .any)["witly-make-kind"].firstMatch
+            XCTAssertTrue(make.waitForExistence(timeout: 10))
+            let popular = app.buttons["GIFs and memes"].firstMatch
+            XCTAssertTrue(popular.waitForExistence(timeout: 10))
+            // It takes no tap for 0.7 seconds once it opens.
+            Thread.sleep(forTimeInterval: 0.8)
+            let prompt = app.textFields["witly-make-prompt"].firstMatch
+            if isWritten {
+                prompt.tap()
+                prompt.typeText("My own words")
+                // The pictures come back once the keyboard is gone.
+                app.buttons["Done"].firstMatch.tap()
+                XCTAssertTrue(popular.waitForExistence(timeout: 5))
+            }
+            assertIsInPlace(popular)
+            popular.tap()
+            let item = app.buttons["Preview On repeat"].firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: 10))
+            assertIsInPlace(item)
+            XCTAssertEqual(app.buttons["witly-popular-handle"].exists, !isWritten, "Only the floating one can be pulled up")
+            attach(app, "dubMake-GIFs-\(isWritten ? "Page" : "Floating")")
+            app.buttons["witly-popular-close"].tap()
+            XCTAssertTrue(item.waitForNonExistence(timeout: 5))
+            if isWritten {
+                XCTAssertTrue((prompt.value as? String ?? "").contains("My own words"))
+            } else {
+                XCTAssertFalse(make.exists)
+                XCTAssertTrue(messageField(in: app).isHittable)
+            }
+        }
+    }
+    
+    /// A swipe back that is let go halfway leaves the sheet as it was, and after a whole one nothing of it is left.
+    func testTheSheetGoesWithItsChat() throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "There a chat has no way back")
+        let app = open("dubGifsCard")
+        let sheet = element("witly-popular-sheet", in: app)
+        XCTAssertTrue(sheet.waitForExistence(timeout: 20))
+        let item = app.buttons["Preview On repeat"].firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 10))
+        assertIsInPlace(item)
+        let frame = sheet.frame
+        // Above the sheet, in the chat.
+        let edge = app.coordinate(withNormalizedOffset: .init(dx: 0, dy: 0.2))
+        func swipe(to end: CGFloat) {
+            // Resting at the end, or it would count as a quick one.
+            edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: .init(dx: end, dy: 0.2)), withVelocity: .slow, thenHoldForDuration: 0.5)
+            Thread.sleep(forTimeInterval: 1)
+        }
+        
+        swipe(to: 0.25)
+        XCTAssertTrue(messageField(in: app).exists, "The chat is still there")
+        XCTAssertTrue(item.isHittable)
+        XCTAssertEqual(sheet.frame.minY, frame.minY, accuracy: 1)
+        attach(app, "dubGifs-Swiped-Halfway")
+        
+        XCUIDevice.shared.press(.home)
+        app.activate()
+        XCTAssertTrue(item.waitForExistence(timeout: 5))
+        
+        swipe(to: 0.85)
+        XCTAssertFalse(messageField(in: app).exists)
+        XCTAssertFalse(sheet.exists)
+        XCTAssertFalse(item.exists)
+        attach(app, "dubGifs-Swiped-Back")
     }
 }

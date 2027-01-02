@@ -64,7 +64,7 @@ nonisolated enum WitlyDevPart: String, CaseIterable, Identifiable {
         switch self {
         case .app: "Bottom bar, inbox, You and colours"
         case .chat: "Idea card and Make sheet"
-        case .popular: "Popular memes and GIFs"
+        case .popular: "GIFs & memes"
         case .ask: "Ask Witly"
         case .knows: "What Witly knows"
         case .inChat: "Witly in this chat"

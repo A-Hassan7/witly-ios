@@ -286,7 +286,7 @@ struct WitlyFieldMascotButton: View {
             .accessibilityActions {
                 Button(UntranslatedL10n.screenWitlyShortcutsShow, action: held)
                 ForEach(viewModel.mascotCardRows, id: \.self) { row in
-                    Button(row.title) { viewModel.openAndChoose(row) }
+                    Button(row.spokenTitle) { viewModel.openAndChoose(row) }
                 }
             }
             .accessibilityFocused($isFocused)

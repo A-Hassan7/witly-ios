@@ -47,7 +47,7 @@ final class WitlySlowScrollUITests: XCTestCase {
     // MARK: - The Make sheet
     
     func testMakeSheetFromPopular() {
-        checkScroll("make-picture", from: "Popular memes and GIFs")
+        checkScroll("make-picture", from: "GIFs and memes")
     }
     
     /// This one costs credits.
@@ -64,7 +64,7 @@ final class WitlySlowScrollUITests: XCTestCase {
     }
     
     func testMakeSheetTap() {
-        checkTap("make-picture", on: "Popular memes and GIFs")
+        checkTap("make-picture", on: "GIFs and memes")
         checkTap("make-picture", on: "Make", start: .end)
         checkTap("make-photo", on: whoGetsMyPhotos, start: .end)
         checkTap("make-options", on: "Done", start: .end)

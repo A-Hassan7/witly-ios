@@ -58,6 +58,7 @@ struct WitlyIdeaPeek: ViewModifier {
                                onIdeaGone: { viewModel.ideaInSheetHasGone(idea.id) },
                                onIdeaOver: { viewModel.removeIdea($0) },
                                onMade: { _ in })
+                    .environment(\.witlyOpensPopularInChat, viewModel.openPopularFromMake)
             }
     }
     

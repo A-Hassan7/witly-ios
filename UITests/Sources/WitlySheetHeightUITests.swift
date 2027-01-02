@@ -102,7 +102,7 @@ final class WitlySheetHeightUITests: XCTestCase {
     /// The Make sheet stopped here at the usual size, as the drag starts on its foot. Nobody saw the others stop, but each had what stopped the
     /// menu of a message and a creation. The size at which the content just fits differs, so each has two.
     func testSlowDragsInOurOtherSheets() {
-        checkItAnswersAfterSlowDrags([.init(screen: "make-picture", button: "Popular memes and GIFs", environment: ["WITLY_MAKE": "1"]),
+        checkItAnswersAfterSlowDrags([.init(screen: "make-picture", button: "GIFs and memes", environment: ["WITLY_MAKE": "1"]),
                                       .init(screen: "plus-own", button: "File"),
                                       .init(screen: "chat-menu", button: "Chat info"),
                                       .init(screen: "inbox_apps", button: "WhatsApp")])
@@ -111,7 +111,7 @@ final class WitlySheetHeightUITests: XCTestCase {
     /// A finger on the kinds at the top or on the foot isn't on the form, and pulled at the sheet itself. That stopped it.
     func testSlowDragsAtWhatStaysInTheMakeSheet() {
         executionTimeAllowance = 600
-        let sheet = Sheet(screen: "make-picture", button: "Popular memes and GIFs", environment: ["WITLY_MAKE": "1"])
+        let sheet = Sheet(screen: "make-picture", button: "GIFs and memes", environment: ["WITLY_MAKE": "1"])
         for size in [Size.usual, .extraExtraExtraLarge] {
             let app = open(sheet, size: size)
             let title = app.descendants(matching: .any)["witly-make-kind"].firstMatch
@@ -140,7 +140,7 @@ final class WitlySheetHeightUITests: XCTestCase {
     
     /// What stays in its place scrolls for iOS, and a pull down at it still closes the sheet.
     func testPullingDownTheTitleOfTheMakeSheetClosesIt() {
-        let app = open(.init(screen: "make-picture", button: "Popular memes and GIFs", environment: ["WITLY_MAKE": "1"]), size: .usual)
+        let app = open(.init(screen: "make-picture", button: "GIFs and memes", environment: ["WITLY_MAKE": "1"]), size: .usual)
         let title = app.descendants(matching: .any)["witly-make-kind"].firstMatch
         let start = title.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
         // Far enough for a sheet of full height.
@@ -708,7 +708,7 @@ final class WitlySheetHeightUITests: XCTestCase {
     }
     
     func testMakeSheet() {
-        checkSwipes(.init(screen: "make-picture", button: "Popular memes and GIFs", environment: ["WITLY_MAKE": "1"]), size: .largest)
+        checkSwipes(.init(screen: "make-picture", button: "GIFs and memes", environment: ["WITLY_MAKE": "1"]), size: .largest)
     }
     
     func testPlusMenu() {

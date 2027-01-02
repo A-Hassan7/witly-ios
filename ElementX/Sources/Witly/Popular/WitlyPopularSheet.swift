@@ -136,8 +136,6 @@ nonisolated enum WitlyPopularLayout {
     static let tileEdge: CGFloat = 8
     /// Of a result.
     static let tileRadius: CGFloat = 6
-    /// In place of a result that is still loading.
-    static let waitingHeight: CGFloat = 106
     /// Of one that is open.
     static let pictureRadius: CGFloat = 22
     
@@ -176,6 +174,9 @@ private struct WitlyPopularResults: View {
     
     @State private var finger = WitlyFinger()
     @State private var width: CGFloat = 375
+    /// Of the place of the results, on the screen.
+    @State private var end: CGFloat = 0
+    @State private var keyboardTop = CGFloat.infinity
     @FocusState private var isSearching: Bool
     @AccessibilityFocusState private var isCloseFocused: Bool
     @Environment(\.witlyAccent) private var accent
@@ -203,6 +204,8 @@ private struct WitlyPopularResults: View {
                     }
                     results
                 }
+                // A scroll view is only as wide as what is in it, and what stands over it too.
+                .frame(maxWidth: .infinity)
                 // Or a slow scroll also opens the one it starts on: Apple's FB18927179, see `WitlyMessageMenu`.
                 .simultaneousGesture(TapGesture())
             }
@@ -211,7 +214,13 @@ private struct WitlyPopularResults: View {
             .overlay {
                 if !isLargestText, search.feed.items.isEmpty, let message {
                     messageView(message)
+                        .frame(maxHeight: .infinity)
+                        .padding(.bottom, coveredHeight)
                 }
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { end = $0 }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
+                keyboardTop = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.minY ?? .infinity
             }
             // A finger on it pulls at the results behind it.
             .overlay(alignment: .bottom) { noticeAtEnd.allowsHitTesting(false) }
@@ -251,6 +260,11 @@ private struct WitlyPopularResults: View {
     
     private var isLargestText: Bool {
         dynamicTypeSize.isAccessibilitySize
+    }
+    
+    /// By the keyboard, which lies over the sheet in a chat. The page has given it that room already.
+    private var coveredHeight: CGFloat {
+        isSearching ? max(0, end - keyboardTop) : 0
     }
     
     private var columns: Int {
@@ -346,7 +360,8 @@ private struct WitlyPopularResults: View {
         WitlySteadyButton(action: onClose) {
             Image.compound.close
                 .resizable()
-                .frame(width: 21, height: 21)
+                // The sign fills about half of it: 11, and 20 with the largest text.
+                .frame(width: isLargestText ? 38 : 21, height: isLargestText ? 38 : 21)
                 .foregroundStyle(WitlyTokens.ink)
                 .frame(width: tapSize, height: tapSize)
                 .background(WitlyTokens.field, in: .circle)
@@ -384,45 +399,27 @@ private struct WitlyPopularResults: View {
         colorScheme == .dark ? nil : WitlyTokens.paper
     }
     
-    /// Nil while there are results, or tiles in their place.
     private var message: WitlyPopularMessage.Content? {
-        search.feed.phase == .searching ? nil : WitlyPopularMessage.Content(feed: search.feed, isSearch: !search.searchedWords.isEmpty)
+        WitlyPopularMessage.Content(feed: search.feed, isSearch: !search.searchedWords.isEmpty)
     }
     
     @ViewBuilder
     private var results: some View {
         let feed = search.feed
-        if feed.phase == .searching {
-            waitingTiles
-        } else {
-            if !feed.items.isEmpty {
-                WitlyPopularGrid(popular: popular, search: search, columns: columns, finger: finger, focusedIndex: focusedIndex,
-                                 onOpen: { open($0, at: $1) }, onReport: { open($0, at: $1, isReport: true) })
-                    .padding([.horizontal, .bottom], WitlyPopularLayout.tileEdge)
-            }
-            if let message, isLargestText || !feed.items.isEmpty {
-                messageView(message)
-                    .padding(.bottom, WitlyPopularLayout.edge)
-            } else if feed.phase == .loadingMore {
-                Text(UntranslatedL10n.screenWitlyPopularLoadingMore)
-                    .font(WitlyTokens.Fonts.note)
-                    .foregroundStyle(WitlyTokens.muted)
-                    .padding(.bottom, WitlyPopularLayout.edge)
-            }
+        if !feed.items.isEmpty {
+            WitlyPopularGrid(popular: popular, search: search, columns: columns, finger: finger, focusedIndex: focusedIndex,
+                             onOpen: { open($0, at: $1) }, onReport: { open($0, at: $1, isReport: true) })
+                .padding([.horizontal, .bottom], WitlyPopularLayout.tileEdge)
         }
-    }
-    
-    private var waitingTiles: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: WitlyPopularLayout.tileGap), count: columns), spacing: WitlyPopularLayout.tileGap) {
-            ForEach(0..<(4 * columns), id: \.self) { _ in
-                RoundedRectangle(cornerRadius: WitlyPopularLayout.tileRadius)
-                    .fill(WitlyTokens.soft)
-                    .frame(height: WitlyPopularLayout.waitingHeight)
-            }
+        if let message, isLargestText || !feed.items.isEmpty {
+            messageView(message)
+                .padding(.bottom, WitlyPopularLayout.edge)
+        } else if feed.phase == .loadingMore {
+            Text(UntranslatedL10n.screenWitlyPopularLoadingMore)
+                .font(WitlyTokens.Fonts.note)
+                .foregroundStyle(WitlyTokens.muted)
+                .padding(.bottom, WitlyPopularLayout.edge)
         }
-        .padding([.horizontal, .bottom], WitlyPopularLayout.tileEdge)
-        .accessibilityElement()
-        .accessibilityLabel(UntranslatedL10n.screenWitlyPopularSearching)
     }
     
     private func messageView(_ message: WitlyPopularMessage.Content) -> some View {
@@ -701,6 +698,8 @@ struct WitlyPopularMessage: View {
         let title: String
         var message: String?
         var button: Button?
+        /// Only where it stands alone.
+        var mascot: WitlyMascotState?
     }
     
     let content: Content
@@ -710,6 +709,21 @@ struct WitlyPopularMessage: View {
     @Environment(\.witlyPopularTapSize) private var tapSize
     
     var body: some View {
+        // Under the keyboard there can be too little room for both.
+        ViewThatFits(in: .vertical) {
+            if let mascot = content.mascot {
+                VStack(spacing: 12) {
+                    WitlyMascotView(mascot, size: 82, isAnimated: mascot == .think)
+                    words
+                }
+            }
+            words
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .contain)
+    }
+    
+    private var words: some View {
         VStack(spacing: 0) {
             Text(content.title)
                 .font(WitlyTokens.Fonts.barTitle)
@@ -737,8 +751,6 @@ struct WitlyPopularMessage: View {
             }
         }
         .multilineTextAlignment(.center)
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .contain)
     }
 }
 
@@ -746,17 +758,19 @@ extension WitlyPopularMessage.Content {
     /// Nil while there is nothing to say, or only that more is loading.
     /// - Parameter isSearch: whether the user searched for it, so that there is something to clear.
     init?(feed: WitlyPopularSearch.Feed, isSearch: Bool) {
+        let isAlone = feed.items.isEmpty
         switch feed.phase {
         case .searching:
-            self.init(title: UntranslatedL10n.screenWitlyPopularSearching)
-        case .ready where feed.items.isEmpty:
+            self.init(title: UntranslatedL10n.screenWitlyPopularSearching, mascot: .think)
+        case .ready where isAlone:
             self.init(title: UntranslatedL10n.screenWitlyPopularNoneTitle, message: UntranslatedL10n.screenWitlyPopularNoneMessage,
-                      button: isSearch ? .clearSearch : nil)
+                      button: isSearch ? .clearSearch : nil, mascot: WitlyMascotState.none)
         case .ready, .loadingMore:
             return nil
         case .failed(let error):
             self.init(error: error, hasButton: true)
             button = error.canTryAgain ? .tryAgain : nil
+            mascot = isAlone ? (error == .noConnection ? .off : WitlyMascotState.none) : nil
         }
     }
     

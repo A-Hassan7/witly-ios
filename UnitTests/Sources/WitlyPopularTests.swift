@@ -293,6 +293,7 @@ struct WitlyPopularTests {
     func nothingFoundMessage(isSearch: Bool) async throws {
         let search = WitlyPopularSearch(popular: popular, kind: .meme, words: isSearch ? "jazz walrus" : "")
         #expect(message(of: search)?.title == "Searching…")
+        #expect(message(of: search)?.mascot == .think)
         #expect(message(of: search)?.button == nil)
         search.start()
         try await waitUntil { search.feed.phase == .ready }
@@ -317,6 +318,7 @@ struct WitlyPopularTests {
         #expect(shown?.title == title)
         #expect(shown?.message == (error == .limitReached ? "Try KLIPY again later." : nil))
         #expect(shown?.button == (canTryAgain ? .tryAgain : nil))
+        #expect(shown?.mascot == (error == .noConnection ? .off : WitlyMascotState.none))
     }
     
     @Test("When sending fails one line says so, as the button is still the one that sends", arguments: [WitlyKlipyError.failed, .noConnection])
@@ -324,7 +326,7 @@ struct WitlyPopularTests {
         #expect(WitlyPopularMessage.Content(error: error, hasButton: false) == .init(title: "That didn’t work. Try again."))
     }
     
-    @Test("Results by themselves need no words, and below those that stay it says what failed")
+    @Test("Below results that stay there is no mascot, and results by themselves need no words")
     func messageBelowResults() async throws {
         await klipy.answer("", in: .meme, with: ["a"], ["b"])
         let search = WitlyPopularSearch(popular: popular, kind: .meme)
@@ -336,6 +338,18 @@ struct WitlyPopularTests {
         #expect(message(of: search) == nil, "Loading more is said in its own way")
         try await waitUntil { search.feed.phase == .failed(.failed) }
         #expect(message(of: search)?.button == .tryAgain)
+        #expect(message(of: search)?.mascot == nil)
+    }
+    
+    @Test("The mascot stands above the words, and goes where there is room only for those")
+    func mascotNeedsRoom() {
+        func height(in room: CGFloat, mascot: WitlyMascotState?) -> CGFloat {
+            UIHostingController(rootView: WitlyPopularMessage(content: .init(title: "Nothing found", button: .clearSearch, mascot: mascot)) { _ in })
+                .sizeThatFits(in: .init(width: 350, height: room)).height
+        }
+        let words = height(in: 600, mascot: nil)
+        #expect(abs(height(in: 600, mascot: WitlyMascotState.none) - words - 94) < 1)
+        #expect(abs(height(in: words + 40, mascot: WitlyMascotState.none) - words) < 1)
     }
     
     // MARK: - Sizes

@@ -75,7 +75,7 @@ final class WitlyMakeUITests: XCTestCase {
     /// The keyboard takes the place of the pictures, and "Done" brings them back.
     func testTheKeyboardTakesThePlaceOfThePictures() throws {
         let app = open("make-empty", textSize: usual)
-        let popular = app.buttons["Popular memes and GIFs"].firstMatch
+        let popular = app.buttons["GIFs and memes"].firstMatch
         XCTAssertTrue(popular.waitForExistence(timeout: 10))
         waitForRest()
         let scene = app.textFields["witly-make-prompt"].firstMatch
