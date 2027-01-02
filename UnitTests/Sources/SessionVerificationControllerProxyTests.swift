@@ -89,6 +89,30 @@ struct SessionVerificationControllerProxyTests {
         #expect(clientProxy.verificationStatePublisher.value == .verified)
     }
     
+    @Test("The state that the SDK said last stays, also if it says another one right before it")
+    func orderOfUpdates() async throws {
+        let clientProxy = try await makeClientProxy()
+        try update(to: .unverified)
+        try await waitUntil { !held.calls.isEmpty }
+        held.answerAll(with: .success(controller))
+        try await waitUntil { clientProxy.verificationStatePublisher.value == .unverified }
+        let listener = try #require(encryption.verificationStateListenerListenerReceivedListener)
+        
+        // Many times, as only some of them would arrive in the wrong order.
+        for round in 0..<100 {
+            let isVerified = round.isMultiple(of: 2)
+            // The first one from a thread in the background, where whatever it starts is slower.
+            await Task.detached(priority: .background) {
+                listener.onUpdate(status: isVerified ? .unverified : .verified)
+            }.value
+            listener.onUpdate(status: isVerified ? .verified : .unverified)
+            
+            try await Task.sleep(for: .milliseconds(10)) // For one that comes too late.
+            let state: SessionVerificationState = isVerified ? .verified : .unverified
+            try await waitUntil { clientProxy.verificationStatePublisher.value == state }
+        }
+    }
+    
     @Test("A proxy that goes leaves the SDK's delegate to the newer one")
     func olderProxyGoes() async throws {
         var older: SessionVerificationControllerProxy? = .init(sessionVerificationController: controller)

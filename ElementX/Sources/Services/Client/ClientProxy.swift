@@ -1208,10 +1208,11 @@ class ClientProxy: ClientProxyProtocol {
             self?.ignoredUsersSubject.send(ignoredUsers)
         })
         
-        await updateVerificationState(client.encryption().verificationState())
-        verificationStateListenerTaskHandle = client.encryption().verificationStateListener(listener: SDKListener { [weak self] verificationState in
-            Task { await self?.updateVerificationState(verificationState) }
+        // WITLY SEAM (emoji check): in the order in which the SDK says them. It listens before it asks, or an update in between would be lost.
+        verificationStateListenerTaskHandle = client.encryption().verificationStateListener(listener: SDKListener.onMainActor { [weak self] verificationState in
+            self?.witlyHear(verificationState)
         })
+        await witlyHear(client.encryption().verificationState()).value
         
         // WITLY SEAM (waiting-messages): before anything can be sent.
         client.setSendQueueMaxWaitingAge(maxAge: WitlyAIDeviceKeeper.maxAgeToSendAgain)
@@ -1341,7 +1342,16 @@ class ClientProxy: ClientProxyProtocol {
         _ = try? await client.accountUrl(action: nil)
     }
     
-    private func updateVerificationState(_ verificationState: VerificationState) async {
+    /// WITLY SEAM (emoji check): numbers the update at once, as a task may start after that of a later one.
+    @discardableResult
+    private func witlyHear(_ verificationState: VerificationState) -> Task<Void, Never> {
+        witlyVerificationUpdate += 1
+        return Task { [weak self, witlyVerificationUpdate] in
+            await self?.updateVerificationState(verificationState, witlyUpdate: witlyVerificationUpdate)
+        }
+    }
+    
+    private func updateVerificationState(_ verificationState: VerificationState, witlyUpdate: Int) async {
         let verificationState: SessionVerificationState = switch verificationState {
         case .unknown:
             .unknown
@@ -1350,9 +1360,6 @@ class ClientProxy: ClientProxyProtocol {
         case .verified:
             .verified
         }
-        
-        witlyVerificationUpdate += 1 // WITLY SEAM (emoji check)
-        let witlyUpdate = witlyVerificationUpdate
         
         // The session verification controller requires the user's identity which
         // isn't available before a keys query response. Use the verification
