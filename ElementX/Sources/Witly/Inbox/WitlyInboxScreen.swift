@@ -30,6 +30,7 @@ enum WitlyInboxA11yIdentifiers {
     static let phoneWait = "witly-inbox-phone_wait"
     static let importing = "witly-inbox-importing"
     static let stopped = "witly-inbox-stopped"
+    static let wayBack = "witly-inbox-way_back"
     static let notWorking = "witly-inbox-not_working"
     static let appsAction = "witly-inbox-apps_action"
     static let cancelSearch = "witly-inbox-cancel_search"
@@ -373,6 +374,9 @@ struct WitlyInboxScreen: View {
                     Color.clear.frame(height: WitlyInboxBarLayout.rowHeight)
                     notices
                 }
+            }
+            if !isLoading, !isSearching {
+                WitlyWayBackNoticeView()
             }
             banner
             indexStatus

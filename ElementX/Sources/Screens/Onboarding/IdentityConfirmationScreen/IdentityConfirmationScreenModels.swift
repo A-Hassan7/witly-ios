@@ -17,6 +17,8 @@ enum IdentityConfirmationScreenViewModelAction: Equatable {
     case logoutWithoutConfirmation
     /// WITLY SEAM (account-deletion)
     case witlyDeleteAccount
+    /// WITLY SEAM (start-fresh)
+    case witlyStartFresh
     /// WITLY SEAM (account-deletion): they don't have what the page offers.
     case witlyLostCode(WitlyLostCode)
 }
@@ -101,6 +103,8 @@ enum IdentityConfirmationScreenViewAction {
     case witlyCheckAgain
     /// WITLY SEAM (account-deletion)
     case witlyDeleteAccount
+    /// WITLY SEAM (start-fresh)
+    case witlyStartFresh
     /// WITLY SEAM (account-deletion)
     case witlyLostCode
     /// Only possible in debug builds.

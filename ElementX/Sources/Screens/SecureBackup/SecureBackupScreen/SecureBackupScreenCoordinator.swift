@@ -71,10 +71,14 @@ final class SecureBackupScreenCoordinator: CoordinatorProtocol {
     }
     
     func toPresentable() -> AnyView {
-        // WITLY SEAM (you pages): the redesign's page over the same view model, once it is on.
-        if WitlyRedesign.showsBoard {
-            return AnyView(WitlyRecoveryScreen(context: viewModel.context, clientProxy: clientProxy, showing: witlyShowing))
-        }
-        return AnyView(SecureBackupScreen(context: viewModel.context, recoveryCodeClient: clientProxy, witlyShowing: witlyShowing))
+        // WITLY SEAM (start-fresh): while one isn't finished no code works, and the page leads back to it.
+        AnyView(WitlyUnfinishedStartPage(userID: clientProxy.userID, isUnfinished: { [clientProxy] in WitlyStartFreshMark.isLeft(of: clientProxy) }, page: {
+            // WITLY SEAM (you pages): the redesign's page over the same view model, once it is on.
+            if WitlyRedesign.showsBoard {
+                WitlyRecoveryScreen(context: viewModel.context, clientProxy: clientProxy, showing: witlyShowing)
+            } else {
+                SecureBackupScreen(context: viewModel.context, recoveryCodeClient: clientProxy, witlyShowing: witlyShowing)
+            }
+        }))
     }
 }

@@ -191,6 +191,33 @@ final class WitlySavedRecoveryCodeTests {
         #expect(try codes.loadCode(for: account)?.rawValue == "old-code")
     }
     
+    @Test("After a start on another device the page looks again, and says that the code has changed only when the server has said so",
+          arguments: [(WitlyRecoveryCodeCheck.Result.outdated, true), (.notConnected, false)])
+    func looksAgain(check: WitlyRecoveryCodeCheck.Result, hasChanged: Bool) async throws {
+        try codes.saveCode(.init(rawValue: "old-code"), for: account)
+        let (viewModel, security) = makeViewModel(check: check)
+        shownPage = viewModel
+        let context = viewModel.context
+        // Before, the account had no recovery.
+        let locked = deferFulfillment(context.observe(\.viewState.availableActions)) { $0 == [] }
+        security.send(.init(verificationState: .unverified, recoveryState: .disabled))
+        try await locked.fulfill()
+        #expect(tried.isEmpty)
+        
+        viewModel.witlyLookAgain()
+        #expect(context.viewState.availableActions == nil, "It says that it is loading")
+        security.send(.init(verificationState: .unverified, recoveryState: .incomplete))
+        try await waitUntil { context.viewState.witlySavedCode == .failed && context.viewState.availableActions == [.recovery] }
+        #expect(context.viewState.witlySaysCodeHasChanged == hasChanged)
+        #expect(!context.viewState.witlyIsLocked)
+        
+        // One that failed before is asked about once more too.
+        viewModel.witlyLookAgain()
+        #expect(!context.viewState.witlySaysCodeHasChanged)
+        try await waitUntil { tried.count == 2 && context.viewState.witlySavedCode == .failed && context.viewState.availableActions != nil }
+        #expect(context.viewState.witlySaysCodeHasChanged == hasChanged)
+    }
+    
     @Test("A passphrase of a set-up that may never have counted isn't the account's code, so nothing is said about a change")
     func changedPassphrase() async throws {
         try stage("old-code", for: account, deviceID: "OLD")

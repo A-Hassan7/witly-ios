@@ -102,12 +102,31 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
         case .witlyDeleteAccount:
             guard state.witlyIsLocked else { return }
             actionsSubject.send(.witlyDeleteAccount)
+        case .witlyStartFresh: // WITLY SEAM (start-fresh)
+            guard state.witlyIsLocked else { return }
+            actionsSubject.send(.witlyStartFresh)
         case .witlyLostCode:
             witlyOpenLostCode()
         case .reset:
             witlyReset()
         case .logout:
             witlyAskBeforeLogout()
+        }
+    }
+    
+    /// WITLY SEAM (start-fresh): as when the page opened, also the code saved on this phone. Only the homeserver's answer makes the page say that
+    /// the code has changed.
+    func witlyLookAgain() {
+        guard state.isUnverified else { return }
+        state.availableActions = nil
+        state.witlyCheckedAgain = nil
+        witlyHasLookedForIdentity = false
+        if state.witlySavedCode != .trying {
+            state.witlySavedCode = .untried
+        }
+        Task { [weak self] in
+            guard let self else { return }
+            await updateWithSessionSecurityState(userSession.sessionSecurityStatePublisher.value)
         }
     }
     

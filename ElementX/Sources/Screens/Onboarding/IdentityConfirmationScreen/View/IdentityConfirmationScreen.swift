@@ -145,10 +145,18 @@ struct IdentityConfirmationScreen: View {
                     }
                     .buttonStyle(.compound(availableActions.isEmpty ? .primary : .secondary))
                 } else if context.viewState.witlyOffersCheckAgain {
+                    if context.viewState.witlyIsLocked { // WITLY SEAM (start-fresh)
+                        Button(UntranslatedL10n.screenWitlyStartFreshTitle) {
+                            context.send(viewAction: .witlyStartFresh)
+                        }
+                        .buttonStyle(.compound(.primary))
+                        .accessibilityIdentifier(WitlyLockedAccountA11yIdentifiers.startFresh)
+                    }
+                    
                     Button(L10n.actionTryAgain) {
                         context.send(viewAction: .witlyCheckAgain)
                     }
-                    .buttonStyle(.compound(.primary))
+                    .buttonStyle(.compound(context.viewState.witlyIsLocked ? .secondary : .primary))
                     
                     if context.viewState.witlyIsLocked { // WITLY SEAM (account-deletion)
                         Button(L10n.actionDeleteAccount, role: .destructive) {
