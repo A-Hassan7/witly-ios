@@ -22,6 +22,8 @@ final class WitlySavedRecoveryCodeTests {
     private let lockedCodes = LockableCodeStore()
     private let notificationCenter = NotificationCenter()
     private var tried = [String]()
+    /// Nil when nobody can tell.
+    private var isOfAnotherIdentity: Bool? = false
     /// Its context doesn't hold it.
     private var shownPage: IdentityConfirmationScreenViewModel?
     
@@ -176,6 +178,46 @@ final class WitlySavedRecoveryCodeTests {
         try await failed.fulfill()
         try await shown.fulfill()
         #expect(context.viewState.witlyLostCode == (isOffered ? .code : nil))
+    }
+    
+    @Test("A saved code that failed and is of an identity that the account doesn't have any more leaves the other ways open, and the page doesn't say that there is a newer one",
+          arguments: [(WitlyRecoveryCodeCheck.Result.works, true), (.unknown, false), (.notConnected, false)])
+    func codeOfAnotherIdentity(check: WitlyRecoveryCodeCheck.Result, isOffered: Bool) async throws {
+        try codes.saveCode(.init(rawValue: "old-code"), for: account)
+        isOfAnotherIdentity = true
+        let context = try await failedPage(check: check)
+        #expect(context.viewState.witlyLostCode == (isOffered ? .code : nil))
+        #expect(!context.viewState.witlySaysCodeHasChanged)
+        
+        // It can be tried again, and looked at again.
+        isOfAnotherIdentity = false
+        context.send(viewAction: .witlyRetrySavedCode)
+        #expect(context.viewState.witlySavedCode == .trying)
+        try await waitUntil { context.viewState.witlySavedCode == .failed }
+        #expect(context.viewState.witlyLostCode == nil)
+    }
+    
+    @Test("If nobody can tell whose recovery the saved code opens, the page stays as it is after any failure")
+    func codeOfAnUnclearIdentity() async throws {
+        try codes.saveCode(.init(rawValue: "old-code"), for: account)
+        isOfAnotherIdentity = nil
+        let context = try await failedPage(check: .works)
+        #expect(context.viewState.witlyLostCode == nil)
+        #expect(!context.viewState.witlySaysCodeHasChanged)
+    }
+    
+    @Test("Such a code is still the one to show, and only no way to confirm this phone")
+    func copyOfAnotherIdentity() async throws {
+        #expect(await savedCode(check: .works).copyToConfirm() == .missing, "There is none")
+        try codes.saveCode(.init(rawValue: "old-code"), for: account)
+        #expect(await savedCode(check: .works).copyToConfirm() == .works)
+        isOfAnotherIdentity = true
+        #expect(await savedCode(check: .works).copyToConfirm() == .missing)
+        #expect(await savedCode(check: .works).copy() == .works)
+        #expect(await savedCode(check: .unknown).copyToConfirm() == .unknown)
+        isOfAnotherIdentity = nil
+        #expect(await savedCode(check: .works).copyToConfirm() == .unknown, "No clear answer is no yes")
+        #expect(await savedCode(check: .outdated).copyToConfirm() == .missing)
     }
     
     @Test("The page says that the code has changed only when the server has said so, and not without a connection",
@@ -468,7 +510,7 @@ final class WitlySavedRecoveryCodeTests {
         WitlySavedRecoveryCode(account: account, recoveryCodes: codes ?? self.codes, stagedPassphrases: staged, confirm: confirm ?? { [unowned self] code in
             tried.append(code.rawValue)
             return code.rawValue == rightCode
-        }) { _ in check }
+        }, check: { _ in check }, isOfAnotherIdentity: { [unowned self] _ in isOfAnotherIdentity })
     }
     
     private func makeViewModel(codes: WitlyRecoveryCodeStoring? = nil, timeout: Duration = .seconds(30), check: WitlyRecoveryCodeCheck.Result = .unknown,

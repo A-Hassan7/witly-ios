@@ -39,9 +39,9 @@ struct IdentityConfirmationScreenViewState: BindableState {
     
     var availableActions: [AvailableActions]?
     var witlySavedCode = WitlySavedCodeState.untried
-    /// WITLY SEAM (saved-code): the homeserver said that it has another one by now. Otherwise it may still work.
+    /// WITLY SEAM (saved-code): the homeserver showed that it can't confirm this device any more. Otherwise it may still work.
     var witlyIsSavedCodeOutdated = false
-    /// WITLY SEAM (saved-code): that one was the account's, so the page can say that the code has changed.
+    /// WITLY SEAM (saved-code): that one was the account's, and it has another one by now, so the page can say that the code has changed.
     var witlyIsSavedCodeReplaced = false
     
     var witlySaysCodeHasChanged: Bool {
