@@ -193,6 +193,20 @@ struct WitlySendAtOnceTests {
         #expect(indicators.submitIndicatorDelayCallsCount == 1)
     }
     
+    @Test("A reply whose message was deleted after the download isn't sent, and the user hears of it", arguments: [("$held", false), ("$other", true)])
+    func replyToDeletedMessage(deletedID: String, isSent: Bool) async throws {
+        let provider = TimelineItemProviderMock()
+        // Without other content it is a deleted one.
+        provider.itemProxies = [.event(.init(item: EventTimelineItem(configuration: .init(eventID: deletedID)), uniqueID: .init("1")))]
+        let timeline = TimelineProxyMock(.init(timelineItemProvider: provider))
+        timeline.witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDReturnValue = .success(())
+        try await WitlySendAtOnce.deliver(Self.picture(), to: WitlyReplyMediaSender(timeline: timeline, eventID: "$held"), preprocessor: preprocessor,
+                                          userIndicatorController: indicators) { }
+        #expect(timeline.witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDCallsCount == (isSent ? 1 : 0))
+        #expect(timeline.sendImageUrlThumbnailURLImageInfoCaptionRequestHandleCallsCount == 0)
+        #expect(indicators.submitIndicatorDelayCallsCount == (isSent ? 0 : 1))
+    }
+    
     @Test("A file that can't be read is not sent, and the user hears of it")
     func brokenFile() async {
         let sender = Sender()

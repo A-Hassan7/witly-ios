@@ -89,6 +89,11 @@ extension WitlyRoomSuggestionsViewModel {
         popularTarget.reply
     }
     
+    /// Never two quotes at once. The message field keeps the reply that it has, and shows it again as soon as the other quote has gone.
+    var hidesQuoteInField: Bool {
+        popularReply != nil && (isPopularUp || isPopularPresented)
+    }
+    
     /// Whether the menu of a held message has "GIFs & memes". Not while an edit or a voice message has the field or one is
     /// being sent, as the card can't open then.
     func canOpenPopular(replyingTo item: any EventBasedTimelineItemProtocol) -> Bool {
@@ -118,7 +123,7 @@ struct WitlyPopularQuote: View {
     
     var body: some View {
         if let timelineContext {
-            MessageComposerReplyHeader(replyDetails: reply.details, action: onRemove)
+            MessageComposerReplyHeader(replyDetails: reply.details, witlyCloseTitle: UntranslatedL10n.screenWitlyPopularRemoveReply, action: onRemove)
                 // That one reaches 4 over its edges, for the message field.
                 .padding(.horizontal, 4)
                 .environmentObject(timelineContext)

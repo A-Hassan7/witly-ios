@@ -2125,6 +2125,53 @@ extension WitlyMoodTests {
         #expect(MoodURLProtocol.server.asked.isEmpty, "None of it costs credits")
     }
     
+    @Test("The quote in the message field hides behind that of the card, and comes back with what was typed. The next message still replies to it",
+          arguments: [true, false])
+    func quoteInField(isSent: Bool) async throws {
+        let held = message("held", at: clock.now)
+        let (viewModel, _) = await chatWithPopular([message("older", at: clock.now), held])
+        composer.context.composerFormattingEnabled = false
+        composer.process(timelineAction: .setMode(mode: reply(to: "older")))
+        composer.context.plainComposerText = .init(string: "I know that one")
+        composer.context.composerFocused = false
+        #expect(!viewModel.hidesQuoteInField)
+        viewModel.openPopular(replyingTo: held)
+        #expect(viewModel.hidesQuoteInField)
+        #expect(composer.state.composerMode == reply(to: "older"), "It is only hidden")
+        
+        if isSent {
+            var file: URL?
+            let sending = viewModel.assistant.actions.sink { action in
+                if case .sendAtOnce(let sent, _) = action {
+                    file = sent
+                }
+            }
+            defer { sending.cancel() }
+            let choice = WitlyPopularChoice(popular: viewModel.assistant.popular)
+            choice.open(PopularFake.item("cat", kind: .gif), at: 0, foundWith: "")
+            let opened = try #require(choice.opened)
+            let task = Task { try await choice.confirm(opened, to: "!a:b", replyingTo: viewModel.popularTarget, through: viewModel.assistant.actions) }
+            try await waitUntil { file != nil }
+            try WitlySendAtOnce.finish(#require(file))
+            try await task.value
+            #expect(!viewModel.isPopularUp)
+        } else {
+            viewModel.removePopularReply()
+            #expect(viewModel.isPopularUp)
+        }
+        #expect(!viewModel.hidesQuoteInField)
+        #expect(composer.state.composerMode == reply(to: "older"))
+        #expect(composer.context.plainComposerText.string == "I know that one")
+        
+        let mode = reply(to: "older")
+        let deferred = deferFulfillment(composer.actions) { action in
+            guard case .sendMessage(let text, _, let sentMode, _) = action else { return false }
+            return text == "I know that one" && sentMode == mode
+        }
+        composer.process(viewAction: .sendMessage)
+        try await deferred.fulfill()
+    }
+    
     @Test("On an iPhone on its side a held message opens the page, with the quote")
     func popularReplyOnSide() async throws {
         let held = message("held", at: clock.now)
