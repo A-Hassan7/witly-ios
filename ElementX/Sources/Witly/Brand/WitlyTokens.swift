@@ -242,6 +242,43 @@ nonisolated enum WitlyTokens {
     }
     
     /// With Reduce Motion none of these is used, except `dubRow(reduceMotion:)`: what changes is swapped at once.
+    /// How a new pill about what is being made comes up after a tap on Make (`WitlyPillTravel`), in seconds and points. The UX Officer's. If it is
+    /// still hard to spot, `waits` and `rises` are the ones to change: the rest follows them.
+    enum Pill {
+        /// Instead of the rise, with Reduce Motion.
+        enum Reduced {
+            static let appears: TimeInterval = 0.3
+            static let staysFull: TimeInterval = 1.2
+            static let calms: TimeInterval = 0.5
+        }
+        
+        /// From when the Make sheet has gone completely.
+        static let afterSheet: TimeInterval = 0.1
+        static let appears: TimeInterval = 0.25
+        static let waits: TimeInterval = 0.35
+        static let rises: TimeInterval = 0.9
+        /// From `tooHigh` down into its place.
+        static let settles: TimeInterval = 0.2
+        static let staysFull: TimeInterval = 0.3
+        /// From the full colour to the soft one.
+        static let calms: TimeInterval = 0.5
+        /// The last part of `rises`, in which the page makes room for it.
+        static let roomComes: TimeInterval = 0.3
+        
+        /// Its size when it starts to appear, and while it waits.
+        static let startsAt: CGFloat = 0.8
+        static let scale: CGFloat = 1.15
+        static let aboveField: CGFloat = 12
+        static let tooHigh: CGFloat = 4
+        /// While it has its full colour.
+        static let shadow = (color: Color.black.opacity(0.18), radius: CGFloat(10), y: CGFloat(6))
+        
+        static let risesAt = appears + waits
+        static let arrivesAt = risesAt + rises
+        static let calmsAt = arrivesAt + settles + staysFull
+        static let all = calmsAt + calms
+    }
+    
     enum Motion {
         /// Once, when the mascot gets an idea.
         static let wink: TimeInterval = 0.5
@@ -266,12 +303,6 @@ nonisolated enum WitlyTokens {
         /// The next mood or a new idea comes in from the side, from `nextIdeaOffset` away.
         static let nextIdea = (curve: UnitCurve.bezier(startControlPoint: .init(x: 0.3, y: 1.2), endControlPoint: .init(x: 0.5, y: 1)), duration: 0.3)
         static let nextIdeaOffset: CGFloat = 70
-        /// The pill about what is being made goes from the button Make up to its place (`WitlyPillTravel`).
-        static var pillTravels: (curve: CAMediaTimingFunction, duration: TimeInterval) { (.init(controlPoints: 0.45, 0, 0.15, 1), 0.45) }
-        /// It has this much of its size at the button, and all of it after `pillGrows`.
-        static let pillStartsAt: CGFloat = 0.6
-        static let pillGrows: TimeInterval = 0.2
-        static let pillFadesIn: TimeInterval = 0.08
         /// The card shrinks into the mascot.
         static let putAway = Animation.easeIn(duration: 0.24)
         /// A sheet of our own, which rises by `sheetOffset`. Apple's sheets have their own movement.

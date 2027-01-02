@@ -73,7 +73,16 @@ final class WitlyMakingStatus {
     
     /// Nil if there is nothing to say.
     var content: Content? {
-        let shown = waiting
+        content(of: waiting)
+    }
+    
+    /// What it would say without this one, which is still on its way to the pill.
+    func content(besides id: WitlyCreation.ID) -> Content? {
+        content(of: waiting.filter { $0.id != id })
+    }
+    
+    /// - Parameter shown: oldest first.
+    func content(of shown: [WitlyCreation]) -> Content? {
         guard !shown.isEmpty else { return nil }
         if let failed = shown.first(where: isFailed) {
             return .failed(failed)

@@ -550,6 +550,7 @@ struct WitlyAskPage: View {
                 isFocused = false
                 conversation.send()
             }
+            .background { WitlyPillMark { assistant.making.travel.add(field: $0) }.allowsHitTesting(false) }
         }
         .witlyIsFoot()
         .padding(.top, 4)

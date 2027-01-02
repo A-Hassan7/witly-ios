@@ -32,7 +32,7 @@ extension View {
                 }
                 .modifier(WitlyFieldGivesWay(card: ideaCard))
         } else {
-            self
+            background { WitlyPillMark { viewModel.assistant.making.travel.add(field: $0) }.allowsHitTesting(false) }
         }
     }
     
@@ -117,11 +117,14 @@ private struct WitlyMessageFieldStyle<Header: View>: ViewModifier {
     let hint: String
     
     func body(content: Content) -> some View {
-        if let viewModel, let card = viewModel.ideaCard {
-            WitlyChatField(viewModel: viewModel, card: card, hint: hint) { header } text: { content }
-        } else {
-            content.messageComposerStyle(header: header)
+        Group {
+            if let viewModel, let card = viewModel.ideaCard {
+                WitlyChatField(viewModel: viewModel, card: card, hint: hint) { header } text: { content }
+            } else {
+                content.messageComposerStyle(header: header)
+            }
         }
+        .background { WitlyPillMark { viewModel?.assistant.making.travel.add(field: $0) }.allowsHitTesting(false) }
     }
 }
 
