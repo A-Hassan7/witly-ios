@@ -327,6 +327,8 @@ struct WitlyMakeKindSlider: View {
         .frame(idealWidth: WitlyMakeKindWords.width(of: names, at: dynamicTypeSize), maxWidth: .infinity)
         .frame(height: WitlyMakeKindWords.height(at: dynamicTypeSize))
         .background(WitlyTokens.Make.note, in: .capsule)
+        // Another finger can tap Make during a drag, and the first one may never move again.
+        .onChange(of: isEnabled) { letGo() }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(UntranslatedL10n.screenWitlyCreateKind)
         .accessibilityIdentifier("witly-make-kind")

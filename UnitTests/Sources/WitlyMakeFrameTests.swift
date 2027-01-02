@@ -155,6 +155,52 @@ struct WitlyMakeFrameTests {
     
     // MARK: - The kinds
     
+    #if DEBUG
+    @Test("An idea that comes late fills in the sheet, but not after a change of kind, also one without a finger", arguments: [false, true])
+    func lateIdea(afterKindChange: Bool) async throws {
+        let automation = try WitlyTestAutomation()
+        defer {
+            window.isHidden = true
+            automation.end()
+        }
+        let assistant = WitlyAssistant(askService: WitlyPreviewAskService(),
+                                       creationService: WitlyPreviewCreationService(creations: [], makeKinds: WitlyMadeUp.kinds),
+                                       historyService: WitlyPreviewAskHistoryService(),
+                                       loadCredits: { .init(tokensRemaining: 50000, tokensAllocated: 2_000_000) },
+                                       sources: WitlyPreviewSourceLoader())
+        await assistant.refresh()
+        let form = WitlyMakeForm(draft: .init(scope: .inbox, kind: .meme), store: assistant.creations, credits: assistant.credits)
+        let idea = WitlyIdea(id: "late", format: .meme, words: "JUST ONE SONG", scene: "A singer takes the stage")
+        func sheet(with idea: WitlyIdea?) -> some View {
+            WitlyMakeSheet(assistant: assistant, form: form, lateIdea: idea, isLooking: idea == nil, ideas: idea.map { [$0] } ?? []) { _ in }
+                .dynamicTypeSize(.large)
+        }
+        let host = UIHostingController(rootView: sheet(with: nil))
+        try await place(host)
+        // Its buttons can be found before it has come up, and an idea that comes before that isn't one that comes late.
+        try await waitUntil { window.accessibleButton("Video") != nil && hasComeUp }
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(window.accessibleButton("JUST ONE SONG") == nil)
+        if afterKindChange {
+            for name in ["Picture", "Video", "Meme", "Video"] {
+                // As VoiceOver does it, so no finger says that the sheet is in use.
+                #expect(window.accessibleButton(name)?.accessibilityActivate() == true)
+                try await waitUntil { form.kind?.name == name }
+            }
+        }
+        #expect(form.content.prompt.isEmpty)
+        
+        host.rootView = sheet(with: idea)
+        // Its picture comes in either case, so the sheet has heard of it.
+        try await waitUntil { window.accessibleButton("JUST ONE SONG") != nil }
+        #expect(form.content.prompt == (afterKindChange ? "" : "A singer takes the stage"))
+        #expect(form.content.lettering == (afterKindChange ? "" : "JUST ONE SONG"))
+        #expect(form.kind?.id == (afterKindChange ? .video : .meme))
+        #expect(form.price?.credits == (afterKindChange ? 15000 : 1000))
+        #expect(!form.isLocked, "Nothing was ordered")
+    }
+    #endif
+    
     @Test("The names of the kinds are never cut beside each other: the letters get smaller first, and never larger than the user's",
           arguments: [["Meme", "Picture", "Video"], ["Meme", "Afbeelding", "Video"]], [DynamicTypeSize.xSmall, .large, .xxxLarge])
     func kindNamesFit(names: [String], size: DynamicTypeSize) {
@@ -318,10 +364,15 @@ struct WitlyMakeFrameTests {
         return around as? UIScrollView
     }
     
-    private func waitUntil(_ condition: () -> Bool) async throws {
+    /// Whether the Make sheet has appeared, which is when it begins to listen to the finger.
+    private var hasComeUp: Bool {
+        (window.gestureRecognizers ?? []).contains { ($0 as? WitlyFingerMoveWatch.Recognizer)?.finger?.onTouch != nil }
+    }
+    
+    private func waitUntil(sourceLocation: SourceLocation = #_sourceLocation, _ condition: () -> Bool) async throws {
         for _ in 0..<300 where !condition() {
             try await Task.sleep(for: .milliseconds(10))
         }
-        #expect(condition())
+        #expect(condition(), sourceLocation: sourceLocation)
     }
 }
