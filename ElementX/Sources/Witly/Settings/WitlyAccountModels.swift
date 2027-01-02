@@ -29,11 +29,14 @@ nonisolated struct WitlyAccountIdentity: Equatable, Sendable {
     let verifiedEmail: String?
     let verifiedPhone: String?
     let provider: Provider?
+    /// There is more than one way to sign in to the account.
+    let hasSeveralProviders: Bool
     
     init(user: SupabaseUser) {
         verifiedEmail = user.emailConfirmedAt != nil ? user.email.flatMap(Self.nonEmpty) : nil
         verifiedPhone = user.phoneConfirmedAt != nil ? user.phone.flatMap(Self.nonEmpty) : nil
         provider = user.appMetadata?.provider.flatMap(Self.nonEmpty).map(Self.provider(for:))
+        hasSeveralProviders = Set(user.appMetadata?.providers ?? []).count > 1
     }
     
     /// The single line shown under the profile name: email first, then phone.

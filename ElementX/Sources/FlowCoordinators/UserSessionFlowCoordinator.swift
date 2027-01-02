@@ -93,11 +93,14 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     
     // WITLY SEAM (start-fresh): its pages, which nothing opens over and nothing else closes.
     private let witlyStartingFresh: WitlyStartingFresh?
-    private(set) lazy var witlyStartFreshFlow = WitlyStartFreshFlow(flowParameters: flowParameters, startFresh: witlyStartingFresh,
+    private let witlyWasThisYou: WitlyWasThisYou?
+    private(set) lazy var witlyStartFreshFlow = WitlyStartFreshFlow(flowParameters: flowParameters, startFresh: witlyStartingFresh, wasThisYou: witlyWasThisYou,
                                                                     tabs: navigationTabCoordinator, firstPages: onboardingStackCoordinator) { [weak self] in
         await self?.witlyMakeRoomForStartFresh() ?? false
     } onEnd: { [weak self] in
         self?.witlyStartFreshEnded($0)
+    } onAsked: { [weak self] in
+        self?.attemptStartingOnboarding()
     }
     
     /// Nothing may open or close a page now.
@@ -227,10 +230,12 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
          flowParameters: CommonFlowParameters,
          witlyAcceptedDeletion: WitlyAcceptedDeletion? = nil, // WITLY SEAM (account-deletion)
          witlyStartingFresh: WitlyStartingFresh? = nil, // WITLY SEAM (start-fresh): for the tests
+         witlyWasThisYou: WitlyWasThisYou? = nil,
          witlySaidByPages: AnyPublisher<WitlyNoSignal.Said, Never> = WitlyNoSignal.said, // WITLY SEAM (chat-signal)
          witlyShowsBar: Bool = WitlyRedesign.showsBar) { // WITLY SEAM (tabs)
         self.witlySaidByPages = witlySaidByPages // WITLY SEAM (chat-signal)
         self.witlyStartingFresh = witlyStartingFresh // WITLY SEAM (start-fresh)
+        self.witlyWasThisYou = witlyWasThisYou
         self.navigationRootCoordinator = navigationRootCoordinator
         self.appLockService = appLockService
         self.flowParameters = flowParameters
@@ -646,7 +651,9 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         guard !witlyOnboardingEndsWithVerification else { return } // WITLY SEAM (emoji check): the pages are still there.
         
         if onboardingFlowCoordinator.shouldStart {
-            guard !witlyMakeRoomForOnboarding() else { return } // WITLY SEAM (onboarding)
+            // WITLY SEAM (start-fresh): "Was this you?" comes before the page for the new code.
+            let isConfirmed = userSession.sessionSecurityStatePublisher.value.verificationState == .verified
+            guard !witlyStartFreshFlow.asksFirst(isPhoneConfirmed: isConfirmed), !witlyMakeRoomForOnboarding() else { return } // WITLY SEAM (onboarding)
             clearRoute(animated: false)
             onboardingFlowCoordinator.start()
         }
@@ -798,7 +805,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             navigationTabCoordinator.selectedTab = .chats
         case .startedElsewhere, .changed:
             onboardingFlowCoordinator.witlyLookAgain()
-        case .closed:
+        case .closed, .itWasMe, .putOff:
             break
         }
         attemptStartingOnboarding()

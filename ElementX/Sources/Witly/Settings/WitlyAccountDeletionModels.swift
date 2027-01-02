@@ -61,12 +61,15 @@ nonisolated enum WitlyReauthMethod: Hashable, Sendable {
     }
 }
 
-/// A fresh Supabase access token obtained only to authorise one deletion. It is held in memory, is
-/// never installed in `WitlySession` or persisted, and its refresh token is dropped immediately.
+/// A fresh Supabase access token obtained only to authorise one deletion or one fresh start. It is held in memory, is
+/// never persisted here, and its refresh token is dropped immediately. "Start fresh" keeps the whole session in memory too:
+/// when somebody takes their account back, it takes the place of the old one (`WitlyOtherDevices`).
 nonisolated struct WitlyFreshCredential: Sendable, CustomStringConvertible {
     let accessToken: String
     let userID: String
     let obtainedAt: Date
+    /// Nil where nothing may be installed.
+    var session: SupabaseSession?
     
     var description: String {
         "WitlyFreshCredential(redacted)"

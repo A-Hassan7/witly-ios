@@ -267,8 +267,12 @@ final class WitlyMadeUpChangedCodeScreen: WitlyMadeUpScreen {
         "changedCode"
     }
     
+    /// With `WITLY_WAS_THIS_YOU=1` taking the account back was put off.
     override var view: AnyView {
-        AnyView(WitlyMadeUpLostCodeView(viewModel: viewModel))
+        if ProcessInfo.witlySetting("WITLY_WAS_THIS_YOU") == "1" {
+            WitlyWasThisYouNotice.shared.show(WitlyMadeUp.freshStart) { _ in WitlyWasThisYouNotice.shared.close() }
+        }
+        return AnyView(WitlyMadeUpLostCodeView(viewModel: viewModel))
     }
 }
 

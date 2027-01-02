@@ -328,6 +328,37 @@ struct UserSessionFlowCoordinatorTests {
     }
     
     /// WITLY SEAM (start-fresh)
+    @Test("On an old phone \"Was this you?\" comes before the page for the new code, and both answers lead there", arguments: [true, false])
+    func wasThisYouBeforeTheNewCode(itWasMe: Bool) async throws {
+        let userSession = try #require(flowParameters.userSession as? UserSessionMock)
+        userSession.sessionSecurityStatePublisher = CurrentValuePublisher<SessionSecurityState, Never>(.init(verificationState: .unverified, recoveryState: .disabled))
+        let server = WitlyWasThisYouServer()
+        server.entries = [.invented("r1", of: "B", at: 1)]
+        let suite = "tests.\(UUID().uuidString)"
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+        let coordinator = UserSessionFlowCoordinator(isNewLogin: false,
+                                                     navigationRootCoordinator: rootCoordinator,
+                                                     appLockService: AppLockServiceMock(),
+                                                     flowParameters: flowParameters,
+                                                     witlyStartingFresh: WitlyStartFreshStandIn(),
+                                                     witlyWasThisYou: server.makeWasThisYou(userID: "hi@bob", suite: suite))
+        coordinator.start()
+        #expect(tabCoordinator?.fullScreenCoverCoordinator == nil, "The page for the new code would cover the question")
+        await coordinator.witlyStartFreshFlow.asking?.value
+        
+        let pages = try #require(tabCoordinator?.fullScreenCoverCoordinator as? NavigationStackCoordinator)
+        let model = try #require(pages.rootCoordinator as? WitlyStartFreshScreenCoordinator).model
+        #expect(model.page == .wasThisYou)
+        model.answer(itWasMe: itWasMe)
+        if !itWasMe {
+            #expect(model.page == .takeBack)
+            model.close()
+        }
+        let firstPages = try #require(tabCoordinator?.fullScreenCoverCoordinator as? NavigationStackCoordinator)
+        #expect(firstPages.rootCoordinator is IdentityConfirmationScreenCoordinator)
+    }
+    
+    /// WITLY SEAM (start-fresh)
     @Test("An interrupted start never opens over a verification, which would be cancelled, and comes once that is gone", arguments: [false, true])
     func noRoomOverAVerification(showsBar: Bool) async {
         let coordinator = UserSessionFlowCoordinator(isNewLogin: false,

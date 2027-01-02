@@ -13,13 +13,15 @@ protocol WitlyStartingFresh: AnyObject {
     var state: WitlyStartFreshMark.State? { get }
     var hasPasscode: Bool { get }
     var onWaiting: ((Bool) -> Void)? { get set }
+    /// All other devices are signed out since the pages opened.
+    var hasSignedOthersOut: Bool { get }
     func pagesOpened()
     @discardableResult func rememberAccount() async -> Bool
     @discardableResult func stop() -> Bool
     func wasStartedElsewhere() async -> Bool
     func isWithoutBackup() async -> Bool
     @discardableResult func lookAgain() async -> WitlyStartFresh.Reason?
-    func run(credential: WitlyFreshCredential, challenge: WitlyDeletionChallenge, signingOut otherDeviceID: String?,
+    func run(credential: WitlyFreshCredential, challenge: WitlyDeletionChallenge, isTakingBack: Bool,
              onConfirmed: @escaping () -> Void) async -> WitlyStartFresh.Outcome
     func goOn() async -> WitlyStartFresh.Outcome
 }
@@ -37,8 +39,10 @@ final class WitlyStartFresh: WitlyStartingFresh {
         /// Witly is setting recovery up by itself right now.
         case busy
         case connection
-        /// The server didn't confirm that the other device is signed out.
-        case deviceStillSignedIn
+        /// The server didn't confirm that the other devices are signed out.
+        case othersStillSignedIn
+        /// The server doesn't let the new sign-in do that, as another device was quicker. It takes one more, with the same challenge.
+        case signInRefused
         /// The new sign-in is too old by now.
         case signInAgain
         /// It takes a new challenge and a new sign-in.
@@ -69,8 +73,8 @@ final class WitlyStartFresh: WitlyStartingFresh {
     }
     
     nonisolated enum Outcome: Equatable {
-        /// Only if that is certain: the account's identity, backup and recovery are as they were. The other device can be signed out
-        /// by then (`signedOutDeviceID`).
+        /// Only if that is certain: the account's identity, backup and recovery are as they were. The other devices can be signed out
+        /// by then (`hasSignedOthersOut`).
         case nothingChanged(Reason)
         /// It has begun, or nobody can tell. `state` says how it goes on.
         case unfinished(Reason)
@@ -80,12 +84,15 @@ final class WitlyStartFresh: WitlyStartingFresh {
     
     struct Actions {
         var owner = WitlyOwnerQuestion()
-        var signOut: (_ deviceID: String) async throws -> Void
+        /// Nil once the server has confirmed it. From then on the new sign-in is the one of the app.
+        var signOutOthers: (WitlyFreshCredential) async -> Reason?
         var requestPass: (WitlyFreshCredential, WitlyDeletionChallenge) async -> Result<WitlyResetPass, Reason>
         /// The code on this phone, if the homeserver says that it opens the account's recovery.
         var workingCode: () async -> WitlyRecoveryCode?
         /// Whether there is one, or nobody can tell.
         var codeOnPhone: () async -> WitlySavedRecoveryCode.Copy
+        /// The account has started fresh on this phone. Right before the phone forgets that it had begun.
+        var onDone: () -> Void = { }
         /// Asks iOS for time if the phone is locked or the app is left meanwhile. What it returns gives that back.
         var background: () -> () -> Void = {
             let time = WitlyBackgroundTime()
@@ -107,8 +114,8 @@ final class WitlyStartFresh: WitlyStartingFresh {
     private var isRunStopped = false
     /// From here on the identity can be this phone's own, which confirms the phone.
     private var hasBegun = false
-    /// Stays, so that a second try doesn't sign it out again.
-    private(set) var signedOutDeviceID: String?
+    /// The new sign-in that has signed the others out. Stays, so that a second try with it doesn't do it again.
+    private var signedOutWith: String?
     /// True while a server owes an answer, or didn't give one and is asked again. False once it has answered.
     var onWaiting: ((Bool) -> Void)?
     
@@ -125,6 +132,10 @@ final class WitlyStartFresh: WitlyStartingFresh {
         mark.state
     }
     
+    var hasSignedOthersOut: Bool {
+        signedOutWith != nil
+    }
+    
     /// Asked before the new sign-in, too.
     var hasPasscode: Bool {
         actions.owner.hasPasscode
@@ -132,7 +143,7 @@ final class WitlyStartFresh: WitlyStartingFresh {
     
     /// What counted for the pages before is forgotten.
     func pagesOpened() {
-        (opened, isStopped, hasBegun) = (nil, false, state != nil)
+        (opened, isStopped, hasBegun, signedOutWith) = (nil, false, state != nil, nil)
     }
     
     /// So that a start notices what another device has changed since the pages opened. The first clear answer counts.
@@ -190,9 +201,10 @@ final class WitlyStartFresh: WitlyStartingFresh {
     /// - Parameters:
     ///   - credential: From a sign-in of the last few minutes. Used for the pass and then dropped.
     ///   - challenge: From before that sign-in.
-    ///   - otherDeviceID: A device to sign out first. Nothing else happens until the server has confirmed it.
+    ///   - isTakingBack: Another device started fresh, and it wasn't the user. All others are signed out first, and nothing else happens until
+    ///     the server has confirmed it. This phone needs no way back then, and may be confirmed.
     ///   - onConfirmed: Face ID or the passcode was right, and it begins.
-    func run(credential: WitlyFreshCredential, challenge: WitlyDeletionChallenge, signingOut otherDeviceID: String? = nil,
+    func run(credential: WitlyFreshCredential, challenge: WitlyDeletionChallenge, isTakingBack: Bool = false,
              onConfirmed: @escaping () -> Void = { }) async -> Outcome {
         guard !isRunning else { return stopped(.busy) }
         isRunning = true
@@ -207,7 +219,7 @@ final class WitlyStartFresh: WitlyStartingFresh {
         
         let endBackground = actions.background()
         defer { endBackground() }
-        return await alone { await self.begin(credential: credential, challenge: challenge, signingOut: otherDeviceID) }
+        return await alone { await self.begin(credential: credential, challenge: challenge, isTakingBack: isTakingBack) }
     }
     
     /// Goes on without a new sign-in, once the account has the new identity (`state` is `.accepted`).
@@ -238,32 +250,42 @@ final class WitlyStartFresh: WitlyStartingFresh {
         state == nil ? .nothingChanged(reason) : .unfinished(reason)
     }
     
-    private func begin(credential: WitlyFreshCredential, challenge: WitlyDeletionChallenge, signingOut otherDeviceID: String?) async -> Outcome {
+    private func begin(credential: WitlyFreshCredential, challenge: WitlyDeletionChallenge, isTakingBack: Bool) async -> Outcome {
         hasBegun = state != nil
         if let reason = await compare() {
             // It may have been set up on this phone.
             if reason == .recoveredElsewhere, let code = await actions.workingCode() {
+                actions.onDone()
                 return .done(code)
             }
             return .unfinished(reason)
         }
         hasBegun = state != nil
-        if state == nil, let reason = await lookForWayBack() {
+        if state == nil, let reason = await isTakingBack ? signOutOthers(with: credential) : lookForWayBack() {
             WitlyLog.info("Starting fresh: stopped before anything changed: \(reason)")
             return .nothingChanged(reason)
-        }
-        if let otherDeviceID, otherDeviceID != signedOutDeviceID {
-            do {
-                try await actions.signOut(otherDeviceID)
-            } catch {
-                return stopped(.deviceStillSignedIn)
-            }
-            signedOutDeviceID = otherDeviceID
         }
         if state == .accepted { // Only the code is missing, so nothing is replaced again.
             return await finish()
         }
-        return await replace(credential: credential, challenge: challenge)
+        return await replace(credential: credential, challenge: challenge, isTakingBack: isTakingBack)
+    }
+    
+    /// Not if yet another device has started fresh since the pages opened. Nothing else keeps somebody from taking their account back.
+    /// - Returns: Nil once the server has confirmed it, now or before with the same sign-in.
+    private func signOutOthers(with credential: WitlyFreshCredential) async -> Reason? {
+        guard credential.accessToken != signedOutWith else { return nil }
+        await recovery.encryption.waitForE2eeInitializationTasks()
+        guard let opened, let identity = await ownKeys.accountIdentity(for: session) else { return .unclear }
+        guard !Self.isAnother(identity, than: opened.identity) else { return .startedElsewhere }
+        
+        onWaiting?(true)
+        let reason = await actions.signOutOthers(credential)
+        onWaiting?(false)
+        if reason == nil {
+            signedOutWith = credential.accessToken
+        }
+        return reason
     }
     
     /// Whether the old messages can be opened after all, or another device has changed the account since the pages opened. Nil only when it is
@@ -307,6 +329,11 @@ final class WitlyStartFresh: WitlyStartingFresh {
         identity != before && identity != .missing && before != .missing
     }
     
+    private func changeSinceOpened(to identity: WitlyOwnKeys.AccountIdentity, recoveryKeyID: String) -> Reason? {
+        guard let opened else { return .unclear }
+        return Self.change(from: opened.identity, to: identity) ?? (recoveryKeyID == opened.recoveryKeyID ? nil : .changed)
+    }
+    
     /// What `lookAgain()` says.
     private func compare() async -> Reason? {
         guard let state else { return nil }
@@ -338,15 +365,14 @@ final class WitlyStartFresh: WitlyStartingFresh {
         return nil
     }
     
-    private func replace(credential: WitlyFreshCredential, challenge: WitlyDeletionChallenge) async -> Outcome {
+    private func replace(credential: WitlyFreshCredential, challenge: WitlyDeletionChallenge, isTakingBack: Bool) async -> Outcome {
         await recovery.encryption.waitForE2eeInitializationTasks()
         let time = await mark.time == nil ? ownKeys.homeserverTime(for: session) : nil
         guard let before = await ownKeys.accountIdentity(for: session),
               let recoveryKeyID = await ownKeys.defaultKeyID(for: session) else { return stopped(.connection) }
-        if state == nil { // Signing out the other device can have taken long.
-            guard let opened else { return .nothingChanged(.unclear) }
-            if let change = Self.change(from: opened.identity, to: before) { return .nothingChanged(change) }
-            guard recoveryKeyID == opened.recoveryKeyID else { return .nothingChanged(.changed) }
+        // Once the others are signed out, whatever they have changed until then is replaced too.
+        if state == nil, !isTakingBack, let change = changeSinceOpened(to: before, recoveryKeyID: recoveryKeyID) {
+            return .nothingChanged(change)
         }
         let pass: WitlyResetPass
         onWaiting?(true)
@@ -358,7 +384,7 @@ final class WitlyStartFresh: WitlyStartingFresh {
         }
         
         let hadBegun = state != nil
-        guard hadBegun || !isPhoneConfirmed else { return .nothingChanged(.wayBack) }
+        guard hadBegun || isTakingBack || !isPhoneConfirmed else { return .nothingChanged(.wayBack) }
         hasBegun = true
         mark.begin(before: before, recoveryKeyID: recoveryKeyID, time: time)
         let result = await upload(with: pass, mayBeTakenWithoutIt: before == .missing)
@@ -465,6 +491,7 @@ final class WitlyStartFresh: WitlyStartingFresh {
                 }
             }
             if !recovery.isUnfinished, let code = await actions.workingCode() {
+                actions.onDone()
                 mark.clear()
                 return .done(code)
             }

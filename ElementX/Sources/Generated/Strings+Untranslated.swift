@@ -3992,6 +3992,48 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyStartFreshWayBackTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_way_back_title") }
     /// Your account stays. Your old messages don’t.
     internal static var screenWitlyStartFreshWhatChangesHeader: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_what_changes_header") }
+    /// First change the password of every account you sign in to Witly with.
+    internal static var screenWitlyTakeBackFirstAll: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_take_back_first_all") }
+    /// First change the password of your Apple account.
+    internal static var screenWitlyTakeBackFirstApple: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_take_back_first_apple") }
+    /// First change the password of your Google account.
+    internal static var screenWitlyTakeBackFirstGoogle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_take_back_first_google") }
+    /// First change your Witly password, and the one for your email if somebody may know it.
+    internal static var screenWitlyTakeBackFirstPassword: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_take_back_first_password") }
+    /// First make sure that nobody else can see the codes sent to your phone number.
+    internal static var screenWitlyTakeBackFirstPhone: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_take_back_first_phone") }
+    /// %1$@ and all your other devices are signed out.
+    internal static func screenWitlyTakeBackGoesAll(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_take_back_goes_all", String(describing: p1))
+    }
+    /// %1$@ is signed out.
+    internal static func screenWitlyTakeBackGoesOne(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_take_back_goes_one", String(describing: p1))
+    }
+    /// Signing that device out isn’t enough.
+    internal static var screenWitlyTakeBackMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_take_back_message") }
+    /// %1$@ is signed out, but starting fresh didn’t begin. Your account isn’t safe yet, so please try again.
+    internal static func screenWitlyTakeBackNotBegun(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_take_back_not_begun", String(describing: p1))
+    }
+    /// That signs the other device out too.
+    internal static var screenWitlyTakeBackSignsOut: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_take_back_signs_out") }
+    /// Then start fresh once more on this phone.
+    internal static var screenWitlyTakeBackThen: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_take_back_then") }
+    /// Take your account back
+    internal static var screenWitlyTakeBackTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_take_back_title") }
+    /// We couldn’t confirm that your other devices are signed out, so they may still be in your account. You haven’t started fresh yet.
+    internal static var screenWitlyTakeBackUnconfirmed: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_take_back_unconfirmed") }
+    /// Somebody started fresh with your account on %1$@, %2$@. If it was you, confirm this phone. If it wasn’t, take your account back.
+    internal static func screenWitlyWasThisYouMessage(_ p1: Any, _ p2: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_was_this_you_message", String(describing: p1), String(describing: p2))
+    }
+    /// It wasn’t me
+    internal static var screenWitlyWasThisYouNo: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_was_this_you_no") }
+    /// Was this you?
+    internal static var screenWitlyWasThisYouTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_was_this_you_title") }
+    /// It was me
+    internal static var screenWitlyWasThisYouYes: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_was_this_you_yes") }
 }
 // swiftlint:enable explicit_type_interface function_parameter_count identifier_name line_length
 // swiftlint:enable nesting type_body_length type_name vertical_whitespace_opening_braces

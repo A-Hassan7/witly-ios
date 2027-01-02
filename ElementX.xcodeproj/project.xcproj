@@ -3871,6 +3871,7 @@
                     { "path": "WitlyMissingIdentityRepair.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyNewCodeQuestion.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyNewStart.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyOtherDevices.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyOwnDevices.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyOwnKeys.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     {
@@ -3916,6 +3917,7 @@
                     { "path": "WitlyUserSessionHook.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyVerificationState.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyWaitingMessages.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyWasThisYou.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyWithoutLink.swift", "target-membership": [ "ElementX/compile-sources" ] },
                   ],
                 }, {
@@ -5431,6 +5433,7 @@
             { "path": "WitlyURLSessionTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyWaitingMessagesTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyWallpaperTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlyWasThisYouTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyWelcomeMascotTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyWholeLinesTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyYouPagesTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },

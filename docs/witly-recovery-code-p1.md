@@ -131,9 +131,9 @@ The recovery credential is the staged high-entropy passphrase in both the initia
 
 For somebody with no recovery code and no other device: the account gets a new identity, message backup and recovery code, and keeps everything else. **What only the old backup could open is lost for good**, so nothing of this ever runs by itself. `WitlyStartFresh` does it, `WitlyStartFreshService` asks Witly's server. Its pages are `WitlyStartFreshScreen`, and `WitlyStartFreshFlow` opens them: "Start fresh" on "Your messages are locked", which shows if the homeserver says that there is no code and no other device, or if the user says that they have lost them.
 
-1. A challenge from Witly's server, then a new sign-in. The session from it is never installed or saved.
+1. A challenge from Witly's server, then a new sign-in. The session from it is never installed or saved, unless an account is taken back (below).
 2. Face ID, Touch ID or the passcode. A phone without a passcode refuses. `WitlyOwnerQuestion` is the one place that decides that.
-3. With a mark from before, it is compared with the homeserver first (below). If the user wants another device signed out, that comes now, and nothing else before the server confirmed it. A second try doesn't repeat it. Without a mark it first looks for a way back (below).
+3. With a mark from before, it is compared with the homeserver first (below). Without a mark it then looks for a way back (below), or, if an account is taken back, signs all other devices out.
 4. The homeserver's clock is read, for `WitlyNewStart`. Then the one-time pass. Only in memory, and never logged.
 5. The mark `begun` is kept on the phone (`WitlyStartFreshMark`), then `resetIdentity()` and `reset(auth:)` with the pass where the password belongs. Without an answer the same handle and pass are repeated until the pass runs out. Only a refused pass and "signed out" (`M_UNKNOWN_TOKEN`) end it at once.
 6. The app asks the homeserver what it has. **What the SDK returns doesn't say it:** after a failure behind the upload, its next try reports success without having deleted the old backup. Once the new identity is this phone's, the time goes into the account data (`com.witly.start_fresh`), and nothing waits for that.
@@ -146,8 +146,8 @@ From 2 on iOS is asked for time in the background, about half a minute, so that 
 
 | It stops | Outcome | Then |
 |---|---|---|
-| A way back has turned up, or nobody can say | `nothingChanged(.wayBack)`, `.startedElsewhere`, `.changed` or `.unclear`. No device was signed out and no pass asked for, except for what turns up during that | The pages close, say "Already started fresh", lead back to the first page, or ask again in place (below) |
-| Before the mark | `nothingChanged`, with the reason. The other device can be signed out by then | From the beginning |
+| A way back has turned up, or nobody can say | `nothingChanged(.wayBack)`, `.startedElsewhere`, `.changed` or `.unclear`. No pass was asked for, except for what turns up during that | The pages close, say "Already started fresh", lead back to the first page, or ask again in place (below) |
+| Before the mark | `nothingChanged`, with the reason. If an account is taken back, the other devices can be signed out by then (`hasSignedOthersOut`) | From the beginning |
 | The pass is refused and the identity is as before | `nothingChanged` | From the beginning |
 | This phone was signed out | `unfinished(.signedOut)`, `begun` | A new sign-in to Witly. The homeserver can have taken the identity before |
 | The server isn't ready (`homeserver_not_ready`, `reset_unavailable`, `reset_unsupported`), or refuses with something unknown | `nothingChanged(.later)`, or `unfinished(.later)` with a mark | The same again, later |
@@ -173,7 +173,7 @@ From 2 on iOS is asked for time in the background, about half a minute, so that 
 
 Signing out forgets it.
 
-**A way back can turn up while the pages are open**: iCloud Keychain brings the code, somebody confirms this phone on another one, or another device starts fresh. Then a start would replace an identity and a backup that are in order. So `rememberAccount()` notes the account's identity and recovery key as the pages open, and after Face ID, before a device is signed out or a pass asked for, `run()` only goes on if the homeserver says all of this:
+**A way back can turn up while the pages are open**: iCloud Keychain brings the code, somebody confirms this phone on another one, or another device starts fresh. Then a start would replace an identity and a backup that are in order. So `rememberAccount()` notes the account's identity and recovery key as the pages open, and after Face ID, before a pass is asked for, `run()` only goes on if the homeserver says all of this:
 
 | What is asked | It stops with |
 |---|---|
@@ -188,6 +188,40 @@ Signing out forgets it.
 Identity and key are compared once more right before the pass, and whether the phone is confirmed right after it. The pages also close by themselves as soon as the phone is confirmed (`phoneWasConfirmed()`). `stop()` then keeps a Face ID that is still asked from starting anything. Once it has begun, `stop()` does nothing, as it is the start itself that confirms the phone.
 
 Going over it twice loses nothing: the phone puts all its keys into the newest backup.
+
+### "Was this you?" and taking the account back
+
+After a fresh start every other device of the account asks once whether that was the user. `WitlyWasThisYou` asks the server and remembers on the phone what was said, `WitlyStartFreshFlow` decides when the question shows, and the contract is in AGChat's `docs/mobile-integration.md`.
+
+| The server answers the question | Then |
+|---|---|
+| A list | One question for each device, with its newest time. An answer counts for all entries of that device |
+| `404`, `409`, `403`, or anything else that a repeat doesn't change | Nothing is asked before the next start of the app |
+| `5xx`, `401`, `408`, `429`, or nothing | Again every three seconds, ten times, and then when Witly comes back to the front |
+
+| The user | The phone remembers (`Memory`) | The server hears |
+|---|---|---|
+| "It was me" | `answered`. Never asked again here | At once, and again at each look until it doesn't list it any more |
+| "Not now", or leaves a page after it | `putOff`. Only the notice and the quiet button are left | Nothing |
+| Takes the account back | `takingBack`, from the last tap on | Once the new code has been checked, right before the mark goes |
+| Closes the app before the mark `begun` | Nothing | Nothing, and the page comes again |
+| Closes it after that | `takingBack` and the mark. "Starting fresh isn’t finished" comes first | At the end of that |
+
+Taking it back is a start with `isTakingBack`. It differs in this:
+
+1. The challenge comes from the sign-in that the app had, as always. After Face ID the new sign-in takes its place (`WitlySession.establish`), as the old one ends too.
+2. The chat login is got once more with the same installation secret, so that the server knows whose sign-in it is. It has to be for this device. Its token is dropped: the chats go on with theirs.
+3. `POST /devices/sign-out-others`, and never a `DELETE` for a single device. Only `204` counts. **Until then no pass is asked for and nothing is replaced.**
+4. Then the pass and the rest as above. Identity and recovery aren't compared again, as what the other device changed until then is to be replaced. A phone that is confirmed, or has a code that works, goes on too. Only if yet another device has started fresh before 2, it stops with `.startedElsewhere`, which leads to the question about that one.
+
+| The sign-out | Outcome |
+|---|---|
+| `502`, other `5xx`, `408`, `429`, or nothing | Again, five times together, then `.othersStillSignedIn` |
+| `409` `caller_device_unknown` | The chat login once more, then again |
+| `403` `sign_in_required` or `device_signed_out`, `401` | `.signInRefused`: a new sign-in with the same challenge, or with a new one once that has run out |
+| No secret on this phone, the login is another device's, any other refusal | `.othersStillSignedIn` |
+
+Another try with the same sign-in doesn't sign out again. One with a newer sign-in does, as somebody can have signed in since.
 
 **What the pages do, and have to keep doing:**
 
@@ -316,4 +350,6 @@ The code from before starts it again: the page Recovery code asks for it first, 
 - Start fresh, cut off: once with the connection cut right after Face ID, once with the app closed there, and once with the phone locked there, which it should survive. **Don't sign out afterwards**, as the phone may hold the only keys. Open Witly again: "Starting fresh isn’t finished" comes by itself once there is a connection. In airplane mode the app opens as usual, and the page Recovery code says the same, where "Finish" says that Witly can’t connect. "Finish" asks for a new sign-in each time, also when only the code is missing. In the end the new code opens the messages on a second phone.
 - Start fresh, overtaken: cut it off on one phone as above, then start fresh on another one and let it finish. When the first one is opened again, no page of "Start fresh" comes and nothing is changed there, and the code of the second one still works.
 - Start fresh, a way back: leave the page "Start fresh now?" open and confirm the phone from another one that is still signed in. The pages close, and Chats says "No need to start fresh" until the × is tapped. Once more with the question of Face ID open: nothing begins, whatever Face ID says. Then, with the page open again, start fresh on the other phone and let it finish: the red button leads to "Already started fresh", and the new code of the other phone still works.
+- "Was this you?", with throwaway accounts on dev and two phones, A and B, both signed in. Start fresh on B. Open A again: the question comes before "Your recovery code has changed". "It was me" leads to that page, and it isn't asked again after a restart. Once more with "It wasn’t me" and "Not now": that page has "It wasn’t me" at the bottom. From there take the account back, without B's code: B is signed out, A shows a new code, and that one opens the messages on a third phone.
+- The same, cut off: close A right after Face ID, and once in airplane mode from there. Either the question comes again and B's identity is untouched, or "Starting fresh isn’t finished" comes and leads to the new code. After that the question is gone.
 - Start fresh, what only dev can show: **the homeserver has to give back this device's signature on the master key.** All of the comparison rests on it, and without it every own fresh start is called `overtaken`. After a fresh start, and before anything else, ask `POST /_matrix/client/v3/keys/query` with `{"device_keys": {"<user ID>": []}}`: `master_keys.<user ID>.signatures.<user ID>` must have `ed25519:<device ID>` of the phone that started fresh. Without that request: cut it off on one phone right after Face ID and finish it on the same one. It must come to the new code there.
