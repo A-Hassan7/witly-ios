@@ -135,6 +135,8 @@ class SecureBackupController: SecureBackupControllerProtocol {
     private var witlyIsBackupLeftOver = false
     private var witlyLastBackupState = BackupState.unknown
     private var witlyBackupChanges = 0
+    /// Switched off here, and no other backup has shown up since.
+    private var witlyIsGoneByChoice = false
     
     /// A backup that is made or opened passes through other states first. One that comes out of nothing is only remembered.
     private func witlyCheckResumedBackup(_ state: BackupState) {
@@ -145,6 +147,9 @@ class SecureBackupController: SecureBackupControllerProtocol {
         witlyLastBackupState = state
         witlyBackupChanges += 1
         witlyIsBackupLeftOver = false
+        if ![.unknown, .disabling].contains(state) {
+            witlyIsGoneByChoice = false
+        }
         if state != .unknown {
             witlyServerHasBackup(nil)
         }
@@ -214,10 +219,13 @@ class SecureBackupController: SecureBackupControllerProtocol {
     private(set) var witlyHasBackupOnServer: Bool? {
         didSet {
             guard oldValue != witlyHasBackupOnServer else { return }
+            if witlyHasBackupOnServer == true {
+                witlyIsGoneByChoice = false
+            }
             switch recoveryStateSubject.value {
             case .disabled where oldValue == false || witlyHasBackupOnServer == false:
-                // It can have been switched off on another device since.
-                if witlyHasBackupOnServer == false {
+                // It can have been switched off on another device since. After switching it off here, that it is gone is no news.
+                if witlyHasBackupOnServer == false, !witlyIsGoneByChoice {
                     witlyAskForChoice()
                 }
                 recoveryStateSubject.send(.disabled) // Whoever says that it is missing looks again.
@@ -436,6 +444,7 @@ class SecureBackupController: SecureBackupControllerProtocol {
         witlyBackupChoice?.setIsWithoutCode(false) // WITLY SEAM (lost-backup)
         witlyBackupChoice?.setUnclearCode(nil) // WITLY SEAM (new-code)
         (witlyUnseenCode, witlyUnfinishedCode) = (nil, nil)
+        witlyIsGoneByChoice = true
         witlyChoose(isOff: true)
         return .success(())
     }
