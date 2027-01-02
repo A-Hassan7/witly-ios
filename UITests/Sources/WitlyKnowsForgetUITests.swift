@@ -8,6 +8,11 @@ import XCTest
 /// The checks before Forget and Off in the new look, with the largest text. The answers are made up, and nothing real is deleted.
 @MainActor
 final class WitlyKnowsForgetUITests: XCTestCase {
+    /// A failure that ends a test skips its `defer`, and the next tests would run on a phone on its side.
+    override func tearDown() async throws {
+        XCUIDevice.shared.orientation = .portrait
+    }
+    
     func testEverythingThatIsForgottenCanBeRead() {
         checkThatAllIsReadBeforeTheButtons(screen: "knowsForgetChat", name: "forget", count: "2 lines about you", last: "Some older Ask Witly answers")
     }
@@ -77,14 +82,16 @@ final class WitlyKnowsForgetUITests: XCTestCase {
     
     /// Only at the accessibility sizes do they scroll.
     func testTheButtonsStayInViewWithLargeText() {
-        for (screen, name) in [("knowsForgetChat", "forget"), ("knowsTurnOff", "off")] {
-            let app = open(screen, size: "UICTContentSizeCategoryXXXL")
+        for (screen, name, isNewLook) in [("knowsForgetChat", "forget", true), ("knowsTurnOff", "off", true),
+                                          ("knowsForgetChat", "forget", false), ("knowsTurnOff", "off", false)] {
+            let app = open(screen, size: "UICTContentSizeCategoryXXXL", isNewLook: isNewLook)
             let confirm = app.buttons["witly-\(name)-confirm"]
             let keep = app.buttons["witly-\(name)-keep"]
             XCTAssertTrue(confirm.waitForExistence(timeout: 10))
             // Until the sheet stands.
             Thread.sleep(forTimeInterval: 1)
-            attach(app, "\(screen)-XXXL")
+            // In both looks the text fades above the buttons while there is more.
+            attach(app, "\(screen)-XXXL\(isNewLook ? "" : "-Today")")
             XCTAssertTrue(confirm.isHittable, screen)
             XCTAssertTrue(keep.isHittable, screen)
             XCTAssertLessThanOrEqual(keep.frame.maxY, app.frame.maxY + 0.5, screen)
@@ -92,6 +99,32 @@ final class WitlyKnowsForgetUITests: XCTestCase {
             app.swipeUp()
             Thread.sleep(forTimeInterval: 1)
             XCTAssertEqual(confirm.frame.minY, place.minY, accuracy: 1, screen)
+        }
+    }
+    
+    /// The buttons go into the text when the phone is turned, and out of it again. The page stays where it was, and doesn't go back to its top.
+    func testThePageKeepsItsPlaceWhenThePhoneIsTurned() {
+        continueAfterFailure = false
+        for isNewLook in [true, false] {
+            XCUIDevice.shared.orientation = .portrait
+            let app = open("knowsForgetChat", size: "UICTContentSizeCategoryXXXL", isNewLook: isNewLook)
+            let title = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Forget everything from your chat'")).firstMatch
+            XCTAssertTrue(app.buttons["witly-forget-confirm"].waitForExistence(timeout: 10))
+            // Until the sheet stands.
+            Thread.sleep(forTimeInterval: 1)
+            let top = title.frame.minY
+            app.swipe(.up)
+            app.swipe(.up)
+            Thread.sleep(forTimeInterval: 1)
+            // On an iPhone 17 there are only 87 points to scroll.
+            XCTAssertLessThan(title.frame.minY, top - 60, "It has to scroll, or this proves nothing")
+            
+            XCUIDevice.shared.orientation = .landscapeLeft
+            Thread.sleep(forTimeInterval: 2)
+            XCTAssertLessThan(title.frame.minY, 0, "On its side it is back at its top")
+            XCUIDevice.shared.orientation = .portrait
+            Thread.sleep(forTimeInterval: 2)
+            XCTAssertLessThan(title.frame.minY, top - 50, "Upright it is back at its top")
         }
     }
     
@@ -285,9 +318,9 @@ final class WitlyKnowsForgetUITests: XCTestCase {
         }
     }
     
-    private func open(_ screen: String, size: String) -> XCUIApplication {
+    private func open(_ screen: String, size: String, isNewLook: Bool = true) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen]
+        app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen, "WITLY_KNOWS": isNewLook ? "1" : "0"]
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", size]
         app.launch()
         return app
