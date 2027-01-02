@@ -45,7 +45,11 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
     /// Platforms seen connected on this screen: their setup is never started again.
     private var previouslyConnected: Set<WitlyPlatform> = []
     /// Their removal was asked for, but no answer came in time. With many chats it takes longer than the app waits.
-    private var unansweredRemovals: Set<WitlyPlatform> = []
+    /// The time is when it was sent.
+    private var unansweredRemovals: [WitlyPlatform: Date] = [:]
+    /// How long the server may take to show a removal in its list: it first checks whether it can remove the app.
+    private static let removalStartWindow: TimeInterval = 30
+    private let now: () -> Date
     /// Bumped whenever an app's page opens, closes or asks for its accounts, so a late answer is never shown.
     private var detailGeneration = 0
     /// The app of the open page had no account, so its page asks for them once it has one.
@@ -64,10 +68,12 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
          isSlackLoginEnabled: Bool = WitlyConfig.isSlackLoginEnabled,
          initialState: WitlyPlatformsViewState = .init(),
          recentConnections: WitlyRecentConnections = .init(),
-         notificationCenter: NotificationCenter = .default) {
+         notificationCenter: NotificationCenter = .default,
+         now: @escaping () -> Date = Date.init) {
         self.service = service
         self.recentConnections = recentConnections
         self.notificationCenter = notificationCenter
+        self.now = now
         var initialState = initialState
         initialState.connectablePlatforms = WitlyPlatform.connectable(isSlackLoginEnabled: isSlackLoginEnabled)
         super.init(initialViewState: initialState)
@@ -116,6 +122,7 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
         loadGeneration += 1
         let generation = loadGeneration
         let startedAt = eventClock
+        let askedAt = now()
         
         // Back from a sign-in, the last answer is old, and the new one may take a moment.
         update(appsWithChats: appsWithChats)
@@ -149,7 +156,7 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
                 neverLinked.remove(platform)
             }
             let status = statuses?[platform].map { recentConnections.apply(to: $0, of: platform) }
-            settleUnansweredRemoval(ofRowAt: index, status: status ?? .unknown)
+            settleUnansweredRemoval(ofRowAt: index, status: status ?? .unknown, askedAt: askedAt)
             apply(status ?? .unknown, toRowAt: index)
         }
         
@@ -166,6 +173,7 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
         recordEvent(for: platform)
         recentConnections.forget(platform)
         update(platform) { $0.removal = .removing }
+        let sentAt = now()
         
         do {
             switch try await service.removeBridge(service: platform.service) {
@@ -182,7 +190,7 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
             notificationCenter.post(name: .witlyChatAppRemoved, object: nil)
         } catch where Self.mayStillBeRunning(error) {
             WitlyLog.warning("No answer yet about removing \(platform.name)")
-            unansweredRemovals.insert(platform)
+            unansweredRemovals[platform] = sentAt
             update(platform) { $0.removal = .queued }
         } catch {
             WitlyLog.error("Failed removing \(platform.name)")
@@ -224,13 +232,22 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
     }
     
     /// Only the server knows whether a removal without an answer began. Until it says, the app counts as being removed.
-    private func settleUnansweredRemoval(ofRowAt index: Int, status: WitlyPlatformStatus) {
-        guard status != .unknown, unansweredRemovals.remove(state.rows[index].platform) != nil else { return }
+    private func settleUnansweredRemoval(ofRowAt index: Int, status: WitlyPlatformStatus, askedAt: Date) {
+        let platform = state.rows[index].platform
+        guard let sentAt = unansweredRemovals[platform] else { return }
         switch status {
-        case .notConfigured: break // `apply` ends it.
-        case .removing: notificationCenter.post(name: .witlyChatAppRemoved, object: nil)
-        default: state.rows[index].removal = .failed
+        case .unknown:
+            return
+        case .notConfigured:
+            break // `apply` ends it.
+        case .removing:
+            notificationCenter.post(name: .witlyChatAppRemoved, object: nil)
+        default:
+            // After a broken connection this can be from before the removal began.
+            guard askedAt.timeIntervalSince(sentAt) >= Self.removalStartWindow else { return }
+            state.rows[index].removal = .failed
         }
+        unansweredRemovals[platform] = nil
     }
     
     private func retrySetup(_ platform: WitlyPlatform) {

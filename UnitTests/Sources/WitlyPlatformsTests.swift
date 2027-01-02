@@ -1618,7 +1618,8 @@ struct WitlyPlatformsRemovalNoticeTests {
         for (answer, end) in cases {
             let service = FakePlatformsService(loads: [.init(result: success(app)), .init(result: .failure(Outage())), .init(result: answer)],
                                                removals: [.failure(error)])
-            let viewModel = WitlyPlatformsViewModel(service: service, notificationCenter: notificationCenter)
+            var now = Date()
+            let viewModel = WitlyPlatformsViewModel(service: service, notificationCenter: notificationCenter) { now }
             await viewModel.refresh()
             var count = 0
             let cancellable = notificationCenter.publisher(for: .witlyChatAppRemoved).sink { _ in count += 1 }
@@ -1629,10 +1630,33 @@ struct WitlyPlatformsRemovalNoticeTests {
             #expect(viewModel.state.isWaitingForServer)
             #expect(count == 0)
             
+            now += 60
             await viewModel.refresh(isQuiet: true)
             #expect(removal(in: viewModel) == end)
             #expect(count == (end == .failed ? 0 : 1))
         }
+    }
+    
+    @Test("After a broken connection, an untouched app is only believed from a list asked 30 seconds after the removal was sent",
+          arguments: [true, false])
+    func brokenConnection(begins: Bool) async {
+        let app = success(bridgeJSON("whatsapp"))
+        let last = begins ? success(bridgeJSON("whatsapp", deploy: "DELETING")) : app
+        let service = FakePlatformsService(loads: [.init(result: app), .init(result: app), .init(result: app), .init(result: last)],
+                                           removals: [.failure(URLError(.networkConnectionLost))])
+        var now = Date()
+        let viewModel = WitlyPlatformsViewModel(service: service, notificationCenter: notificationCenter) { now }
+        await viewModel.refresh()
+        
+        await viewModel.remove(.whatsapp)
+        #expect(removal(in: viewModel) == .queued)
+        now += 29
+        await viewModel.refresh(isQuiet: true)
+        #expect(removal(in: viewModel) == .queued)
+        #expect(viewModel.state.isWaitingForServer)
+        now += 1
+        await viewModel.refresh(isQuiet: true)
+        #expect(removal(in: viewModel) == (begins ? .queued : .failed))
     }
     
     @Test("A removal that the server refuses, or that was never sent, has failed",

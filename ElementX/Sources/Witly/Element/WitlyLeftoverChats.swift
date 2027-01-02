@@ -237,11 +237,12 @@ nonisolated struct WitlyMissingApps: Sendable {
         // The list is empty too for an account whose homeserver our server doesn't know, or for another account.
         guard let answer = try? await account(), answer.status == .ready, answer.matrixUserId == userID,
               let list = try? await apps() else { return [] }
-        return list.surelyMissingApps
+        return await list.surelyMissingApps
     }
 }
 
-private nonisolated extension WitlyBridgeList {
+@MainActor
+private extension WitlyBridgeList {
     /// Without any row. One that stopped, failed or is logged out still has its chats.
     var surelyMissingApps: Set<WitlyPlatformIdentity> {
         var missing = Set(WitlyPlatform.allCases)
