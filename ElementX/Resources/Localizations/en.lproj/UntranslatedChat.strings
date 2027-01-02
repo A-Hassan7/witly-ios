@@ -214,6 +214,8 @@
 "screen_witly_message_delete_title" = "Delete for everyone?";
 "screen_witly_message_delete_message" = "This cannot be undone.";
 "screen_witly_message_delete_message_slack" = "Workspace rules apply.";
+"screen_witly_message_end_poll_title" = "End this poll?";
+"screen_witly_message_end_poll_message" = "Nobody can vote after that.";
 "screen_witly_message_report" = "Report message";
 "screen_witly_message_photo" = "Photo";
 "screen_witly_message_edit_minutes" = "Edit · %1$d min left";

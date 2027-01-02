@@ -103,9 +103,35 @@ final class WitlyMenuPlaces {
         view(of: id)?.window
     }
     
+    /// What is behind the cell of a list that has the view, for a picture in which that cell is missing. Nil if nothing of the cell shows.
+    /// - Returns: also where it is in the window.
+    func pictureBehindCell(of id: AnyHashable) -> (picture: UIImage, frame: CGRect)? {
+        guard let view = view(of: id), let window = view.window, let host = cellContent(around: view) else { return nil }
+        var frame = host.convert(host.bounds, to: nil).intersection(window.bounds)
+        if let list = sequence(first: host as UIView, next: \.superview).first(where: { $0 is UITableView }) as? UITableView {
+            // Not below the bars, which would be missing.
+            frame = frame.intersection(list.convert(list.bounds.inset(by: list.adjustedContentInset), to: nil))
+        }
+        guard !frame.isNull, frame.width > 0, frame.height > 0 else { return nil }
+        let format = UIGraphicsImageRendererFormat()
+        // It is blurred anyway.
+        format.scale = 1
+        format.opaque = true
+        // It is back before the screen is drawn again, so it never blinks. `drawHierarchy` would only see it gone after that.
+        let alpha = host.alpha
+        host.alpha = 0
+        defer { host.alpha = alpha }
+        let picture = UIGraphicsImageRenderer(bounds: frame, format: format).image { renderer in
+            UIColor(WitlyTokens.Chat.wall).resolvedColor(with: view.traitCollection).setFill()
+            renderer.fill(frame)
+            window.layer.render(in: renderer.cgContext)
+        }
+        return (picture, frame)
+    }
+    
     /// The end of what is in a cell of a list, without what lies over the list.
     func pictureOfEnd(of id: AnyHashable, maxHeight: CGFloat) -> UIImage? {
-        guard let view = view(of: id), let host = sequence(first: view as UIView, next: \.superview).first(where: { $0.superview is UITableViewCell }) else { return nil }
+        guard let view = view(of: id), let host = cellContent(around: view) else { return nil }
         let frame = view.convert(view.bounds, to: host)
         let size = CGSize(width: frame.width, height: min(frame.height, maxHeight))
         guard size.width > 0, size.height > 0 else { return nil }
@@ -119,6 +145,10 @@ final class WitlyMenuPlaces {
     
     fileprivate func add(_ view: WitlyMenuPlace.PlaceView) {
         views.add(view)
+    }
+    
+    private func cellContent(around view: UIView) -> UIView? {
+        sequence(first: view, next: \.superview).first { $0.superview is UITableViewCell }
     }
     
     private func view(of id: AnyHashable) -> WitlyMenuPlace.PlaceView? {

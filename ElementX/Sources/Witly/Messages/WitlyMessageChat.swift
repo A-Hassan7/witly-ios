@@ -26,7 +26,7 @@ struct WitlyMessageChat {
         guard WitlyRedesign.showsHeldMessage, let frame = places.frame(of: id), let window = places.window(of: id),
               let picture = places.pictureOfEnd(of: id, maxHeight: window.bounds.height) else { return nil }
         let insets = window.safeAreaInsets
-        return .init(frame: frame, picture: picture, background: places.picture(around: id),
+        return .init(frame: frame, picture: picture, background: places.picture(around: id), ground: places.pictureBehindCell(of: id),
                      window: .init(size: window.bounds.size, top: insets.top, left: insets.left, bottom: insets.bottom, right: insets.right))
     }
 }

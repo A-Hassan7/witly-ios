@@ -640,6 +640,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyMessageEditRuleFive: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_edit_rule_five") }
     /// Editing and deleting depend on your Slack workspace.
     internal static var screenWitlyMessageEditRuleSlack: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_edit_rule_slack") }
+    /// Nobody can vote after that.
+    internal static var screenWitlyMessageEndPollMessage: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_end_poll_message") }
+    /// End this poll?
+    internal static var screenWitlyMessageEndPollTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_end_poll_title") }
     /// Choose chats
     internal static var screenWitlyMessageForwardChoose: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_forward_choose") }
     /// Send · %1$d
