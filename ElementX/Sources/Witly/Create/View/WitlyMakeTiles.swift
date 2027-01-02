@@ -176,12 +176,16 @@ struct WitlyMakeAuthor {
 }
 
 struct WitlyMakeOrigin: View {
+    /// iOS draws a sheet that doesn't fill the screen about 4% smaller, with all that is in it. So this is still 44 for the finger.
+    private static let buttonHeight: CGFloat = 46
+    
     let text: String
     let author: WitlyMakeAuthor?
     /// "Use these words" beside it. Nil for one without words of its own, such as a photo.
     var onUse: (() -> Void)?
     var canUse = true
     
+    @Environment(\.witlyAccent) private var accent
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     private var name: String? {
@@ -194,12 +198,25 @@ struct WitlyMakeOrigin: View {
         layout {
             message
             if let onUse {
-                WitlyTextButton(title: UntranslatedL10n.screenWitlyCreateSheetUseWords, isSmall: true, action: onUse)
-                    .disabled(!canUse)
-                    .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: true)
-                    .accessibilityIdentifier("witly-make-use-words")
+                useButton(action: onUse)
             }
         }
+    }
+    
+    /// Looks like a small `WitlyTextButton`, which is 44 high.
+    private func useButton(action: @escaping () -> Void) -> some View {
+        WitlySteadyButton(action: action) {
+            Text(UntranslatedL10n.screenWitlyCreateSheetUseWords)
+                .font(WitlyTokens.Fonts.note.weight(.semibold))
+                .multilineTextAlignment(.leading)
+                .foregroundStyle(canUse ? accent.text : WitlyTokens.muted)
+                .frame(minHeight: Self.buttonHeight)
+                .contentShape(.rect)
+        }
+        .buttonStyle(WitlyBoardPressedStyle())
+        .disabled(!canUse)
+        .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: true)
+        .accessibilityIdentifier("witly-make-use-words")
     }
     
     private var message: some View {
