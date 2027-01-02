@@ -285,8 +285,8 @@ struct WitlyMessageMenu: View {
     private var popularRow: some View {
         // Read now: the menu is on its way out when it is needed.
         let press = { [chat] in choose { chat?.openPopular(replyingTo: item) } }
-        return WitlyBoardRow(icon: .compound(\.sticker), title: UntranslatedL10n.screenWitlyMessagePopular, leads: false, action: press)
-            .accessibilityLabel(UntranslatedL10n.screenWitlyDubPopular)
+        return WitlyBoardRow(icon: .compound(\.sticker), title: UntranslatedL10n.screenWitlyMessagePopular, spokenTitle: UntranslatedL10n.screenWitlyDubPopular,
+                             leads: false, action: press)
     }
     
     private func choose(_ action: TimelineItemMenuAction) {

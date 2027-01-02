@@ -21,7 +21,7 @@ struct WitlyHeldMessagePlan: Equatable {
     init(actions: TimelineItemMenuActions, item: EventBasedTimelineItemProtocol, canEdit: Bool, canDelete: Bool, hasPopular: Bool) {
         let wasSent = item.isRemoteMessage && !item.hasFailedToSend
         let plan = WitlyMessageMenuPlan(actions: actions, hasFailedToSend: !wasSent, canEdit: canEdit, canDelete: canDelete)
-        let offered = plan.quick + plan.rows
+        let offered = plan.inOrder
         tiles = [offered.contains(.suggestReply) ? .suggest : nil,
                  offered.contains(.makeSomething) ? .make : nil,
                  hasPopular ? .popular : nil].compactMap(\.self)
