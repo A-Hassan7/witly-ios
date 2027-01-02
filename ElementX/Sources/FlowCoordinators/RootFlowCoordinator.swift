@@ -982,10 +982,8 @@ class RootFlowCoordinator: FlowCoordinatorProtocol {
             userSessionFlowCoordinator?.clearRoute(animated: animated)
         }
         
-        guard let sessionVerificationController = request.userSession.clientProxy.sessionVerificationController else {
-            fatalError("The sessionVerificationController should aways be valid at this point")
-        }
-        
+        // WITLY SEAM (emoji check): making it can have failed. Then the page says that the check didn't work, and "Try again" makes it.
+        let sessionVerificationController = WitlyLateVerificationController.controller(of: request.userSession.clientProxy)
         let stackCoordinator = NavigationStackCoordinator()
         let coordinator = SessionVerificationScreenCoordinator(parameters: .init(sessionVerificationControllerProxy: sessionVerificationController,
                                                                                  flow: flow,

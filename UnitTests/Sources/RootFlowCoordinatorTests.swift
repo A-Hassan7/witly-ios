@@ -843,6 +843,33 @@ struct RootFlowCoordinatorTests {
         #expect(sessionVerificationScreenCoordinator === verificationScreen)
     }
     
+    @Test("If the app couldn't make the controller, the page that verifies a person opens and says so, and \"Try again\" finds a later one")
+    mutating func verifyingAPersonWithoutController() async throws {
+        setupCoordinator()
+        rootFlowCoordinator.handleAppRoute(.roomList, animated: false)
+        let clientProxy = try #require(userSessionManager.session(for: "@alice:matrix.org")?.clientProxy as? ClientProxyMock)
+        #expect(clientProxy.sessionVerificationController == nil)
+        
+        let root = try #require(rootFlowCoordinator)
+        let flow = try #require(Mirror(reflecting: root).descendant("userSessionFlowCoordinator", "some"))
+        let flowActions = try #require(Mirror(reflecting: flow).descendant("actionsSubject") as? PassthroughSubject<UserSessionFlowCoordinatorAction, Never>)
+        flowActions.send(.verifyUser(userID: "@bob:matrix.org"))
+        let context = try viewModel(of: #require(sessionVerificationScreenCoordinator)).context
+        
+        let failed = deferFulfillment(context.$viewState) { $0.verificationState == .cancelled }
+        context.send(viewAction: .requestVerification)
+        try await failed.fulfill()
+        #expect(context.viewState.title == "That didn’t work")
+        
+        let controller = SessionVerificationControllerProxyMock.configureMock()
+        controller.requestUserVerificationClosure = { _ in .success(()) }
+        clientProxy.sessionVerificationController = controller
+        context.send(viewAction: .witlyTryAgain)
+        try await waitUntil { controller.requestUserVerificationCalled }
+        #expect(controller.requestUserVerificationReceivedInvocations == ["@bob:matrix.org"])
+        #expect(context.viewState.verificationState == .requestingVerification)
+    }
+    
     // MARK: Session verification over the first pages
     
     @Test("A request during the first pages opens over them, as a sheet of the root stays unseen there")
