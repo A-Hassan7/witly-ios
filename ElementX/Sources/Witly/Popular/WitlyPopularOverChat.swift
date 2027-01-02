@@ -452,7 +452,7 @@ final class WitlyPopularPullRule: NSObject, UIGestureRecognizerDelegate {
     
     /// A text field scrolls too, but only its own words.
     func touched(_ view: UIView?) {
-        let found = sequence(first: view, next: { $0?.superview }).first { $0 is UITextField || $0 is UIScrollView }
+        let found = sequence(first: view) { $0?.superview }.first { $0 is UITextField || $0 is UIScrollView }
         scrollView = found as? UIScrollView
     }
     

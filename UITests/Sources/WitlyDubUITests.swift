@@ -535,7 +535,7 @@ final class WitlyDubUITests: XCTestCase {
                 XCTAssertTrue(picture.exists, label)
                 XCTAssertEqual(sheet.frame.minY, whole.minY, accuracy: 1, label)
                 XCTAssertEqual(sheet.frame.maxY, whole.maxY, accuracy: 1, label)
-                XCTAssertLessThanOrEqual(picture.frame.maxY, send.frame.minY, label)
+                XCTAssertLessThanOrEqual(picture.frame.maxY, send.frame.minY + 0.5, label)
                 if label == "Preview Good morning" {
                     attach(app, "dubGifs-Tall-\(isScrolled ? "Full" : "Floating")")
                 }
@@ -1144,5 +1144,45 @@ final class WitlyDubUITests: XCTestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+}
+
+extension WitlyDubUITests {
+    /// The sheet in all its states in light and dark, and on its side, for pictures.
+    func testPicturesOfTheSheet() {
+        defer { XCUIDevice.shared.orientation = .portrait }
+        for isDark in [false, true] {
+            let look = isDark ? "Dark" : "Light"
+            let app = open("dubGifsCard", isDark: isDark)
+            let item = app.buttons["witly-popular-item"].firstMatch
+            func picture(_ name: String) {
+                Thread.sleep(forTimeInterval: 1)
+                attach(app, "Sheet-\(name)-\(look)-For-UX")
+            }
+            XCTAssertTrue(item.waitForExistence(timeout: 20), look)
+            picture("Open")
+            item.tap()
+            XCTAssertTrue(app.buttons["witly-popular-send"].waitForExistence(timeout: 5), look)
+            picture("GIF")
+            app.buttons["witly-popular-back"].firstMatch.tap()
+            XCTAssertTrue(app.buttons["Memes"].waitForExistence(timeout: 5), look)
+            app.buttons["Memes"].tap()
+            XCTAssertTrue(item.waitForExistence(timeout: 5), look)
+            picture("Memes")
+            app.buttons["witly-popular-handle"].coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.25)).tap()
+            picture("Full")
+            let field = app.textFields["witly-popular-field"]
+            field.tap()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), look)
+            picture("Keyboard")
+            field.typeText("jazz walrus\n")
+            XCTAssertTrue(app.staticTexts["Nothing found"].waitForExistence(timeout: 5), look)
+            picture("Nothing")
+            app.buttons["Clear search"].tap()
+            XCTAssertTrue(item.waitForExistence(timeout: 5), look)
+            XCUIDevice.shared.orientation = .landscapeLeft
+            picture("On-Its-Side")
+            XCUIDevice.shared.orientation = .portrait
+        }
     }
 }

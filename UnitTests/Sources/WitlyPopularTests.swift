@@ -445,13 +445,21 @@ struct WitlyPopularTests {
         #expect(onItsSide.padding == .init(top: 0, leading: 62, bottom: 21, trailing: 62))
     }
     
-    @Test("A pull up leads to the full page. Down it goes one step: to the floating sheet, and from there away", arguments: [
-        (-60, 0, false, false, .full), (-10, -600, false, false, .full), (-20, 0, false, false, .floating), (30, 0, false, false, .floating),
-        (120, 0, false, false, .closed), (30, 800, false, false, .closed), (600, 2000, true, false, .floating), (30, 0, true, false, .full),
-        (200, 0, true, true, .closed), (30, 0, true, true, .full)
-    ] as [(CGFloat, CGFloat, Bool, Bool, WitlyPopularPlacement.End)])
-    func endOfPull(distance: CGFloat, velocity: CGFloat, isFull: Bool, isAlwaysFull: Bool, end: WitlyPopularPlacement.End) {
-        #expect(WitlyPopularPlacement.end(ofPull: distance, velocity: velocity, isFull: isFull, isAlwaysFull: isAlwaysFull) == end)
+    @Test("A pull up leads to the full page. Down it goes one step: to the floating sheet, and from there away")
+    func endOfPull() {
+        func end(_ distance: CGFloat, _ velocity: CGFloat = 0, isFull: Bool = false, isAlwaysFull: Bool = false) -> WitlyPopularPlacement.End {
+            WitlyPopularPlacement.end(ofPull: distance, velocity: velocity, isFull: isFull, isAlwaysFull: isAlwaysFull)
+        }
+        #expect(end(-60) == .full)
+        #expect(end(-10, -600) == .full)
+        #expect(end(-20) == .floating)
+        #expect(end(30) == .floating)
+        #expect(end(120) == .closed)
+        #expect(end(30, 800) == .closed)
+        #expect(end(600, 2000, isFull: true) == .floating)
+        #expect(end(30, isFull: true) == .full)
+        #expect(end(200, isFull: true, isAlwaysFull: true) == .closed)
+        #expect(end(30, isFull: true, isAlwaysFull: true) == .full)
     }
     
     @Test("On the results a pull down moves the sheet only once they are at their start, and up only while it floats. Sideways never")

@@ -190,6 +190,7 @@ private struct WitlyPopularResults: View {
                 if isPage {
                     header.witlyTakesPulls()
                 } else {
+                    // precheck:ignore takes-pulls: this one is no sheet of iOS, and a pull here moves it, see `WitlyPopularPull`.
                     header
                 }
             }
