@@ -69,6 +69,7 @@ struct WitlyMessageMenuTests {
     func editNote() {
         let left = WitlyEditLimit.Left(minutes: 12, edits: nil)
         #expect(WitlyMessageMenu.editNote(left, for: .addCaption) == "12 min left")
+        #expect(WitlyMessageMenu.editNote(left, for: .edit) == "12 min left", "Under the word Edit with the largest text")
         #expect(WitlyMessageMenu.editNote(left, for: .editCaption) == "12 min left")
         #expect(WitlyMessageMenu.editNote(.init(minutes: 12, edits: 5), for: .addCaption) == "12 min left · 5 edits left")
         #expect(WitlyMessageMenu.editNote(left, for: .removeCaption) == nil)
@@ -173,6 +174,21 @@ struct WitlyMessageMenuTests {
             #expect(rows.above == (hasMake ? [.addCaption, .makeSomething] : [.addCaption]))
             #expect(rows.below == [.translate, .pin, .report, .redact(isMedia: true)])
         }
+    }
+    
+    @Test("With the largest text what Witly does comes first, then Reply and the other buttons, and nothing is there twice")
+    func largestTextButtons() throws {
+        let actions = try #require(TimelineItemMenuActions(isReactable: true, actions: [.reply(isThread: false), .suggestReply, .edit, .copy, .pin, .makeSomething],
+                                                           secondaryActions: [.redact(isMedia: false)], emojiProvider: EmojiProvider(userSettings: .mock())))
+        let plan = WitlyMessageMenuPlan(actions: actions, hasFailedToSend: false, canEdit: true, canDelete: true)
+        let usual: [WitlyMessageMenuPlan.Button] = [.action(.reply(isThread: false)), .action(.edit), .action(.copy), .action(.pin), .action(.redact(isMedia: false))]
+        #expect(plan.largestTextButtons(hasPopular: true) == [.action(.suggestReply), .action(.makeSomething), .popular] + usual)
+        #expect(plan.largestTextButtons(hasPopular: false) == [.action(.suggestReply), .action(.makeSomething)] + usual)
+        
+        let failed = try #require(TimelineItemMenuActions(isReactable: false, actions: [.edit, .copy], secondaryActions: [.redact(isMedia: false)],
+                                                          emojiProvider: EmojiProvider(userSettings: .mock())))
+        let failedPlan = WitlyMessageMenuPlan(actions: failed, hasFailedToSend: true, canEdit: true, canDelete: true)
+        #expect(failedPlan.largestTextButtons(hasPopular: false, canTryAgain: true) == [.tryAgain, .action(.copy), .action(.edit), .action(.redact(isMedia: false))])
     }
     
     @Test("Reply, Suggest, Edit, Copy and Forward are buttons, in that order")
