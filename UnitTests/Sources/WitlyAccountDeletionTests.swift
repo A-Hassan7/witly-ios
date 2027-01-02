@@ -102,6 +102,11 @@ struct WitlyAccountDeletionTests {
         #expect(throws: WitlyAccountDeletionError.notSignedIn) {
             try WitlyAccountDeletionResponses.challenge(status: 401, data: Data(), now: referenceDate)
         }
+        for code in ["device_signed_out", "sign_in_required"] {
+            #expect(throws: WitlyAccountDeletionError.notSignedIn) {
+                try WitlyAccountDeletionResponses.challenge(status: 403, data: Data(#"{"detail":{"code":"\#(code)"}}"#.utf8), now: referenceDate)
+            }
+        }
         #expect(throws: WitlyAccountDeletionError.challengeUnavailable) {
             try WitlyAccountDeletionResponses.challenge(status: 503, data: Data(), now: referenceDate)
         }
@@ -152,6 +157,7 @@ struct WitlyAccountDeletionTests {
         #expect(progress(200, "?") == .unknown)
         #expect(progress(404, "404 page not found") == .unknown)
         #expect(progress(403, #"{"detail":{"code":"device_signed_out","message":"m"}}"#) == .unknown)
+        #expect(progress(403, #"{"detail":{"code":"sign_in_required","message":"m"}}"#) == .unknown)
         #expect(progress(403, #"{"detail":"Account has been deleted"}"#) == .done)
     }
     

@@ -485,11 +485,12 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
     }
     
     // WITLY SEAM (devices): see PATCHES.md.
-    private func presentWitlyDevices() {
+    // The parameters are WITLY SEAM (start-fresh), with `onClose` as above.
+    func presentWitlyDevices(asksWhatIsUnknown: Bool = false, onClose: (() -> Void)? = nil) {
         let session = WitlySession()
         let service = AGChatAPIClient(session: session, matrixDeviceID: flowParameters.userSession.clientProxy.deviceID)
         let clientProxy = flowParameters.userSession.clientProxy
-        let coordinator = WitlyDevicesScreenCoordinator(ownDeviceID: clientProxy.deviceID, service: service) {
+        let coordinator = WitlyDevicesScreenCoordinator(ownDeviceID: clientProxy.deviceID, service: service, asksWhatIsUnknown: asksWhatIsUnknown) {
             await (clientProxy as? ClientProxy)?.witlyConfirmedDevices() ?? .noAnswer
         }
         coordinator.actionsPublisher
@@ -503,7 +504,7 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
             .store(in: &cancellables)
         
         coordinator.redesignedPage = witlyBoardCoordinator?.devicesPage // WITLY SEAM (you pages): see PATCHES.md.
-        navigationStackCoordinator.push(coordinator)
+        navigationStackCoordinator.push(coordinator, dismissalCallback: onClose)
     }
     
     // WITLY SEAM (account) — Account management, with the gated deletion entry (account-deletion).

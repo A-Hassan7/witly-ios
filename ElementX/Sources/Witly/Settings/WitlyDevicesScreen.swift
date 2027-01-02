@@ -45,6 +45,9 @@ struct WitlyDevicesScreen: View {
     
     private var introSection: some View {
         Section {
+            if context.viewState.asksWhatIsUnknown {
+                message(UntranslatedL10n.screenWitlyDevicesUnrecognised)
+            }
             if let notice = context.viewState.notice {
                 message(notice)
             }

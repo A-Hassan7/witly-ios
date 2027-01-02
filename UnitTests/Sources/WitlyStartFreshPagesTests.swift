@@ -810,6 +810,10 @@ final class WitlyStartFreshStandIn: WitlyStartingFresh {
     var canRemember = true
     var isBackupMissing = false
     var isStartedElsewhere = false
+    /// What `run` gets to before its outcome.
+    var signsOthersOut = true
+    private(set) var hasSignedOthersOut = false
+    private(set) var tookBack = [Bool]()
     private(set) var opens = 0
     private(set) var stops = 0
     private(set) var runs = 0
@@ -848,9 +852,10 @@ final class WitlyStartFreshStandIn: WitlyStartingFresh {
         return looks.isEmpty ? nil : looks.removeFirst()
     }
     
-    func run(credential: WitlyFreshCredential, challenge: WitlyDeletionChallenge, signingOut otherDeviceID: String?,
+    func run(credential: WitlyFreshCredential, challenge: WitlyDeletionChallenge, isTakingBack: Bool,
              onConfirmed: @escaping () -> Void) async -> WitlyStartFresh.Outcome {
         runs += 1
+        tookBack.append(isTakingBack)
         self.credential = credential
         beforeFaceID()
         guard stops == 0 else { return .nothingChanged(.wayBack) }
@@ -863,6 +868,7 @@ final class WitlyStartFreshStandIn: WitlyStartingFresh {
             } else {
                 hasBegun = true
             }
+            hasSignedOthersOut = isTakingBack && signsOthersOut
             whileItRuns()
         }
         return nextOutcome()

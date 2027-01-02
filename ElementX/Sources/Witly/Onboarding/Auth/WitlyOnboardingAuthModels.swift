@@ -67,11 +67,25 @@ struct WitlyAuthCapabilities: Equatable {
     static let current = WitlyAuthCapabilities(isAppleSignInEnabled: WitlyConfig.isAppleSignInEnabled)
 }
 
+/// What the chooser says where somebody signs in again, in place of its usual words.
+struct WitlyOnboardingAuthWords: Equatable {
+    let title: String
+    let message: String
+}
+
+/// Why a new sign-in can't be used.
+enum WitlyOnboardingAuthRefusal: Equatable {
+    case problem(String)
+    /// The chooser says it, and everything can be tried once more.
+    case words(WitlyOnboardingAuthWords)
+}
+
 struct WitlyOnboardingAuthViewState: BindableState {
     /// From how the user reached the screen (`"Get started"` vs `"Sign in"`, see `WitlyOnboardingAuthIntent`). Only
     /// `signInInstead` changes it.
     var intent: WitlyOnboardingAuthIntent
     var mode: WitlyOnboardingAuthMode = .chooser
+    var words: WitlyOnboardingAuthWords?
     var capabilities = WitlyAuthCapabilities.current
     var isLoading = false
     var errorMessage: String?

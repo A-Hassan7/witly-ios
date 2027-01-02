@@ -127,9 +127,10 @@ struct HomeScreenContent: View {
     @ViewBuilder
     private var topSection: some View {
         // An empty VStack causes glitches within the room list
-        if context.viewState.shouldShowFilters || context.viewState.shouldShowBanner || WitlyWayBackNotice.shared.isShown { // WITLY SEAM (start-fresh)
+        if context.viewState.shouldShowFilters || context.viewState.shouldShowBanner || WitlyWayBackNotice.shared.isShown || WitlyWasThisYouNotice.shared.freshStart != nil { // WITLY SEAM (start-fresh)
             VStack(spacing: 0) {
                 WitlyWayBackNoticeView() // WITLY SEAM (start-fresh)
+                WitlyWasThisYouNoticeView() // WITLY SEAM (start-fresh)
                 if context.viewState.shouldShowFilters {
                     RoomListFiltersView(state: $context.filtersState,
                                         isFilterVisible: { WitlyInbox.isFilterVisible($0, hasInvites: context.filtersState.hasInvites) },

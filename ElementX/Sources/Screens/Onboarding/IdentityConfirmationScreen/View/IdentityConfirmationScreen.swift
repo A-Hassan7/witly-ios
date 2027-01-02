@@ -185,6 +185,8 @@ struct IdentityConfirmationScreen: View {
                 .disabled(true)
             }
             
+            WitlyItWasntMeButton() // WITLY SEAM (start-fresh): only after another device started fresh
+            
             if shouldShowSkipButton {
                 Button("\(L10n.actionSkip) 🙉") {
                     context.send(viewAction: .skip)

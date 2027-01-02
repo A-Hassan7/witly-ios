@@ -61,12 +61,15 @@ nonisolated enum WitlyReauthMethod: Hashable, Sendable {
     }
 }
 
-/// A fresh Supabase access token obtained only to authorise one deletion. It is held in memory, is
-/// never installed in `WitlySession` or persisted, and its refresh token is dropped immediately.
+/// A fresh Supabase access token obtained only to authorise one deletion or one fresh start. It is held in memory, is
+/// never persisted here, and its refresh token is dropped immediately. "Start fresh" keeps the whole session in memory too:
+/// when somebody takes their account back, it takes the place of the old one (`WitlyOtherDevices`).
 nonisolated struct WitlyFreshCredential: Sendable, CustomStringConvertible {
     let accessToken: String
     let userID: String
     let obtainedAt: Date
+    /// Nil where nothing may be installed.
+    var session: SupabaseSession?
     
     var description: String {
         "WitlyFreshCredential(redacted)"
@@ -169,7 +172,7 @@ nonisolated enum WitlyAccountDeletionResponses {
         switch status {
         case 200, 201:
             break
-        case 401:
+        case 401, 403 where isSignInRefused(data):
             throw WitlyAccountDeletionError.notSignedIn
         case 503:
             throw errorCode(in: data) == "deletion_pending" ? WitlyAccountDeletionError.deletionPending : .challengeUnavailable
@@ -234,6 +237,11 @@ nonisolated enum WitlyAccountDeletionResponses {
         }
     }
     
+    /// That says nothing about the account.
+    private static func isSignInRefused(_ data: Data) -> Bool {
+        ["device_signed_out", "sign_in_required"].contains(errorCode(in: data))
+    }
+    
     private struct ProgressBody: Decodable {
         let status: String?
         let complete: Bool?
@@ -254,7 +262,7 @@ nonisolated enum WitlyAccountDeletionResponses {
             }
         case 401: return .done
         // Signed out from another device, which leaves the account as it is.
-        case 403: return errorCode(in: data) == "device_signed_out" ? .unknown : .done
+        case 403: return isSignInRefused(data) ? .unknown : .done
         // The API answers in JSON. Anything else comes from the server in front of it, which does this during a restart.
         case 404: return (try? JSONSerialization.jsonObject(with: data)) == nil ? .unknown : .notRequested
         default: return .unknown

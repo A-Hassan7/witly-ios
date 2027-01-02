@@ -162,6 +162,8 @@ struct WitlyDevicesViewState: BindableState {
     }
     
     var list = List.loading
+    /// The user came because of a device that may not be theirs.
+    var asksWhatIsUnknown = false
     /// Something that happened, shown above a list that is still on screen.
     var notice: String?
     var isSigningOut = false

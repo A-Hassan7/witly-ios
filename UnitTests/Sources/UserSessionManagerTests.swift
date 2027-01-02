@@ -511,6 +511,43 @@ struct UserSessionManagerTests {
         #expect(manager.userIDs == ["@alice:matrix.org"])
     }
     
+    /// WITLY SEAM (start-fresh)
+    @Test("An auth error because of this phone's own newer login opens the account again, and removes nothing")
+    func authErrorAfterANewerLogin() async throws {
+        let manager = makeManager(userIDs: ["@alice:matrix.org"], endOfLogin: .renewed)
+        let clientProxy = ClientProxyMock(.init(userID: "@alice:matrix.org"))
+        let old = UserSessionMock(.init(clientProxy: clientProxy))
+        manager.addNewSession(old)
+        let new = makeUserSession(userID: "@alice:matrix.org")
+        userSessionStore.restoreUserSessionUserIDReturnValue = .success(new)
+        
+        let deferred = deferFulfillment(manager.callbacksPublisher) { $0 == .didRestoreSession(userID: "@alice:matrix.org") }
+        old.callbacks.send(.didReceiveAuthError)
+        try await deferred.fulfill()
+        
+        #expect((manager.session(for: "@alice:matrix.org") as? UserSessionMock) === new)
+        #expect(clientProxy.pauseServicesCalled)
+        #expect(!clientProxy.logoutCalled)
+        #expect(!clientProxy.clearCachesCalled)
+        #expect(manager.userIDs == ["@alice:matrix.org"])
+    }
+    
+    /// WITLY SEAM (start-fresh)
+    @Test("While nobody can say whether this phone did it, nothing is removed")
+    func unclearAuthError() async throws {
+        let manager = makeManager(userIDs: ["@alice:matrix.org"], endOfLogin: .unclear)
+        let clientProxy = ClientProxyMock(.init(userID: "@alice:matrix.org"))
+        let alice = UserSessionMock(.init(clientProxy: clientProxy))
+        manager.addNewSession(alice)
+        
+        let deferredFailure = deferFailure(manager.callbacksPublisher, timeout: .milliseconds(300)) { _ in true }
+        alice.callbacks.send(.didReceiveAuthError)
+        try await deferredFailure.fulfill()
+        
+        #expect(!clientProxy.logoutCalled)
+        #expect(manager.userIDs == ["@alice:matrix.org"])
+    }
+    
     @Test("An auth error from a replaced session is ignored")
     func replacedSessionAuthError() async throws {
         let manager = makeManager(userIDs: ["@alice:matrix.org"])
@@ -572,7 +609,7 @@ struct UserSessionManagerTests {
     
     // MARK: - Helpers
     
-    private func makeManager(userIDs: [String]) -> UserSessionManager {
+    private func makeManager(userIDs: [String], endOfLogin: WitlyChatLogin.End = .signedOut) -> UserSessionManager {
         userSessionStore.userIDs = userIDs
         return UserSessionManager(userSessionStore: userSessionStore,
                                   userIDsSubject: userIDsSubject,
@@ -582,7 +619,8 @@ struct UserSessionManagerTests {
                                   elementCallManager: elementCallManager,
                                   sessionVerificationManager: sessionVerificationManager,
                                   userSessionMigrator: userSessionMigrator,
-                                  signposter: Signposter())
+                                  signposter: Signposter(),
+                                  witlyEndOfLogin: { _ in endOfLogin })
     }
     
     private func makeUserSession(userID: String) -> UserSessionMock {

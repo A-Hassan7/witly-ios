@@ -457,6 +457,18 @@ nonisolated struct AGChatAPIClient: Sendable {
         let _: EmptyResponse = try await request("/devices/sign-out-others", method: "POST", headers: deviceHeaders, timeout: 60)
     }
     
+    /// The fresh starts of other devices that this one hasn't answered for, the newest first.
+    func identityResets() async throws -> [WitlyIdentityResetEntry] {
+        let list: WitlyIdentityResetList = try await request("/account/identity-resets", method: "GET", headers: deviceHeaders, timeout: 15)
+        return list.resets
+    }
+    
+    /// This device needn't ask about it again. Repeating it is safe.
+    func answerIdentityReset(id: String, installationSecret: WitlyInstallationSecret) async throws {
+        let _: EmptyResponse = try await request("/account/identity-resets/\(Self.pathComponent(id))/answer", method: "POST",
+                                                 body: ["installation_secret": installationSecret.base64URLEncoded], headers: deviceHeaders)
+    }
+    
     /// The device that Witly reads the user's chats with, or nil when there is none (yet).
     func witlyAIDevice() async throws -> WitlyAIDevice? {
         let response: WitlyAIDevice.Response = try await request("/devices/witly-ai", method: "GET", timeout: 10)
@@ -694,7 +706,7 @@ nonisolated struct AGChatAPIClient: Sendable {
         
         guard (200..<300).contains(http.statusCode) else {
             if path == "/provision/installation-sessions" {
-                throw AGChatAPIError(status: http.statusCode, detail: "Installation session request failed")
+                throw AGChatAPIError(status: http.statusCode, detail: "Installation session request failed", code: extractCode(data))
             }
             let detail = extractDetail(data, fallback: "\(http.statusCode)")
             // Bridge login errors concern a user's credentials, so only the status is logged for them.

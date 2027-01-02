@@ -258,6 +258,89 @@ struct WitlyWayBackNoticeView: View {
     }
 }
 
+/// Whether another device that started fresh was the user. Chats shows it until it is answered, and the page for the new code has only its "No".
+@Observable
+final class WitlyWasThisYouNotice {
+    static let shared = WitlyWasThisYouNotice()
+    
+    private(set) var freshStart: WitlyFreshStart?
+    @ObservationIgnored private var onAnswer: ((_ itWasMe: Bool) -> Void)?
+    /// VoiceOver says it once, and not each time Chats comes back.
+    @ObservationIgnored private var said: WitlyFreshStart?
+    
+    func show(_ freshStart: WitlyFreshStart, onAnswer: @escaping (_ itWasMe: Bool) -> Void) {
+        self.onAnswer = onAnswer
+        guard freshStart != self.freshStart else { return }
+        self.freshStart = freshStart
+    }
+    
+    func close() {
+        guard freshStart != nil else { return }
+        (freshStart, onAnswer) = (nil, nil)
+    }
+    
+    func answer(itWasMe: Bool) {
+        onAnswer?(itWasMe)
+    }
+    
+    /// - Returns: false if it was said already.
+    func say() -> Bool {
+        defer { said = freshStart }
+        return freshStart != nil && said != freshStart
+    }
+}
+
+/// "Was this you?" above the chats. Nothing if there is nothing to ask.
+struct WitlyWasThisYouNoticeView: View {
+    var notice = WitlyWasThisYouNotice.shared
+    
+    var body: some View {
+        if let freshStart = notice.freshStart {
+            VStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(UntranslatedL10n.screenWitlyWasThisYouTitle)
+                        .font(WitlyTokens.Fonts.bodyStrong)
+                    Text(freshStart.question)
+                        .font(WitlyTokens.Fonts.note)
+                }
+                .foregroundStyle(WitlyTokens.ink)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier(WitlyInboxA11yIdentifiers.wasThisYou)
+                WitlyMainButton(title: UntranslatedL10n.screenWitlyWasThisYouYes) { notice.answer(itWasMe: true) }
+                WitlyTextButton(title: UntranslatedL10n.screenWitlyWasThisYouNo) { notice.answer(itWasMe: false) }
+            }
+            .padding(14)
+            .background(WitlyTokens.soft, in: .rect(cornerRadius: WitlyTokens.Radius.notice))
+            .padding(.horizontal, WitlyTokens.Space.screenEdge)
+            .padding(.bottom, 8)
+            .witlySteadyButtons()
+            .task(id: freshStart) {
+                // VoiceOver drops what is said while the pages over Chats still close.
+                try? await Task.sleep(for: .milliseconds(700))
+                guard !Task.isCancelled, notice.say() else { return }
+                var text = AttributedString("\(UntranslatedL10n.screenWitlyWasThisYouTitle)\n\(freshStart.question)")
+                text.accessibilitySpeechAnnouncementPriority = .high
+                AccessibilityNotification.Announcement(text).post()
+            }
+        }
+    }
+}
+
+/// "It wasn't me" at the bottom of the page for the new code, for somebody who has put taking the account back off.
+struct WitlyItWasntMeButton: View {
+    var notice = WitlyWasThisYouNotice.shared
+    
+    var body: some View {
+        if notice.freshStart != nil {
+            Button(UntranslatedL10n.screenWitlyWasThisYouNo) { notice.answer(itWasMe: false) }
+                .buttonStyle(.compound(.tertiary))
+                .accessibilityIdentifier(WitlyStartFreshA11yIdentifiers.itWasntMe)
+        }
+    }
+}
+
 private struct WitlyAppsNotice: View {
     @Environment(\.witlyAccent) private var accent
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize

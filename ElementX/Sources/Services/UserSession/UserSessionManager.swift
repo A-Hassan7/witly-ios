@@ -73,6 +73,9 @@ final class UserSessionManager: UserSessionManagerProtocol {
         userSessionStore.clientSessionDelegate
     }
     
+    /// WITLY SEAM (start-fresh): whether the server ended the login, or this phone did that by getting a newer one.
+    private let witlyEndOfLogin: (ClientProxyProtocol) async -> WitlyChatLogin.End
+    
     init(userSessionStore: UserSessionStoreProtocol,
          userIDsSubject: CurrentValueSubject<[String], Never>,
          appSettings: AppSettings,
@@ -82,7 +85,9 @@ final class UserSessionManager: UserSessionManagerProtocol {
          sessionVerificationManager: SessionVerificationManagerProtocol,
          userSessionMigrator: UserSessionMigratorProtocol,
          signposter: Signposter,
-         witlySignOut: WitlySignOut? = nil) { // WITLY SEAM (sign-out)
+         witlySignOut: WitlySignOut? = nil, // WITLY SEAM (sign-out)
+         witlyEndOfLogin: @escaping @MainActor (ClientProxyProtocol) async -> WitlyChatLogin.End = { await WitlyChatLogin(userID: $0.userID, deviceID: $0.deviceID).end() }) {
+        self.witlyEndOfLogin = witlyEndOfLogin
         self.userSessionStore = userSessionStore
         self.userIDsSubject = userIDsSubject
         self.notificationManager = notificationManager
@@ -124,6 +129,13 @@ final class UserSessionManager: UserSessionManagerProtocol {
                 guard let self else { return }
                 
                 Task {
+                    // WITLY SEAM (start-fresh): nothing is removed because of a login that this phone has replaced.
+                    switch await self.witlyEndOfLogin(userSession.clientProxy) {
+                    case .signedOut: break
+                    case .renewed: return await self.witlyOpenAgain(userID: userSession.clientProxy.userID)
+                    case .unclear: return
+                    }
+                    
                     // Load the account details before deleting the cache.
                     let details = await UserSessionDetails(remoteLogoutClientProxy: userSession.clientProxy)
                     await self.logout(userID: userSession.clientProxy.userID, error: .remoteLogout(details))
@@ -157,6 +169,15 @@ final class UserSessionManager: UserSessionManagerProtocol {
         await userSession.clientProxy.pauseServices()
         clearedUserIDs.insert(userID) // Marked before clearing, so it is ready to restore after clearing is done.
         await userSession.clientProxy.clearCaches()
+        await restoreSessions()
+    }
+    
+    /// WITLY SEAM (start-fresh): with the login that the phone has now. As `clearCaches`, but everything stays.
+    private func witlyOpenAgain(userID: String) async {
+        guard let userSession = session(for: userID), logoutTasks[userID] == nil else { return }
+        userSession.elementCallService.endCalls()
+        await userSession.clientProxy.pauseServices()
+        clearedUserIDs.insert(userID)
         await restoreSessions()
     }
     

@@ -805,6 +805,7 @@ struct WitlySignOutFlowTests {
     private final class Answer {
         var isSignedOutElsewhere = false
         var clearedCaches = 0
+        var endOfLogin = WitlyChatLogin.End.signedOut
         /// What was on screen when the account started to leave its homeserver.
         var isPlaceholderShown = false
     }
@@ -840,7 +841,7 @@ struct WitlySignOutFlowTests {
                                      sessionVerificationManager: sessionVerificationManager,
                                      userSessionMigrator: UserSessionMigratorMock(.init()),
                                      signposter: Signposter(),
-                                     witlySignOut: witly.signOut)
+                                     witlySignOut: witly.signOut, witlyEndOfLogin: { [answer] _ in answer.endOfLogin })
         manager.addNewSession(userSession)
         
         let appMediator = AppMediatorMock(.init())
@@ -1357,6 +1358,26 @@ struct WitlySignOutFlowTests {
         #expect(harness.persistence.load() != nil)
         #expect(isOnboardingShown)
         #expect(navigationRootCoordinator.fullScreenCoverCoordinator == nil)
+        #expect(navigationRootCoordinator.alertInfo == nil)
+    }
+    
+    @Test
+    func aLoginThatThisPhoneReplacedOpensTheChatsAgain() async throws {
+        answer.endOfLogin = .renewed
+        let restored = makeUserSession(userID: userID)
+        Self.markFirstPagesAsSeen(in: restored)
+        userSessionStore.restoreUserSessionUserIDReturnValue = .success(restored)
+        let chats = tabCoordinator
+        
+        userSession.callbacks.send(.didReceiveAuthError)
+        try await waitUntil { tabCoordinator != nil && tabCoordinator !== chats }
+        #expect(tabCoordinator !== chats)
+        #expect((manager.activeSession as? UserSessionMock) === restored)
+        #expect(!isOnboardingShown)
+        #expect(!clientProxy.logoutCalled)
+        #expect(answer.clearedCaches == 0)
+        #expect(harness.stub.allRequests.isEmpty)
+        #expect(harness.persistence.load() != nil)
         #expect(navigationRootCoordinator.alertInfo == nil)
     }
     
