@@ -26,10 +26,17 @@ extension WitlyRoomSuggestionsViewModel {
     /// "GIFs and memes", on the tab used last. Asks KLIPY only for what is popular, as the page does. An iPhone on its side has
     /// no room for the card, and gets the page.
     func openPopular() {
+        openPopular(for: nil)
+    }
+    
+    /// - Parameter reply: The held message that it was opened for.
+    func openPopular(for reply: WitlyPopularReply?) {
         guard let ideaCard else { return }
         if ideaCard.isOnSide {
-            openPopularPage(assistant.popularTab.kind)
+            openPopularPage(assistant.popularTab.kind, replyingTo: reply)
         } else {
+            // Each opening sets it, so that the one from before never stays.
+            popularReply = reply
             popularSearch.show(assistant.popularTab.kind)
             movePopular { ideaCard.openPopular() }
         }
@@ -53,13 +60,16 @@ extension WitlyRoomSuggestionsViewModel {
         }
     }
     
-    /// - Parameter isTyping: Whether it opens with the cursor in the field.
-    func openPopularPage(_ kind: WitlyKlipyKind = .meme, isTyping: Bool = false) {
+    /// - Parameters:
+    ///   - isTyping: Whether it opens with the cursor in the field.
+    ///   - reply: What the card was opened for, if it was for a message.
+    func openPopularPage(_ kind: WitlyKlipyKind = .meme, isTyping: Bool = false, replyingTo reply: WitlyPopularReply? = nil) {
+        popularReply = reply
         popularPage = (kind, isTyping)
         isPopularPresented = true
     }
     
-    private func movePopular(_ change: () -> Void) {
+    func movePopular(_ change: () -> Void) {
         WitlyTokens.Motion.play(UIAccessibility.isReduceMotionEnabled ? nil : WitlyTokens.Motion.cardRoom, change)
     }
 }
@@ -72,17 +82,27 @@ struct WitlyPopularCardArea: View {
     @ObservedObject var viewModel: WitlyRoomSuggestionsViewModel
     let card: WitlyIdeaCard
     
+    @State private var quoteHeight: CGFloat = 0
+    
     var body: some View {
         // The stack is there without the card too, so that it can grow.
         VStack(spacing: 0) {
             if viewModel.isPopularUp {
-                WitlyPopularCard(assistant: viewModel.assistant, roomID: viewModel.roomID, roomName: viewModel.room.name, search: viewModel.popularSearch,
-                                 isCovered: viewModel.isPopularPresented, maxHeight: card.popularHeight, onBack: viewModel.closePopular,
-                                 onSearch: { viewModel.openPopularPage(viewModel.popularSearch.kind, isTyping: true) },
-                                 onPutAway: viewModel.putPopularAway)
-                    .padding(.horizontal, WitlyTokens.Space.chatEdge)
-                    .padding(.vertical, WitlyIdeaCard.spaceAroundPopular)
-                    .transition(transition)
+                VStack(spacing: 0) {
+                    if let reply = viewModel.popularReply {
+                        WitlyPopularQuote(reply: reply, onRemove: viewModel.removePopularReply)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { quoteHeight = $0 }
+                            .transition(.opacity)
+                    }
+                    WitlyPopularCard(assistant: viewModel.assistant, roomID: viewModel.roomID, roomName: viewModel.room.name, search: viewModel.popularSearch,
+                                     reply: viewModel.popularReply, isCovered: viewModel.isPopularPresented,
+                                     maxHeight: card.popularHeight(below: viewModel.popularReply == nil ? 0 : quoteHeight), onBack: viewModel.closePopular,
+                                     onSearch: { viewModel.openPopularPage(viewModel.popularSearch.kind, isTyping: true, replyingTo: viewModel.popularReply) },
+                                     onPutAway: viewModel.putPopularAway)
+                }
+                .padding(.horizontal, WitlyTokens.Space.chatEdge)
+                .padding(.vertical, WitlyIdeaCard.spaceAroundPopular)
+                .transition(transition)
             }
         }
     }
@@ -105,6 +125,8 @@ struct WitlyPopularCard: View {
     let roomID: String
     let roomName: String
     let search: WitlyPopularSearch
+    /// The message in the quote above it, which what is sent replies to.
+    let reply: WitlyPopularReply?
     /// The page is over it, so nothing moves here.
     let isCovered: Bool
     /// The results take all of it, and one that is open only what its picture needs.
@@ -123,12 +145,13 @@ struct WitlyPopularCard: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
-    init(assistant: WitlyAssistant, roomID: String, roomName: String, search: WitlyPopularSearch, isCovered: Bool, maxHeight: CGFloat,
-         onBack: @escaping () -> Void, onSearch: @escaping () -> Void, onPutAway: @escaping () -> Void) {
+    init(assistant: WitlyAssistant, roomID: String, roomName: String, search: WitlyPopularSearch, reply: WitlyPopularReply? = nil, isCovered: Bool,
+         maxHeight: CGFloat, onBack: @escaping () -> Void, onSearch: @escaping () -> Void, onPutAway: @escaping () -> Void) {
         self.assistant = assistant
         self.roomID = roomID
         self.roomName = roomName
         self.search = search
+        self.reply = reply
         self.isCovered = isCovered
         self.maxHeight = maxHeight
         self.onBack = onBack
@@ -145,7 +168,7 @@ struct WitlyPopularCard: View {
                 if let opened {
                     WitlyPopularItemPage(popular: assistant.popular, item: opened.item, isFull: false,
                                          sendTitle: opened.isReport ? nil : destination.sendTitle, onBack: choice.close, onPullDown: onPutAway) {
-                        try await choice.confirm(opened, to: roomID, through: assistant.actions)
+                        try await choice.confirm(opened, to: roomID, replyingTo: reply, through: assistant.actions)
                     }
                 } else {
                     list

@@ -55,9 +55,10 @@ final class WitlyPopular {
     /// or the page is gone.
     /// - Parameters:
     ///   - words: the search that found it. Empty if it was among the popular ones.
+    ///   - eventID: the message of that chat that it replies to.
     ///   - onSent: is called once it is in the chat.
-    func send(_ item: WitlyKlipyItem, foundWith words: String, to roomID: String, through actions: PassthroughSubject<WitlyAssistantAction, Never>,
-              onSent: @escaping () -> Void = { }) async throws {
+    func send(_ item: WitlyKlipyItem, foundWith words: String, to roomID: String, replyingTo eventID: String? = nil,
+              through actions: PassthroughSubject<WitlyAssistantAction, Never>, onSent: @escaping () -> Void = { }) async throws {
         guard let (file, format) = item.fileToSend else { throw WitlyKlipyError.failed }
         let round = files.round
         let picture = try await data(of: file)
@@ -68,7 +69,7 @@ final class WitlyPopular {
         WitlySentFiles.whenReallySent(copy, to: roomID) { [client] in
             Task { try? await client?.shared(item, foundWith: words.isEmpty ? nil : words) }
         }
-        await WitlySendAtOnce.send(copy, to: roomID, through: actions)
+        await WitlySendAtOnce.send(copy, to: roomID, replyingTo: eventID, through: actions)
     }
     
     // MARK: - Private

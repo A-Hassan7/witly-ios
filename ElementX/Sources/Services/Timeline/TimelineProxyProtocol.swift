@@ -128,6 +128,13 @@ protocol TimelineProxyProtocol: MediaSenderProtocol {
                    caption: String?,
                    requestHandle: @MainActor (SendAttachmentJoinHandleProtocol) -> Void) async -> Result<Void, TimelineProxyError>
     
+    /// WITLY SEAM (send-at-once): a picture as a reply, which Element only has for text, voice messages and galleries.
+    func witlySendImage(url: URL,
+                        thumbnailURL: URL,
+                        imageInfo: ImageInfo,
+                        caption: String?,
+                        inReplyToEventID: String) async -> Result<Void, TimelineProxyError>
+    
     func sendLocation(body: String,
                       geoURI: GeoURI,
                       description: String?,

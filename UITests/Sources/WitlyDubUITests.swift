@@ -209,6 +209,31 @@ final class WitlyDubUITests: XCTestCase {
         XCTAssertFalse(card(in: app).exists)
     }
     
+    /// The quote stands right above the card, also with a picture open. Its × takes only the quote away.
+    func testGIFsForAHeldMessage() {
+        let app = open("dubGifsReply")
+        let item = app.buttons["Preview On repeat"].firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 20))
+        assertIsInPlace(item)
+        let (quote, card) = (element("witly-popular-quote", in: app), element("witly-popular-card", in: app))
+        XCTAssertTrue(quote.exists)
+        XCTAssertLessThanOrEqual(quote.frame.maxY, card.frame.minY + 0.5)
+        attach(app, "dubGifsReply-Card")
+        
+        item.tap()
+        let send = app.buttons["witly-popular-send"]
+        XCTAssertTrue(send.waitForExistence(timeout: 10))
+        XCTAssertTrue(quote.exists)
+        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "witly-popular-quote").count, 1)
+        Thread.sleep(forTimeInterval: 1)
+        attach(app, "dubGifsReply-Opened")
+        
+        quote.buttons["Close"].tap()
+        XCTAssertTrue(quote.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(send.exists)
+        attach(app, "dubGifsReply-Without-Quote")
+    }
+    
     /// One pill for both: it opens on the tab used last. Make and Suggestions still lead to their own rows, and Back from each to the same three.
     func testThePillOpensTheTabUsedLast() {
         let app = open("dubGifs")
@@ -246,7 +271,7 @@ final class WitlyDubUITests: XCTestCase {
     
     /// The row and the card in dark and with the largest text, for pictures.
     func testGIFsInDarkAndWithTheLargestText() {
-        for (screen, identifier) in [("dubGifs", "witly-dub-gifs"), ("dubGifsCard", "witly-popular-item")] {
+        for (screen, identifier) in [("dubGifs", "witly-dub-gifs"), ("dubGifsCard", "witly-popular-item"), ("dubGifsReply", "witly-popular-item")] {
             for (name, isDark, textSize) in [("Dark", true, "UICTContentSizeCategoryL"), ("Largest-Text", false, "UICTContentSizeCategoryAccessibilityXXXL")] {
                 let app = open(screen, isDark: isDark, textSize: textSize)
                 XCTAssertTrue(element(identifier, in: app).waitForExistence(timeout: 20), "\(screen), \(name)")

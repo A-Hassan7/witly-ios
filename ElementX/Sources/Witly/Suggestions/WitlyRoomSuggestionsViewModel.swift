@@ -93,6 +93,9 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     /// What the card with popular memes and GIFs shows. It opens on the tab of `WitlyPopularTabMemory`.
     private(set) lazy var popularSearch = WitlyPopularSearch(popular: assistant.popular, kind: .gif)
     
+    /// The held message that the card or the page was opened for.
+    @Published var popularReply: WitlyPopularReply?
+    
     /// Making something for this chat, from the menu of the mascot.
     @Published var isMakePresented = false {
         didSet { sheetsChanged() }
@@ -286,6 +289,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             .sink { [weak self] _ in self?.objectWillChange.send() }
             .store(in: &cancellables)
         
+        watcher.onUpdate = { [weak self] in self?.updatePopularReply(from: $0) }
         watcher.onNewInboundMessage = { [weak self] in
             guard let self else { return }
             hasNews = self.now().timeIntervalSince(openedAt) >= Self.catchingUp
@@ -412,6 +416,19 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     func regenerate() {
         WitlyLog.info("suggestions: regenerate requested for room \(roomID)")
         generate(customIntent: state.request)
+    }
+    
+    func loadedMessage(eventID: String) -> EventBasedTimelineItemProtocol? {
+        watcher.message(eventID: eventID)
+    }
+    
+    /// The quote goes when its message is deleted, and shows the new words of one that was edited.
+    private func updatePopularReply(from items: [RoomTimelineItemProtocol]) {
+        guard let popularReply, let item = items.last(where: { $0.id.eventID == popularReply.eventID }) as? EventBasedTimelineItemProtocol else { return }
+        let reply = WitlyPopularReply(to: item, in: roomID)
+        if reply != popularReply {
+            self.popularReply = reply
+        }
     }
     
     /// The composer started, changed or ended a reply.

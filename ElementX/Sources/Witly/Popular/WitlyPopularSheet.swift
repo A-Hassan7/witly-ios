@@ -14,6 +14,9 @@ struct WitlyPopularSheet: View {
     let roomID: String?
     /// Whether it opens with the cursor in the field.
     let isTyping: Bool
+    /// What is sent replies to it. Its quote stands above Send.
+    let reply: WitlyPopularReply?
+    let onRemoveReply: () -> Void
     
     @State private var search: WitlyPopularSearch
     @State private var choice: WitlyPopularChoice
@@ -34,10 +37,13 @@ struct WitlyPopularSheet: View {
     }
     
     /// With a search of its own: from the card in a chat, which has chosen the tab, and for made-up screens.
-    init(assistant: WitlyAssistant, roomID: String?, search: WitlyPopularSearch, isTyping: Bool = false) {
+    init(assistant: WitlyAssistant, roomID: String?, search: WitlyPopularSearch, isTyping: Bool = false, reply: WitlyPopularReply? = nil,
+         onRemoveReply: @escaping () -> Void = { }) {
         self.assistant = assistant
         self.roomID = roomID
         self.isTyping = isTyping
+        self.reply = reply
+        self.onRemoveReply = onRemoveReply
         _search = State(initialValue: search)
         _choice = State(initialValue: .init(popular: assistant.popular))
         _isPulledUp = State(initialValue: isTyping)
@@ -53,7 +59,7 @@ struct WitlyPopularSheet: View {
                                 onClose: { dismiss() })
             if let opened {
                 WitlyPopularItemPage(popular: assistant.popular, item: opened.item, isFull: isFull,
-                                     sendTitle: opened.isReport ? nil : destination.sendTitle,
+                                     sendTitle: opened.isReport ? nil : destination.sendTitle, reply: reply, onRemoveReply: onRemoveReply,
                                      onBack: choice.close) { try await confirm(opened) }
             }
         }
@@ -105,7 +111,7 @@ struct WitlyPopularSheet: View {
             isChoosingChat = true
         } else {
             // Sending also closes the sheet, as every way out of one of Witly's sheets does.
-            try await choice.confirm(opened, to: roomID, through: assistant.actions)
+            try await choice.confirm(opened, to: roomID, replyingTo: reply, through: assistant.actions)
         }
     }
 }
@@ -505,6 +511,9 @@ struct WitlyPopularItemPage: View {
     let isFull: Bool
     /// Nil to report it.
     let sendTitle: String?
+    /// For the page only: the card has the quote above it.
+    var reply: WitlyPopularReply?
+    var onRemoveReply: () -> Void = { }
     let onBack: () -> Void
     /// Pulling down its top line, on the card.
     var onPullDown: () -> Void = { }
@@ -572,6 +581,9 @@ struct WitlyPopularItemPage: View {
                 .frame(maxWidth: .infinity, maxHeight: isCard ? nil : .infinity)
             if let problem {
                 note(WitlyPopularMessage.Content(error: problem, hasButton: !isLoaded))
+            }
+            if let reply, sendTitle != nil {
+                WitlyPopularQuote(reply: reply, onRemove: onRemoveReply)
             }
             button
         }

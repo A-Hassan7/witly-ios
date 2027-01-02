@@ -43,8 +43,10 @@ final class WitlyPopularChoice {
     /// - Parameters:
     ///   - opened: The one that the button was for.
     ///   - roomID: Nil only for a report.
+    ///   - reply: The message whose quote showed when Send was tapped. One of another chat is never answered here.
     ///   - actions: Those of `WitlyAssistant`, which open the chat.
-    func confirm(_ opened: Opened, to roomID: String?, through actions: PassthroughSubject<WitlyAssistantAction, Never>) async throws {
+    func confirm(_ opened: Opened, to roomID: String?, replyingTo reply: WitlyPopularReply? = nil,
+                 through actions: PassthroughSubject<WitlyAssistantAction, Never>) async throws {
         if opened.isReport {
             notice = nil
             var words = UntranslatedL10n.screenWitlyPopularReported
@@ -58,7 +60,8 @@ final class WitlyPopularChoice {
             close()
             notice = words
         } else if let roomID {
-            try await popular.send(opened.item, foundWith: opened.words, to: roomID, through: actions)
+            try await popular.send(opened.item, foundWith: opened.words, to: roomID, replyingTo: reply?.roomID == roomID ? reply?.eventID : nil,
+                                   through: actions)
         }
     }
     
