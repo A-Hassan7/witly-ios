@@ -227,8 +227,9 @@ final class WitlyMakeForm {
         idea = draft.idea
         openedIdeaID = draft.idea?.id
         ideaPrompt = draft.idea == nil ? nil : draft.prompt
-        content = .init(kind: draft.kind, prompt: draft.prompt, lettering: draft.lettering, photos: draft.photos,
-                        aspectRatio: draft.aspectRatio, seconds: draft.seconds)
+        let content = Content(kind: draft.kind, prompt: draft.prompt, lettering: draft.lettering, photos: draft.photos,
+                              aspectRatio: draft.aspectRatio, seconds: draft.seconds)
+        self.content = content
         firstContent = content
         self.store = store
         self.credits = credits
