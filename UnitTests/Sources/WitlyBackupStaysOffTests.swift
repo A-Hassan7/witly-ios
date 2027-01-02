@@ -202,6 +202,28 @@ struct WitlyBackupStaysOffTests {
         }
     }
     
+    @Test("After switching off the homeserver is asked once, also if it says late that the backup is gone, and again once another device's backup is lost")
+    func backupAnswerAfterSwitchingOff() async throws {
+        let app = try await openApp(ending: [.enabling, .enabled])
+        phone.state.withLock { $0.isBackupAnswerHeld = true }
+        try await switchOff(app)
+        try await reportNoRecovery(look: 1)
+        #expect(app.witlyHasBackupOnServer == nil)
+        
+        phone.state.withLock { $0.isBackupAnswerHeld = false }
+        try await waitUntil { app.witlyHasBackupOnServer == false }
+        try await settle()
+        #expect(phone.looks == 1)
+        #expect(app.witlyIsBackupSwitchedOff == true)
+        
+        phone.state.withLock { ($0.backup, $0.isSwitchedOff) = (30, false) }
+        #expect(await app.witlyIsBackupOnServer() == true)
+        phone.state.withLock { $0.backup = nil }
+        #expect(await app.witlyIsBackupOnServer() == false)
+        try await waitUntil { app.witlyIsBackupSwitchedOff == false }
+        #expect(phone.looks == 2)
+    }
+    
     /// The repair of a missing identity writes "off" itself, and was cut off before it took that back. The user has chosen nothing.
     @Test(arguments: [(nil, false), (true, false), (true, true)] as [(Bool?, Bool)])
     func anUnfinishedRepairIsNotTheUsersChoice(atLastSync: Bool?, isOffline: Bool) async throws {
@@ -804,6 +826,8 @@ private final nonisolated class Phone: Sendable {
         var backupOfCode: Int?
         var isOffline = false
         var isServerSlow = false
+        /// The server doesn't say yet whether it has a backup.
+        var isBackupAnswerHeld = false
         var looks = 0
         var openLooks = 0
         /// That of the last start.
@@ -858,7 +882,10 @@ private final nonisolated class Phone: Sendable {
         encryption.verificationStateClosure = { self.state.withLock { $0.isOtherIdentity } ? .unverified : .verified }
         encryption.backupStateClosure = { self.state.withLock { $0.isEnabled } ? .enabled : .unknown }
         encryption.backupExistsOnServerClosure = {
-            try self.state.withLock {
+            while self.state.withLock({ $0.isBackupAnswerHeld }) {
+                await Task.detached { try? await Task.sleep(for: .milliseconds(5)) }.value
+            }
+            return try self.state.withLock {
                 guard !$0.isOffline else { throw Failure.offline }
                 return $0.hasBackup
             }
