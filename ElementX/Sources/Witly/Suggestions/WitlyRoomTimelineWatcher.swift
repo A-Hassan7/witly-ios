@@ -46,6 +46,8 @@ final class WitlyRoomTimelineWatcher {
     /// The user's newest message so far. When it is deleted, the one before it is no news.
     private var latestOwn: (id: TimelineItemIdentifier.UniqueID, date: Date)?
     
+    /// Fires with everything that is loaded, at each change of it.
+    var onUpdate: (([RoomTimelineItemProtocol]) -> Void)?
     /// Fires once the debounce window elapses after new inbound activity — time to generate.
     var onShouldGenerate: (() -> Void)?
     /// Fires the instant a new inbound message arrives, even before the debounce completes, so the
@@ -68,6 +70,7 @@ final class WitlyRoomTimelineWatcher {
         
         cancellable = timelineController.callbacks.sink { [weak self] callback in
             guard let self, case .updatedTimelineItems(let items, _) = callback else { return }
+            onUpdate?(items)
             processUpdate(items: items)
             // Not in a sink of its own, which would run first: these messages can look new, and then they end a round.
             finishLoading()
@@ -165,6 +168,10 @@ final class WitlyRoomTimelineWatcher {
             .filter { $0 is EventBasedTimelineItemProtocol && !($0 is StateRoomTimelineItem) }
             .compactMap(\.id.eventID)
             .first
+    }
+    
+    func message(eventID: String) -> EventBasedTimelineItemProtocol? {
+        timelineController.timelineItems.lazy.compactMap { $0 as? EventBasedTimelineItemProtocol }.last { $0.id.eventID == eventID }
     }
     
     /// The message to suggest replies to. Nil for one without text, and for ones that aren't loaded.

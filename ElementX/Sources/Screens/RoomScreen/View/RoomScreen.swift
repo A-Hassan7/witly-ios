@@ -64,6 +64,7 @@ struct RoomScreen: View {
     
     var body: some View {
         TimelineView(timelineContext: timelineContext)
+            .environment(\.witlyHeldMessageChat, witlySuggestionsViewModel) // WITLY SEAM (held message): for "GIFs & memes".
             .overlay {
                 // Sits below the bottom-trailing overlay in z-order, so taps on the pill or
                 // buttons still go to them; taps anywhere else dismiss the pill.
@@ -147,6 +148,7 @@ struct RoomScreen: View {
                     // WITLY SEAM: the suggestion bar and what belongs to it. The composer below remains Element's own.
                     WitlyMessageFieldArea(viewModel: witlySuggestionsViewModel, isRoomEncrypted: composerToolbar.context.viewState.isRoomEncrypted)
                         .witlyIsFoot() // WITLY SEAM (real block)
+                        .environment(\.timelineContext, timelineContext) // WITLY SEAM (send-at-once): for the quote above the card with GIFs.
                     
                     composer
                         .witlyIsFoot(!isMessageSelectionActive) // WITLY SEAM (real block)

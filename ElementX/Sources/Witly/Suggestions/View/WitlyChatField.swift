@@ -168,12 +168,14 @@ private struct WitlyChatField<Header: View, Content: View>: View {
     var body: some View {
         layout {
             // The field is narrow, so with larger text the x would touch the name, and little of the message would be left.
-            header
-                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                .padding(.horizontal, 15)
-                // Beside the text the field's own edge is space enough.
-                .padding(.vertical, hasHeaderBeside ? -6 : 0)
-                .frame(maxWidth: hasHeaderBeside ? 230 : nil)
+            if !viewModel.hidesQuoteInField {
+                header
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                    .padding(.horizontal, 15)
+                    // Beside the text the field's own edge is space enough.
+                    .padding(.vertical, hasHeaderBeside ? -6 : 0)
+                    .frame(maxWidth: hasHeaderBeside ? 230 : nil)
+            }
             
             HStack(alignment: .bottom, spacing: 4) {
                 ZStack(alignment: .leading) {

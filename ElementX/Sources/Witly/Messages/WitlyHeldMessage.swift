@@ -9,6 +9,9 @@ extension WitlyRedesign {
     /// The menu of a held message, "Seen by" and "Forward" of the redesign, in place of Element's. Off in the normal app.
     static let showsMessageMenu = isOn("WITLY_MESSAGE_MENU")
     
+    /// A held message stays in the chat, with its reactions above it and a card below, in place of that menu where there is room.
+    static let showsHeldMessage = showsMessageMenu && isOn("WITLY_HELD_MESSAGE")
+    
     /// Whether "Make something" opens the Make sheet with the message above it, also for words. Otherwise it is only for a photo,
     /// and opens today's page.
     static let makesFromMessages = showsMessageMenu && showsMakeSheet

@@ -15285,6 +15285,48 @@ nonisolated class TimelineProxyMock: TimelineProxyProtocol, @unchecked Sendable 
             return sendImageUrlThumbnailURLImageInfoCaptionRequestHandleReturnValue
         }
     }
+    //MARK: - witlySendImage
+
+    private let witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDCallsCountLock = NSLock()
+    private nonisolated(unsafe) var witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDUnderlyingCallsCount = 0
+    var witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDCallsCount: Int {
+        get { witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDCallsCountLock.withLock { witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDUnderlyingCallsCount } }
+        set { witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDCallsCountLock.withLock { witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDUnderlyingCallsCount = newValue } }
+    }
+    var witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDCalled: Bool {
+        return witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDCallsCount > 0
+    }
+    private let witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDReceivedArgumentsLock = NSLock()
+    private nonisolated(unsafe) var witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDUnderlyingReceivedArguments: (url: URL, thumbnailURL: URL, imageInfo: ImageInfo, caption: String?, inReplyToEventID: String)?
+    var witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDReceivedArguments: (url: URL, thumbnailURL: URL, imageInfo: ImageInfo, caption: String?, inReplyToEventID: String)? {
+        get { witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDReceivedArgumentsLock.withLock { witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDUnderlyingReceivedArguments } }
+        set { witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDReceivedArgumentsLock.withLock { witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDUnderlyingReceivedArguments = newValue } }
+    }
+    private let witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDReceivedInvocationsLock = NSLock()
+    private nonisolated(unsafe) var witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDUnderlyingReceivedInvocations: [(url: URL, thumbnailURL: URL, imageInfo: ImageInfo, caption: String?, inReplyToEventID: String)] = []
+    var witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDReceivedInvocations: [(url: URL, thumbnailURL: URL, imageInfo: ImageInfo, caption: String?, inReplyToEventID: String)] {
+        get { witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDReceivedInvocationsLock.withLock { witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDUnderlyingReceivedInvocations } }
+        set { witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDReceivedInvocationsLock.withLock { witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDUnderlyingReceivedInvocations = newValue } }
+    }
+
+    private let witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDReturnValueLock = NSLock()
+    private nonisolated(unsafe) var witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDUnderlyingReturnValue: Result<Void, TimelineProxyError>!
+    var witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDReturnValue: Result<Void, TimelineProxyError>! {
+        get { witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDReturnValueLock.withLock { witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDUnderlyingReturnValue } }
+        set { witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDReturnValueLock.withLock { witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDUnderlyingReturnValue = newValue } }
+    }
+    nonisolated(unsafe) var witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDClosure: ((URL, URL, ImageInfo, String?, String) async -> Result<Void, TimelineProxyError>)?
+
+    @concurrent func witlySendImage(url: URL, thumbnailURL: URL, imageInfo: ImageInfo, caption: String?, inReplyToEventID: String) async -> Result<Void, TimelineProxyError> {
+        witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDCallsCountLock.withLock { witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDUnderlyingCallsCount += 1 }
+        witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDReceivedArguments = (url: url, thumbnailURL: thumbnailURL, imageInfo: imageInfo, caption: caption, inReplyToEventID: inReplyToEventID)
+        witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDReceivedInvocationsLock.withLock { witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDUnderlyingReceivedInvocations.append((url: url, thumbnailURL: thumbnailURL, imageInfo: imageInfo, caption: caption, inReplyToEventID: inReplyToEventID)) }
+        if let witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDClosure = witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDClosure {
+            return await witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDClosure(url, thumbnailURL, imageInfo, caption, inReplyToEventID)
+        } else {
+            return witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDReturnValue
+        }
+    }
     //MARK: - sendLocation
 
     private let sendLocationBodyGeoURIDescriptionZoomLevelAssetTypeCallsCountLock = NSLock()

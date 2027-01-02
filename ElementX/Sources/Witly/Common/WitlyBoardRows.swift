@@ -266,6 +266,8 @@ struct WitlyBoardRow: View {
     
     let icon: WitlyBoardIcon
     let title: String
+    /// What VoiceOver says in place of the title.
+    var spokenTitle: String?
     var note: String?
     var value: String?
     /// It deletes something, or leaves.
@@ -279,10 +281,11 @@ struct WitlyBoardRow: View {
     /// Nil for a row that only tells something.
     var action: (() -> Void)?
     
-    init(icon: WitlyBoardIcon, title: String, note: String? = nil, value: String? = nil, isDanger: Bool = false,
+    init(icon: WitlyBoardIcon, title: String, spokenTitle: String? = nil, note: String? = nil, value: String? = nil, isDanger: Bool = false,
          needsYou: Bool = false, leads: Bool = true, isBusy: Bool = false, action: (() -> Void)? = nil) {
         self.icon = icon
         self.title = title
+        self.spokenTitle = spokenTitle
         self.note = note
         self.value = value
         self.isDanger = isDanger
@@ -305,7 +308,7 @@ struct WitlyBoardRow: View {
     
     private var content: some View {
         WitlyBoardRowLayout(isPicture: icon.isPicture) {
-            WitlyBoardRowText(title: title, note: note, value: value, isDanger: isDanger, needsYou: needsYou)
+            WitlyBoardRowText(title: title, spokenTitle: spokenTitle, note: note, value: value, isDanger: isDanger, needsYou: needsYou)
         } icon: {
             WitlyBoardIconView(icon: icon, isDanger: isDanger)
         } end: {
@@ -326,6 +329,7 @@ struct WitlyBoardRowText: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     let title: String
+    var spokenTitle: String?
     var note: String?
     var value: String?
     var isDanger = false
@@ -348,6 +352,8 @@ struct WitlyBoardRowText: View {
                     .font(WitlyTokens.Fonts.body)
                     .foregroundStyle(titleColor)
                     .witlyTitleOfButton()
+                    // On the words: a button didn't take it from around the row.
+                    .accessibilityLabel(Text(spokenTitle ?? title), isEnabled: spokenTitle != nil)
                 if let note {
                     Text(note)
                         .font(WitlyTokens.Fonts.note)

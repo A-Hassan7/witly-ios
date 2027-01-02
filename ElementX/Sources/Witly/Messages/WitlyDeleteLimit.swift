@@ -27,4 +27,13 @@ extension AlertInfo {
               primaryButton: .init(title: L10n.actionCancel, role: .cancel, action: nil),
               secondaryButton: .init(title: L10n.actionDelete, role: .destructive, action: delete))
     }
+    
+    /// The question before a poll ends, from its own button and from the menu of the held message.
+    static func witlyEndPoll(id: T, end: @escaping () -> Void) -> Self {
+        .init(id: id,
+              title: UntranslatedL10n.screenWitlyMessageEndPollTitle,
+              message: UntranslatedL10n.screenWitlyMessageEndPollMessage,
+              primaryButton: .init(title: L10n.actionCancel, role: .cancel, action: nil),
+              secondaryButton: .init(title: L10n.actionEndPoll, role: .destructive, action: end))
+    }
 }

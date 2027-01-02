@@ -19,6 +19,7 @@ struct WitlyMessageMenu: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.witlyAccent) private var accent
+    @Environment(\.witlyHeldMessageChat) private var chat
     
     @State private var openedAt = Date.now
     /// Nil until they are counted.
@@ -91,6 +92,7 @@ struct WitlyMessageMenu: View {
         let left = editLimit?.left(sentAt: item.timestamp, now: date, editCount: item.properties.isEdited ? editCount : 0)
         let plan = WitlyMessageMenuPlan(actions: actions, hasFailedToSend: item.hasFailedToSend, canEdit: editLimit == nil || left != nil,
                                         canDelete: WitlyDeleteLimit.allowsDeleting(item, on: platform, at: date))
+        let hasPopular = chat?.canOpenPopular(replyingTo: item) == true
         return VStack(alignment: .leading, spacing: WitlyTokens.Space.betweenGroups) {
             if !actions.reactions.isEmpty {
                 reactionButtons
@@ -104,14 +106,21 @@ struct WitlyMessageMenu: View {
             if !plan.quick.isEmpty {
                 quickButtons(plan.quick)
             }
-            if !plan.rows.isEmpty {
+            if !plan.rows.isEmpty || hasPopular {
                 WitlyBoardGroup(foot: Self.rule(for: item, on: platform, isEditOver: plan.isEditOver)) {
                     if let retry {
                         let press = { tryAgain(retry) }
                         WitlyBoardRow(icon: .compound(\.restart), title: L10n.actionTryAgain, leads: false, action: press)
                     }
-                    ForEach(plan.rows) { action in
+                    let rows = plan.rowsAroundPopular
+                    ForEach(hasPopular ? rows.above : plan.rows) { action in
                         row(action, left: left)
+                    }
+                    if hasPopular {
+                        popularRow
+                        ForEach(rows.below) { action in
+                            row(action, left: left)
+                        }
                     }
                 }
             }
@@ -199,7 +208,7 @@ struct WitlyMessageMenu: View {
         if case .sendingFailed(.verifiedUser(let failure)) = item.properties.deliveryStatus {
             let press = { choose(.itemSendInfoTapped(itemID: item.id)) }
             WitlyBoardGroup {
-                WitlyBoardRow(icon: .compound(\.errorSolid), title: title(of: failure), isDanger: true, action: press)
+                WitlyBoardRow(icon: .compound(\.errorSolid), title: Self.title(of: failure, in: context.viewState), isDanger: true, action: press)
             }
         } else if let authenticity = item.witlyVisibleEncryptionAuthenticity(ownUserID: context.viewState.ownUserID,
                                                                              isBridgedRoom: WitlyBridgeIdentity.isBridgedRoom(memberIDs: context.viewState.members.keys)) {
@@ -207,16 +216,6 @@ struct WitlyMessageMenu: View {
                 .font(WitlyTokens.Fonts.note)
                 .foregroundStyle(authenticity.color == .red ? WitlyTokens.danger : WitlyTokens.muted)
                 .padding(.horizontal, 12)
-        }
-    }
-    
-    private func title(of failure: TimelineItemSendFailure.VerifiedUser) -> String {
-        let userID = failure.affectedUserIDs.first
-        let name = userID.map { WitlySeenBySheet.name(of: $0, in: context.viewState.members) } ?? UntranslatedL10n.screenWitlySettingsBlockedUnknown
-        return switch failure {
-        case .hasUnsignedDevice where userID == context.viewState.ownUserID: L10n.screenTimelineItemMenuSendFailureYouUnsignedDevice
-        case .hasUnsignedDevice: L10n.screenTimelineItemMenuSendFailureUnsignedDevice(name)
-        case .changedIdentity: L10n.screenTimelineItemMenuSendFailureChangedIdentity(name)
         }
     }
     
@@ -282,18 +281,30 @@ struct WitlyMessageMenu: View {
             .accessibilityIdentifier(action == .edit ? A11yIdentifiers.roomScreen.timelineItemActionMenuAction.edit : "")
     }
     
+    /// As the tile of the card over the chat.
+    private var popularRow: some View {
+        // Read now: the menu is on its way out when it is needed.
+        let press = { [chat] in choose { chat?.openPopular(replyingTo: item) } }
+        return WitlyBoardRow(icon: .compound(\.sticker), title: UntranslatedL10n.screenWitlyMessagePopular, spokenTitle: UntranslatedL10n.screenWitlyDubPopular,
+                             leads: false, action: press)
+    }
+    
     private func choose(_ action: TimelineItemMenuAction) {
         choose(Self.viewAction(for: action, on: item))
     }
     
-    /// Only the first tap counts: a second one would open a page twice.
     private func choose(_ action: TimelineViewAction) {
+        choose { context.send(viewAction: action) }
+    }
+    
+    /// Only the first tap counts: a second one would open a page twice.
+    private func choose(_ act: @escaping @MainActor () -> Void) {
         guard !isChosen else { return }
         isChosen = true
         dismiss()
         // Otherwise we might get errors that a sheet is already presented
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-            context.send(viewAction: action)
+            act()
         }
     }
 }
@@ -347,6 +358,17 @@ extension WitlyMessageMenu {
     }
     
     // MARK: - Words
+    
+    /// Who has to be verified before the message is sent.
+    static func title(of failure: TimelineItemSendFailure.VerifiedUser, in viewState: TimelineViewState) -> String {
+        let userID = failure.affectedUserIDs.first
+        let name = userID.map { WitlySeenBySheet.name(of: $0, in: viewState.members) } ?? UntranslatedL10n.screenWitlySettingsBlockedUnknown
+        return switch failure {
+        case .hasUnsignedDevice where userID == viewState.ownUserID: L10n.screenTimelineItemMenuSendFailureYouUnsignedDevice
+        case .hasUnsignedDevice: L10n.screenTimelineItemMenuSendFailureUnsignedDevice(name)
+        case .changedIdentity: L10n.screenTimelineItemMenuSendFailureChangedIdentity(name)
+        }
+    }
     
     /// What VoiceOver says for the message: who wrote it and when as well, which the eye finds in the chat behind the menu.
     static func spokenQuote(of item: EventBasedTimelineItemProtocol) -> String {

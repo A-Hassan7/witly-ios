@@ -284,6 +284,7 @@ struct TimelineItemActionMenuInfo: Equatable, Identifiable {
     }
     
     let item: EventBasedTimelineItemProtocol
+    var witlyHeld: WitlyHeldMessage? // WITLY SEAM (held message)
     
     var id: TimelineItemIdentifier {
         item.id
@@ -321,6 +322,7 @@ enum TimelineAlertInfoType: Hashable {
     case witlyRemoveUnsent(TimelineItemIdentifier)
     // WITLY SEAM (message-menu)
     case witlyDelete(TimelineItemIdentifier)
+    case witlyPhotoAccess // WITLY SEAM (held message)
     case witlyUndelivered(WitlyUndelivered, itemID: TimelineItemIdentifier) // WITLY SEAM (bridge notices)
     case unableToInvite
     case unknown

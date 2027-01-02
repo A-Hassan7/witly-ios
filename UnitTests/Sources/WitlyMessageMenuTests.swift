@@ -163,6 +163,18 @@ struct WitlyMessageMenuTests {
         }
     }
     
+    @Test("\"GIFs & memes\" stands right below Make, or where that would be, and no row is lost")
+    func popularPlace() throws {
+        for hasMake in [true, false] {
+            let offered: [TimelineItemMenuAction] = [.reply(isThread: false), .suggestReply, .addCaption, .pin, .translate] + (hasMake ? [.makeSomething] : [])
+            let actions = try #require(TimelineItemMenuActions(isReactable: true, actions: offered, secondaryActions: [.report, .redact(isMedia: true)],
+                                                               emojiProvider: EmojiProvider(userSettings: .mock())))
+            let rows = WitlyMessageMenuPlan(actions: actions, hasFailedToSend: false, canEdit: true, canDelete: true).rowsAroundPopular
+            #expect(rows.above == (hasMake ? [.addCaption, .makeSomething] : [.addCaption]))
+            #expect(rows.below == [.translate, .pin, .report, .redact(isMedia: true)])
+        }
+    }
+    
     @Test("Reply, Suggest, Edit, Copy and Forward are buttons, in that order")
     func quickButtons() throws {
         let theirs = try plan(for: text())
