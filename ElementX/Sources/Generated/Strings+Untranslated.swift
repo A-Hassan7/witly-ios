@@ -384,6 +384,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyChatNoPermissionToPost: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_no_permission_to_post") }
     /// Not sent
     internal static var screenWitlyChatNotSent: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_not_sent") }
+    /// Older messages are on their way
+    internal static var screenWitlyChatOlderMessages: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_older_messages") }
+    /// Loading older messages
+    internal static var screenWitlyChatOlderMessagesA11y: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_older_messages_a11y") }
     /// Open %1$@
     internal static func screenWitlyChatOpenApp(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_open_app", String(describing: p1))

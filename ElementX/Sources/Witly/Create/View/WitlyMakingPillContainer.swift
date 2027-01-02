@@ -250,17 +250,14 @@ struct WitlyMakingPillContainer: View {
 
 /// How high the bars are that Element puts over the top of a chat. The pill may cover messages, but not these, as they have buttons.
 nonisolated struct WitlyChatBars: Equatable {
-    /// "Catching up on older messages…", which has no button. It stands above the pinned message and the shared location, and moves them down.
-    var catchingUp: CGFloat = 0
     var pinned: CGFloat = 0
     var location: CGFloat = 0
     /// Requests to join, which lie over the others.
     var requests: CGFloat = 0
     
     /// Where the last one ends that the pill has to leave free. Each keeps its height here when it goes.
-    func end(isCatchingUp: Bool, isPinned: Bool, isLocation: Bool, isRequests: Bool) -> CGFloat {
-        let bars = (isPinned ? pinned : 0) + (isLocation ? location : 0)
-        return max(bars > 0 && isCatchingUp ? catchingUp + bars : bars, isRequests ? requests : 0)
+    func end(isPinned: Bool, isLocation: Bool, isRequests: Bool) -> CGFloat {
+        max((isPinned ? pinned : 0) + (isLocation ? location : 0), isRequests ? requests : 0)
     }
 }
 

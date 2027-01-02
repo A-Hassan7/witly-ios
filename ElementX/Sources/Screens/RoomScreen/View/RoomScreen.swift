@@ -32,8 +32,7 @@ struct RoomScreen: View {
     @State private var witlyBars = WitlyChatBars()
     
     private var witlyBarsEnd: CGFloat {
-        witlyBars.end(isCatchingUp: isCatchingUpOnHistory && !isVoiceOverEnabled, isPinned: isPinnedItemsBannerVisible,
-                      isLocation: isLiveLocationBannerVisible, isRequests: isKnockRequestsBannerVisible)
+        witlyBars.end(isPinned: isPinnedItemsBannerVisible, isLocation: isLiveLocationBannerVisible, isRequests: isKnockRequestsBannerVisible)
     }
     
     private var isMessageSelectionActive: Bool {
@@ -105,8 +104,6 @@ struct RoomScreen: View {
             .background(Color.compound.bgCanvasDefault.ignoresSafeArea())
             .topBanners([
                 TopBannerLayer(verticalBanners: [
-                    // WITLY SEAM (I2-1): restrained "still catching up" notice, distinct from errors.
-                    TopBannerItem(witlySyncingBanner, isVisible: isCatchingUpOnHistory && !isVoiceOverEnabled),
                     TopBannerItem(pinnedItemsBanner, isVisible: isPinnedItemsBannerVisible && !isVoiceOverEnabled),
                     TopBannerItem(liveLocationBanner
                         // WITLY SEAM (stays there): so that a jump puts nothing under it.
@@ -199,16 +196,6 @@ struct RoomScreen: View {
             context.send(viewAction: .tappedStopLiveLocation)
         }
         .witlyMeasuresBar($witlyBars.location) // WITLY SEAM (assistant)
-    }
-    
-    // WITLY SEAM (I2-1)
-    private var isCatchingUpOnHistory: Bool {
-        timelineContext.viewState.timelineState.paginationState.backward == .paginating
-    }
-    
-    private var witlySyncingBanner: some View {
-        WitlySyncingBanner(text: "Catching up on older messages…")
-            .witlyMeasuresBar($witlyBars.catchingUp)
     }
     
     private var pinnedItemsBanner: some View {

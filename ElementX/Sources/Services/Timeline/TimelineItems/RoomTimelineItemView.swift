@@ -54,8 +54,13 @@ struct RoomTimelineItemView: View {
             EncryptedRoomTimelineView(timelineItem: item)
         case .readMarker:
             ReadMarkerRoomTimelineView()
-        case .paginationIndicator:
-            PaginationIndicatorRoomTimelineView()
+        case .paginationIndicator(let item):
+            // WITLY SEAM (older wheel): only above the oldest message, and only with the new look.
+            if let olderMessages = context?.viewState.witlyOlderMessages, item == PaginationIndicatorRoomTimelineItem(position: .start) {
+                WitlyOlderMessagesView(olderMessages: olderMessages)
+            } else {
+                PaginationIndicatorRoomTimelineView()
+            }
         case .sticker(let item):
             StickerRoomTimelineView(timelineItem: item)
         case .unsupported(let item):

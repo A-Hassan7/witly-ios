@@ -78,7 +78,8 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
          analyticsService: AnalyticsServiceProtocol,
          emojiProvider: EmojiProviderProtocol,
          linkMetadataProvider: LinkMetadataProviderProtocol,
-         timelineControllerFactory: TimelineControllerFactoryProtocol) {
+         timelineControllerFactory: TimelineControllerFactoryProtocol,
+         witlyHasNewLook: Bool = WitlyRedesign.chatAccent() != nil) { // WITLY SEAM (older wheel): only tests say it themselves.
         self.roomProxy = roomProxy
         self.timelineController = timelineController
         self.userSession = userSession
@@ -160,6 +161,13 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
         }
         
         state.witlyMessageChat = .init(roomID: roomProxy.id, clientProxy: userSession.clientProxy, timelineController: timelineController) // WITLY SEAM (message-menu)
+        
+        // WITLY SEAM (older wheel): it hears of the messages with the first update, as they may not have been read yet.
+        state.witlyHasNewLook = witlyHasNewLook
+        if witlyHasNewLook {
+            state.witlyOlderMessages = .init(roomProxy: roomProxy, clientProxy: userSession.clientProxy, timelineKind: timelineController.timelineKind)
+            state.witlyOlderMessages?.update(hasMore: timelineController.paginationState.backward != .endReached)
+        }
         
         state.timelineState.paginationState = timelineController.paginationState
         state.timelineState.fullyReadEventID = timelineController.fullyReadEventID
@@ -543,6 +551,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                 switch callback {
                 case .updatedTimelineItems(let updatedItems, let isSwitchingTimelines):
                     buildTimelineViews(timelineItems: updatedItems, isSwitchingTimelines: isSwitchingTimelines)
+                    state.witlyOlderMessages?.update(items: updatedItems) // WITLY SEAM (older wheel)
                     reconcileSelection(with: updatedItems, isSwitchingTimelines: isSwitchingTimelines)
                     prepareIncomingReactionEffects(in: updatedItems)
                     
@@ -550,6 +559,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                         analyticsService.signpost.finishTransaction(.openRoom)
                     }
                 case .paginationState(let paginationState):
+                    state.witlyOlderMessages?.update(hasMore: paginationState.backward != .endReached) // WITLY SEAM (older wheel)
                     if state.timelineState.paginationState != paginationState {
                         state.timelineState.paginationState = paginationState
                     }
@@ -736,6 +746,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
             case .success:
                 state.timelineState.witlyPageLoadedPublisher.send(()) // WITLY SEAM (hidden rows)
             case .failure:
+                state.witlyOlderMessages?.loadingFailed() // WITLY SEAM (older wheel)
                 displayErrorToast(L10n.errorFailedLoadingMessages)
             }
         }
