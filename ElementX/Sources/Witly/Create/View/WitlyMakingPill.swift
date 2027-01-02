@@ -19,6 +19,8 @@ struct WitlyMakingPill: View {
     let content: WitlyMakingStatus.Content
     let status: WitlyMakingStatus
     let store: WitlyCreationStore
+    /// It has just come, and has the full accent so that it is seen.
+    var isFull = false
     let onOpen: (WitlyCreation) -> Void
     /// Opens "Your creations", where all are that wait.
     let onOpenAll: () -> Void
@@ -62,7 +64,8 @@ struct WitlyMakingPill: View {
         .background {
             RoundedRectangle(cornerRadius: Self.radius)
                 .fill(fill)
-                .shadow(color: .black.opacity(0.13), radius: 2, y: 1)
+                .shadow(color: isFull ? WitlyTokens.Pill.shadow.color : .black.opacity(0.13), radius: isFull ? WitlyTokens.Pill.shadow.radius : 2,
+                        y: isFull ? WitlyTokens.Pill.shadow.y : 1)
                 .opacity(isPictures ? 0 : 1)
         }
         .offset(y: reduceMotion ? 0 : -lift)
@@ -92,8 +95,13 @@ struct WitlyMakingPill: View {
         if case .failed = content {
             WitlyTokens.input
         } else {
-            accent.tint
+            isFull ? accent.fill : accent.tint
         }
+    }
+    
+    /// On `fill`. The pictures alone have none behind them.
+    private var ink: Color {
+        isFull && !isPictures ? accent.onFill : accent.text
     }
     
     /// - Parameter creation: what they open, nil for "Your creations".
@@ -111,7 +119,7 @@ struct WitlyMakingPill: View {
                     symbol(of: lone.kind)
                         .frame(width: 20, height: 20)
                         .frame(width: 30, height: 30)
-                        .background(accent.text.opacity(0.1), in: .circle)
+                        .background(ink.opacity(0.1), in: .circle)
                     WitlyMakingWheel()
                 }
                 Text(title)
@@ -121,7 +129,7 @@ struct WitlyMakingPill: View {
                     .frame(width: 16)
             }
             .font(WitlyTokens.Fonts.note.weight(.semibold))
-            .foregroundStyle(accent.text)
+            .foregroundStyle(ink)
             .padding(.leading, lone == nil ? 1 : 7)
             .padding(.trailing, 12)
             .padding(.vertical, 6)
@@ -143,7 +151,7 @@ struct WitlyMakingPill: View {
                         WitlyCreationThumbnail(creation: creation, store: store, cornerRadius: 11)
                             .frame(width: Self.pictureSize, height: Self.pictureSize)
                     } else {
-                        WitlyMakingWheel().foregroundStyle(accent.text)
+                        WitlyMakingWheel().foregroundStyle(ink)
                     }
                 }
                 .frame(width: WitlyTokens.tapSize, height: WitlyTokens.tapSize)

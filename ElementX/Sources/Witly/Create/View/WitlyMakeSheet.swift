@@ -60,7 +60,7 @@ struct WitlyMakeSheet: View {
     @State private var showsPopular = false
     @State private var height = WitlyMakeSheet.startHeight(in: .current)
     @State private var room = WitlyMakeRoom.current
-    @State private var pillStart = WitlyPillStart()
+    @State private var pillSheet = WitlyPillSheet()
     @FocusState private var focus: WitlyMakeKind.Box.Field?
     @AccessibilityFocusState private var isTickFocused: Bool
     @Environment(\.dismiss) private var dismiss
@@ -208,6 +208,7 @@ struct WitlyMakeSheet: View {
                 nothingToMake
             }
         }
+        .background { WitlyPillMark { pillSheet.view = $0 }.allowsHitTesting(false) }
         .background { WitlyFingerMoveWatch(finger: finger).allowsHitTesting(false).accessibilityHidden(true) }
         .witlyWatchesKeyboard(keyboard)
         .onAppear {
@@ -303,8 +304,7 @@ struct WitlyMakeSheet: View {
             }
         } foot: {
             WitlyMakeFoot(form: form, kind: kind, onTap: { focus = nil }, onGap: go, onMake: make, onFindOut: findOut,
-                          onBill: { show(.bill) }, onCredits: showCredits, onMaking: showMaking,
-                          onPhotoUse: { showsPhotoUse = true }, pillStart: pillStart)
+                          onBill: { show(.bill) }, onCredits: showCredits, onMaking: showMaking, onPhotoUse: showPhotoUse)
         }
         .overlay {
             if isKindMenuOpen {
@@ -455,8 +455,9 @@ struct WitlyMakeSheet: View {
     /// Once there is something. Nil if nothing was started.
     private func close(with creation: Task<WitlyCreation?, Never>?) {
         guard let creation else { return }
-        let travel = assistant.making.travel
-        let pillPlace = travel.expect(from: pillStart, roomID: form.scope.roomID, reduceMotion: reduceMotion)
+        let making = assistant.making
+        let travel = making.travel
+        let pillPlace = travel.expect(from: pillSheet, roomID: form.scope.roomID, held: making.content)
         Task {
             guard let creation = await creation.value else {
                 if let pillPlace {
@@ -472,8 +473,26 @@ struct WitlyMakeSheet: View {
             onMade(creation)
             dismiss()
             if let pillPlace {
-                travel.go(from: pillStart, to: pillPlace, pill: WitlyTravellingPill(assistant: assistant, accent: accent))
+                await showPill(about: creation, at: pillPlace)
             }
+        }
+    }
+    
+    /// Goes on after the sheet has closed.
+    private func showPill(about creation: WitlyCreation, at place: WitlyPillPlace) async {
+        let making = assistant.making
+        guard let content = making.content(of: [creation]) else {
+            making.travel.giveUp(place)
+            return
+        }
+        await making.travel.go(from: pillSheet, to: place, held: making.content(besides: creation.id),
+                               pill: WitlyTravellingPill(content: content, assistant: assistant, accent: accent), reduceMotion: reduceMotion) {
+            var announcement = AttributedString(making.title(of: creation))
+            // VoiceOver also reads the page that comes back from behind the sheet.
+            announcement.accessibilitySpeechAnnouncementPriority = .high
+            AccessibilityNotification.Announcement(announcement).post()
+        } onOpen: {
+            place.onOpen(creation)
         }
     }
     
@@ -491,6 +510,10 @@ struct WitlyMakeSheet: View {
         if form.notStoppedID != nil {
             dismiss()
         }
+    }
+    
+    private func showPhotoUse() {
+        showsPhotoUse = true
     }
     
     private func showCredits() {

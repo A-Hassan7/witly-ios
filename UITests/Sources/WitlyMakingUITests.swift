@@ -779,31 +779,28 @@ final class WitlyMakingUITests: XCTestCase {
     
     // MARK: - The pill
     
-    /// Up from the button that was tapped, over the sheet that closes, and never in two places. Slowly, for the pictures.
-    func testAfterMakeItComesUpFromTheButton() throws {
-        let app = open("stickers-slow", switches: ["WITLY_MAKE"], settings: ["WITLY_TRAVEL": "9", "WITLY_DARK": "0"])
+    /// The server takes five seconds, and the sheet stays as long. All of the movement is still to be seen then: the pill waits above the message
+    /// field in the full accent, and rises from there. Slowly, for the pictures.
+    func testAfterASlowAnswerItRisesFromAboveTheMessageField() throws {
+        let app = open("stickers-slow", switches: ["WITLY_MAKE"], settings: ["WITLY_TRAVEL": "10", "WITLY_DARK": "0"])
         let make = openMakeFromASticker(app)
         make.tap()
         // Nothing is looked up meanwhile, as a test would first wait until all stands still.
         var pictures: [XCUIScreenshot] = []
-        let end = Date.now + 14
+        let end = Date.now + 18
         while Date.now < end {
             pictures.append(XCUIScreen.main.screenshot())
             Thread.sleep(forTimeInterval: 0.2)
         }
         _ = pill(app, says: "Making your meme")
         let place = app.descendants(matching: .any)["witly-making"].firstMatch.frame
-        let last = XCUIScreen.main.screenshot()
-        // Close to its left end, where nothing is written on it.
-        let x = place.minX + 3
-        let color = try XCTUnwrap(column(of: last, x: x, in: app).dropFirst(Int(place.midY)).first)
         
         var heights: [CGFloat] = []
         for picture in pictures {
-            let found = try runs(of: color, in: column(of: picture, x: x, in: app))
+            let found = try fullPills(in: picture, between: place.minX, and: place.maxX, of: app)
             XCTAssertLessThanOrEqual(found.count, 1, "It is in two places.")
             guard let height = found.first else { continue }
-            if height > place.midY + 20, heights.last.map({ $0 - height > 60 }) ?? true {
+            if heights.last.map({ $0 - height > 60 }) ?? true {
                 let attachment = XCTAttachment(screenshot: picture)
                 attachment.name = "On-Its-Way-\(Int(height))"
                 attachment.lifetime = .keepAlways
@@ -811,11 +808,12 @@ final class WitlyMakingUITests: XCTestCase {
             }
             heights.append(height)
         }
-        // This end of it is only found once the pill has nearly all of its size, and it is more than half-way up then.
-        XCTAssertGreaterThan(heights.first ?? 0, place.midY + 100, "It comes from below: \(heights)")
-        XCTAssertGreaterThan(heights.count { $0 > place.midY + 20 }, 2, "\(heights)")
-        XCTAssertTrue(zip(heights, heights.dropFirst()).allSatisfy { $0 >= $1 - 2 }, "It only goes up: \(heights)")
-        XCTAssertEqual(heights.last ?? 0, place.midY, accuracy: 2)
+        let first = try XCTUnwrap(heights.first, "It never had its full colour.")
+        XCTAssertGreaterThan(first, app.frame.height * 0.6, "It starts far below: \(heights)")
+        XCTAssertGreaterThan(heights.count { abs($0 - first) < 4 }, 1, "It waits there: \(heights)")
+        XCTAssertGreaterThan(heights.count { $0 < first - 20 && $0 > place.midY + 20 }, 2, "It can be seen on its way: \(heights)")
+        XCTAssertTrue(zip(heights, heights.dropFirst()).allSatisfy { $0 >= $1 - 5 }, "It only goes up: \(heights)")
+        XCTAssertEqual(heights.last ?? 0, place.midY, accuracy: 5)
     }
     
     /// As fast as in the app, for a film. A tap on it works at once.
@@ -1095,15 +1093,34 @@ final class WitlyMakingUITests: XCTestCase {
         }
     }
     
-    /// The middle of each stretch of this colour that is as high as the end of a pill.
-    private func runs(of color: [UInt8], in column: [[UInt8]]) -> [CGFloat] {
+    /// The middle of each stretch from top to bottom that is mostly in the full accent, and as high as a pill at least is.
+    private func fullPills(in picture: XCUIScreenshot, between left: CGFloat, and right: CGFloat, of app: XCUIApplication) throws -> [CGFloat] {
+        let coral = [0xFF, 0x6B, 0x4A]
+        let image = try XCTUnwrap(picture.image.cgImage)
+        let scale = CGFloat(image.width) / app.frame.width
+        let strip = try XCTUnwrap(image.cropping(to: .init(x: (left * scale).rounded(), y: 0, width: ((right - left) * scale).rounded(), height: CGFloat(image.height))))
+        let (width, height) = (strip.width, strip.height)
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        try bytes.withUnsafeMutableBytes { buffer in
+            let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+            let context = try XCTUnwrap(CGContext(data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                                  space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(strip, in: .init(x: 0, y: 0, width: width, height: height))
+        }
         var found: [CGFloat] = []
         var length = 0
-        for (y, other) in (column + [[]]).enumerated() {
-            if other.count == color.count, zip(other, color).allSatisfy({ abs(Int($0) - Int($1)) <= 3 }) {
+        for y in 0...Int(CGFloat(height) / scale) {
+            let row = Int(CGFloat(y) * scale)
+            // Every fourth is enough. The words and the wheel take less than half of it.
+            let columns = Array(stride(from: 0, to: width, by: 4))
+            let matches = row < height ? columns.count { column in
+                let start = (row * width + column) * 4
+                return (0..<3).allSatisfy { abs(Int(bytes[start + $0]) - coral[$0]) <= 14 }
+            } : 0
+            if matches * 5 > columns.count * 2 {
                 length += 1
             } else {
-                if length >= 12 {
+                if length >= 24 {
                     found.append(CGFloat(y) - CGFloat(length) / 2)
                 }
                 length = 0

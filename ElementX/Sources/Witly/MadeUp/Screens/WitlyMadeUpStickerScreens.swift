@@ -53,7 +53,7 @@ final class WitlyMadeUpOneStickerScreen: WitlyMadeUpStickersScreen {
     }
 }
 
-/// Make takes two seconds to start one. A test can only take pictures of the pill on its way up if its tap on Make is over by then.
+/// Make takes five seconds to start one, as with a slow server, and the sheet stays as long. The pill may only move once that has gone.
 final class WitlyMadeUpSlowStickersScreen: WitlyMadeUpStickersScreen {
     override class var name: String {
         "stickers-slow"
@@ -62,7 +62,7 @@ final class WitlyMadeUpSlowStickersScreen: WitlyMadeUpStickersScreen {
     override var answers: [String: WitlyMadeUpAnswer] {
         var answers = super.answers
         for idea in ideas {
-            answers["POST /create/ideas/\(idea.id)"]?.delay = 2
+            answers["POST /create/ideas/\(idea.id)"]?.delay = 5
         }
         return answers
     }
