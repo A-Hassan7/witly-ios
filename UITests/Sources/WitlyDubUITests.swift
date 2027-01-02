@@ -278,6 +278,36 @@ final class WitlyDubUITests: XCTestCase {
         attach(app, "Held-GIFs-And-Memes-Opened")
     }
     
+    /// On its side the menu at the bottom opens, and from there the page: one sheet right after the other.
+    func testAHeldMessageOpensGIFsOnItsSide() throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "An iPad has room for the card")
+        defer { XCUIDevice.shared.orientation = .portrait }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let app = open("dubGifs", others: ["WITLY_MESSAGE_MENU": "1", "WITLY_HELD_MESSAGE": "1"])
+        let message = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "who's telling him")).firstMatch
+        XCTAssertTrue(message.waitForExistence(timeout: 20))
+        // The reply comes in above the field first.
+        Thread.sleep(forTimeInterval: 3)
+        message.press(forDuration: 1.2)
+        
+        let menu = element(A11yIdentifiers.roomScreen.timelineItemActionMenu, in: app)
+        XCTAssertTrue(menu.waitForExistence(timeout: 5))
+        let row = menu.buttons["GIFs and memes"]
+        for _ in 0..<6 where !(row.exists && row.isHittable) {
+            menu.swipeUp()
+        }
+        assertIsInPlace(row)
+        attach(app, "Held-GIFs-And-Memes-Side")
+        row.tap()
+        
+        let item = app.buttons["Preview On repeat"].firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 10))
+        XCTAssertFalse(menu.exists)
+        item.tap()
+        XCTAssertTrue(element("witly-popular-quote", in: app).waitForExistence(timeout: 10))
+        attach(app, "Held-GIFs-And-Memes-Side-Opened")
+    }
+    
     /// One pill for both: it opens on the tab used last. Make and Suggestions still lead to their own rows, and Back from each to the same three.
     func testThePillOpensTheTabUsedLast() {
         let app = open("dubGifs")

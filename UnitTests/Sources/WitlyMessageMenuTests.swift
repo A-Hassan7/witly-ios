@@ -163,6 +163,18 @@ struct WitlyMessageMenuTests {
         }
     }
     
+    @Test("\"GIFs & memes\" stands right below Make, or where that would be, and no row is lost")
+    func popularPlace() throws {
+        let rows = try plan(for: text()).rowsAroundPopular
+        #expect(rows.above.last == .makeSomething)
+        #expect(!rows.below.isEmpty)
+        for item in [text(), text(isOutgoing: true), photo(caption: "The stage", isOutgoing: true)] as [EventBasedTimelineItemProtocol] {
+            let plan = try plan(for: item)
+            #expect(plan.rowsAroundPopular.above + plan.rowsAroundPopular.below == plan.rows)
+            #expect(!plan.rowsAroundPopular.below.contains(.makeSomething))
+        }
+    }
+    
     @Test("Reply, Suggest, Edit, Copy and Forward are buttons, in that order")
     func quickButtons() throws {
         let theirs = try plan(for: text())

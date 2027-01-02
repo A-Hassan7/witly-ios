@@ -35,7 +35,12 @@ extension WitlyRoomSuggestionsViewModel {
         if ideaCard.isOnSide {
             openPopularPage(assistant.popularTab.kind, keepsReply: true)
         } else {
-            popularSearch.show(assistant.popularTab.kind)
+            if reply == nil {
+                popularSearch.show(assistant.popularTab.kind)
+            } else {
+                // What was searched for before had nothing to do with this message.
+                popularSearch.showPopular(assistant.popularTab.kind)
+            }
             movePopular { ideaCard.openPopular() }
         }
     }
@@ -195,6 +200,12 @@ struct WitlyPopularCard: View {
             isBackFocused = true
         }
         .onDisappear { search.stop() }
+        .onChange(of: target.reply?.eventID) { _, held in
+            // For another message it starts with the results again.
+            if held != nil {
+                choice.close()
+            }
+        }
         .onChange(of: choice.opened) { old, new in
             guard new == nil else { return }
             // VoiceOver can't go to it before it is there again.

@@ -191,6 +191,8 @@ struct WitlyHeldMessagePlanTests {
         defer { window.isHidden = true }
         
         let cells = try [rows.cell(0), rows.cell(1)]
+        // Both have the message before one of them is hidden. Otherwise only one could be found anyway.
+        try await waitUntil { cells.allSatisfy { hasMessage($0) } }
         // Both ways, as they are found in no order.
         for (shown, place) in [(1, 180), (0, 100)] as [(Int, CGFloat)] {
             cells[1 - shown].isHidden = true
@@ -294,6 +296,13 @@ struct WitlyHeldMessagePlanTests {
             .margins(.all, 0)
             return cell
         }
+    }
+    
+    private func hasMessage(_ view: UIView) -> Bool {
+        if let place = view as? WitlyMenuPlace.PlaceView {
+            return place.id == AnyHashable("held") && place.window != nil && !place.bounds.isEmpty
+        }
+        return view.subviews.contains { hasMessage($0) }
     }
     
     private func place(of held: WitlyHeldMessage, cardHeight: CGFloat) -> WitlyHeldMessagePlace? {

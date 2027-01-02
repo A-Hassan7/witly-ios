@@ -32,6 +32,12 @@ struct WitlyMessageMenuPlan: Equatable {
         // Without the buttons "Copy" comes first.
         rows = hasFailedToSend ? offered.filter { $0 == .copy } + offered.filter { $0 != .copy } : offered.filter { !$0.witlyIsQuick }
     }
+    
+    /// The rows above and below "GIFs & memes", which isn't one of Element's actions. It follows Suggest and Make, as on the card over the chat.
+    var rowsAroundPopular: (above: [TimelineItemMenuAction], below: [TimelineItemMenuAction]) {
+        let last = TimelineItemMenuAction.makeSomething.witlyPlace
+        return (rows.filter { $0.witlyPlace <= last }, rows.filter { $0.witlyPlace > last })
+    }
 }
 
 extension TimelineItemMenuAction {

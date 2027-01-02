@@ -19,6 +19,7 @@ struct WitlyMessageMenu: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.witlyAccent) private var accent
+    @Environment(\.witlyHeldMessageChat) private var chat
     
     @State private var openedAt = Date.now
     /// Nil until they are counted.
@@ -91,6 +92,7 @@ struct WitlyMessageMenu: View {
         let left = editLimit?.left(sentAt: item.timestamp, now: date, editCount: item.properties.isEdited ? editCount : 0)
         let plan = WitlyMessageMenuPlan(actions: actions, hasFailedToSend: item.hasFailedToSend, canEdit: editLimit == nil || left != nil,
                                         canDelete: WitlyDeleteLimit.allowsDeleting(item, on: platform, at: date))
+        let hasPopular = chat?.canOpenPopular(replyingTo: item) == true
         return VStack(alignment: .leading, spacing: WitlyTokens.Space.betweenGroups) {
             if !actions.reactions.isEmpty {
                 reactionButtons
@@ -104,14 +106,21 @@ struct WitlyMessageMenu: View {
             if !plan.quick.isEmpty {
                 quickButtons(plan.quick)
             }
-            if !plan.rows.isEmpty {
+            if !plan.rows.isEmpty || hasPopular {
                 WitlyBoardGroup(foot: Self.rule(for: item, on: platform, isEditOver: plan.isEditOver)) {
                     if let retry {
                         let press = { tryAgain(retry) }
                         WitlyBoardRow(icon: .compound(\.restart), title: L10n.actionTryAgain, leads: false, action: press)
                     }
-                    ForEach(plan.rows) { action in
+                    let rows = plan.rowsAroundPopular
+                    ForEach(hasPopular ? rows.above : plan.rows) { action in
                         row(action, left: left)
+                    }
+                    if hasPopular {
+                        popularRow
+                        ForEach(rows.below) { action in
+                            row(action, left: left)
+                        }
                     }
                 }
             }
@@ -272,18 +281,30 @@ struct WitlyMessageMenu: View {
             .accessibilityIdentifier(action == .edit ? A11yIdentifiers.roomScreen.timelineItemActionMenuAction.edit : "")
     }
     
+    /// As the tile of the card over the chat.
+    private var popularRow: some View {
+        // Read now: the menu is on its way out when it is needed.
+        let press = { [chat] in choose { chat?.openPopular(replyingTo: item) } }
+        return WitlyBoardRow(icon: .compound(\.sticker), title: UntranslatedL10n.screenWitlyMessagePopular, leads: false, action: press)
+            .accessibilityLabel(UntranslatedL10n.screenWitlyDubPopular)
+    }
+    
     private func choose(_ action: TimelineItemMenuAction) {
         choose(Self.viewAction(for: action, on: item))
     }
     
-    /// Only the first tap counts: a second one would open a page twice.
     private func choose(_ action: TimelineViewAction) {
+        choose { context.send(viewAction: action) }
+    }
+    
+    /// Only the first tap counts: a second one would open a page twice.
+    private func choose(_ act: @escaping @MainActor () -> Void) {
         guard !isChosen else { return }
         isChosen = true
         dismiss()
         // Otherwise we might get errors that a sheet is already presented
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-            context.send(viewAction: action)
+            act()
         }
     }
 }

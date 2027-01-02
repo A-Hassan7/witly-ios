@@ -2183,6 +2183,59 @@ extension WitlyMoodTests {
         #expect(viewModel.popularReply?.eventID == "held")
     }
     
+    @Test("The menu at the bottom has it too, with the largest text and on an iPhone on its side", arguments: [false, true])
+    func popularInMenuAtBottom(isOnSide: Bool) async throws {
+        let held = message("held", at: clock.now)
+        let (viewModel, _) = await chatWithPopular([held])
+        try #require(viewModel.ideaCard).isOnSide = isOnSide
+        let actions = try #require(TimelineItemMenuActions(isReactable: true, actions: [.reply(isThread: false), .makeSomething], secondaryActions: [.viewSource],
+                                                           emojiProvider: EmojiProvider(userSettings: .mock())))
+        let menu = WitlyMessageMenu(item: held, actions: actions)
+            .environmentObject(TimelineViewModel.mock(timelineKind: .live).context)
+            .environment(\.dynamicTypeSize, isOnSide ? .large : .accessibility5)
+        let window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        defer { window.isHidden = true }
+        let automation = try WitlyTestAutomation()
+        defer { automation.end() }
+        
+        // In a thread, where nothing opens it.
+        window.rootViewController = UIHostingController(rootView: menu)
+        window.isHidden = false
+        try await waitUntil { window.accessibleButton("Reply") != nil }
+        #expect(window.accessibleButton("GIFs and memes") == nil)
+        
+        window.rootViewController = UIHostingController(rootView: menu.environment(\.witlyHeldMessageChat, viewModel))
+        try await waitUntil { window.accessibleButton("GIFs and memes") != nil }
+        #expect(try #require(window.accessibleButton("GIFs and memes")).accessibilityActivate())
+        try await waitUntil { viewModel.popularReply?.eventID == "held" }
+        #expect(viewModel.isPopularUp == !isOnSide)
+        #expect(viewModel.isPopularPresented == isOnSide)
+    }
+    
+    @Test("From a held message the card opens with what is popular, also after a search, and the field is empty", arguments: [false, true])
+    func popularAfterSearch(isQuickWord: Bool) async throws {
+        let held = message("held", at: clock.now)
+        let (viewModel, _) = await chatWithPopular([held])
+        viewModel.openPopular()
+        let search = viewModel.popularSearch
+        if isQuickWord {
+            try search.tap(#require(WitlyPopularQuickWord.allCases.first))
+        } else {
+            search.words = "karaoke"
+            search.search()
+        }
+        #expect(!search.searchedWords.isEmpty)
+        viewModel.closePopular()
+        
+        viewModel.openPopular(replyingTo: held)
+        #expect(viewModel.isPopularUp)
+        #expect(search.words.isEmpty)
+        #expect(search.searchedWords.isEmpty)
+        #expect(search.quickWord == nil)
+        #expect(search.kind == viewModel.assistant.popularTab.kind)
+        try await waitUntil { search.feed.phase == .ready }
+    }
+    
     @Test("When the held message is deleted its quote goes, and no other message takes its place. An edited one shows its new words")
     func popularReplyIsDeleted() async {
         let (held, other) = (message("held", at: clock.now), message("other", at: clock.now))
