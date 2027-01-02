@@ -1582,3 +1582,26 @@ private final nonisolated class PrepareURLProtocol: URLProtocol {
     
     override func stopLoading() { }
 }
+
+/// What `WitlyLeftoverChats` goes by.
+struct WitlyPlatformsRemovalNoticeTests {
+    @Test("A removal is announced when the server accepts it and when it is done, and a failed one isn't",
+          arguments: [(.completed, [1, 1]), (.queued, [1, 2]), (nil, [0, 0])] as [(BridgeRemovalOutcome?, [Int])])
+    func removal(outcome: BridgeRemovalOutcome?, announced: [Int]) async {
+        let app = bridgeJSON("whatsapp")
+        let service = FakePlatformsService(loads: [.init(result: success(app)),
+                                                   .init(result: outcome == .completed ? success() : success(app)),
+                                                   .init(result: outcome == nil ? success(app) : success())],
+                                           removals: [outcome.map { .success($0) } ?? .failure(Outage())])
+        let viewModel = WitlyPlatformsViewModel(service: service)
+        await viewModel.refresh()
+        var count = 0
+        let cancellable = NotificationCenter.default.publisher(for: .witlyChatAppRemoved).sink { _ in count += 1 }
+        defer { cancellable.cancel() }
+        
+        await viewModel.remove(.whatsapp)
+        #expect(count == announced[0])
+        await viewModel.refresh()
+        #expect(count == announced[1])
+    }
+}

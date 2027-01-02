@@ -62,6 +62,7 @@ nonisolated extension ClientSDKMock {
         
         userIdReturnValue = configuration.userID
         totalUnreadNotificationsReturnValue = 0
+        roomsReturnValue = [] // WITLY SEAM (leftover chats)
         deviceIdReturnValue = configuration.deviceID
         sessionReturnValue = configuration.session
         let httpClient = HttpClientSDKMock()

@@ -173,6 +173,7 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
             case .queued:
                 update(platform) { $0.removal = .queued }
             }
+            NotificationCenter.default.post(name: .witlyChatAppRemoved, object: nil)
         } catch {
             WitlyLog.error("Failed removing \(platform.name)")
             update(platform) { $0.removal = .failed }
@@ -311,6 +312,7 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
         switch (status, state.rows[index].removal) {
         case (.notConfigured, .queued), (.notConfigured, .failed):
             state.rows[index].removal = .removed
+            NotificationCenter.default.post(name: .witlyChatAppRemoved, object: nil)
         case (.removing, .failed):
             state.rows[index].removal = .queued
         case (.readyToLink, .failed):
