@@ -920,6 +920,122 @@ struct SessionVerificationViewModelTests {
         try await deferredAnswer.fulfill()
     }
     
+    // MARK: - After a failed try
+    
+    @Test("A moment after a failed try the page ends what is left of it, so that the next one works from either device",
+          arguments: [Flow.deviceInitiator, .deviceResponder])
+    func failedTryIsEnded(flow: Flow) async throws {
+        let clock = ManualClock()
+        let calls = recordCalls()
+        let viewModel = try await makeViewModelWithFailedTry(flow: flow, clock: clock)
+        
+        #expect(await clock.waitForScheduledSleep() == .seconds(1))
+        #expect(calls.list.isEmpty)
+        clock.advance(by: .seconds(1))
+        try await waitUntil { calls.list == ["cancel"] }
+        
+        viewModel.context.send(viewAction: .witlyTryAgain)
+        let request = flow == .deviceInitiator ? "ask the devices" : "ask CODEMISTAKE"
+        try await waitUntil { calls.list.count > 1 }
+        #expect(calls.list == ["cancel", request], "It is ended only once")
+        
+        let deferred = deferFulfillment(viewModel.context.$viewState) { $0.verificationState == .verificationRequestAccepted }
+        sessionVerificationController.actions.send(.acceptedVerificationRequest)
+        try await deferred.fulfill()
+    }
+    
+    @Test("\"Try again\" right after a failed try first ends what is left of it, also if the other device can't be told", arguments: [true, false])
+    func tryAgainAtOnce(isSent: Bool) async throws {
+        let clock = ManualClock()
+        let calls = recordCalls()
+        let viewModel = try await makeViewModelWithFailedTry(flow: .deviceInitiator, clock: clock)
+        let (answers, answer) = AsyncStream<Void>.makeStream()
+        sessionVerificationController.cancelVerificationClosure = {
+            calls.list.append("cancel")
+            for await _ in answers {
+                break
+            }
+            return isSent ? .success(()) : .failure(.failedCancellingVerification)
+        }
+        
+        viewModel.context.send(viewAction: .witlyTryAgain)
+        try await waitUntil { calls.list == ["cancel"] }
+        // What the SDK says now is about the failed try.
+        let deferredFailure = deferFailure(viewModel.context.$viewState, timeout: .milliseconds(300)) { $0.verificationState != .requestingVerification }
+        sessionVerificationController.actions.send(.cancelled)
+        try await deferredFailure.fulfill()
+        #expect(calls.list == ["cancel"], "Nothing new is sent before")
+        
+        answer.yield()
+        try await waitUntil { calls.list.count > 1 }
+        #expect(calls.list == ["cancel", "ask the devices"])
+        #expect(viewModel.context.viewState.verificationState == .requestingVerification)
+    }
+    
+    @Test("A page that is closed right after a failed try ends what is left of it at once, and sends nothing new", arguments: [true, false])
+    func closingAfterFailedTry(isTryingAgain: Bool) async throws {
+        let clock = ManualClock()
+        let calls = recordCalls()
+        let viewModel = try await makeViewModelWithFailedTry(flow: .deviceInitiator, clock: clock)
+        
+        if isTryingAgain {
+            viewModel.context.send(viewAction: .witlyTryAgain)
+        }
+        viewModel.stop()
+        
+        // The second one is for the new try, which the page can't know to be unsent yet.
+        let expectedCalls = isTryingAgain ? ["cancel", "cancel"] : ["cancel"]
+        try await waitUntil { calls.list.count == expectedCalls.count }
+        try await Task.sleep(for: .milliseconds(200)) // For a request that would stay open.
+        #expect(calls.list == expectedCalls)
+        #expect(!clock.hasPendingSleep)
+    }
+    
+    @Test("A request that comes right after a failed try is taken once nothing is left of that, and never ended with it")
+    func nextRequestAfterFailedTry() async throws {
+        let clock = ManualClock()
+        let calls = recordCalls()
+        sessionVerificationController.acknowledgeVerificationRequestDetailsClosure = { details in
+            calls.list.append("take \(details.flowID)")
+            return .success(())
+        }
+        let viewModel = try await makeViewModelWithFailedTry(flow: .deviceResponder, clock: clock)
+        let request = requestDetails(from: viewModel.context.viewState.ownProfile.id, flowID: "456")
+        
+        sessionVerificationController.actions.send(.receivedVerificationRequest(details: request))
+        
+        try await waitUntil { calls.list.last == "take 456" }
+        #expect(calls.list == ["take 123", "cancel", "take 456"])
+        #expect(!clock.hasPendingSleep)
+    }
+    
+    @Test("The page of a new device leaves the next request to the page that opens for it, also right after a failed try")
+    func nextRequestOverFailedTry() async throws {
+        let clock = ManualClock()
+        let calls = recordCalls()
+        let viewModel = try await makeViewModelWithFailedTry(flow: .deviceInitiator, clock: clock)
+        await clock.waitForScheduledSleep()
+        
+        sessionVerificationController.actions.send(.receivedVerificationRequest(details: requestDetails(from: viewModel.context.viewState.ownProfile.id, flowID: "456")))
+        
+        try await waitUntil { !clock.hasPendingSleep }
+        try await Task.sleep(for: .milliseconds(200)) // For a cancel that would end the new one.
+        #expect(calls.list.isEmpty)
+    }
+    
+    @Test("A failed try with another person sends nothing more into the chat", arguments: [Flow.userInitiator, .userResponder])
+    func failedTryWithPerson(flow: Flow) async throws {
+        let clock = ManualClock()
+        let calls = recordCalls()
+        let viewModel = try await makeViewModelWithFailedTry(flow: flow, clock: clock)
+        
+        viewModel.context.send(viewAction: .witlyTryAgain)
+        try await waitUntil { !calls.list.isEmpty }
+        #expect(calls.list == ["ask @bob:matrix.org"])
+    }
+    
+    // MARK: - Words
+    
     @Test("The sentence over \"Ask again\" speaks of the other device, or of the person by name",
           arguments: [Flow.deviceInitiator, .deviceResponder, .userInitiator, .userResponder], ["Priya", nil] as [String?])
     func askAgainWords(flow: Flow, name: String?) async throws {
@@ -981,6 +1097,15 @@ struct SessionVerificationViewModelTests {
         await clock.waitForScheduledSleep()
         clock.advance(by: .seconds(20))
         try await waitUntil { viewModel.context.viewState.witlyOffersToAskAgain }
+        return viewModel
+    }
+    
+    /// A page whose check the SDK has cancelled right after the other side had accepted it.
+    private func makeViewModelWithFailedTry(flow: Flow, clock: ManualClock) async throws -> SessionVerificationScreenViewModel {
+        let viewModel = makeViewModel(flow: screenFlow(flow), verificationState: .verificationRequestAccepted, clock: clock)
+        let deferred = deferFulfillment(viewModel.context.$viewState) { $0.verificationState == .cancelled }
+        sessionVerificationController.actions.send(.cancelled)
+        try await deferred.fulfill()
         return viewModel
     }
     

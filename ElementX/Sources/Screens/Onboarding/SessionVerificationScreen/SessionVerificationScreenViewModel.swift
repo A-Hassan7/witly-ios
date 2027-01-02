@@ -37,6 +37,10 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
     private var witlyAwaitsCancelled = false
     /// WITLY SEAM (emoji check): whether the other device may not know that the last request is over. It would cancel the next one too.
     private var witlyHasUnsentCancel = false
+    /// WITLY SEAM (emoji check): whether the SDK may still have something open of the check that failed. It would cancel the next one too.
+    private var witlyMayHaveLeftover = false
+    /// WITLY SEAM (emoji check): ends that a moment after the failure.
+    private var witlyCleanUp: Task<Void, Never>?
     private let witlyClock: any Clock<Duration>
     
     private var actionsSubject: PassthroughSubject<SessionVerificationScreenViewModelAction, Never> = .init()
@@ -88,6 +92,7 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
                     self.stateMachine.processEvent(.didAcceptChallenge)
                 case .cancelled:
                     self.witlyNextFlow = nil // WITLY SEAM (emoji check): the SDK holds that request by now, so it is the one that ended.
+                    self.witlyCleanUpIfNeeded() // WITLY SEAM (emoji check)
                     self.stateMachine.processEvent(.didCancel)
                 case .failed:
                     self.stateMachine.processEvent(.didFail)
@@ -142,6 +147,9 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
     func stop() {
         // WITLY SEAM (emoji check): what the SDK says from now on is for another page. The answer to the cancel below comes directly.
         cancellables.removeAll()
+        if witlyMayHaveLeftover {
+            Task { await witlyFinishCleanUp() } // Not later, as the next page may have begun a check by then.
+        }
         
         switch stateMachine.state {
         case .initial, .verified, .cancelled: // non-cancellable states
@@ -169,6 +177,11 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
             case (.initial, .requestVerification, .requestingVerification):
                 state.witlyAsksItself = true // WITLY SEAM (emoji check)
                 witlyRequest = Task { [check = witlyCheck] in // WITLY SEAM (emoji check): the result too.
+                    if self.witlyCleanUp != nil {
+                        await self.witlyFinishCleanUp()
+                        // The page may have been closed meanwhile.
+                        guard check == self.witlyCheck, self.stateMachine.state == .requestingVerification else { return true }
+                    }
                     if self.witlyHasUnsentCancel, await !self.witlyEndRequest(of: check) { return false }
                     return await self.witlySendRequest(of: check)
                 }
@@ -318,6 +331,8 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
     /// Closes the page if the SDK doesn't take the request.
     private func witlyAcknowledge(_ details: SessionVerificationRequestDetails) {
         witlyAcknowledgement = Task {
+            await witlyFinishCleanUp() // The SDK can only end the request it holds, which is still the one before.
+            
             switch await sessionVerificationControllerProxy.acknowledgeVerificationRequest(details: details) {
             case .success:
                 return true
@@ -333,6 +348,48 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
                 return false
             }
         }
+    }
+    
+    /// Ends what the SDK may still have open of a check with an own device that it cancelled before the emojis came.
+    ///
+    /// If the other device answers in the moment in which its request is ended, the SDK keeps that answer as a check of its own. It cancels
+    /// the next one because of it, and can then keep the answer to that one, so each try would fail until the app starts again.
+    private func witlyCleanUpIfNeeded() {
+        switch flow {
+        case .deviceInitiator, .deviceResponder: break
+        case .userInitiator, .userResponder: return // Each cancel is a message in the chat.
+        }
+        switch stateMachine.state {
+        case .requestingVerification, .acceptingVerificationRequest, .verificationRequestAccepted, .sasVerificationStarted: break
+        default: return
+        }
+        
+        witlyMayHaveLeftover = true
+        witlyCleanUp = Task { [weak self, witlyClock] in
+            // The other device's answer may still be on its way.
+            try? await witlyClock.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            await self?.witlyEndLeftover()
+        }
+    }
+    
+    /// Returns once nothing is left of the failed check, without waiting for the moment after it.
+    private func witlyFinishCleanUp() async {
+        if witlyMayHaveLeftover {
+            witlyCleanUp?.cancel()
+        }
+        await witlyCleanUp?.value
+        await witlyEndLeftover()
+    }
+    
+    private func witlyEndLeftover() async {
+        guard witlyMayHaveLeftover else { return }
+        
+        witlyMayHaveLeftover = false
+        witlyIsEndingRequest = true
+        defer { witlyIsEndingRequest = false }
+        // The SDK ends it on this device first. So if the other one can't be told, the next request is still worth a try.
+        _ = await sessionVerificationControllerProxy.cancelVerification()
     }
     
     /// Sends a request of its own, also on the device that was asked before. Nothing of the failed check is used again.
@@ -437,7 +494,12 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
         let sender = details.senderProfile.id
         switch flow {
         case .deviceInitiator:
-            return // One of the first pages, so a new page opens over it as a sheet.
+            // One of the first pages, so a new page opens over it as a sheet. The SDK holds that one's request next.
+            if witlyMayHaveLeftover {
+                witlyMayHaveLeftover = false
+                witlyCleanUp?.cancel()
+            }
+            return
         case .deviceResponder where sender == state.ownProfile.id:
             witlyNextFlow = .deviceResponder(requestDetails: details)
         case .userInitiator(let userID) where sender == userID:
