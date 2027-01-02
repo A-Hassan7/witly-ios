@@ -130,6 +130,9 @@ struct WitlyRecoveryScreen: View {
                 recovery
             } else if context.viewState.witlyOffersBothCodes {
                 // Nobody can tell why no backup runs, so nothing says that the code is saved.
+                if context.viewState.witlyIsLookingForBackup {
+                    looking
+                }
                 WitlyBoardGroup {
                     newCode
                     enterCode
@@ -185,10 +188,14 @@ struct WitlyRecoveryScreen: View {
                 }
             }
         } else {
-            ProgressView()
-                .frame(maxWidth: .infinity, minHeight: 120)
-                .accessibilityLabel(L10n.commonLoading)
+            looking
         }
+    }
+    
+    private var looking: some View {
+        ProgressView()
+            .frame(maxWidth: .infinity, minHeight: 120)
+            .accessibilityLabel(L10n.commonLoading)
     }
     
     private var newCode: some View {

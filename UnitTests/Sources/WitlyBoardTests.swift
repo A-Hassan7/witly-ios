@@ -330,6 +330,22 @@ struct WitlyBoardTests {
         #expect(WitlyBoardModel.Need.names(model.needs) == "Your recovery code and Slack")
     }
     
+    @Test("Without a code You speaks of the lost backup once the server has said that there is none, and until then of the code")
+    func lostBackupWithoutACode() {
+        let clientProxy = ClientProxyMock(.init(deviceID: "PHONE"))
+        let controller = SecureBackupControllerMock(.init(recoveryState: .disabled, keyBackupState: .unknown, witlyIsBackupSwitchedOff: false))
+        clientProxy.secureBackupController = controller
+        #expect(makeModel(clientProxy: clientProxy, recoveryState: .disabled).needs == [.saveCode])
+        
+        controller.witlyHasBackupOnServer = false
+        let model = makeModel(clientProxy: clientProxy, recoveryState: .disabled)
+        #expect(model.needs.map(\.title) == ["Start your backup again"])
+        #expect(model.needs.map(\.note) == ["Your messages aren’t being backed up."])
+        #expect(model.needs.map(\.setting) == [.recovery])
+        #expect(model.privacyText == "Lock on · Code needed")
+        #expect(model.recoveryCodeText == "Code needed")
+    }
+    
     /// A code would switch the backup on again.
     @Test(arguments: [true, false])
     func noCodeIsOfferedWhileTheUserHasSwitchedTheBackupOff(isCodeConfirmed: Bool) {
@@ -575,6 +591,23 @@ struct WitlyBoardTests {
         // Setup is finished from the list.
         #expect(steps == [.reconnect(.whatsapp), .reconnect(.slack), nil])
         cancellable.cancel()
+    }
+    
+    @Test("While a page opens from You no tap counts, so no other row opens a second one, and soon every tap does", arguments: [true, false])
+    func rowsRestWhileAPageOpens(isNeed: Bool) {
+        var parameters = WitlyMadeUp.boardParameters()
+        let lateTaps = WitlyLateTaps { [] }
+        parameters.lateTaps = lateTaps
+        let board = WitlyBoardCoordinator(parameters: parameters)
+        #expect(!lateTaps.stopsTap(at: .zero))
+        
+        if isNeed {
+            board.openNeed(.reconnect(.slack))
+        } else {
+            board.open(.devices)
+        }
+        #expect(lateTaps.stopsTap(at: .zero))
+        #expect(!lateTaps.stopsTap(at: .zero, begunAt: .now + WitlyRestTime.page))
     }
     
     @Test

@@ -84,6 +84,10 @@ protocol SecureBackupControllerProtocol {
     /// user has switched the backup off. `recoveryState` is sent again when this becomes or stops being `true`.
     var witlyIsBackupLost: Bool? { get }
     
+    /// WITLY SEAM (lost-backup): the homeserver's last clear answer to `witlyIsBackupOnServer()`, for what is shown. Nil without one. While
+    /// `recoveryState` is `disabled` that is sent again when this becomes or stops being `false`. Ask `WitlyLostBackup`.
+    var witlyHasBackupOnServer: Bool? { get }
+    
     /// WITLY SEAM (new-code): nil once it is known which key counts. `recoveryState` is sent again then.
     var witlyUnclearCode: WitlyUnclearCode? { get }
     

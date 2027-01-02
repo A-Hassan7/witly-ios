@@ -82,6 +82,29 @@ final class WitlyBackupUITests: XCTestCase {
         }
     }
     
+    func testWithoutACodeALostBackupIsSaidInChatsInYouAndOnThePage() {
+        let title = "Your messages aren’t being backed up"
+        for look in Look.allCases {
+            let app = openChats(look, backup: "goneWithoutCode")
+            let button = app.buttons[Self.offerButton].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 10))
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "chats-gone-without-code-\(look)")
+            XCTAssertTrue(app.staticTexts[title].firstMatch.exists)
+            XCTAssertTrue(app.staticTexts["Get a recovery code to start your backup again."].firstMatch.exists)
+            XCTAssertEqual(button.label, "Get a new code")
+            
+            guard look == .redesign else { continue }
+            app.tabBars.buttons["You"].firstMatch.tap()
+            let needs = app.buttons["witly-board-needs"].firstMatch
+            XCTAssertTrue(needs.waitForExistence(timeout: 10))
+            Thread.sleep(forTimeInterval: 2)
+            attach(app, "you-gone-without-code")
+            XCTAssertTrue(app.buttons["witly-board-privacy"].firstMatch.label.contains("Code needed"))
+            XCTAssertTrue(needs.label.contains("Start your backup again") || text(containing: "Start your backup again", in: app).exists)
+        }
+    }
+    
     func testTheCodeFromBeforeStartsALostBackupAgain() {
         for look in Look.allCases {
             let app = openChats(look, backup: "gone")
@@ -299,6 +322,21 @@ final class WitlyBackupUITests: XCTestCase {
             XCTAssertTrue(newCode.isHittable && enter.isHittable)
             XCTAssertGreaterThan(enter.frame.minY - newCode.frame.minY, 0.5)
             XCTAssertFalse(text(containing: "Code saved", in: app).exists)
+        }
+    }
+    
+    func testABackupThatThisPhoneDoesNotUseAsksForTheCode() {
+        for look in Look.allCases {
+            let app = launch("recoveryBackupGone", look, ["WITLY_CODE": "unused"])
+            XCTAssertTrue(text(containing: "Your messages aren’t being backed up", in: app).waitForExistence(timeout: 20))
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "recovery-backup-unused-\(look)")
+            XCTAssertTrue(text(containing: "Enter the recovery code you saved to start your backup again.", in: app).exists)
+            let enter = app.buttons["Enter recovery code"].firstMatch
+            let newCode = app.buttons["Get a new code"].firstMatch
+            XCTAssertTrue(enter.isHittable && newCode.isHittable)
+            XCTAssertGreaterThan(newCode.frame.minY - enter.frame.minY, 0.5)
+            XCTAssertFalse(app.switches.firstMatch.exists, "It isn't switched off")
         }
     }
     

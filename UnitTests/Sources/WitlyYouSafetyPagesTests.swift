@@ -6,6 +6,7 @@
 #if DEBUG
 import Combine
 @testable import ElementX
+import os
 import SwiftUI
 import Testing
 
@@ -236,7 +237,21 @@ struct WitlyYouSafetyPagesTests {
         let controller = SecureBackupControllerMock(.init(recoveryState: gone.recovery, keyBackupState: gone.backup, witlyIsBackupLost: gone.isLost))
         controller.witlyIsBackupSwitchedOff = gone.isSwitchedOff
         controller.witlyUnclearCode = gone.unclear
-        #expect(WitlyLostBackup(controller, isCodeCertain: gone.isCertain, isGoneFromServer: gone.isGoneFromServer) == gone.says)
+        controller.witlyHasBackupOnServer = gone.isGoneFromServer ? false : nil
+        for includesUnused in [true, false] {
+            #expect(WitlyLostBackup(controller, isCodeCertain: gone.isCertain, includesUnused: includesUnused) == gone.says)
+        }
+    }
+    
+    @Test("A backup on the server that this phone doesn't use is said on the page only, and only with a recovery in order and no backup here",
+          arguments: [SecureBackupRecoveryState.enabled, .disabled, .incomplete, .unknown], [SecureBackupKeyBackupState.unknown, .enabled])
+    func whatIsUnused(recovery: SecureBackupRecoveryState, backup: SecureBackupKeyBackupState) {
+        let controller = SecureBackupControllerMock(.init(recoveryState: recovery, keyBackupState: backup, witlyIsBackupSwitchedOff: false, witlyIsBackupLost: false))
+        controller.witlyHasBackupOnServer = true
+        let isUnused = recovery == .enabled && backup == .unknown
+        #expect(WitlyLostBackup(controller, isCodeCertain: true, includesUnused: true) == (isUnused ? .hasCode : nil))
+        #expect(WitlyLostBackup(controller, isCodeCertain: false, includesUnused: true) == (isUnused ? .unsure : nil))
+        #expect(WitlyLostBackup(controller, isCodeCertain: true) == nil)
     }
     
     private func makeRecoveryPage(_ controller: SecureBackupControllerMock) -> SecureBackupScreenViewModel {
@@ -246,8 +261,9 @@ struct WitlyYouSafetyPagesTests {
     
     @Test("With a recovery in order, no backup and nobody who can say that it is lost the page offers both codes", arguments: [nil, false] as [Bool?])
     func noBackupAndNobodyKnowsWhy(isLost: Bool?) async throws {
-        let page = makeRecoveryPage(.init(.init(recoveryState: .enabled, keyBackupState: .unknown, witlyIsBackupLost: isLost)))
-        try await waitUntil { page.context.viewState.recoveryState == .enabled }
+        let page = makeRecoveryPage(.init(.init(recoveryState: .enabled, keyBackupState: .unknown, witlyIsBackupOnServer: nil, witlyIsBackupLost: isLost)))
+        try await waitUntil { page.context.viewState.recoveryState == .enabled && !page.context.viewState.witlyIsAskingServer }
+        #expect(!page.context.viewState.witlyIsLookingForBackup && page.context.viewState.witlyShowsBackupSwitch)
         #expect(page.context.viewState.witlyLostBackup == nil)
         #expect(page.context.viewState.witlyOffersBothCodes)
         #expect(WitlyLostBackup.unsure.buttons == [.newCode, .enterCode])
@@ -268,6 +284,37 @@ struct WitlyYouSafetyPagesTests {
         let running = makeRecoveryPage(.init(.init(recoveryState: .enabled, keyBackupState: .enabled, witlyIsBackupLost: isLost)))
         try await waitUntil { running.context.viewState.recoveryState == .enabled && running.context.viewState.keyBackupState == .enabled }
         #expect(!running.context.viewState.witlyOffersBothCodes)
+    }
+    
+    /// As on the second phone, once the first one has started the backup again.
+    @Test("With a backup on the server that this phone doesn't use the page never shows its switch as off, asks for the code, and is as usual after it")
+    func backupThatThisPhoneDoesNotUse() async throws {
+        let controller = SecureBackupControllerMock(.init(recoveryState: .enabled, keyBackupState: .unknown, witlyIsBackupLost: false))
+        let hasAnswer = OSAllocatedUnfairLock(initialState: false)
+        let answer = try #require(controller.witlyIsBackupOnServerClosure)
+        controller.witlyIsBackupOnServerClosure = {
+            while !hasAnswer.withLock({ $0 }) {
+                try? await Task.sleep(for: .milliseconds(5))
+            }
+            return await answer()
+        }
+        let page = makeRecoveryPage(controller)
+        try await waitUntil { page.context.viewState.recoveryState == .enabled }
+        #expect(page.context.viewState.witlyIsLookingForBackup && page.context.viewState.witlyOffersBothCodes)
+        #expect(!page.context.viewState.witlyShowsBackupSwitch)
+        
+        hasAnswer.withLock { $0 = true }
+        try await waitUntil { page.context.viewState.witlyLostBackup == .hasCode }
+        #expect(!page.context.viewState.witlyIsLookingForBackup && !page.context.viewState.witlyOffersBothCodes && !page.context.viewState.witlyShowsBackupSwitch)
+        page.context.send(viewAction: .recoveryKey)
+        #expect(page.context.alertInfo != nil, "A new code still asks first.")
+        #expect(!controller.enableCalled && !controller.generateRecoveryKeyCalled && !controller.activateRecoveryKeyCalled)
+        
+        // The typed code opens it here.
+        controller.witlyIsBackupLost = true
+        _ = await controller.confirmRecoveryKey("typed-code")
+        try await waitUntil { page.context.viewState.witlyLostBackup == nil && page.context.viewState.keyBackupState == .enabled }
+        #expect(page.context.viewState.witlyShowsBackupSwitch)
     }
     
     @Test("After a start without a connection the page says that it is still checking a new code, and has no button",

@@ -18,7 +18,6 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
     // WITLY SEAM (new-code)
     private let witlyIsCodeCertain: () -> Bool
     private let witlyIsRedesigned: Bool
-    private var witlyIsGoneFromServer = false // WITLY SEAM (lost-backup)
     
     private var actionsSubject: PassthroughSubject<SecureBackupScreenViewModelAction, Never> = .init()
     var actions: AnyPublisher<SecureBackupScreenViewModelAction, Never> {
@@ -60,9 +59,10 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
                 self?.witlyFollowBackup()
             }
             .store(in: &cancellables)
+        state.witlyIsAskingServer = true // WITLY SEAM (lost-backup)
         Task { [weak self] in
-            let isOnServer = await secureBackupController.witlyIsBackupOnServer()
-            self?.witlyIsGoneFromServer = isOnServer == false
+            _ = await secureBackupController.witlyIsBackupOnServer()
+            self?.state.witlyIsAskingServer = false
             self?.witlyFollowBackup()
         }
     }
@@ -98,7 +98,7 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
     
     /// WITLY SEAM (lost-backup, new-code)
     private func witlyFollowBackup() {
-        state.witlyLostBackup = .init(secureBackupController, isCodeCertain: witlyIsCodeCertain(), isGoneFromServer: witlyIsGoneFromServer)
+        state.witlyLostBackup = .init(secureBackupController, isCodeCertain: witlyIsCodeCertain(), includesUnused: true)
         state.witlyUnclearCode = secureBackupController.witlyUnclearCode
     }
     

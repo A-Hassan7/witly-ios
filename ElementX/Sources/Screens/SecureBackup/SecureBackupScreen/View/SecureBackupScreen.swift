@@ -43,6 +43,11 @@ struct SecureBackupScreen: View {
                 } else if context.viewState.witlyOffersBothCodes { // WITLY SEAM (lost-backup)
                     WitlyLostBackupButtons(lostBackup: .unsure) { context.send(viewAction: $0.viewAction) }
                 }
+            } else if context.viewState.witlyIsLookingForBackup { // WITLY SEAM (lost-backup)
+                Section {
+                    ListRow(label: .plain(title: L10n.commonLoading), details: .isWaiting(true), kind: .label)
+                }
+                WitlyLostBackupButtons(lostBackup: .unsure) { context.send(viewAction: $0.viewAction) }
             }
         }
         .compoundList()

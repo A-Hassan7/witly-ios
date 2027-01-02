@@ -6,7 +6,8 @@
 import Compound
 import SwiftUI
 
-/// The homeserver has no message backup any more, and nobody switched it off. What the page Recovery code says then, and what it offers first.
+/// No backup runs here, and nobody switched it off: the homeserver has lost it, or has one that this phone doesn't use. What the page Recovery code
+/// says then, and what it offers first. The notices say it only of a lost one.
 nonisolated enum WitlyLostBackup: Equatable {
     /// The code from before starts the backup again, so entering it comes first. A new one would end it.
     case hasCode
@@ -22,12 +23,16 @@ nonisolated enum WitlyLostBackup: Equatable {
     /// Nil while there is a backup, while it is switched off, and without a clear answer.
     /// - Parameters:
     ///   - isCodeCertain: whether somebody is known to have the code that there is.
-    ///   - isGoneFromServer: whether the homeserver has just said that it has none. Without a code `witlyIsBackupLost` says nothing about that.
+    ///   - includesUnused: for the page: also if the homeserver has a backup that this phone doesn't use, as after another phone has started it again.
+    ///     The code opens it here.
     @MainActor
-    init?(_ controller: SecureBackupControllerProtocol, isCodeCertain: Bool, isGoneFromServer: Bool = false) {
-        if controller.witlyIsBackupLost == true {
+    init?(_ controller: SecureBackupControllerProtocol, isCodeCertain: Bool, includesUnused: Bool = false) {
+        let isUnused = includesUnused && controller.witlyHasBackupOnServer == true
+            && controller.recoveryState.value == .enabled && controller.keyBackupState.value == .unknown
+        if controller.witlyIsBackupLost == true || isUnused {
             self = isCodeCertain && controller.witlyUnclearCode == nil ? .hasCode : .unsure
-        } else if isGoneFromServer, controller.recoveryState.value == .disabled, controller.keyBackupState.value == .unknown,
+            // Without a code `witlyIsBackupLost` says nothing about it.
+        } else if controller.witlyHasBackupOnServer == false, controller.recoveryState.value == .disabled, controller.keyBackupState.value == .unknown,
                   controller.witlyIsBackupSwitchedOff == false, (controller as? SecureBackupController)?.witlyIsOnFirstTry != true {
             self = .noCode
         } else {

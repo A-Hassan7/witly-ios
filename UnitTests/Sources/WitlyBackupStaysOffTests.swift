@@ -229,6 +229,31 @@ struct WitlyBackupStaysOffTests {
         #expect(states == [.unknown, .disabled, .disabled])
     }
     
+    @Test("Without a code whoever offers one hears that the server has lost the backup, and again once there is one")
+    func goneWithoutACode() async throws {
+        _ = try await openApp(ending: [.enabling, .enabled])
+        let app = try await openApp(ending: [.enabled])
+        try await reportNoRecovery(look: 2)
+        #expect(await app.witlyIsBackupOnServer() == true)
+        var says: WitlyLostBackup?
+        let news = app.recoveryState.sink { [weak app] _ in says = app.flatMap { WitlyLostBackup($0, isCodeCertain: true) } }
+        defer { news.cancel() }
+        #expect(says == nil)
+        
+        phone.state.withLock { $0.backup = nil }
+        #expect(await app.witlyIsBackupOnServer() == false)
+        #expect(says == .noCode)
+        phone.state.withLock { $0.isOffline = true }
+        #expect(await app.witlyIsBackupOnServer() == nil)
+        #expect(says == .noCode, "No answer changes nothing.")
+        #expect(phone.state.withLock { $0.madeBackups == 1 }, "It only says so.")
+        
+        phone.state.withLock { ($0.isOffline, $0.backup) = (false, 30) }
+        #expect(await app.witlyIsBackupOnServer() == true)
+        #expect(says == nil)
+        #expect(phone.state.withLock { $0.backup == 30 && $0.madeBackups == 1 })
+    }
+    
     /// Then a code is offered, as before.
     @Test
     func withoutAnAnswerTheAppCanNotTell() async throws {

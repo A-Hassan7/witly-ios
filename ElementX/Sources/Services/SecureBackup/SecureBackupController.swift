@@ -211,7 +211,13 @@ class SecureBackupController: SecureBackupControllerProtocol {
     }
     
     /// WITLY SEAM (log-out question): what the homeserver said about the backup that there is now.
-    private var witlyHasBackupOnServer: Bool?
+    private(set) var witlyHasBackupOnServer: Bool? {
+        didSet {
+            // Without a code nobody asks why it is missing, so whoever says that it is looks again here.
+            guard (oldValue == false) != (witlyHasBackupOnServer == false), recoveryStateSubject.value == .disabled else { return }
+            recoveryStateSubject.send(.disabled)
+        }
+    }
     
     /// WITLY SEAM (lost-backup): the app was opened without a connection, or the server didn't answer then. Until it has, the pages go by what the
     /// phone knew. Once it is there nobody asks again here. A lost one can come back from another phone.
@@ -250,6 +256,9 @@ class SecureBackupController: SecureBackupControllerProtocol {
         case .enabled: witlyBackupChoice?.setHadEveryKey(true)
         case .disabled:
             witlyBackupChoice?.setHadEveryKey(false)
+            if witlyBackupChoice?.isWithoutCode() == true {
+                witlyHasBackupOnServer = nil // It only counted as gone.
+            }
             witlyBackupChoice?.setIsWithoutCode(false) // There is no code at all, and that is what the pages say then.
         // With a working backup it is another key that is missing.
         case .incomplete where witlyBackupChoice != nil && encryption.backupState() == .enabled: witlyBackupChoice?.setHadEveryKey(false)
