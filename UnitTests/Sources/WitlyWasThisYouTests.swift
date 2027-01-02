@@ -243,6 +243,27 @@ final class WitlyWasThisYouTests {
         #expect(!wasThisYou.isSignedOut(newer), "It has signed in again since")
     }
     
+    @Test("The account can be taken back until every start is answered. One that was put off only counts while its pages are open, and one from before the user's own never")
+    func mayTakeBack() async throws {
+        server.entries = [.invented("r5", of: "B", at: 5)]
+        let wasThisYou = makeWasThisYou()
+        #expect(!wasThisYou.mayTakeBack(includesPutOff: true), "Nothing is known yet")
+        await wasThisYou.look()
+        #expect(wasThisYou.mayTakeBack(includesPutOff: false))
+        
+        try wasThisYou.putOff(#require(wasThisYou.next))
+        #expect(!wasThisYou.mayTakeBack(includesPutOff: false))
+        #expect(wasThisYou.mayTakeBack(includesPutOff: true))
+        
+        try wasThisYou.itWasMe(#require(wasThisYou.lastPutOff))
+        #expect(!wasThisYou.mayTakeBack(includesPutOff: true))
+        await server.waitForAnswers(1)
+        server.entries = [.invented("r3", of: "C", at: 3)]
+        await wasThisYou.look()
+        #expect(wasThisYou.next != nil)
+        #expect(!wasThisYou.mayTakeBack(includesPutOff: true))
+    }
+    
     @Test("Nothing stays once the account leaves the phone or the server has nothing to ask")
     func forgotten() async throws {
         server.entries = [.invented("r1", of: "B", at: 1)]
@@ -275,11 +296,13 @@ final class WitlyOtherDevicesTests {
     private var calls = [String]()
     private var logins = [Result<String, any Error>]()
     private var signOuts = [Result<Void, any Error>]()
+    /// Nil until it is confirmed.
+    private var callsWhenSignedOut: [String]?
     
-    @Test("The new sign-in is installed, then it gets the chat login, and only then the others are signed out")
+    @Test("The new sign-in is installed, then it gets the chat login, and only then the others are signed out. After that it gets the login once more")
     func order() async {
         #expect(await makeDevices().signOut(with: .invented()) == nil)
-        #expect(calls == ["install", "log in", "sign out"])
+        #expect(calls == ["install", "log in", "sign out", "log in"])
     }
     
     @Test("It repeats until the server confirms it", arguments: [AGChatAPIError(status: 502, detail: "", code: "sign_out_unconfirmed"), AGChatAPIError(status: 500, detail: ""),
@@ -287,7 +310,7 @@ final class WitlyOtherDevicesTests {
     func repeats(error: any Error) async {
         signOuts = [.failure(error), .failure(error)]
         #expect(await makeDevices().signOut(with: .invented()) == nil)
-        #expect(calls == ["install", "log in", "sign out", "sign out", "sign out"])
+        #expect(calls == ["install", "log in", "sign out", "sign out", "sign out", "log in"])
     }
     
     @Test("If the server never confirms it, it says so after some tries, and a later one doesn't install the sign-in again")
@@ -299,17 +322,31 @@ final class WitlyOtherDevicesTests {
         
         calls = []
         #expect(await devices.signOut(with: .invented()) == nil)
-        #expect(calls == ["log in", "sign out"])
+        #expect(calls == ["log in", "sign out", "log in"])
         calls = []
         #expect(await devices.signOut(with: .invented(token: "newer")) == nil)
-        #expect(calls == ["install", "log in", "sign out"])
+        #expect(calls == ["install", "log in", "sign out", "log in"])
+    }
+    
+    @Test("Once the others are signed out, that counts, also if the login afterwards fails. Before that nothing says so", arguments: [
+        URLError(.timedOut), AGChatAPIError(status: 403, detail: "", code: "sign_in_required")
+    ] as [any Error])
+    func loginAfterwardsFails(error: any Error) async {
+        signOuts = [.failure(AGChatAPIError(status: 404, detail: ""))]
+        let devices = makeDevices()
+        #expect(await devices.signOut(with: .invented()) == .othersStillSignedIn)
+        #expect(callsWhenSignedOut == nil)
+        
+        (calls, logins) = ([], [.success("FIRST"), .failure(error)])
+        #expect(await devices.signOut(with: .invented()) == nil)
+        #expect(callsWhenSignedOut == ["log in", "sign out", "log in"])
     }
     
     @Test("If the server doesn't know this phone, it gets the chat login again first")
     func deviceUnknown() async {
         signOuts = [.failure(AGChatAPIError(status: 409, detail: "", code: "caller_device_unknown"))]
         #expect(await makeDevices().signOut(with: .invented()) == nil)
-        #expect(calls == ["install", "log in", "sign out", "log in", "sign out"])
+        #expect(calls == ["install", "log in", "sign out", "log in", "sign out", "log in"])
     }
     
     @Test("If another device was quicker, it takes a new sign-in, whichever call says so", arguments: ["sign_in_required", "device_signed_out"], [false, true])
@@ -328,7 +365,7 @@ final class WitlyOtherDevicesTests {
     func loginRepeats() async {
         logins = [.failure(URLError(.timedOut)), .failure(AGChatAPIError(status: 503, detail: ""))]
         #expect(await makeDevices().signOut(with: .invented()) == nil)
-        #expect(calls == ["install", "log in", "log in", "log in", "sign out"])
+        #expect(calls == ["install", "log in", "log in", "log in", "sign out", "log in"])
     }
     
     @Test("What another try can't change ends it, and nobody is signed out", arguments: [
@@ -376,17 +413,18 @@ final class WitlyOtherDevicesTests {
         let wasThisYou = WitlyWasThisYou(userID: "@sam:\(UUID().uuidString)", session: session, apiClient: api, secrets: secrets)
         await wasThisYou.look()
         try wasThisYou.itWasMe(#require(wasThisYou.next))
-        for _ in 0..<1000 where OtherDevicesURLProtocol.requests.count < 4 {
+        for _ in 0..<1000 where OtherDevicesURLProtocol.requests.count < 5 {
             try await Task.sleep(for: .milliseconds(5))
         }
         
         let sent = OtherDevicesURLProtocol.requests
-        #expect(sent.map(\.line) == ["POST /provision/installation-sessions", "POST /devices/sign-out-others", "GET /account/identity-resets",
-                                     "POST /account/identity-resets/r1/answer"])
+        #expect(sent.map(\.line) == ["POST /provision/installation-sessions", "POST /devices/sign-out-others", "POST /provision/installation-sessions",
+                                     "GET /account/identity-resets", "POST /account/identity-resets/r1/answer"])
         #expect(sent.allSatisfy { $0.bearer == "Bearer invented-fresh-token" })
-        #expect(sent.dropFirst().allSatisfy { $0.deviceID == "FIRST" })
+        #expect(sent.filter { !$0.line.hasSuffix("installation-sessions") }.allSatisfy { $0.deviceID == "FIRST" })
         #expect(sent[0].body["installation_secret"] == secret.base64URLEncoded)
-        #expect(sent[3].body == ["installation_secret": secret.base64URLEncoded])
+        #expect(sent[2].body["installation_secret"] == secret.base64URLEncoded, "The same one")
+        #expect(sent[4].body == ["installation_secret": secret.base64URLEncoded])
     }
     
     @Test("Only the sign-in of \"Start fresh\" keeps its session, and it never shows in a log", arguments: [false, true])
@@ -414,7 +452,7 @@ final class WitlyOtherDevicesTests {
                                                                 if !signOuts.isEmpty {
                                                                     try signOuts.removeFirst().get()
                                                                 }
-                                                            }, retryDelay: .milliseconds(1)))
+                                                            }, onSignedOut: { [unowned self] in callsWhenSignedOut = calls }, retryDelay: .milliseconds(1)))
     }
 }
 
@@ -504,6 +542,14 @@ final class WitlyTakeBackPagesTests {
         model.phoneWasConfirmed()
         #expect(ends.isEmpty)
         #expect(start.stops == 0)
+    }
+    
+    @Test("It goes on without the homeserver, which can have ended the login of this phone")
+    func withoutTheHomeserver() async throws {
+        start.canRemember = false
+        let model = try await makeModel(isTakingBack: true)
+        await goToTheRedButton(model)
+        #expect(signIn.calls == ["challenge", "sign in"])
     }
     
     @Test("If the others aren't certainly signed out, it says so and that nothing has begun")
@@ -670,15 +716,18 @@ final class WitlyWasThisYouFlowTests {
     private let firstPages = NavigationStackCoordinator()
     private let phoneConfirmed = CurrentValueSubject<Bool, Never>(false)
     private let question = WitlyWasThisYouNotice()
+    /// Of its own, as `WitlyChatLogin` is the same for the whole app.
+    private let userID = "@sam:\(UUID().uuidString)"
     private let suite = "tests.\(UUID().uuidString)"
     private var model: WitlyStartFreshModel?
     private var hasRoom = true
     private var ends = [WitlyStartFreshModel.End]()
     private var timesAsked = 0
+    private var timesAskedForChats = 0
     private let signIn = WitlyFreshSignInStandIn()
     /// Ends each page for signing in again that was opened.
     private var signIns = [(Bool) -> Void]()
-    private lazy var wasThisYou = server.makeWasThisYou(userID: "@sam:example.com", suite: suite)
+    private lazy var wasThisYou = server.makeWasThisYou(userID: userID, suite: suite)
     
     init() {
         server.entries = [.invented("r1", of: "B", at: 1)]
@@ -1004,6 +1053,102 @@ final class WitlyWasThisYouFlowTests {
         #expect(model?.page == .wasThisYou)
     }
     
+    // MARK: The login of the chats has ended
+    
+    @Test("If the login of the chats ends, the question opens by itself, and they stay until it is answered or put off", arguments: [true, false])
+    func chatsWait(isPutOff: Bool) async {
+        let flow = makeFlow()
+        let end = endOfLogin()
+        await waitUntil { flow.isOpen }
+        #expect(model?.page == .wasThisYou)
+        
+        if isPutOff {
+            model?.close()
+        } else {
+            model?.answer(itWasMe: true)
+        }
+        #expect(!flow.isOpen)
+        #expect(await end.value == .signedOut)
+    }
+    
+    @Test("They stay all the way through the pages for taking the account back, also from the notice in Chats")
+    func chatsWaitForThePages() async {
+        let flow = makeFlow()
+        flow.resume()
+        await flow.asking?.value
+        model?.close()
+        question.answer(itWasMe: false)
+        #expect(model?.page == .takeBack)
+        
+        var hasEnded = false
+        let end = Task {
+            let end = await endOfLogin().value
+            hasEnded = true
+            return end
+        }
+        await waitUntil { timesAskedForChats == 1 }
+        try? await Task.sleep(for: .milliseconds(20))
+        #expect(!hasEnded)
+        #expect(flow.isOpen)
+        
+        model?.close()
+        #expect(await end.value == .signedOut)
+    }
+    
+    @Test("They stay from one page to the question after it, whether that page was about another start or the user's own", arguments: [true, false])
+    func chatsWaitForTheNextQuestion(isOwn: Bool) async {
+        let flow = makeFlow()
+        if isOwn {
+            flow.open()
+        } else {
+            server.entries.append(.invented("r2", of: "C", at: 2))
+        }
+        let end = endOfLogin()
+        await waitUntil { flow.isOpen && timesAskedForChats == 1 }
+        #expect(model?.freshStart?.deviceID == (isOwn ? nil : "C"))
+        
+        model?.close()
+        await waitUntil { flow.isOpen }
+        #expect(model?.freshStart?.deviceID == "B")
+        #expect(WitlyChatLogin.isWaiting(userID: userID))
+        model?.close()
+        #expect(await end.value == .signedOut)
+    }
+    
+    @Test("A lost connection doesn't end the wait, and the question opens once it is back")
+    func chatsWaitForTheConnection() async {
+        server.loadError = URLError(.notConnectedToInternet)
+        let flow = makeFlow()
+        let end = endOfLogin()
+        await waitUntil { server.looks > 15 }
+        #expect(WitlyChatLogin.isWaiting(userID: userID))
+        
+        server.loadError = nil
+        await waitUntil { flow.isOpen }
+        model?.close()
+        #expect(await end.value == .signedOut)
+    }
+    
+    @Test("A refused sign-in ends the wait at once, and nobody is asked to sign in first")
+    func chatsGoWithTheSignIn() async {
+        server.loadError = AGChatAPIError(status: 403, detail: "", code: "device_signed_out")
+        let flow = makeFlow()
+        #expect(await endOfLogin().value == .signedOut)
+        #expect(signIns.isEmpty)
+        #expect(!flow.isOpen)
+    }
+    
+    @Test("If the question can't open or there is none any more, they don't wait for it", arguments: [true, false])
+    func chatsDoNotWait(hasRoom: Bool) async {
+        self.hasRoom = hasRoom
+        if hasRoom {
+            server.entries = []
+        }
+        let flow = makeFlow()
+        #expect(await endOfLogin().value == .signedOut)
+        #expect(!flow.isOpen)
+    }
+    
     @Test("The notice is said once for each, and never stays for the next account")
     func notice() {
         let first = WitlyFreshStart(deviceID: "B", deviceName: nil, date: .now, resetIDs: ["r1"])
@@ -1018,8 +1163,24 @@ final class WitlyWasThisYouFlowTests {
     
     // MARK: - Private
     
+    /// The server says that it asks this phone.
+    private func endOfLogin() -> Task<WitlyChatLogin.End, Never> {
+        let chatLogin = WitlyChatLogin(userID: userID, deviceID: "FIRST", actions: .init(logIn: { throw URLError(.timedOut) }, save: { _ in false }, hasQuestion: { [unowned self] _ in
+            timesAskedForChats += 1
+            return true
+        }, checkDelay: .milliseconds(1)), defaults: UserDefaults(suiteName: suite) ?? .standard)
+        return Task { await chatLogin.end() }
+    }
+    
+    private func waitUntil(_ isTrue: () -> Bool) async {
+        for _ in 0..<1000 where !isTrue() {
+            try? await Task.sleep(for: .milliseconds(2))
+        }
+        #expect(isTrue())
+    }
+    
     private func makeFlow(patience: Duration = .seconds(60), retryDelay: Duration = .milliseconds(1)) -> WitlyStartFreshFlow {
-        WitlyStartFreshFlow(startFresh: start, wasThisYou: wasThisYou, userID: "@sam:example.com", tabs: tabs, firstPages: firstPages,
+        WitlyStartFreshFlow(startFresh: start, wasThisYou: wasThisYou, userID: userID, tabs: tabs, firstPages: firstPages,
                             phoneConfirmed: phoneConfirmed.eraseToAnyPublisher(), retryDelay: retryDelay, defaults: UserDefaults(suiteName: suite) ?? .standard,
                             notice: .init(), question: question, patience: patience,
                             makeModel: { [unowned self] startFresh, onEnd in

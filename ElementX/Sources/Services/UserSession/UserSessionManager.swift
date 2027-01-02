@@ -129,12 +129,15 @@ final class UserSessionManager: UserSessionManagerProtocol {
                 guard let self else { return }
                 
                 Task {
-                    // WITLY SEAM (start-fresh): nothing is removed because of a login that this phone has replaced.
+                    // WITLY SEAM (start-fresh): nothing is removed because of a login that this phone has replaced, or while "Was this you?" is open.
+                    guard self.witlyIsOpen(userSession) else { return } // The user is signing out.
                     switch await self.witlyEndOfLogin(userSession.clientProxy) {
                     case .signedOut: break
                     case .renewed: return await self.witlyOpenAgain(userID: userSession.clientProxy.userID)
                     case .unclear: return
                     }
+                    // It can have been opened again meanwhile.
+                    guard self.witlyIsOpen(userSession) else { return }
                     
                     // Load the account details before deleting the cache.
                     let details = await UserSessionDetails(remoteLogoutClientProxy: userSession.clientProxy)
@@ -170,6 +173,13 @@ final class UserSessionManager: UserSessionManagerProtocol {
         clearedUserIDs.insert(userID) // Marked before clearing, so it is ready to restore after clearing is done.
         await userSession.clientProxy.clearCaches()
         await restoreSessions()
+    }
+    
+    /// WITLY SEAM (start-fresh): this very session, and nobody is signing out of it.
+    private func witlyIsOpen(_ userSession: UserSessionProtocol) -> Bool {
+        let userID = userSession.clientProxy.userID
+        guard logoutTasks[userID] == nil, let current = session(for: userID) else { return false }
+        return current as AnyObject === userSession as AnyObject
     }
     
     /// WITLY SEAM (start-fresh): with the login that the phone has now. As `clearCaches`, but everything stays.

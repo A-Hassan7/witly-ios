@@ -695,16 +695,19 @@ final class WitlyStartFreshTests {
         #expect(server.state.withLock { $0.masterKey } != "old")
     }
     
-    @Test("If nobody can say what the account has, nobody is signed out", arguments: [WayBack.noAnswer, .notRemembered])
-    func unclearBeforeTheSignOut(wayBack: WayBack) async {
+    @Test("The others are signed out also if the homeserver says nothing, as this phone's login there can have ended. Nothing is replaced before it answers")
+    func signOutWithoutTheHomeserver() async throws {
+        turnUp(.noAnswer)
         let startFresh = makeStartFresh()
-        if wayBack != .notRemembered {
-            await startFresh.rememberAccount()
-        }
-        turnUp(wayBack)
-        #expect(await run(startFresh, isTakingBack: true, remembers: false) == .nothingChanged(wayBack.reason))
-        #expect(calls.isEmpty)
+        #expect(await run(startFresh, isTakingBack: true) == .nothingChanged(.connection))
+        #expect(calls == ["sign out others"])
+        #expect(startFresh.hasSignedOthersOut)
         #expect(server.resetCalls == 0)
+        
+        server.state.withLock { $0.isOffline = false }
+        try expectOldAccount()
+        #expect(try await run(startFresh, isTakingBack: true, remembers: false) == .done(#require(newCode)))
+        #expect(calls == ["sign out others", "pass"])
     }
     
     @Test("What the other device changes until it is signed out is replaced too", arguments: [WayBack.startedElsewhere, .newRecovery])

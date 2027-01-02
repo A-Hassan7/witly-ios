@@ -100,6 +100,13 @@ final class WitlyStartFreshFlow {
                 Task { [weak self] in await request.onAnswer(self?.lookAndOpen(beginsAtOnce: true)) }
             }
             .store(in: &cancellables)
+        WitlyChatLogin.questions
+            .filter { $0 == userID }
+            .sink { [weak self] _ in
+                self?.ask()
+                self?.letChatsGo()
+            }
+            .store(in: &cancellables)
         NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)
             .sink { [weak self] _ in self?.resume() }
             .store(in: &cancellables)
@@ -186,6 +193,9 @@ final class WitlyStartFreshFlow {
         model.canOpenDevices = { [weak self] in self?.isPhoneConfirmed == true }
         if let freshStart, let wasThisYou {
             model.ask(about: freshStart, isTakingBack: isTakingBack, with: wasThisYou)
+            if startFresh.state == nil {
+                WitlyChatLogin.questionOpened(userID: userID)
+            }
         }
         let cover = NavigationStackCoordinator()
         cover.setRootCoordinator(WitlyStartFreshScreenCoordinator(model: model, beginsAtOnce: beginsAtOnce))
@@ -210,22 +220,36 @@ final class WitlyStartFreshFlow {
         if wasThisYou.takingBack != nil { // Closed before anything had begun.
             wasThisYou.stopTakingBack(isSignedOut: false)
         }
-        asking = Task { [weak self, retryDelay] in
-            for _ in 0..<10 {
+        asking = Task { [weak self, retryDelay, userID] in
+            var tries = 0
+            while tries < 10 {
                 let look = await wasThisYou.look()
                 guard !Task.isCancelled, let self else { return }
                 showQuestion()
+                let chatsWait = WitlyChatLogin.isWaiting(userID: userID)
                 let isDone = switch look {
                 case .known: await openQuestion()
                 case .later: false
+                case .signInNeeded where chatsWait: true // They go now, and the sign-in page with them.
                 case .signInNeeded: await openSignIn()
                 }
                 if isDone { break }
+                // Chats that wait for the question also wait for the connection. `WitlyChatLogin` ends that.
+                if look != .later || !chatsWait {
+                    tries += 1
+                }
                 try? await Task.sleep(for: retryDelay)
             }
             self?.asking = nil
             self?.letFirstPagesIn()
+            self?.letChatsGo()
         }
+    }
+    
+    /// If the question didn't open. Chats without a login only stay for that.
+    private func letChatsGo() {
+        guard asking == nil, cover == nil else { return }
+        WitlyChatLogin.questionClosed(userID: userID)
     }
     
     /// - Returns: false if it has to wait, as something is open that has to stay.
@@ -306,6 +330,7 @@ final class WitlyStartFreshFlow {
     private func close(_ end: WitlyStartFreshModel.End) {
         switch end {
         case .loggedOut:
+            WitlyChatLogin.questionClosed(userID: userID)
             return onEnd(end) // The pages go with the session.
         case .done(isCodeKept: true):
             Task { [userID, defaults] in await WitlyCodeReminder.codeWasKeptByHand(userID: userID, defaults: defaults) }
@@ -317,6 +342,9 @@ final class WitlyStartFreshFlow {
             hasWaited = false // What is asked next comes before the first pages again.
         case .itWasMe, .putOff, .devices:
             hasWaited = next == nil
+            if next == nil {
+                WitlyChatLogin.questionClosed(userID: userID)
+            }
         case .closed:
             break
         }
@@ -334,6 +362,7 @@ final class WitlyStartFreshFlow {
         showQuestion()
         onEnd(end)
         ask()
+        letChatsGo() // Unless it looks for the next question now.
     }
     
     /// Not if the phone was confirmed for an account that was started fresh elsewhere: the old messages stay locked then.
