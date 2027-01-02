@@ -52,11 +52,11 @@ final class WitlyPopularUITests: XCTestCase {
     
     /// Scrolls, opens one that can be seen and goes back, twice: the same one is at the same place.
     static func assertKeepsPlace(_ items: XCUIElementQuery, in app: XCUIApplication, back: XCUIElement, line: UInt = #line, scroll: () -> Void) throws {
-        let top = items.firstMatch.frame.minY
+        let first = (label: items.firstMatch.label, minY: items.firstMatch.frame.minY)
         scroll()
         Thread.sleep(forTimeInterval: 1)
-        XCTAssertFalse(items.allElementsBoundByIndex.contains { abs($0.frame.minY - top) < 2 }, "It has to scroll, or this proves nothing", line: line)
-        let item = try XCTUnwrap(items.allElementsBoundByIndex.first { $0.isHittable && $0.frame.minY > top }, line: line)
+        XCTAssertFalse(items.allElementsBoundByIndex.contains { $0.label == first.label && abs($0.frame.minY - first.minY) < 2 }, "It has to scroll, or this proves nothing", line: line)
+        let item = try XCTUnwrap(items.allElementsBoundByIndex.first { $0.isHittable && $0.frame.minY > first.minY }, line: line)
         let (label, frame) = (item.label, item.frame)
         let send = app.buttons["witly-popular-send"]
         var shown = item
@@ -115,6 +115,8 @@ final class WitlyPopularUITests: XCTestCase {
             assertBecomesTrue { field.frame.minY < top }
         }
         let arrow = app.buttons["witly-popular-search"]
+        // While the sheet still goes up, the picture shows what is beside the arrow.
+        assertRests(arrow)
         let empty = ground(of: arrow)
         XCTAssertEqual(empty.count, 3)
         field.typeText("karaoke")
@@ -140,6 +142,9 @@ final class WitlyPopularUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Clear"].waitForExistence(timeout: 5))
         app.buttons["Clear"].tap()
         XCTAssertTrue(app.buttons["Preview Good morning"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertNotEqual(field.value as? String, "karaoke")
+        XCTAssertFalse(app.buttons["Clear"].exists)
+        attach(app, "Popular-Cleared")
         assertBecomesTrue { self.difference(self.ground(of: arrow), empty) < 30 }
     }
     
@@ -197,26 +202,31 @@ final class WitlyPopularUITests: XCTestCase {
         XCTAssertTrue(clear.waitForNonExistence(timeout: 5))
     }
     
+    /// Each in its own shape, 4 apart and 8 from the sides, and the fourth under the one that ends first.
     func testThreeAreBesideEachOther() {
         let app = open("popular")
         let items = app.buttons.matching(identifier: "witly-popular-item")
         XCTAssertTrue(items.element(boundBy: 3).waitForExistence(timeout: 10))
-        let frames = (0..<4).map { items.element(boundBy: $0).frame }
+        // The sheet has to come up first.
+        Thread.sleep(forTimeInterval: 1)
+        let titles = ["Just one song", "Plot twist", "Me at 6 am", "One last episode"]
+        let frames = titles.map { app.buttons["Preview \($0)"].firstMatch.frame }
         for index in 1...2 {
             XCTAssertEqual(frames[index].minY, frames[0].minY, accuracy: 1)
-            XCTAssertEqual(frames[index].minX - frames[index - 1].maxX, 8, accuracy: 1)
+            XCTAssertEqual(frames[index].minX - frames[index - 1].maxX, 4, accuracy: 1)
         }
+        for (frame, ratio) in zip(frames, [4.0 / 3, 3.0 / 4, 1, 16.0 / 9]) {
+            XCTAssertEqual(frame.width, frames[0].width, accuracy: 1)
+            XCTAssertEqual(frame.height, frame.width / ratio, accuracy: 1)
+        }
+        // A low sheet doesn't reach the edges of the screen on iOS 27.
+        let sheet = app.otherElements["Popular memes and GIFs"].firstMatch.frame
+        XCTAssertGreaterThan(sheet.width, app.frame.width - 24)
+        XCTAssertEqual(frames[0].minX, sheet.minX + 8, accuracy: 1)
+        XCTAssertEqual(frames[2].maxX, sheet.maxX - 8, accuracy: 1)
         XCTAssertEqual(frames[3].minX, frames[0].minX, accuracy: 1)
-        XCTAssertEqual(frames[3].minY - frames[0].maxY, 8, accuracy: 1)
-        // Four whole rows, also before the sheet is pulled up. A short phone has less room.
-        if app.frame.height >= 800 {
-            assertBecomesTrue { items.count >= 12 }
-            XCTAssertLessThanOrEqual(items.element(boundBy: 11).frame.maxY, app.frame.maxY + 0.5)
-            // And the start of the fifth, which shows that there are more.
-            assertBecomesTrue { items.count >= 13 }
-            XCTAssertLessThan(items.element(boundBy: 12).frame.minY, app.frame.maxY - 10)
-        }
-        attach(app, "Popular-Rows")
+        XCTAssertEqual(frames[3].minY - frames[0].maxY, 4, accuracy: 1)
+        attach(app, "Popular-Columns")
     }
     
     /// Not wider ones. Upright there are three again.
@@ -235,19 +245,19 @@ final class WitlyPopularUITests: XCTestCase {
         let row = firstRow(of: items)
         XCTAssertGreaterThan(row.count, 3)
         for (one, next) in zip(row, row.dropFirst()) {
-            XCTAssertEqual(next.minX - one.maxX, 8, accuracy: 1)
+            XCTAssertEqual(next.minX - one.maxX, 4, accuracy: 1)
         }
         let whole = try XCTUnwrap(row.last).maxX - row[0].minX
         XCTAssertGreaterThanOrEqual(row[0].width, 104 - 0.5)
-        XCTAssertLessThan((whole + 8) / CGFloat(row.count + 1) - 8, 104 + 0.5, "One more would fit")
+        XCTAssertLessThan((whole + 4) / CGFloat(row.count + 1) - 4, 104 + 0.5, "One more would fit")
         
         XCUIDevice.shared.orientation = .portrait
         assertBecomesTrue { app.frame.width < app.frame.height && self.firstRow(of: items).count == 3 }
     }
     
-    /// The words of a meme are its joke, so nothing of it is cut off. The made-up ones are wider than their place.
-    func testAMemeIsWholeAndAGIFFillsItsPlace() throws {
-        for (screen, isWhole) in [("popular", true), ("popular-gifs", false)] {
+    /// It has the shape of its place, so there is no ground around it.
+    func testAMemeAndAGIFFillTheirPlace() throws {
+        for screen in ["popular", "popular-gifs"] {
             for isDark in [false, true] {
                 let app = open(screen, settings: ["WITLY_DARK": isDark ? "1" : "0"])
                 let item = app.buttons.matching(identifier: "witly-popular-item").firstMatch
@@ -264,7 +274,7 @@ final class WitlyPopularUITests: XCTestCase {
                 XCTAssertFalse(isNear(middle, soft), "\(screen) has no picture: \(middle)")
                 for y in [frame.minY + 5, frame.maxY - 5] {
                     let edge = try color(of: picture, at: .init(x: x, y: y), in: app)
-                    XCTAssertTrue(isNear(edge, isWhole ? soft : middle), "\(screen) at \(y): \(edge), in the middle \(middle)")
+                    XCTAssertTrue(isNear(edge, middle), "\(screen) at \(y): \(edge), in the middle \(middle)")
                 }
             }
         }
@@ -527,6 +537,16 @@ final class WitlyPopularUITests: XCTestCase {
     /// Of all three together, so that it works with any accent.
     private func difference(_ one: [Int], _ other: [Int]) -> Int {
         zip(one, other).reduce(0) { $0 + abs($1.0 - $1.1) }
+    }
+    
+    /// Waits until it has been at the same place for a moment.
+    private func assertRests(_ element: XCUIElement, line: UInt = #line) {
+        var last = CGRect.null
+        for _ in 0..<20 where element.frame != last {
+            last = element.frame
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        XCTAssertEqual(element.frame, last, line: line)
     }
     
     private func assertBecomesTrue(line: UInt = #line, _ condition: () -> Bool) {

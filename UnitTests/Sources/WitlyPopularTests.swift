@@ -354,22 +354,64 @@ struct WitlyPopularTests {
     
     // MARK: - Sizes
     
-    @Test("A result is as high as three tenths of the phone's width, within its limits", arguments: [(320.0, 96.0), (375, 112.5), (300, 94), (440, 116), (956, 116)])
-    func tileHeight(width: Double, height: Double) {
-        #expect(abs(WitlyPopularLayout.tileHeight(inWidth: width) - height) < 0.01)
+    @Test("A result has the shape of its picture, up to twice as high as it is wide and never lower than a finger needs",
+          arguments: [(1.0, 120.0), (4.0 / 3, 90), (0.6, 200), (0.5, 240), (0.2, 240), (2.5, 48), (4, 44)] as [(Double, Double)])
+    func tileHeight(ratio: Double, height: Double) {
+        #expect(abs(WitlyPopularLayout.tileHeight(of: ratio, inWidth: 120) - height) < 0.01)
     }
     
-    @Test("The low sheet ends 21 into the fifth row. iOS adds 34 for the home indicator", arguments: [(375.0, 812.0, 630.0), (402, 874, 644), (440, 956, 644)])
+    @Test("The columns have the same width, 4 between all results, and the next one goes into the column that ends first")
+    func columnsStayLevel() {
+        let ratios: [CGFloat] = [1, 0.5, 2, 1, 1, 0.75, 1.6, 0.3, 5, 1]
+        let places = WitlyPopularColumns(count: 3, ratios: ratios).places(inWidth: 368)
+        let first = [CGRect(x: 0, y: 0, width: 120, height: 120), CGRect(x: 124, y: 0, width: 120, height: 240), CGRect(x: 248, y: 0, width: 120, height: 60),
+                     CGRect(x: 248, y: 64, width: 120, height: 120), CGRect(x: 0, y: 124, width: 120, height: 120)]
+        #expect(Array(places.prefix(5)) == first)
+        // The order is also the order from the top down, which VoiceOver goes by.
+        let tops = places.map(\.minY)
+        #expect(tops == tops.sorted())
+        for (index, place) in places.enumerated() {
+            #expect(!places.prefix(index).contains { $0.insetBy(dx: -3.9, dy: -3.9).intersects(place) })
+        }
+    }
+    
+    @Test("More results at the end move none of those before")
+    func moreMovesNothing() {
+        let ratios = (0..<200).map { 0.4 + CGFloat($0 * 37 % 23) / 10 }
+        let all = WitlyPopularColumns(count: 3, ratios: ratios).places(inWidth: 359)
+        for count in [1, 24, 48, 199] {
+            #expect(WitlyPopularColumns(count: 3, ratios: Array(ratios.prefix(count))).places(inWidth: 359) == Array(all.prefix(count)))
+        }
+        // No column runs on alone: each ends within one of the tallest results.
+        let ends = Dictionary(grouping: all, by: \.minX).values.compactMap { $0.map(\.maxY).max() }
+        #expect(ends.count == 3)
+        #expect((ends.max() ?? 0) - (ends.min() ?? 0) <= 2 * all[0].width + 4)
+    }
+    
+    @Test("Of many results only those in and near the part that can be seen are drawn")
+    func onlyNearOnesAreDrawn() {
+        let places = WitlyPopularColumns(count: 3, ratios: .init(repeating: 1, count: 300)).places(inWidth: 368)
+        for top in [0.0, 5000, 11000] {
+            let part = CGRect(x: 0, y: top, width: 368, height: 250)
+            let seen = WitlyPopularGrid.Seen(width: 368, part: part)
+            let drawn = places.filter { seen.isNear($0) }
+            #expect(places.filter { $0.intersects(part) }.allSatisfy { drawn.contains($0) })
+            #expect(drawn.count < 36)
+        }
+    }
+    
+    @Test("The low sheet has room for four usual results and 21 of a fifth. iOS adds 34 for the home indicator", arguments: [(375.0, 812.0, 630.0), (402, 874, 644), (440, 956, 644)])
     func lowHeight(width: Double, height: Double, whole: Double) {
         #expect(abs(WitlyPopularLayout.lowHeight(windowSize: .init(width: width, height: height)) + 34 - whole) < 0.01)
         // While the phone is turned back, its window can still be the wide one.
         #expect(abs(WitlyPopularLayout.lowHeight(windowSize: .init(width: height, height: width)) + 34 - whole) < 0.01)
     }
     
-    @Test("Three are beside each other, and on its side as many as fit with 104 or more each",
-          arguments: [(320.0, false, 3), (440, false, 3), (1024, false, 3), (320, true, 3), (667, true, 5), (687, true, 5), (688, true, 6), (750, true, 6), (832, true, 7)])
-    func columns(width: Double, isOnItsSide: Bool, count: Int) {
-        #expect(WitlyPopularLayout.columns(inWidth: width, isOnItsSide: isOnItsSide) == count)
+    @Test("Three are beside each other, two with the largest text, and on its side as many as fit with 104 or more each",
+          arguments: [(320.0, false, false, 3), (440, false, false, 3), (1024, false, false, 3), (375, false, true, 2), (320, true, false, 3),
+                      (659, true, false, 5), (660, true, false, 6), (767, true, false, 6), (768, true, false, 7), (768, true, true, 7)])
+    func columns(width: Double, isOnItsSide: Bool, isLargestText: Bool, count: Int) {
+        #expect(WitlyPopularLayout.columns(inWidth: width, isOnItsSide: isOnItsSide, isLargestText: isLargestText) == count)
     }
     
     @Test("The sheet is at its full height at once on a short phone, on its side and with large text")
