@@ -44,9 +44,10 @@ nonisolated struct WitlyNewStart {
         remember(.init(at: milliseconds), isSent: false)
     }
     
-    /// What the account data says. Anything that can't be read says nothing.
-    func heard(_ content: Data) {
-        guard let entry = try? JSONDecoder().decode(Entry.self, from: content), entry.at > 0 else { return }
+    /// What the account data says. Anything that can't be read says nothing, and neither does a time more than a day ahead.
+    func heard(_ content: Data, now: Date = .now) {
+        guard let entry = try? JSONDecoder().decode(Entry.self, from: content), entry.at > 0,
+              TimeInterval(entry.at) / 1000 <= now.timeIntervalSince1970 + 86400 else { return }
         remember(entry, isSent: true)
     }
     

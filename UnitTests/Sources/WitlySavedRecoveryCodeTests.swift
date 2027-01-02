@@ -198,7 +198,7 @@ final class WitlySavedRecoveryCodeTests {
     }
     
     /// Once the saved code has failed and the ways on are there.
-    private func failedPage(check: WitlyRecoveryCodeCheck.Result) async throws -> IdentityConfirmationScreenViewModel.Context {
+    private func failedPage(check: WitlyRecoveryCodeCheck.Result) async throws -> IdentityConfirmationScreenViewModelType.Context {
         let (viewModel, security) = makeViewModel(check: check)
         shownPage = viewModel
         let context = viewModel.context

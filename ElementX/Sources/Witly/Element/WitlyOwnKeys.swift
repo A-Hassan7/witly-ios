@@ -288,7 +288,8 @@ nonisolated struct WitlyOwnKeys: Sendable {
         return true
     }
     
-    /// What the homeserver's clock says, in milliseconds since 1970 and right to the second. Messages have its time and not the phone's.
+    /// What the homeserver's clock says, in milliseconds since 1970 and right to the second. Messages sent in Witly have its time,
+    /// and those from another app the time of that app. Neither have the phone's.
     func homeserverTime(for session: Session) async -> Int64? {
         guard let (_, answer) = await ask(session, "account/whoami"), answer.statusCode == 200,
               let text = answer.value(forHTTPHeaderField: "Date") else { return nil }

@@ -127,6 +127,17 @@ final class WitlyNewStartTests {
         #expect(newStart.date == nil)
     }
     
+    @Test("A time more than a day ahead says nothing, and the one from before stays")
+    func timeAhead() {
+        newStart.heard(Data(#"{"at":1798970400001}"#.utf8), now: start)
+        #expect(newStart.date == nil)
+        newStart.heard(Data(#"{"at":1798884000000}"#.utf8), now: start)
+        newStart.heard(Data(#"{"at":9223372036854775807}"#.utf8), now: start)
+        #expect(newStart.date == start)
+        newStart.heard(Data(#"{"at":1798970400000}"#.utf8), now: start)
+        #expect(newStart.date == start.addingTimeInterval(86400))
+    }
+    
     @Test("Without a connection the phone knows it already, and the homeserver hears of it later")
     func sentLater() async {
         server.state.withLock { $0.isOffline = true }

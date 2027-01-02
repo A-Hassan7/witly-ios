@@ -212,6 +212,7 @@ final class WitlyStartFresh {
         await recovery.encryption.waitForE2eeInitializationTasks()
         guard let before = await ownKeys.accountIdentity(for: session),
               let recoveryKeyID = await ownKeys.defaultKeyID(for: session) else { return stopped(.connection) }
+        let time = await mark.time == nil ? ownKeys.homeserverTime(for: session) : nil
         let pass: WitlyResetPass
         switch await actions.requestPass(credential, challenge) {
         case .success(let given): pass = given
@@ -219,7 +220,6 @@ final class WitlyStartFresh {
         }
         
         let hadBegun = state != nil
-        let time = await mark.time == nil ? ownKeys.homeserverTime(for: session) : nil
         mark.begin(before: before, recoveryKeyID: recoveryKeyID, time: time)
         let result = await upload(with: pass, mayBeTakenWithoutIt: before == .missing)
         // The homeserver can have taken the identity before, and nothing more can be asked.
