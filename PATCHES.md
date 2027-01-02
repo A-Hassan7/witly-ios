@@ -419,7 +419,7 @@ new version can't fail the lint by itself. Element X's 26.12.3 needs 0.64: 0.63 
 
 ## The Matrix Rust SDK
 
-The app uses our build of the SDK: Element's version 26.12.17 (matrix-rust-sdk `997dd25a`) with sixteen commits on top (`33138260`, `644758f2`, `431e039d`, `ec2de296`, `1fe89c27`, `cd8077d9`, `56865803`, `c67444ae`, `71a75cfd`, `f1d2dba3`, `7ff83173`, `37710c3e`, `ac6f4c46`, `a542220c`, `9d82fe2b`, `67363303`), released as `26.12.17-witly.8`.
+The app uses our build of the SDK: Element's version 26.12.17 (matrix-rust-sdk `997dd25a`) with seventeen commits on top (`33138260`, `644758f2`, `431e039d`, `ec2de296`, `1fe89c27`, `cd8077d9`, `56865803`, `c67444ae`, `71a75cfd`, `f1d2dba3`, `7ff83173`, `37710c3e`, `ac6f4c46`, `a542220c`, `9d82fe2b`, `67363303`, `11515cd3`), released as `26.12.17-witly.8`.
 
 | Repository | What it holds |
 |---|---|
@@ -450,7 +450,7 @@ version in `project.yml` instead of taking Element's line. `update-sdk.yml` is E
 
 ```bash
 # matrix-rust-sdk and matrix-rust-components-swift next to each other; needs rustup with the iOS targets
-cd matrix-rust-sdk && git switch -c own-unsigned-devices-<version> <Element's SDK commit> && git cherry-pick 33138260 644758f2 431e039d ec2de296 1fe89c27 cd8077d9 56865803 c67444ae 71a75cfd f1d2dba3 7ff83173 37710c3e ac6f4c46 a542220c 9d82fe2b 67363303
+cd matrix-rust-sdk && git switch -c own-unsigned-devices-<version> <Element's SDK commit> && git cherry-pick 33138260 644758f2 431e039d ec2de296 1fe89c27 cd8077d9 56865803 c67444ae 71a75cfd f1d2dba3 7ff83173 37710c3e ac6f4c46 a542220c 9d82fe2b 67363303 11515cd3
 cargo test -p matrix-sdk-crypto --features testing && cargo test -p matrix-sdk --features testing --lib --test integration
 cargo test -p matrix-sdk-ui --lib --test integration && cargo test -p matrix-sdk-base --lib && cargo test -p matrix-sdk-ffi --lib
 cd ../matrix-rust-components-swift && git switch -c own-unsigned-devices-<version> <Element's tag>   # then pick our "Point the release tool …" commit
