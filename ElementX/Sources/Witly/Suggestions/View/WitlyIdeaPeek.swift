@@ -11,7 +11,7 @@ extension WitlyRoomSuggestionsViewModel {
     /// never stand there without it. So once a reply was used and sent, they are over with its card.
     var peekingIdeas: [WitlyIdea] {
         guard let ideaCard, isIdeaShowing, ideaCard.showsStickers, ideaCard.offersMaking, !ideaCard.hasWarning,
-              // With "GIFs & memes" the row leaves no room beside it.
+              // With "GIFs and memes" the row leaves no room beside it.
               !(hasPopularPill && ideaCard.row == .makeAndSuggestions) else { return [] }
         return state.ideas.filter { canBeMade($0) }
     }

@@ -60,6 +60,19 @@ struct WitlyPopularTests {
         return UIHostingController(rootView: words).sizeThatFits(in: .init(width: width, height: 1000))
     }
     
+    @Test("The pill in the row is as wide as drawn, and only the accessibility text sizes make it wider")
+    func pill() {
+        #expect(pillSize(isNarrow: false, isLarge: false) == .init(width: 68, height: 44))
+        #expect(pillSize(isNarrow: true, isLarge: false) == .init(width: 62, height: 44))
+        let large = pillSize(isNarrow: false, isLarge: true)
+        #expect(large.width > 78 && large.width < 84)
+        #expect(large.height == 44)
+    }
+    
+    private func pillSize(isNarrow: Bool, isLarge: Bool) -> CGSize {
+        UIHostingController(rootView: WitlyPopularPill(isNarrow: isNarrow, isLarge: isLarge) { }).sizeThatFits(in: .init(width: 1000, height: 1000))
+    }
+    
     @Test("The tab used last is kept by its name for each account, and goes when the account leaves the phone")
     func tabUsedLast() throws {
         let suite = "WitlyPopularTests.tabUsedLast"

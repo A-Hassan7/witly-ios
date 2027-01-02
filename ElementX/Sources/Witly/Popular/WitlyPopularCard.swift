@@ -7,12 +7,12 @@ import Compound
 import SwiftUI
 
 extension WitlyRoomSuggestionsViewModel {
-    /// Whether the row under the card has "GIFs & memes". It costs no AI credits, so it is there without any too.
+    /// Whether the row under the card has "GIFs and memes". It costs no AI credits, so it is there without any too.
     var hasPopularPill: Bool {
         assistant.popular.isAvailable
     }
     
-    /// Whether the row has only "GIFs & memes": after a tap on the mascot that brought a note and no reply.
+    /// Whether the row has only "GIFs and memes": after a tap on the mascot that brought a note and no reply.
     var isOnlyPopularPillUp: Bool {
         guard let ideaCard, hasPopularPill, !isOff, !isCardUp, !isRowUp(isOnSide: ideaCard.isOnSide) else { return false }
         return ideaCard.canTakeIdea && !ideaCard.isMenuShown && !ideaCard.isPopularShown && ideaCard.hasRoomForRowUnderNote
@@ -23,7 +23,8 @@ extension WitlyRoomSuggestionsViewModel {
         return ideaCard.isPopularShown && ideaCard.canTakeIdea
     }
     
-    /// "GIFs & memes", on the tab used last. Asks KLIPY only for what is popular, as the page does. An iPhone on its side has no room for the card, and gets the page.
+    /// "GIFs and memes", on the tab used last. Asks KLIPY only for what is popular, as the page does. An iPhone on its side has
+    /// no room for the card, and gets the page.
     func openPopular() {
         guard let ideaCard else { return }
         if ideaCard.isOnSide {

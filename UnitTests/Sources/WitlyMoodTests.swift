@@ -1963,7 +1963,7 @@ extension WitlyMoodTests {
         #expect(MoodURLProtocol.server.asked.count == 1)
     }
     
-    @Test("\"GIFs & memes\" takes the place of the reply and the row, and back brings the same reply and row")
+    @Test("\"GIFs and memes\" takes the place of the reply and the row, and back brings the same reply and row")
     func popularCard() async throws {
         let klipy = PopularFake()
         await klipy.answer("", in: .gif, with: ["cat"])
@@ -1999,7 +1999,7 @@ extension WitlyMoodTests {
         #expect(MoodURLProtocol.server.asked.count == 1, "None of it costs credits")
     }
     
-    @Test("Without credits the row has only \"GIFs & memes\", after a tap, and back leads to the same line")
+    @Test("Without credits the row has only \"GIFs and memes\", after a tap, and back leads to the same line")
     func popularWithoutCredits() async {
         let assistant = WitlyAssistant.inert(popular: .init(client: PopularFake()))
         await assistant.popular.refresh()
@@ -2946,40 +2946,6 @@ extension WitlyMoodTests {
         let end = width - safeArea - 12 - row.maxX
         #expect(end > 7 + 44 && end < 7 + 90, "\(end) for \"All\"")
         #expect(abs(row.height - WitlyDubRow.height) < 0.5)
-    }
-    
-    @Test("Make, GIFs & memes and Suggestions fit beside each other on every iPhone, without getting smaller", arguments: [320, 375, 393] as [CGFloat])
-    func firstRowFits(width: CGFloat) {
-        let size = firstPills(isNarrow: width <= 355, textSize: .large)
-        #expect(size.width <= width - 2 * WitlyTokens.Space.chatEdge)
-        #expect(abs(size.height - 44) < 0.5)
-        #expect(firstPills(isNarrow: true, textSize: .large).width < firstPills(isNarrow: false, textSize: .large).width - 30)
-    }
-    
-    /// Of all three in a row, with room enough.
-    private func firstPills(isNarrow: Bool, textSize: DynamicTypeSize) -> CGSize {
-        let pills = WitlyDubFirstPills(hasMake: true, hasPopular: true, hasSuggestions: true, isNarrow: isNarrow,
-                                       focused: AccessibilityFocusState<WitlyIdeaCard.Row?>().projectedValue,
-                                       onMake: { }, onPopular: { }, onSuggestions: { })
-        return UIHostingController(rootView: pills.environment(\.dynamicTypeSize, textSize)).sizeThatFits(in: .init(width: 2000, height: 1000))
-    }
-    
-    @Test("With larger text the first row scrolls, and starts with Suggestions in full sight", arguments: [320, 375, 402] as [CGFloat])
-    func firstRowWithLargerText(width: CGFloat) async throws {
-        let assistant = WitlyAssistant.inert(popular: .init(client: PopularFake()))
-        await assistant.popular.refresh()
-        let viewModel = try await finishedRound(assistant: assistant)
-        let card = try #require(viewModel.ideaCard)
-        card.offersMaking = true
-        #expect(viewModel.hasPopularPill)
-        let window = try await window(of: viewModel, card, size: .init(width: width, height: 402), textSize: .extraExtraExtraLarge)
-        defer { window.isHidden = true }
-        
-        try await waitUntil { sideScroller(in: window) != nil }
-        try await Task.sleep(for: .seconds(0.5))
-        let row = try #require(sideScroller(in: window))
-        #expect(abs(row.contentOffset.x + row.bounds.width - row.contentSize.width) < 1)
-        #expect(abs(row.convert(row.bounds, to: window).maxX - (width - 12)) < 0.5)
     }
     
     @Test("A mood of one very long word takes two lines and no more, and the row starts where it always does")

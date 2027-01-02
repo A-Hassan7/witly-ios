@@ -39,7 +39,7 @@ final class WitlyDubUITests: XCTestCase {
             let isThere = element(identifier, in: app).waitForExistence(timeout: 10)
             Thread.sleep(forTimeInterval: screen.hasPrefix("dubSwipe") ? 3 : 1)
             XCTAssertTrue(isThere || card(in: app).exists, screen)
-            checkRow(in: app, screen, scrolls: screen == "dubGifs")
+            checkRow(in: app, screen)
             attach(app, "\(screen)-Largest-Text")
         }
     }
@@ -151,13 +151,14 @@ final class WitlyDubUITests: XCTestCase {
         XCTAssertTrue(idea(1, in: app).exists, "the reply stays")
     }
     
-    /// A tap on the mascot, "GIFs & memes", a picture, back to the list, back to the reply, and away.
+    /// A tap on the mascot, "GIFs and memes", a picture, back to the list, back to the reply, and away.
     func testGIFs() {
         let app = open("dubGifs")
         let pill = app.buttons["witly-dub-gifs"]
         XCTAssertTrue(pill.waitForExistence(timeout: 20))
         assertIsInPlace(pill)
         XCTAssertEqual(pill.label, "GIFs and memes")
+        XCTAssertEqual(pill.frame.width, app.frame.width <= 355 ? 62 : 68, accuracy: 0.5)
         let (make, suggestions) = (app.buttons["witly-dub-make"].frame, app.buttons["witly-dub-suggestions"].frame)
         XCTAssertLessThan(make.maxX, pill.frame.minX + 0.5)
         XCTAssertLessThan(pill.frame.maxX, suggestions.minX + 0.5)
@@ -241,23 +242,6 @@ final class WitlyDubUITests: XCTestCase {
         XCTAssertTrue(memes.isSelected)
         XCTAssertFalse(gifs.isSelected)
         attach(app, "dubGifs-Memes-Again")
-    }
-    
-    /// Too wide for the row, so it scrolls: Suggestions is in full sight at first, and the others after a swipe.
-    func testTheFirstRowWithLargeText() {
-        let app = open("dubGifs", textSize: "UICTContentSizeCategoryXXXL")
-        let (make, pill, suggestions) = (app.buttons["witly-dub-make"], app.buttons["witly-dub-gifs"], app.buttons["witly-dub-suggestions"])
-        XCTAssertTrue(suggestions.waitForExistence(timeout: 20))
-        assertIsInPlace(suggestions)
-        XCTAssertEqual(suggestions.frame.maxX, app.frame.maxX - 12, accuracy: 1.5)
-        XCTAssertLessThan(make.frame.minX, app.frame.minX, "It scrolls")
-        attach(app, "dubGifs-Large-Text")
-        
-        pill.swipeRight()
-        assertIsInPlace(make)
-        XCTAssertEqual(make.frame.minX, app.frame.minX + 12, accuracy: 1.5)
-        XCTAssertFalse(app.buttons["witly-popular-card-search"].exists, "A swipe presses nothing")
-        attach(app, "dubGifs-Large-Text-Scrolled")
     }
     
     /// The row and the card in dark and with the largest text, for pictures.
@@ -792,17 +776,14 @@ final class WitlyDubUITests: XCTestCase {
     }
     
     /// Nothing in the row or on the card leaves the screen, and it all stands above the message field.
-    /// - Parameter scrolls: Whether the first row scrolls sideways, as its words are too wide. `testTheFirstRowWithLargeText` scrolls to the rest.
-    private func checkRow(in app: XCUIApplication, _ place: String, scrolls: Bool = false) {
+    private func checkRow(in app: XCUIApplication, _ place: String) {
         let field = app.textViews.matching(identifier: A11yIdentifiers.roomScreen.messageComposer).firstMatch.frame
         let names = ["witly-dub-back", "witly-dub-make", "witly-dub-gifs", "witly-dub-suggestions", "witly-dub-all", "witly-dub-hint", "witly-dub-hint_field",
                      "witly-dub-hint_send", "witly-dub-make-meme", "witly-dub-make-image", "witly-dub-make-video"]
         for name in names {
             let part = element(name, in: app)
             guard part.exists else { continue }
-            if !(scrolls && ["witly-dub-make", "witly-dub-gifs"].contains(name)) {
-                XCTAssertGreaterThanOrEqual(part.frame.minX, app.frame.minX - 0.5, "\(name), \(place)")
-            }
+            XCTAssertGreaterThanOrEqual(part.frame.minX, app.frame.minX - 0.5, "\(name), \(place)")
             XCTAssertLessThanOrEqual(part.frame.maxX, app.frame.maxX + 0.5, "\(name), \(place)")
             XCTAssertLessThanOrEqual(part.frame.maxY, field.minY + 0.5, "\(name), \(place)")
             // Its frame is that of the text. `testATapAtTheEdgesOfTheHintPutsTheCursorIn` taps around it.
