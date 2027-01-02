@@ -195,7 +195,21 @@ struct SessionVerificationScreen: View {
     /// WITLY SEAM (emoji check): has its space from the start, so that nothing moves when it appears. It fades in and goes at once.
     private var witlyAskAgain: some View {
         let isShown = context.viewState.witlyOffersToAskAgain
-        return VStack(spacing: 16) {
+        return ZStack {
+            witlyAskAgainParts
+                .witlyKeepsPlace()
+            // Put in and taken out, as VoiceOver could still find parts that are only transparent.
+            if isShown {
+                witlyAskAgainParts
+                    .transition(.asymmetric(insertion: .opacity, removal: .identity))
+            }
+        }
+        .animation(isShown ? .easeInOut(duration: 0.3) : nil, value: isShown)
+    }
+    
+    /// WITLY SEAM (emoji check)
+    private var witlyAskAgainParts: some View {
+        VStack(spacing: 16) {
             Text(context.viewState.witlyAskAgainMessage)
                 .font(.compound.bodyMD)
                 .multilineTextAlignment(.center)
@@ -206,10 +220,6 @@ struct SessionVerificationScreen: View {
                 context.send(viewAction: .witlyAskAgain)
             }
         }
-        .opacity(isShown ? 1 : 0)
-        .animation(isShown ? .easeInOut(duration: 0.3) : nil, value: isShown)
-        .allowsHitTesting(isShown)
-        .accessibilityHidden(!isShown)
     }
     
     private var startVerificationButton: some View {
