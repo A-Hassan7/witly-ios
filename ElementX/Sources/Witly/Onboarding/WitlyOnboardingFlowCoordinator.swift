@@ -28,7 +28,7 @@ struct WitlyOnboardingFlowCoordinatorParameters {
     var usualSetupTime = Duration.seconds(120)
     /// How long the early answer about the connected apps counts. After that, another phone may have connected one.
     var appsAnswerLifetime = Duration.seconds(30)
-    /// What goes on with the recovery set-up if it isn't done when the session is ready.
+    /// What does the recovery set-up once the session is ready.
     var makeRecoverySetup: (UserSessionProtocol) -> WitlyRecoverySetup? = { WitlyRecoverySetup(userSession: $0) }
     /// In the place of the servers and the Matrix SDK, for tests.
     var setupSteps: WitlyOnboardingSetupSteps?
@@ -38,6 +38,8 @@ struct WitlyOnboardingSetupSteps {
     let provision: WitlyOnboardingSessionGate.Provision
     let restore: WitlyMatrixSessionPreparer.Restore
     let readiness: WitlyMatrixSessionPreparer.Readiness
+    /// Before the sign-in to any app.
+    var prepareApp: (@Sendable () async throws -> Void)?
 }
 
 /// Drives Witly's onboarding — intro → auth → connect — replacing Element's own
@@ -67,7 +69,7 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
     private var setupStartedAt: ContinuousClock.Instant?
     /// Whether an app is connected, asked while the session is still being opened.
     private var earlyAppsQuestion: (askedAt: ContinuousClock.Instant, task: Task<Bool?, Never>)?
-    /// From when the session is ready until the chats take it over. Nobody waits for it.
+    /// From when the session is ready until the chats take it over. Only signing in to an app waits for it.
     private var recoverySetup: WitlyRecoverySetup?
     /// The page of that wait, "Setting up", while it shows. Taken away before this flow itself closes it, so that anything else is Back.
     private var setupPage: WitlyOnboardingAccountSetupCoordinator?
@@ -277,9 +279,16 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
     }
     
     private func presentConnect() {
+        let prepareApp = parameters.setupSteps?.prepareApp
+        // Not through this flow, which lets go of it when the set-up is left. A page that still waits then hears that it is stopped.
+        let recoverySetup = recoverySetup
         let flow = WitlyFirstAppFlow(navigationStackCoordinator: navigationStackCoordinator,
                                      parameters: .init(witlySession: witlySession,
                                                        matrixDeviceID: sessionGate?.deviceID,
+                                                       prepareBridge: prepareApp,
+                                                       prepareInstagramBridge: prepareApp,
+                                                       prepareSlackBridge: prepareApp,
+                                                       waitForRecovery: { await recoverySetup?.finish() ?? true },
                                                        diagnostics: makeDiagnosticsReporter())) { [weak self] in
             self?.finishOnboarding()
         }
@@ -419,8 +428,8 @@ final class WitlyOnboardingFlowCoordinator: FlowCoordinatorProtocol {
         return gate
     }
     
-    /// The restore waits only a moment for the device and its message backup. Also for a set-up that the app was closed in, which isn't
-    /// the first sign-in of this device any more. Without anything left to do it stays idle.
+    /// The restore only waits for the device, so this makes the message backup and the code. Also for a set-up that the app was closed in,
+    /// which isn't the first sign-in of this device any more. Without anything left to do it stays idle.
     private func goOnWithRecovery(of userSession: UserSessionProtocol) {
         guard sessionGate != nil, !Task.isCancelled else { return }
         recoverySetup = parameters.makeRecoverySetup(userSession)

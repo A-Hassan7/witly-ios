@@ -159,6 +159,56 @@ final class WitlyUnfinishedSetupTests {
         #expect(recovery.tries == 1)
     }
     
+    @Test("An app that is tapped before the code is saved gets its sign-in only after that", arguments: [WitlyConnectPlatform.whatsapp, .instagram])
+    func appWaitsForRecovery(platform: WitlyConnectPlatform) async throws {
+        let steps = Steps(keychain: keychain)
+        let recovery = Recovery()
+        try await startUntilConnect(steps: steps, recovery: recovery)
+        let choice = try #require(stack?.stackCoordinators.last as? WitlyOnboardingConnectCoordinator)
+        choice.context.send(viewAction: .choose(platform))
+        let app = try #require(stack?.stackCoordinators.last as? WitlyOnboardingConnectCoordinator)
+        #expect(app !== choice)
+        
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(app.context.viewState.phase == .preparing)
+        #expect(app.context.viewState.errorMessage == nil)
+        
+        recovery.hasBackup = true
+        try await wait { app.context.viewState.phase == (platform == .whatsapp ? .ready : .instagramLogin) }
+        #expect(recovery.isDone)
+        #expect(recovery.tries == 1)
+    }
+    
+    @Test("Skipping is no way around it: Connected apps waits for the code too, but goes on after the limit", arguments: [true, false])
+    func connectedAppsWaitForRecovery(isCodePossible: Bool) async throws {
+        let steps = Steps(keychain: keychain)
+        let recovery = Recovery()
+        try await startUntilConnect(steps: steps, recovery: recovery)
+        let choice = try #require(stack?.stackCoordinators.last as? WitlyOnboardingConnectCoordinator)
+        choice.context.send(viewAction: .skip)
+        try await wait { steps.signedIn == ["@a:example.com"] }
+        let userSession = try #require(steps.userSession)
+        let setup = try #require(WitlyRecoverySetup.forChats(of: userSession))
+        
+        let appsStack = NavigationStackCoordinator()
+        let limit = Duration.seconds(isCodePossible ? 30 : 1)
+        let apps = WitlyPlatformsFlowCoordinator(navigationStackCoordinator: appsStack, witlySession: WitlySession(), matrixDeviceID: nil,
+                                                 appsWithChats: Just([]).eraseToAnyPublisher(), diagnostics: .live(dsn: nil),
+                                                 waitForRecovery: WitlyRecoverySetup.waitInConnectedApps(of: userSession, within: limit)) { }
+        apps.start(opening: .reconnect(.whatsapp))
+        let app = try #require(appsStack.stackCoordinators.last as? WitlyOnboardingConnectCoordinator)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(app.context.viewState.phase == .preparing)
+        
+        recovery.hasBackup = isCodePossible
+        try await wait { app.context.viewState.phase == .ready }
+        #expect(recovery.isDone == isCodePossible)
+        #expect(app.context.viewState.errorMessage == nil)
+        #expect(recovery.tries == 1)
+        recovery.hasBackup = true
+        withExtendedLifetime(setup) { }
+    }
+    
     @Test("The chats go on with the same try")
     func chatsTakeRecoveryOver() async throws {
         unfinishedSetup.begin(userID: WitlyMadeUp.account.userId)
@@ -349,7 +399,7 @@ final class WitlyUnfinishedSetupTests {
             }, readiness: { [self] _ in
                 readinessChecks += 1
                 return .success(())
-            })
+            }, prepareApp: { })
         }
     }
     
