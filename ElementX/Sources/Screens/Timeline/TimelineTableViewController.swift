@@ -683,17 +683,31 @@ class TimelineTableViewController: UIViewController {
         }
     }
     
-    /// WITLY SEAM (older wheel)
+    /// WITLY SEAM (older wheel): goes by the rows that the list has, as older messages wait while a finger drags it.
     private func witlySayWhetherAtTop() {
-        guard let olderMessages = coordinator.context.viewState.witlyOlderMessages else { return }
-        let oldest = timelineItemsDictionary.keys.first { !Self.paginationIndicatorIDs.contains($0) }
-        let indexPath = oldest.flatMap { dataSource?.indexPath(for: $0) }
-        olderMessages.update(isAtTop: indexPath.map { tableView.indexPathsForVisibleRows?.contains($0) == true } ?? false)
-        
+        guard let olderMessages = coordinator.context.viewState.witlyOlderMessages, let dataSource,
+              let section = dataSource.snapshot().indexOfSection(.main) else { return }
         // The list is flipped, so its top is where it ends.
+        let oldest = (0..<tableView.numberOfRows(inSection: section)).last { row in
+            dataSource.itemIdentifier(for: .init(row: row, section: section)).map { !Self.paginationIndicatorIDs.contains($0) } ?? false
+        }
+        // Also when a pull takes the only message of a short chat out of view.
+        let isAtTop = oldest.map { tableView.rectForRow(at: .init(row: $0, section: section)).minY < tableView.bounds.maxY } ?? false
+        olderMessages.update(isAtTop: isAtTop)
+    }
+    
+    /// WITLY SEAM (older wheel): whether this drag can bring the wheel back. Not one in which it went, as the list got shorter under the finger.
+    private var witlyCanPull = false
+    
+    /// WITLY SEAM (older wheel)
+    private func witlyNoticePull() {
+        guard isDraggingScrollView, let olderMessages = coordinator.context.viewState.witlyOlderMessages else { return }
+        if olderMessages.isShown {
+            witlyCanPull = false
+        }
         let insets = tableView.adjustedContentInset
         let highest = max(tableView.contentSize.height + insets.bottom - tableView.bounds.height, -insets.top)
-        if isDraggingScrollView, tableView.contentOffset.y > highest + 8 {
+        if witlyCanPull, tableView.contentOffset.y > highest + 8 {
             olderMessages.pulled()
         }
     }
@@ -982,6 +996,7 @@ extension TimelineTableViewController: UITableViewDelegate {
             updateReadMarkerVisibility()
             witlySayNewestInView() // WITLY SEAM (new below)
             witlySayWhetherAtTop() // WITLY SEAM (older wheel)
+            witlyNoticePull() // WITLY SEAM (older wheel)
         }
         
         // We never want the table view to be fully at the bottom to allow the status bar tap to work properly
@@ -1005,6 +1020,7 @@ extension TimelineTableViewController: UITableViewDelegate {
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         witlyHeldEventID = nil // WITLY SEAM (stays there)
         witlyIsMovingToEvent = false
+        witlyCanPull = coordinator.context.viewState.witlyOlderMessages?.isShown == false // WITLY SEAM (older wheel)
         isDraggingScrollView = true
         scrollViewIsScrolling = true
     }

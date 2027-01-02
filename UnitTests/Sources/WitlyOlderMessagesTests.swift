@@ -3,8 +3,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
+import Combine
 @testable import ElementX
-import Foundation
+import SwiftUI
 import Testing
 
 /// When a chat shows the wheel above its oldest message, and the line below it. `WitlyOlderMessagesUITests` looks at both.
@@ -155,5 +156,127 @@ struct WitlyOlderMessagesTests {
             TextRoomTimelineItem(id: .event(uniqueID: .init(eventID), eventOrTransactionID: .eventID(eventID)), timestamp: .mock, isOutgoing: false,
                                  isEditable: false, canBeRepliedTo: true, sender: .init(id: "@priya:example.com"), content: .init(body: "hi"))
         }
+    }
+}
+
+/// What an open chat and its list tell the wheel.
+struct WitlyOlderMessagesInListTests {
+    private let timelineController: TimelineControllerMock
+    private let viewModel: TimelineViewModel
+    private let olderMessages: WitlyOlderMessages
+    
+    init() throws {
+        timelineController = TimelineControllerMock(.init(timelineItems: [], paginationState: .init(backward: .paginating, forward: .endReached)))
+        let userSession = UserSessionMock(.init())
+        viewModel = TimelineViewModel(roomProxy: JoinedRoomProxyMock(.init(name: "")),
+                                      timelineController: timelineController,
+                                      userSession: userSession,
+                                      mediaPlayerProvider: MediaPlayerProviderMock(),
+                                      userIndicatorController: UserIndicatorControllerMock(),
+                                      appMediator: AppMediatorMock(.init()),
+                                      analyticsService: AnalyticsServiceMock(.init()),
+                                      emojiProvider: EmojiProvider(userSettings: .mock()),
+                                      linkMetadataProvider: LinkMetadataProvider(userSession: userSession),
+                                      timelineControllerFactory: TimelineControllerFactoryMock(.init()),
+                                      witlyHasNewLook: true)
+        olderMessages = try #require(viewModel.context.viewState.witlyOlderMessages)
+    }
+    
+    @Test("A chat whose messages haven't been read yet isn't an empty one")
+    func opening() async {
+        await settle()
+        #expect(!olderMessages.isShown)
+        #expect(!olderMessages.isEmpty)
+        await receive([])
+        #expect(olderMessages.isEmpty)
+        #expect(olderMessages.isShown)
+    }
+    
+    @Test("It stays while a finger holds the list and older messages wait, and goes once they are in the list")
+    func olderMessagesWait() async throws {
+        let (list, table, window) = try await showList()
+        defer { window.isHidden = true }
+        #expect(olderMessages.isShown)
+        
+        list.scrollViewWillBeginDragging(table)
+        await receive(Self.songs(0..<60))
+        list.timelineItemsDictionary = viewModel.context.viewState.timelineState.itemsDictionary
+        list.scrollViewDidScroll(table)
+        await settle()
+        #expect(olderMessages.isShown)
+        
+        list.scrollViewDidEndDragging(table, willDecelerate: false)
+        await settle()
+        #expect(!olderMessages.isShown)
+    }
+    
+    @Test("The drag in which it went doesn't bring it back, and the next pull does")
+    func pull() async throws {
+        let (list, table, window) = try await showList()
+        defer { window.isHidden = true }
+        
+        list.scrollViewWillBeginDragging(table)
+        olderMessages.loadingFailed()
+        await pull(table, in: list)
+        #expect(!olderMessages.isShown)
+        list.scrollViewDidEndDragging(table, willDecelerate: false)
+        await settle()
+        #expect(!olderMessages.isShown)
+        
+        list.scrollViewWillBeginDragging(table)
+        await pull(table, in: list)
+        #expect(olderMessages.isShown)
+        list.scrollViewDidEndDragging(table, willDecelerate: false)
+    }
+    
+    // MARK: - Helpers
+    
+    /// The list with three messages, which don't fill the page.
+    private func showList() async throws -> (TimelineTableViewController, UITableView, UIWindow) {
+        await receive(Self.songs(57..<60))
+        let list = TimelineTableViewController(coordinator: .init(viewModelContext: viewModel.context),
+                                               isScrolledToBottom: .constant(true),
+                                               isReadMarkerVisible: .constant(false),
+                                               hasNewMessagesAtBottom: .constant(false),
+                                               floatingDate: .constant(nil),
+                                               scrollToBottomPublisher: .init(),
+                                               scrollToFirstItemForDatePublisher: .init(),
+                                               scrollToReadMarkerPublisher: .init(),
+                                               witlyPageLoadedPublisher: .init())
+        let window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first))
+        window.rootViewController = list
+        window.isHidden = false
+        window.layoutIfNeeded()
+        let table = try #require(list.view.subviews.compactMap { $0 as? UITableView }.first)
+        list.timelineItemsDictionary = viewModel.context.viewState.timelineState.itemsDictionary
+        table.layoutIfNeeded()
+        await settle()
+        return (list, table, window)
+    }
+    
+    private func receive(_ items: [RoomTimelineItemProtocol]) async {
+        timelineController.callbacks.send(.updatedTimelineItems(timelineItems: [PaginationIndicatorRoomTimelineItem(position: .start)] + items,
+                                                                isSwitchingTimelines: false))
+        await settle()
+    }
+    
+    /// Far beyond the top of the list, so that no message is in view any more.
+    private func pull(_ table: UITableView, in list: TimelineTableViewController) async {
+        table.contentOffset.y = 200
+        list.scrollViewDidScroll(table)
+        await settle()
+    }
+    
+    /// What the chat and the list do in the next turns of the main queue, where one thing can ask for another.
+    private func settle() async {
+        for _ in 0..<5 {
+            await withCheckedContinuation { continuation in
+                DispatchQueue.main.async { continuation.resume() }
+            }
+        }
+    }
+    
+    private static func songs(_ numbers: Range<Int>) -> [RoomTimelineItemProtocol] {
+        WitlyMadeUp.rows(of: numbers.map { WitlyMadeUp.text("Song \($0)", id: "$\($0)", from: WitlyMadeUp.priyaOnWhatsApp) })
     }
 }

@@ -78,7 +78,8 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
          analyticsService: AnalyticsServiceProtocol,
          emojiProvider: EmojiProviderProtocol,
          linkMetadataProvider: LinkMetadataProviderProtocol,
-         timelineControllerFactory: TimelineControllerFactoryProtocol) {
+         timelineControllerFactory: TimelineControllerFactoryProtocol,
+         witlyHasNewLook: Bool = WitlyRedesign.chatAccent() != nil) { // WITLY SEAM (older wheel): only tests say it themselves.
         self.roomProxy = roomProxy
         self.timelineController = timelineController
         self.userSession = userSession
@@ -161,8 +162,9 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
         
         state.witlyMessageChat = .init(roomID: roomProxy.id, clientProxy: userSession.clientProxy, timelineController: timelineController) // WITLY SEAM (message-menu)
         
-        // WITLY SEAM (older wheel)
-        if state.witlyHasNewLook {
+        // WITLY SEAM (older wheel): it hears of the messages with the first update, as they may not have been read yet.
+        state.witlyHasNewLook = witlyHasNewLook
+        if witlyHasNewLook {
             state.witlyOlderMessages = .init(roomProxy: roomProxy, clientProxy: userSession.clientProxy, timelineKind: timelineController.timelineKind)
             state.witlyOlderMessages?.update(hasMore: timelineController.paginationState.backward != .endReached)
         }
@@ -549,6 +551,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                 switch callback {
                 case .updatedTimelineItems(let updatedItems, let isSwitchingTimelines):
                     buildTimelineViews(timelineItems: updatedItems, isSwitchingTimelines: isSwitchingTimelines)
+                    state.witlyOlderMessages?.update(items: updatedItems) // WITLY SEAM (older wheel)
                     reconcileSelection(with: updatedItems, isSwitchingTimelines: isSwitchingTimelines)
                     prepareIncomingReactionEffects(in: updatedItems)
                     
@@ -1098,7 +1101,6 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
         
         state.timelineState.itemsDictionary = timelineItemsDictionary
         state.timelineState.recomputeReadMarkerUniqueID()
-        state.witlyOlderMessages?.update(items: timelineItems) // WITLY SEAM (older wheel)
         
         // WITLY SEAM (waiting-messages): only when it changes, as every bubble observes the state.
         let witlyWaitingItemIDs = WitlyWaitingMessages.ids(in: timelineItems)
