@@ -261,7 +261,8 @@ final class WitlyStartFreshFlow {
         let pages = NavigationStackCoordinator()
         pages.setRootCoordinator(makeSignIn { continuation.yield($0) })
         cover.setFullScreenCoverCoordinator(pages) { continuation.finish() }
-        let isSignedIn = await answers.first { _ in true } ?? false
+        var iterator = answers.makeAsyncIterator()
+        let isSignedIn = await iterator.next() ?? false
         cover.setFullScreenCoverCoordinator(nil)
         return isSignedIn
     }

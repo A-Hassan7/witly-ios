@@ -86,7 +86,7 @@ final class UserSessionManager: UserSessionManagerProtocol {
          userSessionMigrator: UserSessionMigratorProtocol,
          signposter: Signposter,
          witlySignOut: WitlySignOut? = nil, // WITLY SEAM (sign-out)
-         witlyEndOfLogin: @escaping (ClientProxyProtocol) async -> WitlyChatLogin.End = { await WitlyChatLogin(userID: $0.userID, deviceID: $0.deviceID).end() }) {
+         witlyEndOfLogin: @escaping @MainActor (ClientProxyProtocol) async -> WitlyChatLogin.End = { await WitlyChatLogin(userID: $0.userID, deviceID: $0.deviceID).end() }) {
         self.witlyEndOfLogin = witlyEndOfLogin
         self.userSessionStore = userSessionStore
         self.userIDsSubject = userIDsSubject

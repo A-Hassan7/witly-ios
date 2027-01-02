@@ -162,7 +162,9 @@ final class WitlyWasThisYou {
     /// A refused refresh deletes the sign-in. One that was only overtaken by a newer sign-in looks the same, but that one is there then.
     private func isSignInRefused(_ error: Error) async -> Bool {
         if let error = error as? SupabaseAuthError {
-            return await [400, 401].contains(error.status) && !actions.isSignedIn()
+            guard [400, 401].contains(error.status) else { return false }
+            let signedIn = await actions.isSignedIn()
+            return !signedIn
         }
         guard let error = error as? AGChatAPIError, error.status == 403 else { return false }
         return error.code == "device_signed_out" || error.code == "sign_in_required"

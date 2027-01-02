@@ -21,18 +21,18 @@ struct WitlySignInAgainTests {
     func sameAccount() async throws {
         #expect(await accept(.init(200, user: "@sam:one.example.com")) == nil)
         #expect(try await session.validToken() == "invented-new-token")
-        #expect(StatusURLProtocol.bearer == "Bearer invented-new-token", "The server is asked about the new one")
+        #expect(SignInStatusURLProtocol.bearer == "Bearer invented-new-token", "The server is asked about the new one")
     }
     
-    @Test("A different account changes nothing, also one without chats", arguments: [StatusURLProtocol.Answer(200, user: "@nina:two.example.com"), .init(404)])
-    func differentAccount(answer: StatusURLProtocol.Answer) async throws {
+    @Test("A different account changes nothing, also one without chats", arguments: [SignInStatusURLProtocol.Answer(200, user: "@nina:two.example.com"), .init(404)])
+    func differentAccount(answer: SignInStatusURLProtocol.Answer) async throws {
         #expect(await accept(answer) == .words(.otherAccount()))
         #expect(try await session.validToken() == WitlyMadeUp.account.supabaseToken)
     }
     
     @Test("Without a clear answer it changes nothing either, and says that it couldn't connect",
-          arguments: [StatusURLProtocol.Answer(200), .init(500), .init(403), .init(nil)])
-    func noAnswer(answer: StatusURLProtocol.Answer) async throws {
+          arguments: [SignInStatusURLProtocol.Answer(200), .init(500), .init(403), .init(nil)])
+    func noAnswer(answer: SignInStatusURLProtocol.Answer) async throws {
         #expect(await accept(answer) == .problem(UntranslatedL10n.screenWitlyAccountDeletionErrorNetwork))
         #expect(try await session.validToken() == WitlyMadeUp.account.supabaseToken)
     }
@@ -45,10 +45,10 @@ struct WitlySignInAgainTests {
         #expect(WitlyOnboardingAuthWords.otherAccount(isPhone: false).message.contains("on this iPad "))
     }
     
-    private func accept(_ answer: StatusURLProtocol.Answer) async -> WitlyOnboardingAuthRefusal? {
-        StatusURLProtocol.answer = answer
+    private func accept(_ answer: SignInStatusURLProtocol.Answer) async -> WitlyOnboardingAuthRefusal? {
+        SignInStatusURLProtocol.answer = answer
         let configuration = URLSessionConfiguration.ephemeral
-        configuration.protocolClasses = [StatusURLProtocol.self]
+        configuration.protocolClasses = [SignInStatusURLProtocol.self]
         return await WitlySignInAgain(userID: "@sam:one.example.com", session: session, urlSession: URLSession(configuration: configuration)).accept(signedIn)
     }
 }
@@ -138,7 +138,7 @@ final class WitlyChatLoginTests {
     @Test("Only the token changes in what opens the chats, and only for the same user and device")
     func save() {
         let old = RestorationToken(session: Session(accessToken: "invented-old", refreshToken: nil, userId: userID, deviceId: "FIRST", homeserverUrl: "https://one.example.com",
-                                                    oauthData: nil, slidingSyncVersion: .native),
+                                                    oauthData: nil, slidingSyncVersion: .unstable),
                                    sessionDirectories: .init(), passphrase: Data("invented".utf8), pusherNotificationClientIdentifier: "pusher")
         let kept = OSAllocatedUnfairLock(uncheckedState: old)
         let keychain = KeychainControllerMock()
@@ -184,7 +184,7 @@ private extension InstallationSessionResponse {
 }
 
 /// Says whose account it is.
-final nonisolated class StatusURLProtocol: URLProtocol {
+final nonisolated class SignInStatusURLProtocol: URLProtocol {
     struct Answer {
         /// Nil without a connection.
         let status: Int?
@@ -215,7 +215,8 @@ final nonisolated class StatusURLProtocol: URLProtocol {
     }
     
     override func startLoading() {
-        Self.state.withLock { $0.bearer = request.value(forHTTPHeaderField: "Authorization") }
+        let bearer = request.value(forHTTPHeaderField: "Authorization")
+        Self.state.withLock { $0.bearer = bearer }
         let answer = Self.answer
         guard let url = request.url, url.path().hasSuffix("/provision/status"), let status = answer.status,
               let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil) else {
