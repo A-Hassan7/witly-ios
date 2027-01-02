@@ -19,6 +19,13 @@ final class WitlyLateVerificationController: SessionVerificationControllerProxyP
         self.find = find
     }
     
+    /// The controller of an account for a page that is about to open, or a stand-in if there is none.
+    static func controller(of clientProxy: ClientProxyProtocol) -> SessionVerificationControllerProxyProtocol {
+        clientProxy.sessionVerificationController ?? WitlyLateVerificationController {
+            await (clientProxy as? ClientProxy)?.witlyMakeVerificationController() ?? clientProxy.sessionVerificationController
+        }
+    }
+    
     func acknowledgeVerificationRequest(details: SessionVerificationRequestDetails) async -> Result<Void, SessionVerificationControllerProxyError> {
         await found()?.acknowledgeVerificationRequest(details: details) ?? .failure(.failedAcknowledgingVerificationRequest)
     }
