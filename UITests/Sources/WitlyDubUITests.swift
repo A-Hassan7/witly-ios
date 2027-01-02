@@ -231,6 +231,85 @@ final class WitlyDubUITests: XCTestCase {
         }
     }
     
+    /// In columns of different shapes, at the edges of the card and right after a scroll. The card then fits the one that is open.
+    func testATapOpensTheOneUnderTheFinger() {
+        let app = open("dubGifsCard")
+        let items = app.buttons.matching(identifier: "witly-popular-item")
+        XCTAssertTrue(items.firstMatch.waitForExistence(timeout: 20))
+        assertIsInPlace(items.firstMatch)
+        let card = element("witly-popular-card", in: app)
+        let whole = card.frame
+        let send = app.buttons["witly-popular-send"]
+        for isScrolled in [false, true] {
+            if isScrolled {
+                let start = card.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.85))
+                start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: -110)), withVelocity: .default, thenHoldForDuration: 0.3)
+            }
+            attach(app, "dubGifs-Shapes-\(isScrolled ? "Scrolled" : "Top")")
+            let top = app.buttons["Memes"].frame.maxY + 8
+            // The part of each that shows, which is cut off at the top and at the bottom.
+            let part = CGRect(x: whole.minX, y: top, width: whole.width, height: whole.maxY - top)
+            let shown = items.allElementsBoundByIndex.map { (label: $0.label, frame: $0.frame.intersection(part)) }
+                .filter { $0.frame.height > 16 }
+            XCTAssertGreaterThanOrEqual(shown.count, 5)
+            XCTAssertEqual(Set(shown.map { Int($0.frame.minX.rounded()) }).count, 3)
+            for (label, frame) in shown {
+                // Near its lower corner, where one beside or below it would be hit by mistake.
+                app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: frame.minX + 14, dy: frame.maxY - 6)).tap()
+                XCTAssertTrue(send.waitForExistence(timeout: 5), label)
+                let picture = app.images[label.replacingOccurrences(of: "Preview ", with: "")]
+                XCTAssertTrue(picture.exists, label)
+                XCTAssertLessThanOrEqual(card.frame.height, whole.height + 0.5, label)
+                XCTAssertEqual(card.frame.maxY, whole.maxY, accuracy: 1, label)
+                // Nothing but the usual gap between the picture and Send.
+                XCTAssertEqual(send.frame.minY - picture.frame.maxY, 8, accuracy: 1, label)
+                if label == "Preview Encore", app.frame.height >= 800 {
+                    XCTAssertEqual(picture.frame.width, whole.width - 16, accuracy: 1, "A wide one is as wide as the card")
+                    XCTAssertLessThan(card.frame.height, whole.height - 2)
+                    attach(app, "dubGifs-Wide")
+                } else if label == "Preview Good morning" {
+                    attach(app, "dubGifs-Tall")
+                }
+                app.buttons["witly-popular-back"].firstMatch.tap()
+                XCTAssertTrue(send.waitForNonExistence(timeout: 5), label)
+                Thread.sleep(forTimeInterval: 0.5)
+            }
+        }
+    }
+    
+    /// Beside the field on the card. A second tap brings back the popular ones, and the other kind keeps the word.
+    func testAQuickWordOnTheCard() {
+        let app = open("dubGifsCard")
+        let popular = app.buttons["Preview Goal!"].firstMatch
+        XCTAssertTrue(popular.waitForExistence(timeout: 20))
+        assertIsInPlace(popular)
+        let (field, word) = (app.buttons["witly-popular-card-search"], app.buttons["witly-popular-quick-haha"])
+        XCTAssertEqual(word.label, "Haha")
+        XCTAssertFalse(word.isSelected)
+        XCTAssertEqual(word.frame.midY, field.frame.midY, accuracy: 1)
+        XCTAssertGreaterThanOrEqual(word.frame.minX, field.frame.maxX - 0.5)
+        XCTAssertLessThan(app.buttons["GIFs"].frame.maxY, field.frame.minY + 0.5)
+        word.tap()
+        XCTAssertTrue(popular.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Preview Good morning"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(word.isSelected)
+        attach(app, "dubGifs-Quick-Word")
+        app.buttons["Memes"].tap()
+        XCTAssertTrue(app.buttons["Preview Nailed it"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Preview Plot twist"].exists)
+        XCTAssertTrue(word.isSelected)
+        app.buttons["GIFs"].tap()
+        word.tap()
+        XCTAssertTrue(popular.waitForExistence(timeout: 5))
+        XCTAssertFalse(word.isSelected)
+        // One that finds nothing says so, with the way back.
+        app.buttons["witly-popular-quick-yes"].tap()
+        XCTAssertTrue(app.staticTexts["Nothing found"].waitForExistence(timeout: 5))
+        attach(app, "dubGifs-Quick-Word-Nothing")
+        app.buttons["Clear search"].tap()
+        XCTAssertTrue(popular.waitForExistence(timeout: 5))
+    }
+    
     /// Send comes up where the second row was, so the second of two quick taps on a picture there would send it.
     func testASecondQuickTapOnAPictureSendsNothing() throws {
         let app = open("dubGifsCardSlow")
