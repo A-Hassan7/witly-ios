@@ -306,8 +306,6 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
                 // The flow coordinator tidies up the stack, no need to do anything.
                 self?.encryptionSettingsFlowCoordinator = nil
                 witlyOnClose?() // WITLY SEAM (kept-code)
-            case .witlyDeleteAccount: // WITLY SEAM (lost-backup)
-                self?.presentWitlyAccountDeletion()
             }
         }
         .store(in: &cancellables)

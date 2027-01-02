@@ -18,7 +18,7 @@ struct SecureBackupScreenCoordinatorParameters {
 
 enum SecureBackupScreenCoordinatorAction {
     case manageRecoveryKey
-    case witlyEnterRecoveryKey, witlyLostCode // WITLY SEAM (lost-backup)
+    case witlyEnterRecoveryKey // WITLY SEAM (lost-backup)
     case witlyCodeWasKept // WITLY SEAM (new-code): "I've saved it".
     case disableKeyBackup
 }
@@ -60,8 +60,6 @@ final class SecureBackupScreenCoordinator: CoordinatorProtocol {
                 actionsSubject.send(.manageRecoveryKey)
             case .witlyEnterRecoveryKey: // WITLY SEAM (lost-backup)
                 actionsSubject.send(.witlyEnterRecoveryKey)
-            case .witlyLostCode: // WITLY SEAM (lost-backup)
-                actionsSubject.send(.witlyLostCode)
             case .disableKeyBackup:
                 actionsSubject.send(.disableKeyBackup)
             }

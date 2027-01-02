@@ -60,15 +60,13 @@ struct WitlyRecoveryCodeRevealRow: View {
     static var madeUpCode: WitlyRecoveryCode?
     #endif
     
-    /// - Parameters:
-    ///   - reminder: nil for the one of `client`.
-    ///   - needsBackup: see `WitlyRecoveryCodeReveal`.
-    init(client: ClientProxyProtocol, look: Look = .today, reminder: WitlyCodeReminder? = nil, showing: WitlyCodeShowing? = nil, needsBackup: Bool = true) {
+    /// - Parameter reminder: nil for the one of `client`.
+    init(client: ClientProxyProtocol, look: Look = .today, reminder: WitlyCodeReminder? = nil, showing: WitlyCodeShowing? = nil) {
         self.client = client
         self.look = look
         self.showing = showing
         self.reminder = reminder ?? client.witlyCodeReminder
-        reveal = WitlyRecoveryCodeReveal(client: client, savedCode: WitlySavedRecoveryCode(clientProxy: client), needsBackup: needsBackup)
+        reveal = WitlyRecoveryCodeReveal(client: client, savedCode: WitlySavedRecoveryCode(clientProxy: client))
     }
     
     var body: some View {
@@ -89,7 +87,7 @@ struct WitlyRecoveryCodeRevealRow: View {
                 }
             }
             .onReceive(client.secureBackupController.keyBackupState) { state in
-                if !reveal.isBackupRight(state) {
+                if state != .enabled {
                     hideCode()
                 }
             }

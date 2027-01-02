@@ -254,31 +254,29 @@ struct WitlyYouSafetyPagesTests {
         #expect(WitlyLostBackup(controller, isCodeCertain: true) == nil)
     }
     
-    private func makeRecoveryPage(_ controller: SecureBackupControllerMock, askAgainTime: Duration = .seconds(5), canDeleteAccount: Bool = true,
+    private func makeRecoveryPage(_ controller: SecureBackupControllerMock, askAgainTime: Duration = .seconds(5),
                                   isOnlyDevice: @escaping () async -> Bool = { false }) -> SecureBackupScreenViewModel {
         .init(secureBackupController: controller, userIndicatorController: UserIndicatorControllerMock(),
-              chatBackupDetailsURL: AppSettings.volatile().chatBackupDetailsURL, witlyAskAgainTime: askAgainTime, witlyCanDeleteAccount: canDeleteAccount,
+              chatBackupDetailsURL: AppSettings.volatile().chatBackupDetailsURL, witlyAskAgainTime: askAgainTime,
               witlyIsOnlyDevice: isOnlyDevice)
     }
     
-    @Test("For a backup that only needs the code the page says what the code does, and where to look for it")
+    @Test("For a backup that only needs the code the page says what the code does")
     func wordsForAnUnusedBackup() {
         #expect(WitlyLostBackup.unused.title == "Enter your recovery code")
         #expect(WitlyLostBackup.unused.message == "It opens your old messages on this phone and turns on the backup here.")
         #expect(WitlyLostBackup.unused.buttons.map(\.title) == ["Enter recovery code"])
-        #expect(UntranslatedL10n.screenWitlySecurityUnusedBackupFindCode == "Can’t find it? On your other phone, go to You → Privacy and lock → Recovery code. "
-            + "You can see it there or get a new one.")
-        #expect(UntranslatedL10n.screenWitlyLostCodeNoCode == "I can’t find my code")
     }
     
-    @Test("Without another device the page leads on without the code, and not to another phone", arguments: [true, false], [true, false])
-    func whereToLookForTheCode(isOnlyDevice: Bool, canDeleteAccount: Bool) async throws {
+    @Test("The page says where to look for the code, and speaks of another phone only if there can be one", arguments: [true, false])
+    func whereToLookForTheCode(isOnlyDevice: Bool) async throws {
         let controller = SecureBackupControllerMock(.init(recoveryState: .enabled, keyBackupState: .unknown, witlyIsBackupOnServer: true, witlyIsBackupLost: false))
-        let page = makeRecoveryPage(controller, canDeleteAccount: canDeleteAccount) { isOnlyDevice }
-        #expect(!page.context.viewState.witlyFindsCodeElsewhere && !page.context.viewState.witlyOffersLostCode)
-        try await waitUntil { page.context.viewState.witlyLostBackup == .unused && page.context.viewState.witlyIsOnlyDevice != nil }
-        #expect(page.context.viewState.witlyFindsCodeElsewhere == !isOnlyDevice)
-        #expect(page.context.viewState.witlyOffersLostCode == (isOnlyDevice && canDeleteAccount))
+        let page = makeRecoveryPage(controller) { isOnlyDevice }
+        #expect(page.context.viewState.witlyFindCodeNote == nil)
+        try await waitUntil { page.context.viewState.witlyFindCodeNote != nil }
+        #expect(page.context.viewState.witlyFindCodeNote == (isOnlyDevice
+                ? "Can’t find it? It may be in your password manager, your photos, your notes or on paper."
+                : "Can’t find it? On your other phone, go to You → Privacy and lock → Recovery code. You can see it there or get a new one."))
     }
     
     @Test("Only a clear answer says that there is no other device", arguments: [true, false])
@@ -292,44 +290,6 @@ struct WitlyYouSafetyPagesTests {
         #expect(await !WitlyOwnDevices.isSurelyOnlyDevice(clientProxy))
         clientProxy.isOnlyDeviceLeftReturnValue = .failure(.failedResolvingRoomAlias)
         #expect(await !WitlyOwnDevices.isSurelyOnlyDevice(clientProxy))
-    }
-    
-    @Test("The page for a lost code opens over the page Recovery code, changes nothing by itself, and leads to the code and to deleting the account")
-    func pageForALostCode() throws {
-        let controller = SecureBackupControllerMock(.init(recoveryState: .enabled, keyBackupState: .unknown, witlyIsBackupOnServer: true, witlyIsBackupLost: false))
-        let clientProxy = ClientProxyMock(.init(deviceID: "PHONE"))
-        clientProxy.secureBackupController = controller
-        clientProxy.isOnlyDeviceLeftReturnValue = .success(true)
-        let stack = NavigationStackCoordinator()
-        stack.setRootCoordinator(BlankFormCoordinator())
-        let flow = EncryptionSettingsFlowCoordinator(parameters: .init(userSession: UserSessionMock(.init(clientProxy: clientProxy)),
-                                                                       userIndicatorController: UserIndicatorControllerMock(), navigationStackCoordinator: stack))
-        var asksToDelete = 0
-        let actions = flow.actionsPublisher.sink { action in
-            if action == .witlyDeleteAccount {
-                asksToDelete += 1
-            }
-        }
-        defer { actions.cancel() }
-        flow.start(animated: false)
-        let recovery = try #require(stack.stackCoordinators.last as? SecureBackupScreenCoordinator)
-        let page = try #require(Mirror(reflecting: recovery).descendant("viewModel") as? SecureBackupScreenViewModel)
-        
-        page.context.send(viewAction: .witlyLostCode)
-        page.context.send(viewAction: .witlyLostCode)
-        #expect(stack.stackCoordinators.count == 2)
-        let lostCode = try #require(stack.stackCoordinators.last as? WitlyLostCodeScreenCoordinator)
-        #expect(asksToDelete == 0)
-        let lostCodeActions = try #require(Mirror(reflecting: lostCode).descendant("actionsSubject") as? PassthroughSubject<WitlyLostCodeScreenCoordinatorAction, Never>)
-        lostCodeActions.send(.deleteAccount)
-        #expect(asksToDelete == 1 && stack.stackCoordinators.last === lostCode, "Closing the deletion leads back here.")
-        lostCodeActions.send(.recoveryKey)
-        #expect(stack.sheetCoordinator != nil)
-        #expect(!controller.enableCalled && !controller.disableCalled && !controller.generateRecoveryKeyCalled && !controller.activateRecoveryKeyCalled
-            && !controller.confirmRecoveryKeyCalled)
-        
-        flow.clearRoute(animated: false)
-        #expect(stack.stackCoordinators.isEmpty && stack.sheetCoordinator == nil)
     }
     
     @Test("With a recovery in order and a backup that is surely not lost and not there the page offers both codes")
@@ -496,7 +456,7 @@ struct WitlyYouSafetyPagesTests {
             switch action {
             case .manageRecoveryKey: opensCode = true
             case .witlyEnterRecoveryKey: entersCode = true
-            case .witlyLostCode, .disableKeyBackup: break
+            case .disableKeyBackup: break
             }
         }
         defer { cancellable.cancel() }

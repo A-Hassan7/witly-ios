@@ -194,7 +194,6 @@ struct WitlyRecoveryScreen: View {
         }
     }
     
-    @ViewBuilder
     private var unchecked: some View {
         WitlyPageHero(title: UntranslatedL10n.screenWitlySecurityBackupUncheckedTitle, message: UntranslatedL10n.screenWitlySecurityBackupUncheckedMessage) {
             WitlyRecoverySeal()
@@ -202,11 +201,6 @@ struct WitlyRecoveryScreen: View {
             WitlyMainButton(title: L10n.actionTryAgain, isBusy: context.viewState.witlyIsTryingAgain) { context.send(viewAction: .witlyCheckBackup) }
                 .disabled(context.viewState.witlyIsTryingAgain)
                 .accessibilityIdentifier("witlyCheckBackup")
-        }
-        if savedCopy != .missing {
-            WitlyBoardGroup {
-                WitlyRecoveryCodeRevealRow(client: clientProxy, look: .row, reminder: reminder, needsBackup: false)
-            }
         }
     }
     
@@ -245,7 +239,7 @@ struct WitlyRecoveryScreen: View {
     }
     
     private func hero(_ lostBackup: WitlyLostBackup, title: String, message: String) -> some View {
-        WitlyPageHero(title: title, message: message, note: context.viewState.witlyFindsCodeElsewhere ? UntranslatedL10n.screenWitlySecurityUnusedBackupFindCode : nil) {
+        WitlyPageHero(title: title, message: message, note: context.viewState.witlyFindCodeNote) {
             WitlyRecoverySeal()
         } action: {
             VStack(spacing: WitlyTokens.Space.insideRowVertical) {
@@ -257,10 +251,6 @@ struct WitlyRecoveryScreen: View {
                         WitlyTextButton(title: button.title) { context.send(viewAction: button.viewAction) }
                             .accessibilityIdentifier(button.accessibilityIdentifier)
                     }
-                }
-                if context.viewState.witlyOffersLostCode {
-                    WitlyTextButton(title: UntranslatedL10n.screenWitlyLostCodeNoCode, isQuiet: true) { context.send(viewAction: .witlyLostCode) }
-                        .accessibilityIdentifier(WitlyLostCodeA11yIdentifiers.question)
                 }
             }
         }

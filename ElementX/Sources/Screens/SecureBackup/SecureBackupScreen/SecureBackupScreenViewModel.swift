@@ -33,7 +33,6 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
          chatBackupDetailsURL: URL,
          witlyIsRedesigned: Bool = WitlyRedesign.showsBoard,
          witlyAskAgainTime: Duration = .seconds(5),
-         witlyCanDeleteAccount: Bool = WitlyConfig.isAccountDeletionEnabled,
          witlyIsCodeCertain: @escaping () -> Bool = { true },
          witlyIsOnlyDevice: @escaping () async -> Bool = { false }) {
         self.secureBackupController = secureBackupController
@@ -68,9 +67,7 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
                 self?.witlyFollowBackup()
             }
             .store(in: &cancellables)
-        // WITLY SEAM (lost-backup)
-        state.witlyCanDeleteAccount = witlyCanDeleteAccount
-        state.witlyIsAskingServer = true
+        state.witlyIsAskingServer = true // WITLY SEAM (lost-backup)
         witlyCheckBackup()
     }
     
@@ -82,8 +79,6 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
             witlyManageRecoveryKey() // WITLY SEAM (new-code)
         case .witlyEnterCode: // WITLY SEAM (lost-backup)
             actionsSubject.send(.witlyEnterRecoveryKey)
-        case .witlyLostCode: // WITLY SEAM (lost-backup)
-            actionsSubject.send(.witlyLostCode)
         case .witlyCheckBackup: // WITLY SEAM (lost-backup)
             guard !state.witlyIsTryingAgain else { return }
             state.witlyIsTryingAgain = true

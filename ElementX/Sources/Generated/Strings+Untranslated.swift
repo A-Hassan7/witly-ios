@@ -3516,6 +3516,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlySecurityUnseenCodeMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_unseen_code_message") }
     /// Can’t find it? On your other phone, go to You → Privacy and lock → Recovery code. You can see it there or get a new one.
     internal static var screenWitlySecurityUnusedBackupFindCode: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_unused_backup_find_code") }
+    /// Can’t find it? It may be in your password manager, your photos, your notes or on paper.
+    internal static var screenWitlySecurityUnusedBackupFindCodeAlone: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_unused_backup_find_code_alone") }
     /// It opens your old messages on this phone and turns on the backup here.
     internal static var screenWitlySecurityUnusedBackupMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_unused_backup_message") }
     /// Enter your recovery code

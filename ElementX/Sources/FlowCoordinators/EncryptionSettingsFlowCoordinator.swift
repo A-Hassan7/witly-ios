@@ -13,8 +13,6 @@ import SwiftState
 enum EncryptionSettingsFlowCoordinatorAction: Equatable {
     /// The flow is complete.
     case complete
-    /// WITLY SEAM (lost-backup): from the page for a lost code. The pages that follow ask before anything is deleted.
-    case witlyDeleteAccount
 }
 
 struct EncryptionSettingsFlowCoordinatorParameters {
@@ -30,7 +28,6 @@ class EncryptionSettingsFlowCoordinator: FlowCoordinatorProtocol {
     private let userIndicatorController: UserIndicatorControllerProtocol
     private let navigationStackCoordinator: NavigationStackCoordinator
     private let witlyShowsCode: Bool // WITLY SEAM (new-code)
-    private weak var witlyLostCodePage: WitlyLostCodeScreenCoordinator? // WITLY SEAM (lost-backup)
     
     enum State: StateType {
         /// The state machine hasn't started.
@@ -118,7 +115,6 @@ class EncryptionSettingsFlowCoordinator: FlowCoordinatorProtocol {
         case .keyBackupScreen:
             navigationStackCoordinator.setSheetCoordinator(nil, animated: animated) // KeyBackup screen.
         }
-        witlyCloseLostCodePage(animated: animated) // WITLY SEAM (lost-backup)
     }
     
     // MARK: - Private
@@ -160,8 +156,6 @@ class EncryptionSettingsFlowCoordinator: FlowCoordinatorProtocol {
                 stateMachine.tryEvent(.manageRecoveryKey)
             case .witlyEnterRecoveryKey: // WITLY SEAM (lost-backup)
                 stateMachine.tryEvent(.witlyEnterRecoveryKey)
-            case .witlyLostCode: // WITLY SEAM (lost-backup)
-                witlyPresentLostCodePage()
             case .witlyCodeWasKept: // WITLY SEAM (new-code): back to where "Log out" was tapped.
                 guard witlyShowsCode else { return }
                 clearRoute(animated: true)
@@ -195,41 +189,9 @@ class EncryptionSettingsFlowCoordinator: FlowCoordinatorProtocol {
         
         sheetNavigationStackCoordinator.setRootCoordinator(coordinator, animated: true)
         
-        navigationStackCoordinator.setSheetCoordinator(sheetNavigationStackCoordinator) { [weak self, stateMachine] in
+        navigationStackCoordinator.setSheetCoordinator(sheetNavigationStackCoordinator) { [stateMachine] in
             stateMachine.tryEvent(.finishedManagingRecoveryKey)
-            self?.witlyCloseLostCodePage(animated: true) // WITLY SEAM (lost-backup): the page below says how it is now.
         }
-    }
-    
-    /// WITLY SEAM (lost-backup): opening it changes nothing.
-    private func witlyPresentLostCodePage() {
-        guard witlyLostCodePage == nil, stateMachine.state == .secureBackupScreen else { return } // A second quick tap.
-        let coordinator = WitlyLostCodeScreenCoordinator(lost: .code, userSession: userSession)
-        coordinator.actionsPublisher.sink { [weak self] action in
-            guard let self else { return }
-            
-            switch action {
-            case .recoveryKey:
-                guard stateMachine.state == .secureBackupScreen else { return }
-                stateMachine.tryEvent(.witlyEnterRecoveryKey)
-            case .deleteAccount:
-                actionsSubject.send(.witlyDeleteAccount)
-            case .otherDevice:
-                break // Not offered for `.code`.
-            }
-        }
-        .store(in: &cancellables)
-        
-        witlyLostCodePage = coordinator
-        navigationStackCoordinator.push(coordinator) { [weak self] in
-            self?.witlyLostCodePage = nil
-        }
-    }
-    
-    /// WITLY SEAM (lost-backup)
-    private func witlyCloseLostCodePage(animated: Bool) {
-        guard let witlyLostCodePage, navigationStackCoordinator.stackCoordinators.last === witlyLostCodePage else { return }
-        navigationStackCoordinator.pop(animated: animated)
     }
     
     private func presentKeyBackupScreen() {

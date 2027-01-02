@@ -27,16 +27,9 @@ struct SecureBackupScreen: View {
             }
             if let lostBackup = context.viewState.witlyLostBackup, !isStillChecking || context.viewState.recoveryState == .incomplete || lostBackup == .unused {
                 if !isStillChecking {
-                    WitlyRecoveryNote(title: lostBackup.title, message: lostBackup.message,
-                                      note: context.viewState.witlyFindsCodeElsewhere ? UntranslatedL10n.screenWitlySecurityUnusedBackupFindCode : nil)
+                    WitlyRecoveryNote(title: lostBackup.title, message: lostBackup.message, note: context.viewState.witlyFindCodeNote)
                 }
                 WitlyLostBackupButtons(lostBackup: lostBackup) { context.send(viewAction: $0.viewAction) }
-                if context.viewState.witlyOffersLostCode {
-                    Section {
-                        ListRow(label: .plain(title: UntranslatedL10n.screenWitlyLostCodeNoCode), kind: .button { context.send(viewAction: .witlyLostCode) })
-                            .accessibilityIdentifier(WitlyLostCodeA11yIdentifiers.question)
-                    }
-                }
             } else if context.viewState.recoveryState == .incomplete {
                 // Show recovery options for confirming the recovery key and
                 // getting access to secrets and implicitly the key backup
@@ -57,9 +50,6 @@ struct SecureBackupScreen: View {
                             kind: .button { context.send(viewAction: .witlyCheckBackup) })
                         .disabled(context.viewState.witlyIsTryingAgain)
                         .accessibilityIdentifier("witlyCheckBackup")
-                    if let recoveryCodeClient {
-                        WitlyRecoveryCodeRevealRow(client: recoveryCodeClient, needsBackup: false)
-                    }
                 }
             } else if context.viewState.witlyIsLookingForBackup { // WITLY SEAM (lost-backup)
                 Section {

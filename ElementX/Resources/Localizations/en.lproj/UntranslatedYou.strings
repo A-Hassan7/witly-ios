@@ -429,8 +429,10 @@
 /* When the server has a backup that this phone doesn't use yet, as its code is missing here. */
 "screen_witly_security_unused_backup_title" = "Enter your recovery code";
 "screen_witly_security_unused_backup_message" = "It opens your old messages on this phone and turns on the backup here.";
-/* Smaller, under that text, unless this is the only device. */
+/* Smaller, under that text. */
 "screen_witly_security_unused_backup_find_code" = "Can’t find it? On your other phone, go to You → Privacy and lock → Recovery code. You can see it there or get a new one.";
+/* The same if no other device is signed in. */
+"screen_witly_security_unused_backup_find_code_alone" = "Can’t find it? It may be in your password manager, your photos, your notes or on paper.";
 /* Before a new code, on the redesign's page and before a log-out. Its button is "Get a new code". */
 "screen_witly_new_code_question_title" = "Get a new code?";
 /* The same on today's page, where the button is "Change recovery code". */

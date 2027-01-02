@@ -63,7 +63,7 @@ private extension WitlyMadeUp {
         controller.keyBackupState = CurrentValueSubject<SecureBackupKeyBackupState, Never>(backup).asCurrentValuePublisher()
         controller.recoveryState = CurrentValueSubject<SecureBackupRecoveryState, Never>(state).asCurrentValuePublisher()
         let viewModel = SecureBackupScreenViewModel(secureBackupController: controller, userIndicatorController: UserIndicatorControllerMock(),
-                                                    chatBackupDetailsURL: AppSettings.volatile().chatBackupDetailsURL, witlyCanDeleteAccount: true,
+                                                    chatBackupDetailsURL: AppSettings.volatile().chatBackupDetailsURL,
                                                     witlyIsCodeCertain: { isCodeConfirmed }, witlyIsOnlyDevice: { isOnlyDevice })
         if isToday {
             return page(SecureBackupScreen(context: viewModel.context, recoveryCodeClient: clientProxy), keeping: viewModel)
@@ -549,7 +549,7 @@ final class WitlyMadeUpRecoveryMissingScreen: WitlyMadeUpScreen {
 
 /// The server has no backup any more, and the phone still has every key. The SDK has noticed it, so it asks for the code from before. With
 /// `WITLY_CODE=unsure` nobody can tell whether there is one that works, and with `none` there never was one. With `unknown`
-/// the server doesn't answer, and the phone has the code, and with `unused` the server has one that this phone doesn't use.
+/// the server doesn't answer, and with `unused` the server has one that this phone doesn't use.
 /// With `unusedOnly` no other device is signed in then. Also in today's look.
 final class WitlyMadeUpRecoveryBackupGoneScreen: WitlyMadeUpScreen {
     override static var name: String {
@@ -560,9 +560,6 @@ final class WitlyMadeUpRecoveryBackupGoneScreen: WitlyMadeUpScreen {
         let code = ProcessInfo.witlySetting("WITLY_CODE")
         let isUnused = code == "unused" || code == "unusedOnly"
         guard code != "unknown", !isUnused else {
-            if code == "unknown" {
-                WitlyMadeUp.startKeepingCode()
-            }
             return WitlyMadeUp.recovery(.enabled, backup: .unknown, isBackupLost: isUnused ? false : nil, isToday: !WitlyRedesign.showsBoard,
                                         isOnServer: isUnused ? true : nil, isOnlyDevice: code == "unusedOnly")
         }
