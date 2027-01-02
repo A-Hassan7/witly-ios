@@ -315,6 +315,7 @@ struct WitlyBoardRow: View {
     }
     
     private func button(_ action: @escaping () -> Void) -> some View {
+        // precheck:ignore red-button-rest: the page that has the row sets it.
         WitlySteadyButton(role: isDanger ? .destructive : nil, action: action) { content }
             .buttonStyle(WitlyBoardPressedStyle())
             .disabled(isBusy)
