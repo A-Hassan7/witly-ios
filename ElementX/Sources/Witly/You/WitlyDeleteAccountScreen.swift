@@ -147,8 +147,11 @@ struct WitlyDeleteAccountScreen: View {
                 .transition(WitlyDeletionPageTransition(direction: direction, isMirrored: layoutDirection == .rightToLeft))
             }
             .gesture(WitlyBackSwipe(isEnabled: canGoBack, isMirrored: layoutDirection == .rightToLeft, action: goBack))
+            // `WitlyPage`, below, has this itself.
+            .witlyMakesRoomForConnectionNotice(on: WitlyTokens.paper)
         } else if step == .deleting {
             deleting
+                .witlyMakesRoomForConnectionNotice(on: WitlyTokens.paper)
         } else {
             WitlyPage(title: L10n.actionDeleteAccount) { otherStep }
         }

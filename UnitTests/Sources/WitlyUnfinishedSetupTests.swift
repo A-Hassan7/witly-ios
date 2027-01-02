@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
+import Combine
 @testable import ElementX
 import os
 import SwiftUI
@@ -142,6 +143,109 @@ final class WitlyUnfinishedSetupTests {
         #expect(steps.saved.isEmpty)
     }
     
+    // MARK: - Recovery
+    
+    @Test("A backup that comes after the limit gets its code behind Connect your first app")
+    func recoveryGoesOnBehindConnect() async throws {
+        let steps = Steps(keychain: keychain)
+        let recovery = Recovery()
+        try await startUntilConnect(steps: steps, recovery: recovery)
+        #expect(!recovery.isDone, "Nobody waited for it")
+        
+        recovery.hasBackup = true
+        try await wait { recovery.isDone }
+        #expect(stack?.stackCoordinators.last is WitlyOnboardingConnectCoordinator)
+        #expect(steps.signedIn.isEmpty)
+        #expect(recovery.tries == 1)
+    }
+    
+    @Test("An app that is tapped before the code is saved gets its sign-in only after that", arguments: [WitlyConnectPlatform.whatsapp, .instagram])
+    func appWaitsForRecovery(platform: WitlyConnectPlatform) async throws {
+        let steps = Steps(keychain: keychain)
+        let recovery = Recovery()
+        try await startUntilConnect(steps: steps, recovery: recovery)
+        let choice = try #require(stack?.stackCoordinators.last as? WitlyOnboardingConnectCoordinator)
+        choice.context.send(viewAction: .choose(platform))
+        let app = try #require(stack?.stackCoordinators.last as? WitlyOnboardingConnectCoordinator)
+        #expect(app !== choice)
+        
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(app.context.viewState.phase == .preparing)
+        #expect(app.context.viewState.errorMessage == nil)
+        
+        recovery.hasBackup = true
+        try await wait { app.context.viewState.phase == (platform == .whatsapp ? .ready : .instagramLogin) }
+        #expect(recovery.isDone)
+        #expect(recovery.tries == 1)
+    }
+    
+    @Test("Skipping is no way around it: Connected apps waits for the code too, but goes on after the limit", arguments: [true, false])
+    func connectedAppsWaitForRecovery(isCodePossible: Bool) async throws {
+        let steps = Steps(keychain: keychain)
+        let recovery = Recovery()
+        try await startUntilConnect(steps: steps, recovery: recovery)
+        let choice = try #require(stack?.stackCoordinators.last as? WitlyOnboardingConnectCoordinator)
+        choice.context.send(viewAction: .skip)
+        try await wait { steps.signedIn == ["@a:example.com"] }
+        let userSession = try #require(steps.userSession)
+        let setup = try #require(WitlyRecoverySetup.forChats(of: userSession))
+        
+        let appsStack = NavigationStackCoordinator()
+        let limit = Duration.seconds(isCodePossible ? 30 : 1)
+        let apps = WitlyPlatformsFlowCoordinator(navigationStackCoordinator: appsStack, witlySession: WitlySession(), matrixDeviceID: nil,
+                                                 appsWithChats: Just([]).eraseToAnyPublisher(), diagnostics: .live(dsn: nil),
+                                                 waitForRecovery: WitlyRecoverySetup.waitInConnectedApps(of: userSession, within: limit)) { }
+        apps.start(opening: .reconnect(.whatsapp))
+        let app = try #require(appsStack.stackCoordinators.last as? WitlyOnboardingConnectCoordinator)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(app.context.viewState.phase == .preparing)
+        
+        recovery.hasBackup = isCodePossible
+        try await wait { app.context.viewState.phase == .ready }
+        #expect(recovery.isDone == isCodePossible)
+        #expect(app.context.viewState.errorMessage == nil)
+        #expect(recovery.tries == 1)
+        recovery.hasBackup = true
+        withExtendedLifetime(setup) { }
+    }
+    
+    @Test("The chats go on with the same try")
+    func chatsTakeRecoveryOver() async throws {
+        unfinishedSetup.begin(userID: WitlyMadeUp.account.userId)
+        let steps = Steps(keychain: keychain)
+        let recovery = Recovery()
+        try await start(steps: steps, recovery: recovery)
+        try await wait { !steps.restoring.isEmpty }
+        steps.finishRestoring()
+        try await wait { steps.signedIn == ["@a:example.com"] && recovery.tries == 1 }
+        
+        let setup = try #require(steps.userSession.flatMap { WitlyRecoverySetup.forChats(of: $0) })
+        #expect(setup.isRunning)
+        recovery.hasBackup = true
+        try await wait { recovery.isDone }
+        #expect(recovery.tries == 1)
+    }
+    
+    @Test("Leaving the account ends it, and the next set-up waits for what had begun")
+    func leavingEndsRecovery() async throws {
+        let steps = Steps(keychain: keychain)
+        let recovery = Recovery()
+        try await startUntilConnect(steps: steps, recovery: recovery)
+        
+        flow?.handleAuthenticated()
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(steps.restoring.count == 1)
+        
+        recovery.hasBackup = true
+        try await wait { steps.restoring.count == 2 }
+        #expect(!recovery.isDone)
+        #expect(recovery.tries == 1)
+        
+        steps.finishRestoring()
+        try await wait { recovery.isDone }
+        #expect(recovery.tries == 2)
+    }
+    
     // MARK: - Leaving it
     
     @Test("After Back the set-up ends, and what somebody does then stays")
@@ -264,6 +368,7 @@ final class WitlyUnfinishedSetupTests {
         private(set) var saved: Set<String> = []
         private(set) var readinessChecks = 0
         private(set) var signedIn: [String] = []
+        private(set) var userSession: UserSessionProtocol?
         private var continuation: CheckedContinuation<Void, Never>?
         
         init(keychain: KeychainControllerMock) {
@@ -274,6 +379,7 @@ final class WitlyUnfinishedSetupTests {
         
         func witlyOnboardingFlowCoordinator(didLoginWithSession userSession: UserSessionProtocol) {
             signedIn.append(userSession.clientProxy.userID)
+            self.userSession = userSession
         }
         
         func witlyOnboardingFlowCoordinatorWillLogOut() { }
@@ -293,11 +399,44 @@ final class WitlyUnfinishedSetupTests {
             }, readiness: { [self] _ in
                 readinessChecks += 1
                 return .success(())
-            })
+            }, prepareApp: { })
         }
     }
     
-    private func start(steps: Steps? = nil, appsAnswerLifetime: Duration = .seconds(30)) async throws {
+    /// A recovery set-up on a confirmed device that waits for its message backup.
+    @MainActor
+    private final class Recovery {
+        var hasBackup = false
+        private(set) var tries = 0
+        private(set) var isDone = false
+        
+        func makeSetup() -> WitlyRecoverySetup {
+            let security = CurrentValueSubject<SessionSecurityState, Never>(.init(verificationState: .verified, recoveryState: .disabled))
+            return WitlyRecoverySetup(isUnfinished: { [self] in !isDone }, attempt: { [self] in
+                tries += 1
+                while !hasBackup {
+                    // The SDK's wait goes on too if whoever waits is cancelled.
+                    await Task { try? await Task.sleep(for: .milliseconds(10)) }.value
+                }
+                guard !Task.isCancelled else { return false }
+                isDone = true
+                return true
+            }, securityState: security.asCurrentValuePublisher(),
+            reachability: CurrentValueSubject<HomeserverReachability, Never>(.reachable).asCurrentValuePublisher(),
+            notificationCenter: NotificationCenter())
+        }
+    }
+    
+    private func startUntilConnect(steps: Steps, recovery: Recovery) async throws {
+        SetupURLProtocol.connectedApp.withLock { $0 = nil }
+        unfinishedSetup.begin(userID: WitlyMadeUp.account.userId)
+        try await start(steps: steps, recovery: recovery)
+        try await wait { !steps.restoring.isEmpty }
+        steps.finishRestoring()
+        try await wait { stack?.stackCoordinators.last is WitlyOnboardingConnectCoordinator && recovery.tries == 1 }
+    }
+    
+    private func start(steps: Steps? = nil, recovery: Recovery? = nil, appsAnswerLifetime: Duration = .seconds(30)) async throws {
         let userSessionManager = UserSessionManagerMock(.init())
         userSessionManager.clientSessionDelegate = keychain
         let configuration = URLSessionConfiguration.ephemeral
@@ -314,6 +453,7 @@ final class WitlyUnfinishedSetupTests {
                                                                     urlSession: urlSession,
                                                                     unfinishedSetup: unfinishedSetup,
                                                                     appsAnswerLifetime: appsAnswerLifetime,
+                                                                    makeRecoverySetup: { _ in recovery?.makeSetup() },
                                                                     setupSteps: steps?.setupSteps))
         flow.delegate = steps
         self.flow = flow

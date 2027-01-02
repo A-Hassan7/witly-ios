@@ -148,7 +148,7 @@ struct WitlyOnboardingConnectScreen: View {
                            messageIdentifier: "witlyConnectErrorMessage") {
                 EmptyView()
             } buttons: {
-                WitlyMainButton(title: L10n.actionRetry) {
+                WitlyMainButton(title: L10n.actionTryAgain) {
                     context.send(viewAction: .retryPrepare)
                 }
                 .accessibilityIdentifier("witlyConnectRetryButton")

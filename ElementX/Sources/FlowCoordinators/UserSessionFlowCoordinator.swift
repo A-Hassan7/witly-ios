@@ -218,7 +218,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         self.appLockService = appLockService
         self.flowParameters = flowParameters
         self.witlyAcceptedDeletion = witlyAcceptedDeletion ?? .init(userID: flowParameters.userSession.clientProxy.userID)
-        witlyRecoverySetup = WitlyRecoverySetup(userSession: flowParameters.userSession) // WITLY SEAM (first-device)
+        witlyRecoverySetup = WitlyRecoverySetup.forChats(of: flowParameters.userSession) // WITLY SEAM (first-device)
         witlyUnfinishedRecovery = WitlyUnfinishedRecovery(userSession: flowParameters.userSession, setup: witlyRecoverySetup) // WITLY SEAM (saved-code)
         witlyAIDeviceKeeper = WitlyAIDeviceKeeper(userSession: flowParameters.userSession) // WITLY SEAM (left-out-devices)
         presenceService = PresenceService(clientProxy: flowParameters.userSession.clientProxy,

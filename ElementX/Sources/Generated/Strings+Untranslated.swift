@@ -116,6 +116,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyAskHistoryFailedTitle: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_history_failed_title") }
     /// History
     internal static var screenWitlyAskHistoryTitle: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_history_title") }
+    /// Picture or video
+    internal static var screenWitlyAskHistoryUntitled: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_history_untitled") }
     /// Witly can read messages sent since you set it up.
     internal static var screenWitlyAskIntroductionFootnote: String { return UntranslatedL10n.tr("UntranslatedAsk", "screen_witly_ask_introduction_footnote") }
     /// Answers from your chats link to the messages. Only you can see them.

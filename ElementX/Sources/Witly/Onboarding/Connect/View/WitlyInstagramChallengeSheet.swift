@@ -35,7 +35,7 @@ struct WitlyInstagramChallengeSheet: View {
                             .font(.compound.bodyMD)
                             .foregroundColor(.compound.textSecondary)
                             .multilineTextAlignment(.center)
-                        Button(L10n.actionRetry) {
+                        Button(L10n.actionTryAgain) {
                             reloadToken += 1
                         }
                         .buttonStyle(.compound(.primary))
@@ -287,7 +287,7 @@ struct WitlySlackCaptchaSheet: View {
                             .font(.compound.bodyMD)
                             .foregroundColor(.compound.textSecondary)
                             .multilineTextAlignment(.center)
-                        Button(L10n.actionRetry) {
+                        Button(L10n.actionTryAgain) {
                             reloadToken += 1
                         }
                         .buttonStyle(.compound(.primary))

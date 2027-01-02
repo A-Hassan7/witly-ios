@@ -200,7 +200,8 @@ final class WitlyAssistantNavigator<Tab: Hashable> {
                                                             witlySession: WitlySession(),
                                                             matrixDeviceID: userSession.clientProxy.deviceID,
                                                             appsWithChats: userSession.clientProxy.witlyAppsWithChats,
-                                                            diagnostics: .live(dsn: diagnosticsURL?.absoluteString))
+                                                            diagnostics: .live(dsn: diagnosticsURL?.absoluteString),
+                                                            waitForRecovery: WitlyRecoverySetup.waitInConnectedApps(of: userSession))
         flowCoordinator.userIndicatorController = userIndicatorController
         if let makeReport {
             flowCoordinator.onReport = { [weak self, weak stackCoordinator] in

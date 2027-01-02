@@ -11,7 +11,7 @@ nonisolated enum WitlyRecoveryCodeBootstrapOutcome: Equatable, Sendable {
     /// A code was generated, durably saved and read back identical, and this device/backup are
     /// both confirmed healthy — the account's P1 recovery-code bootstrap is genuinely complete.
     case completed
-    /// SDK setup returned, but verification, backup health or task liveness isn't confirmed.
+    /// SDK setup returned, but verification or backup health isn't confirmed.
     /// The pending indicator and device-local passphrase are retained for safe reconciliation.
     case completedPendingVerification
     /// This device/session is not currently a verified Matrix device, nor one whose own identity only
@@ -82,9 +82,9 @@ struct WitlyRecoveryCodeBootstrapCoordinator: Sendable {
                           accessToken: String,
                           isFirstInstallClaimed: Bool,
                           resumeExistingOnly: Bool = false,
-                          recoveryState: @Sendable () -> SecureBackupRecoveryState,
-                          isVerifiedDevice: @Sendable () -> Bool,
-                          isBackupHealthy: @Sendable () -> Bool) async -> WitlyRecoveryCodeBootstrapOutcome {
+                          recoveryState: @escaping @Sendable () -> SecureBackupRecoveryState,
+                          isVerifiedDevice: @escaping @Sendable () -> Bool,
+                          isBackupHealthy: @escaping @Sendable () -> Bool) async -> WitlyRecoveryCodeBootstrapOutcome {
         guard isFirstInstallClaimed || resumeExistingOnly, !deviceID.isEmpty else {
             return .notEligible(.requiresFirstInstallProof)
         }
@@ -207,16 +207,31 @@ struct WitlyRecoveryCodeBootstrapCoordinator: Sendable {
         }
     }
     
+    /// The homeserver has the code by now. If the user leaves meanwhile, it is still checked and saved, as it would otherwise only be in this
+    /// phone's own keychain, and another phone would ask for a code that nobody has. So this doesn't run in the task that can be cancelled.
     @MainActor
     private func finish(passphrase: String,
                         for account: WitlyCanonicalAccount,
                         deviceID: String,
-                        recoveryState: @Sendable () -> SecureBackupRecoveryState,
-                        isVerifiedDevice: @Sendable () -> Bool,
-                        isBackupHealthy: @Sendable () -> Bool) async -> WitlyRecoveryCodeBootstrapOutcome {
+                        recoveryState: @escaping @Sendable () -> SecureBackupRecoveryState,
+                        isVerifiedDevice: @escaping @Sendable () -> Bool,
+                        isBackupHealthy: @escaping @Sendable () -> Bool) async -> WitlyRecoveryCodeBootstrapOutcome {
+        await Task {
+            await save(passphrase: passphrase, for: account, deviceID: deviceID,
+                       recoveryState: recoveryState, isVerifiedDevice: isVerifiedDevice, isBackupHealthy: isBackupHealthy)
+        }.value
+    }
+    
+    @MainActor
+    private func save(passphrase: String,
+                      for account: WitlyCanonicalAccount,
+                      deviceID: String,
+                      recoveryState: @Sendable () -> SecureBackupRecoveryState,
+                      isVerifiedDevice: @Sendable () -> Bool,
+                      isBackupHealthy: @Sendable () -> Bool) async -> WitlyRecoveryCodeBootstrapOutcome {
         // Store the same validated high-entropy passphrase on normal completion and after
         // interruption; the transient SDK-returned export key is never a competing value.
-        guard !passphrase.isEmpty, !Task.isCancelled, isVerifiedDevice(),
+        guard !passphrase.isEmpty, isVerifiedDevice(),
               recoveryState() == .enabled, isBackupHealthy(),
               await areKeysCurrent() // Another device may have reset the identity since the check before the setup.
         else { return .completedPendingVerification }
@@ -227,7 +242,7 @@ struct WitlyRecoveryCodeBootstrapCoordinator: Sendable {
         } catch {
             return .persistenceFailed
         }
-        guard !Task.isCancelled, isVerifiedDevice(), recoveryState() == .enabled, isBackupHealthy() else {
+        guard isVerifiedDevice(), recoveryState() == .enabled, isBackupHealthy() else {
             return .completedPendingVerification
         }
         storagePending.clearStoragePending(for: account.userID, deviceID: deviceID)
