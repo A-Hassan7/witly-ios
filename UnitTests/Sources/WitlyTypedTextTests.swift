@@ -86,6 +86,62 @@ struct WitlyTypedTextTests {
         #expect(draftService.clearDraftCallsCount == 1)
     }
     
+    /// `nil` is the bin while it records, `true` the end of sending.
+    @Test(arguments: [nil, false, true] as [Bool?])
+    func editIsBackAfterVoiceMessage(isUploading: Bool?) {
+        keepVolatileDraft()
+        viewModel.context.plainComposerText = .init(string: "Typed before")
+        startEdit("first")
+        let edit = viewModel.state.composerMode
+        viewModel.context.plainComposerText = .init(string: "Changed")
+        viewModel.process(timelineAction: .setMode(mode: recording))
+        if let isUploading {
+            viewModel.process(timelineAction: .setMode(mode: review(isUploading: isUploading)))
+        }
+        
+        viewModel.process(timelineAction: .setMode(mode: .default))
+        
+        #expect(viewModel.state.composerMode == edit)
+        #expect(viewModel.context.plainComposerText.string == "Changed")
+        viewModel.process(viewAction: .cancelEdit)
+        #expect(viewModel.state.composerMode == .default)
+        #expect(viewModel.context.plainComposerText.string == "Typed before")
+    }
+    
+    /// Send on an edit without a change cancels it, also after the bin.
+    @Test
+    func unchangedEditIsStillUnchangedAfterTheBin() {
+        startEdit("first")
+        viewModel.process(timelineAction: .setMode(mode: recording))
+        // The reply was for the voice message.
+        viewModel.process(timelineAction: .setMode(mode: replyMode))
+        viewModel.process(timelineAction: .setMode(mode: .default))
+        #expect(viewModel.state.composerMode.isEdit)
+        #expect(viewModel.state.voiceMessageReply == nil)
+        
+        viewModel.process(viewAction: .sendMessage)
+        #expect(viewModel.state.composerMode == .default)
+    }
+    
+    /// Else a shared text or what was typed before would go out as the edit.
+    @Test
+    func anotherTextDoesNotBecomeTheEdit() {
+        keepVolatileDraft()
+        viewModel.context.plainComposerText = .init(string: "Typed before")
+        startEdit("first")
+        viewModel.process(timelineAction: .setMode(mode: recording))
+        viewModel.process(timelineAction: .clear)
+        #expect(viewModel.state.composerMode == .default)
+        #expect(viewModel.context.plainComposerText.string == "Typed before")
+        
+        startEdit("second")
+        viewModel.process(timelineAction: .setMode(mode: recording))
+        // As `RoomScreenCoordinator.shareText(_:)` does.
+        viewModel.process(timelineAction: .setMode(mode: .default))
+        viewModel.process(timelineAction: .setMode(mode: .default))
+        #expect(viewModel.state.composerMode == .default)
+    }
+    
     // MARK: - Helpers
     
     private let recording = ComposerMode.recordVoiceMessage(state: AudioRecorderState())
