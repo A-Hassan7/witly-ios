@@ -1713,6 +1713,34 @@ extension WitlyBarTests {
         try await waitUntil { app.root.alertInfo != nil }
         #expect(app.clientProxy.witlyUnsentMessageCountCallsCount == 2)
     }
+    
+    @Test("\"Log out here\" in Your devices makes the usual checks, and logs out at once if they find nothing", arguments: [0, 2])
+    func logOutFromDevices(unsentCount: Int) async throws {
+        let app = App()
+        app.clientProxy.witlyUnsentMessageCountReturnValue = unsentCount
+        app.tabs.selectedTab = .witlyYou
+        try app.settingsViewModel().context.send(viewAction: .witlyDevices)
+        try await waitUntil { app.you.stackCoordinators.last is WitlyDevicesScreenCoordinator }
+        let page = try #require(app.you.stackCoordinators.last)
+        let context = try #require(Mirror(reflecting: page).descendant("viewModel") as? WitlyDevicesViewModel).context
+        var logouts = 0
+        var others = 0
+        let cancellable = app.flow.actionsPublisher.sink { action in
+            switch action {
+            case .logout: logouts += 1
+            case .forceLogout, .witlySignOut: others += 1
+            default: break
+            }
+        }
+        
+        context.send(viewAction: .logOutHere)
+        try await waitUntil { app.root.alertInfo != nil || logouts > 0 }
+        #expect(app.clientProxy.witlyUnsentMessageCountCallsCount == 1)
+        #expect(logouts == (unsentCount == 0 ? 1 : 0))
+        #expect((app.root.alertInfo != nil) == (unsentCount > 0))
+        #expect(others == 0, "Never the way without checks")
+        cancellable.cancel()
+    }
 }
 
 // MARK: - Deleting an account that nothing can open any more

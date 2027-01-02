@@ -111,6 +111,28 @@ final class WitlyDevicesUITests: XCTestCase {
         XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Not confirmed")).firstMatch.exists)
     }
     
+    /// The question is a card that comes once the page before it has closed.
+    func testASignOutThatNeedsANewSignInAsksFirst() {
+        for screen in ["devicesSignInAgain", "devicesSignInAgainToday"] {
+            let app = launch(screen)
+            let signOut = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label == %@", "iPad Air", "Sign out iPad Air")).firstMatch
+            XCTAssertTrue(signOut.waitForExistence(timeout: 20))
+            signOut.tap()
+            let confirm = app.buttons["witly-devices-confirm"].firstMatch
+            XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+            Thread.sleep(forTimeInterval: 1) // No tap counts at first.
+            confirm.tap()
+            
+            let title = app.staticTexts["Sign in again first"].firstMatch
+            XCTAssertTrue(title.waitForExistence(timeout: 10))
+            XCTAssertTrue(app.buttons["Log out here"].firstMatch.exists)
+            attach(screen)
+            app.buttons["Not now"].firstMatch.tap()
+            XCTAssertTrue(title.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(signOut.exists, "The page is as before")
+        }
+    }
+    
     // MARK: - Helpers
     
     /// VoiceOver reads the name, the mark and then the line.

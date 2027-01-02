@@ -16,6 +16,7 @@ enum SettingsFlowCoordinatorAction {
     case dismiss
     case clearCache
     case runLogoutFlow // WITLY SEAM (own-devices): the session flow finds out about other devices itself.
+    case witlyLogOutAsked // WITLY SEAM (devices): the same after a question of our own, so "Log out of Witly?" isn't asked as well.
     /// Logout without a confirmation. The account was deactivated.
     case accountDeactivated
     /// Logout without a confirmation. The user forgot their PIN.
@@ -499,6 +500,8 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
                 case .signedOutElsewhere:
                     // Reuses the existing teardown to reach sign-in, which also ends this device's Witly session.
                     self?.actionsSubject.send(.witlySignOut(.signInRefused))
+                case .logOut:
+                    self?.actionsSubject.send(.witlyLogOutAsked)
                 }
             }
             .store(in: &cancellables)

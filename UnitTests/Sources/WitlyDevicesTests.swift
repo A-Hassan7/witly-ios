@@ -99,15 +99,29 @@ struct WitlyDevicesTests {
         #expect(viewModel.context.viewState.notice == UntranslatedL10n.screenWitlyDevicesOffline)
     }
     
-    @Test(arguments: ["sign_in_required", "device_signed_out"])
-    func beingSignedOutElsewhereGoesToSignIn(code: String) async {
-        let viewModel = WitlyDevicesViewModel(ownDeviceID: thisPhone.id, service: FakeDevicesService(lists: [.failure(apiError(403, code))]))
+    @Test
+    func beingSignedOutElsewhereGoesToSignIn() async {
+        let viewModel = WitlyDevicesViewModel(ownDeviceID: thisPhone.id, service: FakeDevicesService(lists: [.failure(apiError(403, "device_signed_out"))]))
         var actions: [WitlyDevicesViewModelAction] = []
         let cancellable = viewModel.actionsPublisher.sink { actions.append($0) }
         
         await viewModel.load()
         
         #expect(actions == [.signedOutElsewhere])
+        cancellable.cancel()
+    }
+    
+    @Test("A list that the server only gives after a new sign-in logs nobody out")
+    func listNeedsSignIn() async {
+        let service = FakeDevicesService(lists: [.failure(apiError(403, "sign_in_required"))])
+        let viewModel = WitlyDevicesViewModel(ownDeviceID: thisPhone.id, service: service)
+        var actions: [WitlyDevicesViewModelAction] = []
+        let cancellable = viewModel.actionsPublisher.sink { actions.append($0) }
+        
+        await viewModel.load()
+        
+        #expect(actions.isEmpty)
+        #expect(viewModel.context.viewState.list == .failed(.signInRequired))
         cancellable.cancel()
     }
     
@@ -516,10 +530,10 @@ struct WitlyDevicesTests {
         }
     }
     
-    @Test(arguments: ["sign_in_required", "device_signed_out"])
-    func aRefusedSignOutOnASignedOutPhoneGoesToSignIn(code: String) async {
+    @Test
+    func aRefusedSignOutOnASignedOutPhoneGoesToSignIn() async {
         let viewModel = WitlyDevicesViewModel(ownDeviceID: thisPhone.id, service: FakeDevicesService(lists: [.success([])],
-                                                                                                     signOuts: [.failure(apiError(403, code))]))
+                                                                                                     signOuts: [.failure(apiError(403, "device_signed_out"))]))
         var actions: [WitlyDevicesViewModelAction] = []
         let cancellable = viewModel.actionsPublisher.sink { actions.append($0) }
         viewModel.context.send(viewAction: .requestSignOut(.allOthers))
@@ -529,6 +543,95 @@ struct WitlyDevicesTests {
         #expect(actions == [.signedOutElsewhere])
         #expect(viewModel.context.pendingSignOut == nil)
         cancellable.cancel()
+    }
+    
+    // MARK: - Sign in again first
+    
+    @Test("A sign-out that needs a new sign-in asks once its page is gone, and only \"Log out here\" logs out", arguments: [false, true])
+    func signOutNeedsSignIn(isAllOthers: Bool) async {
+        let request = isAllOthers ? WitlyDeviceSignOut.allOthers : .one(otherPhone)
+        let service = FakeDevicesService(lists: [.success([thisPhone, otherPhone])], signOuts: [.failure(apiError(403, "sign_in_required"))])
+        let viewModel = WitlyDevicesViewModel(ownDeviceID: thisPhone.id, service: service)
+        var actions: [WitlyDevicesViewModelAction] = []
+        let cancellable = viewModel.actionsPublisher.sink { actions.append($0) }
+        await viewModel.load()
+        viewModel.context.send(viewAction: .requestSignOut(request))
+        
+        await viewModel.signOut()
+        #expect(viewModel.context.pendingSignOut == nil)
+        #expect(viewModel.context.signInRequiredFor == nil, "The page is still closing")
+        viewModel.context.send(viewAction: .signOutPageClosed)
+        #expect(viewModel.context.signInRequiredFor == request)
+        #expect(actions.isEmpty)
+        
+        // The page doesn't change under the question.
+        await viewModel.refresh()
+        #expect(await service.loadCount == 1)
+        
+        // "Not now"
+        viewModel.context.signInRequiredFor = nil
+        viewModel.context.send(viewAction: .signOutPageClosed)
+        #expect(viewModel.context.signInRequiredFor == nil)
+        #expect(actions.isEmpty)
+        #expect(viewModel.context.viewState.list == .loaded([thisPhone, otherPhone]))
+        #expect(viewModel.context.viewState.notice == nil)
+        
+        viewModel.context.send(viewAction: .logOutHere)
+        #expect(actions == [.logOut])
+        cancellable.cancel()
+    }
+    
+    @Test("A confirmation page that closes by itself asks nothing")
+    func signOutPageCloses() {
+        let viewModel = WitlyDevicesViewModel(ownDeviceID: thisPhone.id, service: FakeDevicesService(lists: [.success([])]))
+        viewModel.context.send(viewAction: .requestSignOut(.one(otherPhone)))
+        viewModel.context.send(viewAction: .cancelSignOut)
+        viewModel.context.send(viewAction: .signOutPageClosed)
+        #expect(viewModel.context.signInRequiredFor == nil)
+    }
+    
+    /// The server doesn't know which device this is, so each one is asked for by itself.
+    @Test("All others one by one: the first answer that needs a new sign-in asks, also after another failure")
+    func othersOneByOneNeedSignIn() async {
+        let tablet = WitlyDevice(id: "inst-tablet", name: "iPad Air", lastActiveAt: nil, isThisDevice: false)
+        let third = WitlyDevice(id: "inst-third", name: "iPhone 12", lastActiveAt: nil, isThisDevice: false)
+        let own = WitlyDevice(id: thisPhone.id, name: "iPhone 17", lastActiveAt: nil, isThisDevice: false)
+        let service = FakeDevicesService(lists: [.success([otherPhone, tablet, third, own])],
+                                         signOuts: [.failure(apiError(404)), .failure(apiError(403, "sign_in_required"))])
+        let viewModel = WitlyDevicesViewModel(ownDeviceID: thisPhone.id, service: service)
+        await viewModel.load()
+        viewModel.context.send(viewAction: .requestSignOut(.allOthers))
+        await viewModel.signOut()
+        viewModel.context.send(viewAction: .signOutPageClosed)
+        #expect(await service.signedOut == [otherPhone.id, tablet.id])
+        #expect(viewModel.context.signInRequiredFor == .allOthers)
+    }
+    
+    /// Approved by UX, word for word.
+    @Test("What \"Sign in again first\" says")
+    func signInAgainWords() {
+        var loggedOut = 0
+        func question(_ request: WitlyDeviceSignOut, isPhone: Bool) -> WitlyQuestion {
+            .signInAgain(toSignOut: request, isPhone: isPhone) { loggedOut += 1 }
+        }
+        let one = question(.one(otherPhone), isPhone: true)
+        #expect(one.title == "Sign in again first")
+        #expect(one.message == "To sign out iPhone 13, log out on this iPhone and sign in again. Then you can sign it out. Nothing has changed on iPhone 13 yet.")
+        #expect(question(.allOthers, isPhone: true).message
+            == "To sign out your other devices, log out on this iPhone and sign in again. Then you can sign them out. Nothing has changed on them yet.")
+        #expect(question(.allOthers, isPhone: false).message
+            == "To sign out your other devices, log out on this iPad and sign in again. Then you can sign them out. Nothing has changed on them yet.")
+        let unnamed = WitlyDevice(id: "inst-unnamed", name: nil, lastActiveAt: nil, isThisDevice: false)
+        #expect(question(.one(unnamed), isPhone: false).message
+            == "To sign out that device, log out on this iPad and sign in again. Then you can sign it out. Nothing has changed on that device yet.")
+        
+        #expect(one.answers.map(\.title) == ["Log out here"])
+        #expect(one.answers.first?.isDanger == true)
+        #expect(one.wayOut.title == "Not now")
+        one.wayOut.action()
+        #expect(loggedOut == 0)
+        one.answers.first?.action()
+        #expect(loggedOut == 1)
     }
     
     // MARK: - Words and names
