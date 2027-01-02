@@ -21,6 +21,8 @@ nonisolated struct RoomTimelineItemFactory: RoomTimelineItemFactoryProtocol {
     var witlyPlatform = WitlyPlatformIdentity.unknown
     /// WITLY SEAM (bridge notices): the room itself, set with it.
     var witlyRoomID: String?
+    /// WITLY SEAM (reels): whether the list of messages has a button for the link of a post.
+    var witlyHasPostButtons = true
     
     init(userID: String,
          attributedStringBuilder: AttributedStringBuilderProtocol,
@@ -297,7 +299,7 @@ nonisolated struct RoomTimelineItemFactory: RoomTimelineItemFactoryProtocol {
                               shouldBoost: eventItemProxy.shouldBoost,
                               sender: eventItemProxy.sender,
                               content: buildImageTimelineItemContent(imageMessageContent)
-                                  .witlyWithPost(json: eventItemProxy.item.lazyProvider.latestJson(), in: witlyPlatform), // WITLY SEAM (reels)
+                                  .witlyWithPost(json: eventItemProxy.item.lazyProvider.latestJson(), in: witlyPlatform, hasButton: witlyHasPostButtons), // WITLY SEAM (reels)
                               properties: .init(replyDetails: buildTimelineItemReplyDetails(messageLikeContent.inReplyTo),
                                                 isThreaded: messageLikeContent.threadRoot != nil,
                                                 threadSummary: buildTimelineItemThreadSummary(messageLikeContent.threadSummary),
@@ -322,7 +324,7 @@ nonisolated struct RoomTimelineItemFactory: RoomTimelineItemFactoryProtocol {
                               shouldBoost: eventItemProxy.shouldBoost,
                               sender: eventItemProxy.sender,
                               content: buildVideoTimelineItemContent(videoMessageContent)
-                                  .witlyWithPost(json: eventItemProxy.item.lazyProvider.latestJson(), in: witlyPlatform), // WITLY SEAM (reels)
+                                  .witlyWithPost(json: eventItemProxy.item.lazyProvider.latestJson(), in: witlyPlatform, hasButton: witlyHasPostButtons), // WITLY SEAM (reels)
                               properties: .init(replyDetails: buildTimelineItemReplyDetails(messageLikeContent.inReplyTo),
                                                 isThreaded: messageLikeContent.threadRoot != nil,
                                                 threadSummary: buildTimelineItemThreadSummary(messageLikeContent.threadSummary),

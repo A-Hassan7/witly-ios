@@ -77,7 +77,8 @@ private struct WitlyPictureMessage: View {
     private var words: some View {
         if let item = picture.item as? EventBasedMessageTimelineItemProtocol, let caption = item.mediaCaption {
             Group {
-                if picture.post != nil {
+                // One with a link is shown in full, so that the link can be seen and tapped.
+                if picture.post != nil, item.formattedMediaCaption == nil {
                     Text(caption)
                         .font(.compound.bodyMD)
                         .foregroundStyle(bubble?.text ?? .compound.textPrimary)

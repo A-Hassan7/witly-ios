@@ -22,6 +22,8 @@ private struct WitlyMadeUpReelsView: View {
     enum Kind: String {
         /// A Reel with its video, with only a picture in its place, and with a text.
         case video, cover, text
+        /// A Reel whose text has a link that somebody typed.
+        case link
         case post, story
         /// Not from a post.
         case wide, square, caption
@@ -52,20 +54,21 @@ private struct WitlyMadeUpReelsView: View {
         default: CGSize(width: 720, height: 1280)
         }
         let link: String? = switch kind {
-        case .video, .cover, .text: "https://www.instagram.com/reel/MadeUp/"
+        case .video, .cover, .text, .link: "https://www.instagram.com/reel/MadeUp/"
         case .post: "https://www.instagram.com/p/MadeUp/"
         case .story: "https://www.instagram.com/stories/made.up/1/"
         case .wide, .square, .caption, .broken: nil
         }
         let words: String? = switch kind {
         case .text: "the whole thing, all six minutes of it, with the guitar part that nobody asked for and a very long bow at the end"
+        case .link: "the whole thing, all six minutes of it, with the guitar part that nobody asked for. The words are on https://example.com/song"
         case .caption: "the whole thing"
         default: nil
         }
         // The bridge writes the link below the text.
         let caption = [words, link].compactMap(\.self).joined(separator: "\n\n")
         let html = link.map { "\(words.map { "<p>\($0)</p>" } ?? "")<p><a href=\"\($0)\">\($0)</a></p>" }
-        let isVideo = [.video, .text, .wide, .square, .broken].contains(kind)
+        let isVideo = [.video, .text, .link, .wide, .square, .broken].contains(kind)
         return WitlyMadeUp.picture(size, isVideo: isVideo, id: "$\(kind.rawValue)-\(sender.name)", from: sender, caption: caption.isEmpty ? nil : caption, html: html,
                                    link: link, host: kind == .broken ? goneHost : "pictures.example.com", at: .now)
     }

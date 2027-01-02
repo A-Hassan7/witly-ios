@@ -123,6 +123,21 @@ struct WitlyVideoPicturesTests {
         #expect(pictures.picture(for: video) != nil)
     }
     
+    @Test("The preview is tried again after some minutes")
+    func brokenPreviewLater() async throws {
+        let pictures = makePictures(pauseAfterFailure: .milliseconds(50))
+        let video = try video(hasPreview: true)
+        pictures.previewFailed(of: video)
+        #expect(pictures.hasBrokenPreview(video))
+        
+        let end = ContinuousClock.now + .seconds(10)
+        while pictures.hasBrokenPreview(video), end > .now {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(!pictures.hasBrokenPreview(video))
+        #expect(!pictures.isWithoutPicture(video, hidesMedia: false))
+    }
+    
     @Test("A video file can't make the phone load what it refers to")
     func outsideReferences() throws {
         let url = try #require(file("landscape_test_video.mov").url)

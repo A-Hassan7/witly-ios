@@ -85,12 +85,34 @@ struct WitlyReelsTests {
         #expect(item.body == caption)
     }
     
-    @Test("Without the new look, in another app or with another link the message is as before", arguments: [
-        (false, .instagram, Self.reel), (true, .whatsapp, Self.reel), (true, .instagram, "https://example.com/reel/MadeUp/"), (true, .instagram, nil)
-    ] as [(Bool, WitlyPlatformIdentity, String?)])
-    func unchanged(showsLook: Bool, platform: WitlyPlatformIdentity, link: String?) throws {
+    @Test("A link that somebody typed stays a link, below the title and the text", arguments: [true, false])
+    func typedLink(isFormatted: Bool) throws {
+        let caption = "Kofi\n\nthe words are on https://example.com/song and more\n\n\(Self.reel)"
+        let html = "<p><strong>Kofi</strong></p><p>the words are on https://example.com/song and more</p><p><a href=\"\(Self.reel)\">\(Self.reel)</a></p>"
+        let content = try video(caption: caption, html: isFormatted ? html : nil, link: Self.reel).content
+        let formatted = try #require(content.formattedCaption)
+        #expect(formatted.runs[\.link].compactMap { $0.0?.absoluteString } == ["https://example.com/song"])
+        #expect(String(formatted.characters).hasPrefix("Kofi"))
+        #expect(String(formatted.characters).hasSuffix("and more"))
+        #expect(content.caption == "Kofi\nthe words are on https://example.com/song and more")
+    }
+    
+    @Test("A list of messages without the button tells the rows")
+    func listWithoutButtons() {
+        let factory = RoomTimelineItemFactory(userID: WitlyMadeUp.me.id,
+                                              attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(), permalinkBuilder: .mock),
+                                              stateEventStringBuilder: RoomStateEventStringBuilder(userID: WitlyMadeUp.me.id))
+        #expect((factory.witlyMaking(postButtons: false) as? RoomTimelineItemFactory)?.witlyHasPostButtons == false)
+        #expect((factory.witlyMaking(postButtons: true) as? RoomTimelineItemFactory)?.witlyHasPostButtons == true)
+    }
+    
+    @Test("Without the new look, without a button, in another app or with another link the message is as before", arguments: [
+        (false, true, .instagram, Self.reel), (true, false, .instagram, Self.reel), (true, true, .whatsapp, Self.reel),
+        (true, true, .instagram, "https://example.com/reel/MadeUp/"), (true, true, .instagram, nil)
+    ] as [(Bool, Bool, WitlyPlatformIdentity, String?)])
+    func unchanged(showsLook: Bool, hasButton: Bool, platform: WitlyPlatformIdentity, link: String?) throws {
         let plain = try made(isVideo: true, caption: Self.reel, html: nil, link: link) as VideoRoomTimelineItem
-        let content = plain.content.witlyWithPost(json: json(link), in: platform, showsLook: showsLook)
+        let content = plain.content.witlyWithPost(json: json(link), in: platform, hasButton: hasButton, showsLook: showsLook)
         #expect(content == plain.content)
         #expect(content.caption == Self.reel)
     }
@@ -206,13 +228,13 @@ struct WitlyReelsTests {
     private func video(caption: String? = nil, html: String? = nil, link: String?, from sender: WitlyMadeUp.Person = WitlyMadeUp.kofi) throws -> VideoRoomTimelineItem {
         let item = try made(isVideo: true, caption: caption, html: html, link: link, from: sender) as VideoRoomTimelineItem
         return .init(id: item.id, timestamp: item.timestamp, isOutgoing: item.isOutgoing, isEditable: item.isEditable, canBeRepliedTo: item.canBeRepliedTo, sender: item.sender,
-                     content: item.content.witlyWithPost(json: json(link), in: .instagram, showsLook: true))
+                     content: item.content.witlyWithPost(json: json(link), in: .instagram, hasButton: true, showsLook: true))
     }
     
     private func photo(link: String?, from sender: WitlyMadeUp.Person = WitlyMadeUp.kofi) throws -> ImageRoomTimelineItem {
         let item = try made(isVideo: false, caption: nil, html: nil, link: link, from: sender) as ImageRoomTimelineItem
         return .init(id: item.id, timestamp: item.timestamp, isOutgoing: item.isOutgoing, isEditable: item.isEditable, canBeRepliedTo: item.canBeRepliedTo, sender: item.sender,
-                     content: item.content.witlyWithPost(json: json(link), in: .instagram, showsLook: true))
+                     content: item.content.witlyWithPost(json: json(link), in: .instagram, hasButton: true, showsLook: true))
     }
     
     /// As the app makes it from an event, with today's look.

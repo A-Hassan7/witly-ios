@@ -65,6 +65,19 @@ nonisolated struct WitlyInstagramPost: Hashable {
         return lines.isEmpty ? nil : lines.joined(separator: "\n")
     }
     
+    /// The same with its links, for a tap on one that somebody typed. Nil if it has none.
+    static func wordsWithLinks(in caption: AttributedString, without link: URL) -> AttributedString? {
+        var words = caption
+        let lines = words.characters.split(whereSeparator: \.isNewline)
+        if let line = lines.last(where: { isSame(String($0).trimmingCharacters(in: .whitespaces), link) }) {
+            words.removeSubrange(line.startIndex..<line.endIndex)
+        }
+        while words.characters.last?.isWhitespace == true {
+            words.removeSubrange(words.characters.index(before: words.endIndex)..<words.endIndex)
+        }
+        return words.runs[\.link].contains { $0.0 != nil } ? words : nil
+    }
+    
     private static func isSame(_ line: String, _ link: URL) -> Bool {
         func page(_ url: URL) -> String {
             url.path().trimmingCharacters(in: .init(charactersIn: "/"))
@@ -85,15 +98,17 @@ nonisolated extension WitlyInstagramPostContent {
     /// With the post that it came with, and without the link that the bridge wrote into the caption.
     /// - Parameters:
     ///   - json: Of the event. Only asked for in a chat from Instagram.
-    ///   - showsLook: Today's look has no button for the link, so it stays in the caption there.
-    func witlyWithPost(json: @autoclosure () -> String?, in platform: WitlyPlatformIdentity, showsLook: Bool = WitlyRedesign.showsLook && WitlyRedesign.showsIdeaCard) -> Self {
-        guard showsLook, platform == .instagram, let link = WitlyInstagramPost.link(json: json()) else { return self }
+    ///   - hasButton: Without one for the link, it stays in the caption.
+    ///   - showsLook: Today's look has no such button.
+    func witlyWithPost(json: @autoclosure () -> String?, in platform: WitlyPlatformIdentity, hasButton: Bool,
+                       showsLook: Bool = WitlyRedesign.showsLook && WitlyRedesign.showsIdeaCard) -> Self {
+        guard showsLook, hasButton, platform == .instagram, let link = WitlyInstagramPost.link(json: json()) else { return self }
         var content = self
         content.witlyPost = .init(link: link, bridgeCaption: caption)
         // The plain caption has signs for bold text and links.
         let text = formattedCaption.map { String($0.characters) } ?? caption
         content.caption = text.flatMap { WitlyInstagramPost.words(in: $0, without: link) }
-        content.formattedCaption = nil
+        content.formattedCaption = formattedCaption.flatMap { WitlyInstagramPost.wordsWithLinks(in: $0, without: link) }
         content.formattedCaptionHTMLString = nil
         return content
     }
@@ -101,6 +116,15 @@ nonisolated extension WitlyInstagramPostContent {
 
 nonisolated extension ImageRoomTimelineItemContent: WitlyInstagramPostContent { }
 nonisolated extension VideoRoomTimelineItemContent: WitlyInstagramPostContent { }
+
+extension RoomTimelineItemFactoryProtocol {
+    /// The same for a list of messages that has a button for a post, or none.
+    func witlyMaking(postButtons hasButtons: Bool) -> RoomTimelineItemFactoryProtocol {
+        guard var factory = self as? RoomTimelineItemFactory else { return self }
+        factory.witlyHasPostButtons = hasButtons
+        return factory
+    }
+}
 
 nonisolated extension EventBasedTimelineItemProtocol {
     var witlyPost: WitlyInstagramPost? {

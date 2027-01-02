@@ -26,6 +26,10 @@ final class WitlyReelsUITests: XCTestCase {
         }
     }
     
+    func testTypedLink() {
+        check("link", says: "Reel")
+    }
+    
     func testPostsAndStories() {
         check("post", says: "Post")
         check("story", says: "Story")

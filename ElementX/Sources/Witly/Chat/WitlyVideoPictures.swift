@@ -97,7 +97,7 @@ final class WitlyVideoPermission {
     
     /// By event ID. The cache can have dropped a picture since.
     private var made: Set<String> = []
-    /// By event ID, of videos whose preview can't be loaded.
+    /// By event ID, of videos whose preview couldn't be loaded lately.
     private var brokenPreviews: Set<String> = []
     @ObservationIgnored private var failedAt: [String: ContinuousClock.Instant] = [:]
     @ObservationIgnored private var broken: Set<String> = []
@@ -107,7 +107,7 @@ final class WitlyVideoPermission {
     @ObservationIgnored private let cache: ImageCache
     /// So that scrolling past a video loads nothing.
     @ObservationIgnored private let pause: Duration
-    /// After a download that failed.
+    /// After a download that failed, also of a preview.
     @ObservationIgnored private let pauseAfterFailure: Duration
     @ObservationIgnored private let connection: () async -> WitlyVideoConnection
     
@@ -135,11 +135,14 @@ final class WitlyVideoPermission {
         item.id.eventID.map(brokenPreviews.contains) ?? false
     }
     
-    /// From then on the video counts as one that came without a preview.
+    /// For some minutes the video counts as one that came without a preview. Then a row on the screen loads the preview again.
     func previewFailed(of item: VideoRoomTimelineItem) {
         // One that is still being sent gets another address.
-        guard let eventID = item.id.eventID else { return }
-        brokenPreviews.insert(eventID)
+        guard let eventID = item.id.eventID, brokenPreviews.insert(eventID).inserted else { return }
+        Task { [weak self, pauseAfterFailure] in
+            try? await Task.sleep(for: pauseAfterFailure)
+            self?.brokenPreviews.remove(eventID)
+        }
     }
     
     /// Loads the video if that is allowed and it is small enough, one at a time. Cancel it once the video is off the screen.

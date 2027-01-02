@@ -722,7 +722,8 @@ class RootFlowCoordinator: FlowCoordinatorProtocol {
         let flowParameters = CommonFlowParameters(userSession: userSession,
                                                   availableSessionsPublisher: userSessionManager.sessionsPublisher.map { $0.map(UserSessionDetails.init) },
                                                   bugReportService: bugReportService,
-                                                  timelineControllerFactory: TimelineControllerFactory(userSettings: userSession.userSettings),
+                                                  timelineControllerFactory: TimelineControllerFactory(userSettings: userSession.userSettings,
+                                                                                                       witlyScansFiles: userSession.contentScannerService != nil), // WITLY SEAM (reels)
                                                   emojiProvider: EmojiProvider(userSettings: userSession.userSettings),
                                                   linkMetadataProvider: LinkMetadataProvider(userSession: userSession),
                                                   appMediator: appMediator,

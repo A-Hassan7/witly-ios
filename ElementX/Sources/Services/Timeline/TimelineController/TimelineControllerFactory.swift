@@ -11,6 +11,7 @@ import MatrixRustSDK
 
 struct TimelineControllerFactory: TimelineControllerFactoryProtocol {
     let userSettings: UserSettings
+    var witlyScansFiles = false // WITLY SEAM (reels)
     
     func buildTimelineController(roomProxy: JoinedRoomProxyProtocol,
                                  initialFocussedEventID: String?,
@@ -19,7 +20,7 @@ struct TimelineControllerFactory: TimelineControllerFactoryProtocol {
         TimelineController(roomProxy: roomProxy,
                            timelineProxy: roomProxy.timeline,
                            initialFocussedEventID: initialFocussedEventID,
-                           timelineItemFactory: timelineItemFactory,
+                           timelineItemFactory: timelineItemFactory.witlyMaking(postButtons: !witlyScansFiles), // WITLY SEAM (reels)
                            mediaProvider: mediaProvider,
                            userSettings: userSettings)
     }
@@ -34,7 +35,7 @@ struct TimelineControllerFactory: TimelineControllerFactoryProtocol {
             return .success(TimelineController(roomProxy: roomProxy,
                                                timelineProxy: timelineProxy,
                                                initialFocussedEventID: initialFocussedEventID,
-                                               timelineItemFactory: timelineItemFactory,
+                                               timelineItemFactory: timelineItemFactory.witlyMaking(postButtons: !witlyScansFiles), // WITLY SEAM (reels)
                                                mediaProvider: mediaProvider,
                                                userSettings: userSettings))
         case .failure(let error):
@@ -50,7 +51,7 @@ struct TimelineControllerFactory: TimelineControllerFactoryProtocol {
             return .success(TimelineController(roomProxy: roomProxy,
                                                timelineProxy: timelineProxy,
                                                initialFocussedEventID: nil,
-                                               timelineItemFactory: timelineItemFactory,
+                                               timelineItemFactory: timelineItemFactory.witlyMaking(postButtons: !witlyScansFiles), // WITLY SEAM (reels)
                                                mediaProvider: mediaProvider,
                                                userSettings: userSettings))
         case .failure(let error):
@@ -69,7 +70,7 @@ struct TimelineControllerFactory: TimelineControllerFactoryProtocol {
             return .success(TimelineController(roomProxy: roomProxy,
                                                timelineProxy: timelineProxy,
                                                initialFocussedEventID: nil,
-                                               timelineItemFactory: timelineItemFactory,
+                                               timelineItemFactory: timelineItemFactory.witlyMaking(postButtons: false), // WITLY SEAM (reels)
                                                mediaProvider: mediaProvider,
                                                userSettings: userSettings,
                                                allowedGalleryItemTypes: allowedMessageTypes.allowedGalleryItemTypes))
