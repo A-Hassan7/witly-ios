@@ -4281,9 +4281,11 @@
                     { "path": "WitlyPopularChoice.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyPopularGrid.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyPopularPicture.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyPopularPill.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyPopularQuickWords.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyPopularSearch.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyPopularSheet.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyPopularTabMemory.swift", "target-membership": [ "ElementX/compile-sources" ] },
                   ],
                 }, {
                   "kind": "group",
