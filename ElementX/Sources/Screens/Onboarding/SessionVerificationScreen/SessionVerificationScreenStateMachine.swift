@@ -110,6 +110,12 @@ class SessionVerificationScreenStateMachine {
             case (.decliningChallenge(let emojis), .didFail):
                 return .showingChallenge(emojis: emojis)
                 
+            // WITLY SEAM (emoji check): the two events below. Otherwise the page waits for a check that can't start any more.
+            case (.verificationRequestAccepted, .didFail), (.startingSasVerification, .didFail), (.sasVerificationStarted, .didFail):
+                return .cancelling
+            case (.cancelling, .didFail):
+                return .cancelled
+                
             case (_, .cancel):
                 return .cancelling
             case (_, .didCancel):

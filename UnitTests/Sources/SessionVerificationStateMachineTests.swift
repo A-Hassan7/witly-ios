@@ -67,6 +67,23 @@ struct SessionVerificationStateMachineTests {
     }
     
     @Test
+    func failureWhileWaitingForTheEmojis() {
+        for state: SessionVerificationScreenStateMachine.State in [.verificationRequestAccepted, .startingSasVerification, .sasVerificationStarted] {
+            let stateMachine = SessionVerificationScreenStateMachine(state: state)
+            
+            stateMachine.processEvent(.didFail)
+            #expect(stateMachine.state == .cancelling)
+            
+            // Cancelling can fail too.
+            stateMachine.processEvent(.didFail)
+            #expect(stateMachine.state == .cancelled)
+            
+            stateMachine.processEvent(.restart)
+            #expect(stateMachine.state == .initial)
+        }
+    }
+    
+    @Test
     func cancellation() {
         #expect(stateMachine.state == .initial)
         

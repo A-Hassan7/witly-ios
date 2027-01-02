@@ -17,6 +17,9 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
     
     private var stateMachine: SessionVerificationScreenStateMachine
     
+    /// WITLY SEAM (emoji check): whether the SDK took the request that this page shows. Until then it may still hold another one.
+    private var witlyAcknowledgement: Task<Bool, Never>?
+    
     private var actionsSubject: PassthroughSubject<SessionVerificationScreenViewModelAction, Never> = .init()
     
     var actions: AnyPublisher<SessionVerificationScreenViewModelAction, Never> {
@@ -76,8 +79,19 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
         
         switch flow {
         case .deviceResponder(let details), .userResponder(let details):
-            Task {
-                await self.sessionVerificationControllerProxy.acknowledgeVerificationRequest(details: details)
+            // WITLY SEAM (emoji check): closes the page if the SDK doesn't take the request.
+            witlyAcknowledgement = Task {
+                switch await self.sessionVerificationControllerProxy.acknowledgeVerificationRequest(details: details) {
+                case .success:
+                    return true
+                case .failure:
+                    // Back to the start first, or closing the page would cancel the other request.
+                    if self.stateMachine.state == .acceptingVerificationRequest {
+                        self.stateMachine.processEvent(.didFail)
+                    }
+                    self.actionsSubject.send(.finished)
+                    return false
+                }
             }
         default:
             break
@@ -144,7 +158,8 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
                 acceptChallenge()
             case (.showingChallenge, .declineChallenge, .decliningChallenge):
                 declineChallenge()
-            case (_, .cancel, .cancelling):
+            case (_, .cancel, .cancelling),
+                 (_, .didFail, .cancelling): // WITLY SEAM (emoji check): so that the other device doesn't wait either.
                 cancelVerification()
             case (_, _, .verified):
                 actionsSubject.send(.finished)
@@ -170,6 +185,9 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
             guard flow.isResponder else {
                 fatalError("Incorrect API usage.")
             }
+            
+            // WITLY SEAM (emoji check): the SDK accepts the request it holds, whichever this page shows.
+            guard await witlyAcknowledgement?.value == true else { return }
             
             switch await sessionVerificationControllerProxy.acceptVerificationRequest() {
             case .success:
