@@ -146,6 +146,8 @@
 "screen_witly_create_sheet_choose_photo" = "Choose a photo";
 /* Beside the message that the sheet was opened from. Puts its words into the description */
 "screen_witly_create_sheet_use_words" = "Use these words";
+/* For VoiceOver, after a tap on "Use these words" */
+"screen_witly_create_sheet_words_added" = "Words added";
 /* Between the price and what is left, such as "15,000 credits · Large share · 27,800 left" */
 "screen_witly_create_sheet_large_share" = "Large share";
 "screen_witly_create_sheet_price_hint" = "Show credit details";

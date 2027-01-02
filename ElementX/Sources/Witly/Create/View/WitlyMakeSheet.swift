@@ -462,6 +462,7 @@ struct WitlyMakeSheet: View {
     private func use(_ words: String) {
         ideas.settle()
         form.use(words: words)
+        announce(UntranslatedL10n.screenWitlyCreateSheetWordsAdded)
     }
     
     private func choose(_ kind: WitlyCreationKind) {
