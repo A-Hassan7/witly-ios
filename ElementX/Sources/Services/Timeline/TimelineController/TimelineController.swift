@@ -486,7 +486,8 @@ class TimelineController: TimelineControllerProtocol {
         
         let contentSizeChangePublisher = NotificationCenter.default.publisher(for: UIContentSizeCategory.didChangeNotification)
         let sentAgainPublisher = NotificationCenter.default.publisher(for: WitlySentAgain.changed) // WITLY SEAM (bridge notices)
-        let timelineUpdates = activeTimelineItemProvider.updatePublisher.merge(with: contentSizeChangePublisher.merge(with: sentAgainPublisher).compactMap { [weak self] _ in
+        let newStartPublisher = WitlyNewStart.changes(for: roomProxy.ownUserID) // WITLY SEAM (locked-messages)
+        let timelineUpdates = activeTimelineItemProvider.updatePublisher.merge(with: contentSizeChangePublisher.merge(with: sentAgainPublisher, newStartPublisher).compactMap { [weak self] _ in
             guard let activeTimelineProvider = self?.activeTimelineItemProvider else {
                 return nil
             }

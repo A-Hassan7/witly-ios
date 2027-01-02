@@ -93,6 +93,7 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
         case .recoveryKey:
             actionsSubject.send(.recoveryKey)
         case .witlyRetrySavedCode:
+            guard !state.witlySaysCodeHasChanged else { return }
             witlyTrySavedCode()
         case .skip:
             actionsSubject.send(.skip)
@@ -110,6 +111,22 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
             witlyReset()
         case .logout:
             witlyAskBeforeLogout()
+        }
+    }
+    
+    /// WITLY SEAM (start-fresh): as when the page opened, also the code saved on this phone. Only the homeserver's answer makes the page say that
+    /// the code has changed.
+    func witlyLookAgain() {
+        guard state.isUnverified else { return }
+        state.availableActions = nil
+        state.witlyCheckedAgain = nil
+        witlyHasLookedForIdentity = false
+        if state.witlySavedCode != .trying {
+            state.witlySavedCode = .untried
+        }
+        Task { [weak self] in
+            guard let self else { return }
+            await updateWithSessionSecurityState(userSession.sessionSecurityStatePublisher.value)
         }
     }
     
@@ -276,6 +293,7 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
         guard let witlySavedCode, state.witlySavedCode != .trying else { return }
         state.witlySavedCode = .trying
         state.witlyIsSavedCodeOutdated = false
+        state.witlyIsSavedCodeReplaced = false
         witlyCouldNotReadCode = false
         
         witlySavedCodeTask = Task { [weak self] in
@@ -285,6 +303,7 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
             guard let self, !Task.isCancelled else { return }
             witlySavedCodeTimer = nil
             state.witlyIsSavedCodeOutdated = isOutdated
+            state.witlyIsSavedCodeReplaced = isOutdated && witlySavedCode.hasAccountCode
             witlyCouldNotReadCode = outcome == .unreadable
             state.witlySavedCode = outcome == .notSaved ? .notSaved : .failed
         }

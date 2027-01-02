@@ -112,7 +112,7 @@ private nonisolated extension WitlyNotice.Kind {
     /// The same as `WitlyLastMessage.countedNotices`, which the SDK gets as names.
     var countsAsMessage: Bool {
         switch self {
-        case .mediaFailed, .viewOnce, .passcode, .waiting, .unsupported, .restricted, .liveLocation, .call, .huddle, .error, .other: true
+        case .mediaFailed, .viewOnce, .passcode, .waiting, .unsupported, .restricted, .liveLocation, .call, .huddle, .error, .locked, .other: true
         case .huddleEnded, .pinned, .unpinned, .kept, .unkept, .timer, .historyShared, .statusMention, .securityCode, .notBridged,
              .album, .notDelivered: false
         }

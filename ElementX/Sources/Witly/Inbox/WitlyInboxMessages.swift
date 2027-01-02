@@ -4,6 +4,7 @@
 //
 
 import Combine
+import Compound
 import SwiftUI
 
 /// The mascot, what is going on, and what to do about it, on a page without chats.

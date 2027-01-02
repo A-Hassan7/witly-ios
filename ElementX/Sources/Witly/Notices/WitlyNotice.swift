@@ -17,6 +17,8 @@ nonisolated struct WitlyNotice: Hashable {
     enum Kind: Hashable {
         case mediaFailed(Medium)
         case viewOnce, passcode, waiting, unsupported, restricted, liveLocation, call, huddle, error
+        /// A message from before the account started fresh, which this phone can't open. The app says this itself, no bridge does.
+        case locked
         /// Also every kind that this app doesn't know yet.
         case other
         // These don't count as a message, and are one small line in the middle.
@@ -65,6 +67,22 @@ nonisolated struct WitlyNotice: Hashable {
         platform = senderPlatform == .unknown ? roomPlatform : senderPlatform
         let words = body.trimmingCharacters(in: .whitespacesAndNewlines)
         caption = words.isEmpty ? nil : words
+    }
+    
+    /// In place of a message that is locked, whoever sent it.
+    static func locked(from senderID: String, ownUserID: String, roomPlatform: WitlyPlatformIdentity) -> WitlyNotice {
+        .init(locked: senderID, ownUserID: ownUserID, roomPlatform: roomPlatform)
+    }
+    
+    private init(locked senderID: String, ownUserID: String, roomPlatform: WitlyPlatformIdentity) {
+        kind = .locked
+        details = .init()
+        let isGhost = WitlyBridgeIdentity.isOnOwnServer(senderID, ownUserID: ownUserID) && WitlyBridgeIdentity.isBridgeGhost(userID: senderID)
+        let senderPlatform = isGhost ? WitlyBridgeIdentity.platform(ofBridge: senderID) : .unknown
+        platform = senderPlatform == .unknown ? roomPlatform : senderPlatform
+        isOwn = senderID == ownUserID
+        isFromBot = false
+        caption = nil
     }
     
     /// Nil for every other type of message.
@@ -167,6 +185,7 @@ nonisolated extension WitlyNotice {
         case .call: platform == .instagram ? UntranslatedL10n.screenWitlyNoticeInstagramCall : UntranslatedL10n.screenWitlyNoticeCall
         case .huddle: UntranslatedL10n.screenWitlyNoticeHuddle
         case .error: UntranslatedL10n.screenWitlyNoticeError
+        case .locked: UntranslatedL10n.screenWitlyNoticeLocked
         case .other: platform.displayName.map { UntranslatedL10n.screenWitlyNoticeOther($0) }
         case .huddleEnded, .pinned, .unpinned, .kept, .unkept, .timer, .historyShared, .statusMention, .securityCode, .notBridged, .album, .notDelivered: nil
         }
@@ -187,7 +206,7 @@ nonisolated extension WitlyNotice {
         case .viewOnce: platform.displayName.map { UntranslatedL10n.screenWitlyNoticeViewOnceNote($0) }
         case .passcode: UntranslatedL10n.screenWitlyNoticePasscodeNote
         case .waiting: UntranslatedL10n.screenWitlyNoticeWaitingNote
-        case .unsupported, .error, .other: seeItInApp
+        case .unsupported, .error, .other, .locked: seeItInApp
         case .restricted, .liveLocation: WitlyPlatformIdentity.whatsapp.displayName.map { UntranslatedL10n.screenWitlyNoticeSeeIt($0) }
         case .huddle: UntranslatedL10n.screenWitlyNoticeHuddleNote
         default: nil
@@ -234,6 +253,7 @@ nonisolated extension WitlyNotice {
         return switch kind {
         case .mediaFailed(let medium): shortName(of: medium)
         case .waiting: UntranslatedL10n.screenWitlyNoticeWaitingShort
+        case .locked: UntranslatedL10n.screenWitlyNoticeLockedShort
         case .unsupported, .restricted, .error: WitlyLastMessage.unknownText(isOwn: isOwn, isUnread: isUnread)
         default: title
         }
@@ -358,7 +378,7 @@ extension WitlyNotice {
         case .mediaFailed(.file): \.attachment
         case .mediaFailed(.sticker): \.sticker
         case .viewOnce: \.visibilityOn
-        case .passcode: \.lock
+        case .passcode, .locked: \.lock
         case .waiting: \.time
         case .restricted: \.mobile
         case .liveLocation: \.locationPin

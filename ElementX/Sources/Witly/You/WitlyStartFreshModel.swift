@@ -36,6 +36,8 @@ final class WitlyStartFreshModel {
         case wayBack
         /// Another device started fresh, and nothing was changed here.
         case startedElsewhere
+        /// Another device changed the account, so what can confirm this phone has to be looked for again. Nothing was changed here.
+        case changed
     }
     
     struct Actions {
@@ -77,6 +79,8 @@ final class WitlyStartFreshModel {
     private(set) var isCopied = false
     /// From the last tap until an answer. Nothing may close the pages.
     private(set) var isStarting = false
+    /// "Try again" leads back to the page that offers the code or the other device then.
+    private var isAccountChanged = false
     var secret = ""
     var alertInfo: AlertInfo<String>?
     
@@ -167,7 +171,7 @@ final class WitlyStartFreshModel {
     
     func close() {
         guard canClose else { return }
-        end(.closed)
+        end(isAccountChanged ? .changed : .closed)
     }
     
     /// "Try again" on the page about the passcode, and the way back from the Settings app.
@@ -234,6 +238,7 @@ final class WitlyStartFreshModel {
     
     func tryAgain() {
         guard page == .failed, !isStarting else { return }
+        guard !isAccountChanged else { return end(.changed) }
         startIfReady()
     }
     
@@ -449,6 +454,10 @@ final class WitlyStartFreshModel {
         case .nothingChanged(.startedElsewhere):
             forgetSignIn()
             show(.startedElsewhere)
+        case .nothingChanged(.changed):
+            forgetSignIn()
+            isAccountChanged = true
+            show(.failed)
         case .nothingChanged(let reason):
             if reason == .signInAgain || reason == .startOver {
                 forgetSignIn()
@@ -483,6 +492,11 @@ extension WitlyStartFreshModel {
         self.hasNoSignal = hasNoSignal
         self.code = code
         isCodeSeen = code != nil
+    }
+    
+    /// The same, after another device changed the account.
+    func standAfterChange() {
+        follow(.nothingChanged(.changed))
     }
 }
 #endif

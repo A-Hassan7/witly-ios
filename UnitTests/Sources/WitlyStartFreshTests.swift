@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
+import Combine
 @testable import ElementX
 import Foundation
 import MatrixRustSDK
@@ -119,6 +120,62 @@ final class WitlyStartFreshTests {
         #expect(waits.last == false)
     }
     
+    // MARK: The time of the new start
+    
+    private var newStart: WitlyNewStart {
+        .init(userID: session.userId, defaults: defaults)
+    }
+    
+    @Test("The account remembers when it was, by the homeserver's clock")
+    func timeOfTheStart() async throws {
+        #expect(try await run(makeStartFresh()) == .done(#require(newCode)))
+        #expect(newStart.date == Date(timeIntervalSince1970: 1_798_884_000))
+        try await waitUntil { !self.newStart.isToBeSent }
+        #expect(server.state.withLock { $0.newStart } == #"{"at":1798884000000}"#)
+    }
+    
+    @Test("When that can't be written the account has started fresh all the same, and it is written later")
+    func timeIsSentLater() async throws {
+        server.state.withLock { $0.isNewStartRefused = true }
+        #expect(try await run(makeStartFresh()) == .done(#require(newCode)))
+        #expect(newStart.isToBeSent)
+        
+        server.state.withLock { $0.isNewStartRefused = false }
+        await newStart.send(to: session, with: stores.ownKeys)
+        #expect(!newStart.isToBeSent)
+        #expect(server.state.withLock { $0.newStart } == #"{"at":1798884000000}"#)
+    }
+    
+    @Test("Without the homeserver's time there is none, as the phone's clock can be wrong", arguments: [nil, "yesterday"])
+    func noTime(time: String?) async throws {
+        server.state.withLock { $0.time = time }
+        #expect(try await run(makeStartFresh()) == .done(#require(newCode)))
+        #expect(newStart.date == nil)
+    }
+    
+    @Test("If the app was closed right after the new identity, the time from before that counts")
+    func timeAfterARestart() async throws {
+        mark.begin(before: .masterKey("old"), recoveryKeyID: "old-key", time: 1_798_880_000_000)
+        try server.state.withLock { try $0.resetIdentity(with: "witly-reset-invented") }
+        #expect(await makeStartFresh().lookAgain() == nil)
+        #expect(newStart.date == Date(timeIntervalSince1970: 1_798_880_000))
+    }
+    
+    @Test("As long as the account has its old identity there is no new start")
+    func noStart() async {
+        server.state.withLock { $0.passAnswers = [.refused] }
+        #expect(await run(makeStartFresh()) == .nothingChanged(.startOver))
+        #expect(newStart.date == nil)
+        #expect(server.state.withLock { $0.newStartWrites } == 0)
+    }
+    
+    private func waitUntil(_ condition: () -> Bool) async throws {
+        for _ in 0..<300 where !condition() {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(condition())
+    }
+    
     // MARK: Nothing has changed
     
     nonisolated enum Stop: CaseIterable {
@@ -172,7 +229,8 @@ final class WitlyStartFreshTests {
             switch self {
             case .confirmed, .confirmedOnTheServer, .codeWorks: .wayBack
             case .startedElsewhere: .startedElsewhere
-            case .newRecovery, .recoveryGone, .noAnswer, .identityUnclear, .codeUnclear, .signaturesUnclear, .notRemembered: .unclear
+            case .newRecovery, .recoveryGone: .changed
+            case .noAnswer, .identityUnclear, .codeUnclear, .signaturesUnclear, .notRemembered: .unclear
             }
         }
     }
@@ -214,10 +272,33 @@ final class WitlyStartFreshTests {
         try expectOldAccount()
     }
     
-    @Test("If another device starts fresh while the other one is signed out, nothing goes on")
-    func startedElsewhereDuringTheSignOut() async {
-        beforeSignOut = { [unowned self] in turnUp(.startedElsewhere) }
-        #expect(await run(makeStartFresh(), signingOut: "SECOND") == .nothingChanged(.unclear))
+    @Test("What another device has changed is still changed at the next try, so that one doesn't go on either", arguments: [WayBack.newRecovery, .recoveryGone])
+    func changedStaysChanged(wayBack: WayBack) async {
+        let startFresh = makeStartFresh()
+        await startFresh.rememberAccount()
+        turnUp(wayBack)
+        codeOnPhone = .unknown
+        #expect(await run(startFresh) == .nothingChanged(.changed), "Also if nobody can tell whether the code here works")
+        codeOnPhone = nil
+        #expect(await run(startFresh) == .nothingChanged(.changed))
+        #expect(calls.isEmpty)
+        #expect(server.resetCalls == 0)
+    }
+    
+    @Test("If there was only no answer, the next try goes on with the account as it was when the pages opened")
+    func noAnswerThenOne() async throws {
+        let startFresh = makeStartFresh()
+        await startFresh.rememberAccount()
+        turnUp(.noAnswer)
+        #expect(await run(startFresh) == .nothingChanged(.unclear))
+        server.state.withLock { $0.isOffline = false }
+        #expect(try await run(startFresh) == .done(#require(newCode)))
+    }
+    
+    @Test("If another device changes the account while the other one is signed out, nothing goes on", arguments: [WayBack.startedElsewhere, .newRecovery])
+    func changedDuringTheSignOut(wayBack: WayBack) async {
+        beforeSignOut = { [unowned self] in turnUp(wayBack) }
+        #expect(await run(makeStartFresh(), signingOut: "SECOND") == .nothingChanged(wayBack.reason))
         #expect(calls == ["sign out SECOND"])
         #expect(server.resetCalls == 0)
     }
@@ -352,7 +433,8 @@ final class WitlyStartFreshTests {
                 mark.clear()
             }
             let tabs = NavigationTabCoordinator<UserSessionFlowCoordinator.HomeTab>()
-            let flow = WitlyStartFreshFlow(startFresh: makeStartFresh(), userID: session.userId, tabs: tabs, firstPages: .init(), defaults: defaults,
+            let flow = WitlyStartFreshFlow(startFresh: makeStartFresh(), userID: session.userId, tabs: tabs, firstPages: .init(),
+                                           phoneConfirmed: Just(false).eraseToAnyPublisher(), defaults: defaults,
                                            makeModel: { .init(startFresh: $0, accountService: WitlyFreshAccountStandIn(),
                                                               signInService: WitlyFreshSignInStandIn(),
                                                               actions: .init(loadApps: { nil }, isOwner: { false }, askLogOut: { _, _ in }), onEnd: $1) },
@@ -556,12 +638,21 @@ final class WitlyStartFreshTests {
     @Test("Each refusal says how it goes on",
           arguments: [(403, "fresh_auth_required", WitlyStartFresh.Reason.signInAgain), (403, "challenge_invalid", .startOver), (403, "challenge_required", .startOver),
                       (403, "deletion_pending", .beingDeleted), (409, "reset_unsupported", .later), (503, "reset_unavailable", .later), (409, "device_unknown", .unavailable),
-                      (502, "homeserver_unavailable", .connection), (503, "reauth_unavailable", .connection), (500, "", .connection), (404, "", .unavailable),
+                      (502, "homeserver_unavailable", .connection), (503, "reauth_unavailable", .connection), (500, "", .connection), (404, "", .later),
+                      (400, "invented_later", .later), (403, "", .later), (401, "", .startOver), (429, "", .connection),
                       (404, "homeserver_not_ready", .later)])
     func refusal(status: Int, code: String, reason: WitlyStartFresh.Reason) {
         let body = Data(#"{"detail":{"code":"\#(code)","message":"invented"}}"#.utf8)
         guard case .failure(reason) = WitlyStartFreshService.pass(status: status, data: body) else {
             Issue.record("Expected \(reason)")
+            return
+        }
+    }
+    
+    @Test("A server that doesn't know the request, and says so without a code, leads nobody to \"Log out\"", arguments: ["", "Not Found", #"{"detail":"Not Found"}"#])
+    func refusalWithoutACode(body: String) {
+        guard case .failure(.later) = WitlyStartFreshService.pass(status: 404, data: Data(body.utf8)) else {
+            Issue.record("Expected .later")
             return
         }
     }

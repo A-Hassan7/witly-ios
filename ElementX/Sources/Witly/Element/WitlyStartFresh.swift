@@ -47,7 +47,7 @@ final class WitlyStartFresh: WitlyStartingFresh {
         case later
         /// The homeserver doesn't know this phone's sign-in any more. Nothing goes on here without a new one.
         case signedOut
-        /// Not possible for this account or with this server.
+        /// The server doesn't know this phone, so it can't be finished on it.
         case unavailable
         /// The phone's keychain didn't answer.
         case keychain
@@ -59,6 +59,9 @@ final class WitlyStartFresh: WitlyStartingFresh {
         case wayBack
         /// Another device gave the account a new identity since the pages opened.
         case startedElsewhere
+        /// The account's recovery or identity isn't the one from when the pages opened, so another device most likely still works. Trying again
+        /// doesn't help: this phone has to look for the ways to confirm it once more.
+        case changed
         /// Nobody can say that there is still no way back, also without a connection.
         case unclear
         /// Witly is deleting the account.
@@ -269,29 +272,35 @@ final class WitlyStartFresh: WitlyStartingFresh {
         await recovery.encryption.waitForE2eeInitializationTasks()
         guard let opened, let identity = await ownKeys.accountIdentity(for: session),
               let recoveryKeyID = await ownKeys.defaultKeyID(for: session) else { return .unclear }
-        guard identity == opened.identity else { return Self.isAnother(identity, than: opened.identity) ? .startedElsewhere : .unclear }
+        if let change = Self.change(from: opened.identity, to: identity) { return change }
         guard !isPhoneConfirmed else { return .wayBack }
+        let hasOtherRecovery = recoveryKeyID != opened.recoveryKeyID
         if identity != .missing {
             // The SDK can hear of it later than the homeserver.
             switch await ownKeys.otherDevices(for: session) {
             case .notNeeded: return .wayBack
             case .oneConfirmed, .noneConfirmed, .onlyThisOne: break
-            case .unclear, nil: return .unclear
+            case .unclear, nil: return hasOtherRecovery ? .changed : .unclear
             }
         }
         if !recoveryKeyID.isEmpty { // Otherwise no code opens anything.
             switch await actions.codeOnPhone() {
             case .works: return .wayBack
             case .missing: break
-            case .unknown: return .unclear
+            case .unknown: return hasOtherRecovery ? .changed : .unclear
             }
         }
-        guard recoveryKeyID == opened.recoveryKeyID else { return .unclear }
-        return isPhoneConfirmed ? .wayBack : nil
+        guard !isPhoneConfirmed else { return .wayBack }
+        return hasOtherRecovery ? .changed : nil
     }
     
     private var isPhoneConfirmed: Bool {
         isRunStopped || recovery.encryption.verificationState() == .verified
+    }
+    
+    private static func change(from before: WitlyOwnKeys.AccountIdentity, to identity: WitlyOwnKeys.AccountIdentity) -> Reason? {
+        guard identity != before else { return nil }
+        return isAnother(identity, than: before) ? .startedElsewhere : .changed
     }
     
     private static func isAnother(_ identity: WitlyOwnKeys.AccountIdentity, than before: WitlyOwnKeys.AccountIdentity) -> Bool {
@@ -314,6 +323,7 @@ final class WitlyStartFresh: WitlyStartingFresh {
             return .overtaken
         }
         guard state == .begun, await isOwn(identity) == true else { return nil }
+        noteNewStart()
         switch await accountRecovery() {
         case nil: return .connection
         case .old: return nil
@@ -330,10 +340,13 @@ final class WitlyStartFresh: WitlyStartingFresh {
     
     private func replace(credential: WitlyFreshCredential, challenge: WitlyDeletionChallenge) async -> Outcome {
         await recovery.encryption.waitForE2eeInitializationTasks()
+        let time = await mark.time == nil ? ownKeys.homeserverTime(for: session) : nil
         guard let before = await ownKeys.accountIdentity(for: session),
               let recoveryKeyID = await ownKeys.defaultKeyID(for: session) else { return stopped(.connection) }
         if state == nil { // Signing out the other device can have taken long.
-            guard let opened, before == opened.identity, recoveryKeyID == opened.recoveryKeyID else { return .nothingChanged(.unclear) }
+            guard let opened else { return .nothingChanged(.unclear) }
+            if let change = Self.change(from: opened.identity, to: before) { return .nothingChanged(change) }
+            guard recoveryKeyID == opened.recoveryKeyID else { return .nothingChanged(.changed) }
         }
         let pass: WitlyResetPass
         onWaiting?(true)
@@ -347,7 +360,7 @@ final class WitlyStartFresh: WitlyStartingFresh {
         let hadBegun = state != nil
         guard hadBegun || !isPhoneConfirmed else { return .nothingChanged(.wayBack) }
         hasBegun = true
-        mark.begin(before: before, recoveryKeyID: recoveryKeyID)
+        mark.begin(before: before, recoveryKeyID: recoveryKeyID, time: time)
         let result = await upload(with: pass, mayBeTakenWithoutIt: before == .missing)
         // The homeserver can have taken the identity before, and nothing more can be asked.
         guard result != .signedOut else { return .unfinished(.signedOut) }
@@ -360,6 +373,7 @@ final class WitlyStartFresh: WitlyStartingFresh {
         }
         // The app can have been closed between the homeserver's answer and the SDK's storing of the private keys. Nobody has them then.
         guard await ask({ await self.isOwn(after) }) == true else { return .unfinished(.startOver) }
+        noteNewStart()
         
         // The SDK deletes the old backup and the old recovery only after that. It may have been cut off, and then only a new reset does it.
         switch await ask({ await self.accountRecovery().map { $0 != .old } }) {
@@ -370,6 +384,15 @@ final class WitlyStartFresh: WitlyStartingFresh {
         guard forgetOldCodes() else { return .unfinished(.keychain) }
         mark.accept()
         return await finish()
+    }
+    
+    /// From when on the account has the identity of this phone, for the messages from before (`WitlyNewStart`). Nothing here waits for it or
+    /// needs it: what the homeserver doesn't get now is sent later. Without the homeserver's time there is none.
+    private func noteNewStart() {
+        guard let time = mark.time else { return }
+        let newStart = WitlyNewStart(userID: session.userId, defaults: mark.defaults)
+        newStart.begin(at: time)
+        Task { [session, ownKeys] in await newStart.send(to: session, with: ownKeys) }
     }
     
     private enum Upload {
@@ -565,13 +588,20 @@ struct WitlyStartFreshMark {
         saved?["recoveryKeyID"]
     }
     
+    /// What the homeserver's clock said just before, in milliseconds since 1970. Nil if it didn't say.
+    var time: Int64? {
+        saved?["time"].flatMap { Int64($0) }
+    }
+    
     /// What the account had counts only the first time. Later it can be of an earlier try.
-    func begin(before: WitlyOwnKeys.AccountIdentity, recoveryKeyID: String) {
+    func begin(before: WitlyOwnKeys.AccountIdentity, recoveryKeyID: String, time: Int64? = nil) {
         let masterKey = switch self.before ?? before {
         case .masterKey(let key): key // The public part.
         case .missing: ""
         }
-        defaults.set(["state": State.begun.rawValue, "before": masterKey, "recoveryKeyID": self.recoveryKeyID ?? recoveryKeyID], forKey: key)
+        var saved = ["state": State.begun.rawValue, "before": masterKey, "recoveryKeyID": self.recoveryKeyID ?? recoveryKeyID]
+        saved["time"] = (self.time ?? time).map { "\($0)" }
+        defaults.set(saved, forKey: key)
     }
     
     func accept() {

@@ -134,9 +134,9 @@ For somebody with no recovery code and no other device: the account gets a new i
 1. A challenge from Witly's server, then a new sign-in. The session from it is never installed or saved.
 2. Face ID, Touch ID or the passcode. A phone without a passcode refuses. `WitlyOwnerQuestion` is the one place that decides that.
 3. With a mark from before, it is compared with the homeserver first (below). If the user wants another device signed out, that comes now, and nothing else before the server confirmed it. A second try doesn't repeat it. Without a mark it first looks for a way back (below).
-4. The one-time pass. Only in memory, and never logged.
+4. The homeserver's clock is read, for `WitlyNewStart`. Then the one-time pass. Only in memory, and never logged.
 5. The mark `begun` is kept on the phone (`WitlyStartFreshMark`), then `resetIdentity()` and `reset(auth:)` with the pass where the password belongs. Without an answer the same handle and pass are repeated until the pass runs out. Only a refused pass and "signed out" (`M_UNKNOWN_TOKEN`) end it at once.
-6. The app asks the homeserver what it has. **What the SDK returns doesn't say it:** after a failure behind the upload, its next try reports success without having deleted the old backup.
+6. The app asks the homeserver what it has. **What the SDK returns doesn't say it:** after a failure behind the upload, its next try reports success without having deleted the old backup. Once the new identity is this phone's, the time goes into the account data (`com.witly.start_fresh`), and nothing waits for that.
 7. The old codes on the phone go, the mark becomes `accepted`, and the usual set-up of a first device makes the new code.
 8. The code is checked with the homeserver (`WitlyRecoveryCodeCheck`) before anybody sees it. Then the mark goes.
 
@@ -146,11 +146,12 @@ From 2 on iOS is asked for time in the background, about half a minute, so that 
 
 | It stops | Outcome | Then |
 |---|---|---|
-| A way back has turned up, or nobody can say | `nothingChanged(.wayBack)`, `.startedElsewhere` or `.unclear`. No device was signed out and no pass asked for, except for what turns up during that | The pages close, say "Already started fresh", or ask again |
+| A way back has turned up, or nobody can say | `nothingChanged(.wayBack)`, `.startedElsewhere`, `.changed` or `.unclear`. No device was signed out and no pass asked for, except for what turns up during that | The pages close, say "Already started fresh", lead back to the first page, or ask again in place (below) |
 | Before the mark | `nothingChanged`, with the reason. The other device can be signed out by then | From the beginning |
 | The pass is refused and the identity is as before | `nothingChanged` | From the beginning |
 | This phone was signed out | `unfinished(.signedOut)`, `begun` | A new sign-in to Witly. The homeserver can have taken the identity before |
-| The server isn't ready (`homeserver_not_ready`, `reset_unavailable`, `reset_unsupported`) | `nothingChanged(.later)`, or `unfinished(.later)` with a mark | The same again, later |
+| The server isn't ready (`homeserver_not_ready`, `reset_unavailable`, `reset_unsupported`), or refuses with something unknown | `nothingChanged(.later)`, or `unfinished(.later)` with a mark | The same again, later |
+| The server doesn't know this phone (`device_unknown`) | The same with `.unavailable` | With a mark it can't be finished here |
 | The account is being deleted (`deletion_pending`) | The same with `.beingDeleted` | Nothing |
 | No clear answer | `unfinished`, `begun` | A new sign-in, and all of it again |
 | The homeserver has the new identity and the app was closed before the SDK stored its private keys | `unfinished`, `begun` | The same. Nobody has those keys |
@@ -176,11 +177,13 @@ Signing out forgets it.
 
 | What is asked | It stops with |
 |---|---|
-| The identity is the one from when the pages opened | `.startedElsewhere` if it is another one, `.unclear` if there was or is none |
+| The identity is the one from when the pages opened | `.startedElsewhere` if it is another one, `.changed` if there was or is none |
 | This phone isn't confirmed, for the SDK and for the homeserver | `.wayBack` |
 | No code on this phone opens the recovery | `.wayBack` |
-| The recovery has the key from when the pages opened | `.unclear` |
+| The recovery has the key from when the pages opened | `.changed` |
 | Anything of this without a clear answer, also without a connection | `.unclear` |
+
+**After `.changed` nothing may go on, and not begin again either**: another device most likely still works. "Try again" closes the pages, and so does "Continue" on "Already started fresh". Both lead to "Confirm your digital identity", which looks again as when it opened (`witlyLookAgain()`). It says "Your recovery code has changed" if the homeserver confirms that for the code saved here. Only `.unclear` is tried again in place, and compared with the same identity and key.
 
 Identity and key are compared once more right before the pass, and whether the phone is confirmed right after it. The pages also close by themselves as soon as the phone is confirmed (`phoneWasConfirmed()`). `stop()` then keeps a Face ID that is still asked from starting anything. Once it has begun, `stop()` does nothing, as it is the start itself that confirms the phone.
 
@@ -193,7 +196,7 @@ Going over it twice loses nothing: the phone puts all its keys into the newest b
 - **Call `pagesOpened()` and `rememberAccount()` as they open**, and `phoneWasConfirmed()` when the phone is confirmed (above).
 - **Say that the backup comes on** where the homeserver has none (`isWithoutBackup()`), as for somebody who had switched off "Back up my chats". It is on purpose, as the new code needs a backup. It can be switched off again right after.
 - **"I’ve saved it" only once the code has shown** (`isCodeSeen`). Otherwise nobody would be reminded of a code that nobody saw. "Later" is always there.
-- **Say why an interrupted one can't be finished**: not now, not on this phone, or not at all. "Log out" on the last two doesn't ask, as the question would be about a recovery code, and none works then.
+- **Say why an interrupted one can't be finished**: not now, not on this phone (only after `device_unknown` or "signed out"), or not at all. "Log out" on the last two doesn't ask, as the question would be about a recovery code, and none works then.
 - **A code from `goOn()` only shows to who passed Face ID or the passcode:** `goOn()` itself doesn't ask, so the pages only call it after a `run()` of their own. If the app was left meanwhile, the code is hidden until "Show my code" has asked again.
 - **`NSFaceIDUsageDescription` names this use** (`ElementX/SupportingFiles/target.yml` and `InfoPlist.strings`).
 
@@ -237,7 +240,8 @@ It calls the SDK's `recover`, which checks the key against the homeserver, impor
 | | What the user sees |
 |---|---|
 | It worked | The page loads for a moment and the app goes on |
-| Wrong or outdated code, a homeserver that can't be reached, or no result in 30 seconds | The page says that the saved code didn't work and offers "Try the saved code again", next to the usual ways |
+| The account's code, and the homeserver says that there is another one now | "Your recovery code has changed", with "Enter recovery code" first. The old one isn't offered again and stays saved until the new one has worked |
+| A code that didn't work for any other reason, a homeserver that can't be reached, or no result in 30 seconds | The page says that the saved code didn't work and offers "Try the saved code again", next to the usual ways |
 | A code can't be read now, as on a locked phone | The same, and the page tries by itself when the app becomes active |
 | No saved code | The page as in Element. One that iCloud Keychain brings later is tried when the app becomes active |
 

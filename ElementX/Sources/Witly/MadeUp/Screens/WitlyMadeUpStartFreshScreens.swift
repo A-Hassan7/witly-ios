@@ -231,6 +231,17 @@ final class WitlyMadeUpStartFreshElsewhereScreen: WitlyMadeUpScreen {
     }
 }
 
+/// Another device has changed the account since the pages opened.
+final class WitlyMadeUpStartFreshChangedScreen: WitlyMadeUpScreen {
+    override static var name: String {
+        "startFreshChanged"
+    }
+    
+    override var view: AnyView {
+        WitlyMadeUp.startFresh(.init(outcomes: [.nothingChanged(.changed)]))
+    }
+}
+
 /// An interrupted one that the server can't finish right now, the first time.
 final class WitlyMadeUpStartFreshNotNowScreen: WitlyMadeUpScreen {
     override static var name: String {

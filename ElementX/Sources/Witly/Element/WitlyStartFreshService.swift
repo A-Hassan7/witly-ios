@@ -67,7 +67,9 @@ final class WitlyStartFreshService {
         case "homeserver_unavailable", "reauth_unavailable": .failure(.connection)
         case "homeserver_not_ready", "reset_unavailable", "reset_unsupported": .failure(.later)
         case "deletion_pending": .failure(.beingDeleted)
-        default: .failure(status >= 500 || status == 429 ? .connection : status == 401 ? .startOver : .unavailable)
+        case "device_unknown": .failure(.unavailable)
+        // What isn't known here never leads to "Log out".
+        default: .failure(status >= 500 || status == 429 ? .connection : status == 401 ? .startOver : .later)
         }
     }
     

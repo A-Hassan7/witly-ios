@@ -65,6 +65,19 @@ final class WitlySavedRecoveryCode {
         !savedCodes().codes.isEmpty
     }
     
+    /// Whether the account's own code is saved here, and not only a passphrase from a set-up that may never have counted.
+    var hasAccountCode: Bool {
+        (try? recoveryCodes.loadCode(for: account))?.rawValue.isEmpty == false
+    }
+    
+    /// Whether the typed code is the one saved here, and the homeserver says that the account has another one now. Any other code may
+    /// only have a typing mistake, so that is `false`, and so is an answer that isn't clear.
+    func isReplaced(typed: String) async -> Bool {
+        guard let code = try? recoveryCodes.loadCode(for: account), !code.rawValue.isEmpty,
+              code.rawValue.filter({ !$0.isWhitespace }) == typed.filter({ !$0.isWhitespace }) else { return false }
+        return await check(code) == .outdated
+    }
+    
     /// The code that opens the account's recovery as it is now. Changes nothing on this device or the homeserver.
     func current() async -> Current {
         let (codes, isUnreadable) = savedCodes()

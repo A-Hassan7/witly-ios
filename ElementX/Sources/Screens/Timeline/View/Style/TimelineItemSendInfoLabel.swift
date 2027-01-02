@@ -205,6 +205,8 @@ private extension TimelineItemSendInfo {
                 switch timelineItem {
                 case let notice as NoticeRoomTimelineItem where notice.content.witlyNotice != nil: // WITLY SEAM (bridge notices)
                     .vertical(spacing: 2)
+                case let encrypted as EncryptedRoomTimelineItem where encrypted.witlyLocked != nil: // WITLY SEAM (locked-messages)
+                    .vertical(spacing: 2)
                 case is TextBasedRoomTimelineItem:
                     .overlay(capsuleStyle: false)
                 case let liveLocationTimelineItem as LiveLocationRoomTimelineItem:

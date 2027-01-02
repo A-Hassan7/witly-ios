@@ -96,6 +96,9 @@
 "screen_witly_logout_unconfirmed_message" = "We couldn’t confirm the sign-out with Witly’s servers.";
 "screen_witly_logout_unconfirmed_title" = "Signed out on this device";
 "screen_witly_logout_unfinished_message" = "Some of your messages aren’t backed up yet. This can take a moment. If you log out now, you may not be able to open them again, even with your recovery code.";
+"screen_witly_code_changed_saved" = "A new one was made on another device, so the one saved here no longer works. Enter the new one.";
+"screen_witly_code_changed_title" = "Your recovery code has changed";
+"screen_witly_code_changed_typed" = "A new one was made on another device, so your old one no longer works. Enter the new one.";
 "screen_witly_saved_code_failed" = "The recovery code saved on this phone didn’t work. Check your connection and try again, or choose another way.";
 "screen_witly_saved_code_retry" = "Try the saved code again";
 "screen_witly_locked_account_message" = "This account has no recovery code and no other device to confirm this phone with, so your old messages can’t be opened. You can keep the account and start fresh without them.";

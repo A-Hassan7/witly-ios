@@ -260,6 +260,17 @@ final class WitlyStartFreshUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Left: startedElsewhere"].firstMatch.waitForExistence(timeout: 5))
     }
     
+    func testAnotherDeviceChangedTheAccount() {
+        let app = launch("startFreshChanged", .light)
+        app.buttons["Continue"].firstMatch.tapWhenThere()
+        signIn(in: app)
+        pressRed(in: app)
+        XCTAssertTrue(app.staticTexts["That didn’t work"].firstMatch.waitForExistence(timeout: 15))
+        XCTAssertTrue(app.staticTexts["Nothing has changed."].firstMatch.exists)
+        app.buttons["Try again"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Left: changed"].firstMatch.waitForExistence(timeout: 5))
+    }
+    
     func testOneThatCanNotBeFinishedNow() {
         let app = launch("startFreshNotNow", .light)
         app.buttons["Finish"].firstMatch.tapWhenThere()

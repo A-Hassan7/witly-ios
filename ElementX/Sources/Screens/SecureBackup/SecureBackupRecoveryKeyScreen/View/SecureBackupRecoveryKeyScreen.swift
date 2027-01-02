@@ -40,6 +40,9 @@ struct SecureBackupRecoveryKeyScreen: View {
                 AccessibilityNotification.Announcement(problem).post()
             }
         }
+        .onChange(of: context.viewState.witlyIsCodeReplaced) { // WITLY SEAM (new-code)
+            AccessibilityNotification.Announcement([context.viewState.title, context.viewState.subtitle].compactMap(\.self).joined(separator: ". ")).post()
+        }
     }
     
     /// WITLY SEAM (dialog buttons): the same before and after a code was entered. Only a page without a text field has the fades.
@@ -122,7 +125,7 @@ struct SecureBackupRecoveryKeyScreen: View {
             WitlySteadyButton { // WITLY SEAM (slow scroll)
                 context.send(viewAction: .confirmKey)
             } label: {
-                Text(L10n.actionConfirm)
+                Text(context.viewState.witlyIsCodeReplaced ? L10n.screenIdentityConfirmationUseRecoveryKey : L10n.actionConfirm) // WITLY SEAM (new-code)
             }
             .buttonStyle(.compound(.primary))
             .disabled(context.confirmationRecoveryKey.isEmpty)
@@ -131,7 +134,8 @@ struct SecureBackupRecoveryKeyScreen: View {
     }
     
     private var checkActionButtons: some View {
-        WitlySteadyButton(L10n.actionContinue) { // WITLY SEAM (slow scroll)
+        // WITLY SEAM (slow scroll, new-code)
+        WitlySteadyButton(context.viewState.witlyIsCodeReplaced ? L10n.screenIdentityConfirmationUseRecoveryKey : L10n.actionContinue) {
             context.send(viewAction: .submitCheckedKey)
         }
         .buttonStyle(.compound(.primary))

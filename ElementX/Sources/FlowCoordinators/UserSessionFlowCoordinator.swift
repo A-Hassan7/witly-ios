@@ -796,7 +796,9 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             return
         case .done, .wayBack: // The notice about the second one is there.
             navigationTabCoordinator.selectedTab = .chats
-        case .closed, .startedElsewhere:
+        case .startedElsewhere, .changed:
+            onboardingFlowCoordinator.witlyLookAgain()
+        case .closed:
             break
         }
         attemptStartingOnboarding()

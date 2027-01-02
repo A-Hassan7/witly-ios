@@ -286,6 +286,48 @@ struct UserSessionFlowCoordinatorTests {
     }
     
     /// WITLY SEAM (start-fresh)
+    @Test("\"Continue\" after a start elsewhere, and \"Try again\" after a change, lead to the first page, which looks again. Cancel leads back",
+          arguments: [WitlyStartFreshModel.End.startedElsewhere, .changed, .closed])
+    func startedElsewhere(end: WitlyStartFreshModel.End) async throws {
+        let userSession = try #require(flowParameters.userSession as? UserSessionMock)
+        let clientProxy = try #require(userSession.clientProxy as? ClientProxyMock)
+        clientProxy.hasDevicesToVerifyAgainstReturnValue = .success(true)
+        userSession.sessionSecurityStatePublisher = CurrentValuePublisher<SessionSecurityState, Never>(.init(verificationState: .unverified, recoveryState: .disabled))
+        let coordinator = UserSessionFlowCoordinator(isNewLogin: true,
+                                                     navigationRootCoordinator: rootCoordinator,
+                                                     appLockService: AppLockServiceMock(),
+                                                     flowParameters: flowParameters,
+                                                     witlyStartingFresh: WitlyStartFreshStandIn())
+        coordinator.start()
+        let firstPages = try #require(tabCoordinator?.fullScreenCoverCoordinator as? NavigationStackCoordinator)
+        let firstPage = try #require(firstPages.rootCoordinator as? IdentityConfirmationScreenCoordinator)
+        let viewModel = try #require(Mirror(reflecting: firstPage).descendant("viewModel") as? IdentityConfirmationScreenViewModel)
+        let shown = deferFulfillment(viewModel.context.observe(\.viewState.availableActions)) { $0 != nil }
+        try await shown.fulfill()
+        firstPages.push(WitlyLostCodeScreenCoordinator(lost: .device, userSession: userSession))
+        
+        coordinator.witlyStartFreshFlow.open()
+        let pages = try #require(firstPages.fullScreenCoverCoordinator as? NavigationStackCoordinator)
+        let model = try #require(pages.rootCoordinator as? WitlyStartFreshScreenCoordinator).model
+        switch end {
+        case .startedElsewhere:
+            model.stand(on: .startedElsewhere)
+            model.goOn()
+        case .changed:
+            model.standAfterChange()
+            model.tryAgain()
+        default:
+            model.close()
+        }
+        
+        #expect(firstPages.fullScreenCoverCoordinator == nil)
+        #expect(tabCoordinator?.fullScreenCoverCoordinator === firstPages)
+        #expect(firstPages.rootCoordinator === firstPage)
+        #expect(firstPages.stackCoordinators.count == (end == .closed ? 1 : 0))
+        #expect((viewModel.context.viewState.availableActions == nil) == (end != .closed))
+    }
+    
+    /// WITLY SEAM (start-fresh)
     @Test("An interrupted start never opens over a verification, which would be cancelled, and comes once that is gone", arguments: [false, true])
     func noRoomOverAVerification(showsBar: Bool) async {
         let coordinator = UserSessionFlowCoordinator(isNewLogin: false,

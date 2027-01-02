@@ -216,6 +216,27 @@ final class WitlyStartFreshPagesTests {
         #expect(start.runs == 1)
     }
     
+    @Test("If another device changed the account, \"Try again\" and Cancel lead back to the page with the ways to confirm this phone, and nothing starts",
+          arguments: [true, false])
+    func changed(triesAgain: Bool) async {
+        let model = makeModel()
+        await goToTheLastStep(model)
+        start.outcomes = [.nothingChanged(.changed)]
+        await confirm(model)
+        #expect(model.page == .failed)
+        #expect(!model.isSignedIn)
+        #expect(ends.isEmpty)
+        
+        if triesAgain {
+            model.tryAgain()
+        } else {
+            model.close()
+        }
+        #expect(ends == [.changed])
+        #expect(model.page == .failed, "Not the first page either")
+        #expect(start.runs == 1)
+    }
+    
     @Test("If nobody can say whether there is a way back, the last step stays and can be tried again", arguments: [true, false])
     func unclear(hasConnection: Bool) async {
         let model = makeModel()

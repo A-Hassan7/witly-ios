@@ -11,4 +11,7 @@ import Combine
 protocol IdentityConfirmationScreenViewModelProtocol {
     var actionsPublisher: AnyPublisher<IdentityConfirmationScreenViewModelAction, Never> { get }
     var context: IdentityConfirmationScreenViewModelType.Context { get }
+    
+    /// WITLY SEAM (start-fresh)
+    func witlyLookAgain()
 }

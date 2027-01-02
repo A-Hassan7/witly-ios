@@ -3869,6 +3869,7 @@
                     { "path": "WitlyMentionText.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyMissingIdentityRepair.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyNewCodeQuestion.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyNewStart.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyOwnDevices.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyOwnKeys.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     {
@@ -5359,6 +5360,7 @@
             { "path": "WitlyMoodTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyNewBelowTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyNewCodeTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlyNewStartTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyNoElementLinksTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyNoticeTapsTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyNoticeTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },

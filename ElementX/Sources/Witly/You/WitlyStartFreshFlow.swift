@@ -151,7 +151,7 @@ final class WitlyStartFreshFlow {
             WitlyCodeReminder.codeWasPutOff(userID: userID, defaults: defaults)
         case .wayBack:
             sayWayBack()
-        case .closed, .startedElsewhere:
+        case .closed, .startedElsewhere, .changed:
             break
         }
         

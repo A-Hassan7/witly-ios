@@ -258,6 +258,19 @@ final class WitlyStartFreshFlowTests {
         #expect(!notice.isShown)
     }
     
+    @Test("\"Try again\" after a change on another device closes the pages too")
+    func changed() throws {
+        tabs.setFullScreenCoverCoordinator(firstPages)
+        let flow = makeFlow()
+        flow.open()
+        try #require(model).standAfterChange()
+        model?.tryAgain()
+        #expect(!flow.isOpen)
+        #expect(tabs.fullScreenCoverCoordinator === firstPages)
+        #expect(ends == [.changed])
+        #expect(start.runs == 0)
+    }
+    
     // MARK: - Private
     
     /// Long enough for one that would come.

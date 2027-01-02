@@ -76,6 +76,11 @@ final class IdentityConfirmationScreenCoordinator: CoordinatorProtocol {
         .store(in: &cancellables)
     }
     
+    /// WITLY SEAM (start-fresh)
+    func witlyLookAgain() {
+        viewModel.witlyLookAgain()
+    }
+    
     func toPresentable() -> AnyView {
         AnyView(IdentityConfirmationScreen(context: viewModel.context))
     }

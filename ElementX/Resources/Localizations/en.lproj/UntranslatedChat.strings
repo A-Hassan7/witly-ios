@@ -277,6 +277,8 @@
 "screen_witly_notice_unsupported" = "Can’t show this message here";
 "screen_witly_notice_restricted" = "This one only shows on your phone";
 "screen_witly_notice_live_location" = "Live location";
+"screen_witly_notice_locked" = "This message is locked";
+"screen_witly_notice_locked_short" = "Locked message";
 "screen_witly_notice_call" = "WhatsApp call";
 "screen_witly_notice_instagram_call" = "Instagram call";
 "screen_witly_notice_huddle" = "Huddle started";
