@@ -234,19 +234,45 @@ final class WitlyDubUITests: XCTestCase {
         attach(app, "dubGifsReply-Without-Quote")
     }
     
+    /// 8 above the card. Its × is 44 by 44 with the smallest text too, where its sign is small. VoiceOver has all of a message that is cut.
+    func testTheQuoteOfAHeldMessage() {
+        executionTimeAllowance = 300
+        for (name, textSize, isDark) in [("Largest-Text", "UICTContentSizeCategoryAccessibilityXXXL", false), ("Dark", "UICTContentSizeCategoryL", true),
+                                         ("Smallest-Text", "UICTContentSizeCategoryXS", false)] {
+            let app = open("dubGifsReply", isDark: isDark, textSize: textSize)
+            XCTAssertTrue(app.buttons["Preview On repeat"].firstMatch.waitForExistence(timeout: 20), name)
+            let (quote, card) = (element("witly-popular-quote", in: app), element("witly-popular-card", in: app))
+            let remove = quote.buttons["Don’t reply to this message"]
+            assertIsInPlace(remove)
+            attach(app, "dubGifsReply-Quote-\(name)")
+            XCTAssertEqual(card.frame.minY - quote.frame.maxY, 8, accuracy: 0.5, name)
+            assertIsLargeEnough(remove, in: quote, name)
+            XCTAssertTrue(quote.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "who's telling him")).firstMatch.exists, name)
+            
+            // Far from the sign, which is at the top right.
+            remove.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.9)).tap()
+            XCTAssertTrue(quote.waitForNonExistence(timeout: 5), name)
+            XCTAssertTrue(card.exists, name)
+        }
+    }
+    
     /// On its side the page opens, with the quote above Send. With the largest text it scrolls, so that Send can be reached.
     func testGIFsForAHeldMessageOnItsSide() {
         defer { XCUIDevice.shared.orientation = .portrait }
-        for (name, textSize) in [("Usual", "UICTContentSizeCategoryL"), ("Largest-Text", "UICTContentSizeCategoryAccessibilityXXXL")] {
+        executionTimeAllowance = 300
+        for (name, textSize, isDark) in [("Usual", "UICTContentSizeCategoryL", false), ("Dark", "UICTContentSizeCategoryL", true),
+                                         ("Largest-Text", "UICTContentSizeCategoryAccessibilityXXXL", false)] {
             XCUIDevice.shared.orientation = .landscapeLeft
-            let app = open("dubGifsReply", textSize: textSize)
+            let app = open("dubGifsReply", isDark: isDark, textSize: textSize)
             let item = app.buttons["Preview On repeat"].firstMatch
             XCTAssertTrue(item.waitForExistence(timeout: 20), name)
             item.tap()
             let send = app.buttons["witly-popular-send"]
             XCTAssertTrue(send.waitForExistence(timeout: 10), name)
-            XCTAssertTrue(element("witly-popular-quote", in: app).exists, name)
+            let quote = element("witly-popular-quote", in: app)
+            XCTAssertTrue(quote.exists, name)
             Thread.sleep(forTimeInterval: 1)
+            assertIsLargeEnough(quote.buttons["Don’t reply to this message"], in: quote, name)
             attach(app, "dubGifsReply-Side-\(name)")
             for _ in 0..<4 where !app.frame.contains(send.frame) {
                 app.swipe(.up)
@@ -991,6 +1017,13 @@ final class WitlyDubUITests: XCTestCase {
             Thread.sleep(forTimeInterval: 0.2)
         }
         XCTAssertTrue(button.isHittable, line: line)
+    }
+    
+    /// 44 by 44 for a finger, and no higher than the quote, or it would take taps beside it.
+    private func assertIsLargeEnough(_ button: XCUIElement, in quote: XCUIElement, _ name: String, line: UInt = #line) {
+        XCTAssertGreaterThanOrEqual(button.frame.width, 43.5, name, line: line)
+        XCTAssertGreaterThanOrEqual(button.frame.height, 43.5, name, line: line)
+        XCTAssertLessThanOrEqual(button.frame.maxY, quote.frame.maxY + 0.5, name, line: line)
     }
     
     private func element(_ identifier: String, in app: XCUIApplication) -> XCUIElement {

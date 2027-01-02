@@ -219,6 +219,8 @@ struct TimelineReplyView: View {
         }
         
         @EnvironmentObject private var context: TimelineViewModel.Context
+        @Environment(\.witlyIsPopularQuote) private var witlyIsPopularQuote // WITLY SEAM (send-at-once)
+        @Environment(\.dynamicTypeSize) private var dynamicTypeSize // WITLY SEAM (send-at-once)
         @ScaledMetric private var imageContainerSize = 36.0
         
         let sender: TimelineItemSender
@@ -248,7 +250,7 @@ struct TimelineReplyView: View {
                         .font(.compound.bodyMD)
                         .foregroundColor(.compound.textSecondary)
                         .tint(.compound.textLinkExternal)
-                        .lineLimit(2)
+                        .lineLimit(witlyIsPopularQuote && dynamicTypeSize.isAccessibilitySize ? 1 : 2) // WITLY SEAM (send-at-once)
                 }
                 .padding(.leading, icon == nil ? 8 : 0)
                 .padding(.trailing, 8)
@@ -297,6 +299,7 @@ private extension View {
                     backgroundShape.fill(backgroundColor)
                     backgroundShape.stroke(borderColor)
                 }
+                .witlyNotInPopularQuote() // WITLY SEAM (send-at-once)
             }
     }
 }

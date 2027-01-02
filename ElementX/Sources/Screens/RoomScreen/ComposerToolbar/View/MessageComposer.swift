@@ -137,7 +137,6 @@ struct MessageComposer: View {
 
 struct MessageComposerReplyHeader: View {
     let replyDetails: TimelineItemReplyDetails
-    var witlyCloseTitle = L10n.actionClose // WITLY SEAM (send-at-once)
     let action: () -> Void
     
     var body: some View {
@@ -149,7 +148,7 @@ struct MessageComposerReplyHeader: View {
                         .padding(4.0)
                         .witlyHeaderCloseArea(isInCorner: true) // WITLY SEAM (message field)
                 }
-                .accessibilityLabel(witlyCloseTitle)
+                .accessibilityLabel(L10n.actionClose)
             }
             .padding(.vertical, 8.0)
             .padding(.horizontal, -4.0)

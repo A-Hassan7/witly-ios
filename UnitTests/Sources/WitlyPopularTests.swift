@@ -728,6 +728,27 @@ struct WitlyPopularTests {
               canBeRepliedTo: true, sender: .init(id: "@sam:b"), content: .init(body: "One song?"))
     }
     
+    /// With the 8 above and below it.
+    private func quoteHeight(_ text: String, textSize: DynamicTypeSize) throws -> CGFloat {
+        let item = TextRoomTimelineItem(id: held.id, timestamp: .now, isOutgoing: false, isEditable: false, canBeRepliedTo: true, sender: held.sender,
+                                        content: .init(body: text))
+        return try height(of: WitlyPopularQuote(reply: #require(.init(to: item, in: "!a:b"))) { }, textSize: textSize)
+    }
+    
+    private func elementsQuoteHeight(_ text: String, textSize: DynamicTypeSize) -> CGFloat {
+        let details = TimelineItemReplyDetails.loaded(sender: held.sender, eventID: "$held", eventContent: .message(.text(.init(body: text))))
+        return height(of: TimelineReplyView(placement: .composer, timelineItemReplyDetails: details, maxWidth: .infinity), textSize: textSize)
+    }
+    
+    private func height(of quote: some View, textSize: DynamicTypeSize) -> CGFloat {
+        let context = TimelineViewModel.mock.context
+        let view = quote
+            .environmentObject(context)
+            .environment(\.timelineContext, context)
+            .environment(\.dynamicTypeSize, textSize)
+        return UIHostingController(rootView: view).sizeThatFits(in: .init(width: 360, height: 2000)).height
+    }
+    
     private func reply(in roomID: String) -> WitlyPopularReply? {
         .init(to: held, in: roomID)
     }
@@ -735,6 +756,17 @@ struct WitlyPopularTests {
     /// The message that the chat sends the file as a reply to.
     private func answered(by file: URL, in roomID: String) -> String? {
         (WitlySendAtOnce.replySender(for: [file], in: JoinedRoomProxyMock(.init(id: roomID))) as? WitlyReplyMediaSender)?.eventID
+    }
+    
+    @Test("With the largest text the quote has one line of the message, and with smaller text two. It is never lower than its ×",
+          arguments: [(.xSmall, 2), (.xxxLarge, 2), (.accessibility1, 1), (.accessibility5, 1)] as [(DynamicTypeSize, Int)])
+    func quoteLines(textSize: DynamicTypeSize, lines: Int) throws {
+        let long = String(repeating: "who's telling him ", count: 20)
+        let (one, all) = try (quoteHeight("One", textSize: textSize), quoteHeight(long, textSize: textSize))
+        #expect(one >= 44 + 2 * 8)
+        #expect((all > one + 1) == (lines == 2))
+        // The quote in the message field stays as it was.
+        #expect(elementsQuoteHeight(long, textSize: textSize) > elementsQuoteHeight("One", textSize: textSize) + 1)
     }
     
     // MARK: - Reporting

@@ -123,6 +123,7 @@ struct WitlyPopularCardArea: View {
 struct WitlyPopularCard: View {
     /// Around what is in it.
     static let edge: CGFloat = 10
+    private static let radius: CGFloat = 22
     private static let waitingHeight: CGFloat = 106
     
     let assistant: WitlyAssistant
@@ -145,7 +146,6 @@ struct WitlyPopularCard: View {
     /// The place of the result that VoiceOver is on.
     @AccessibilityFocusState private var focusedIndex: Int?
     @AccessibilityFocusState private var isBackFocused: Bool
-    @Environment(\.witlyAccent) private var accent
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
@@ -165,7 +165,7 @@ struct WitlyPopularCard: View {
     }
     
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 22)
+        let shape = RoundedRectangle(cornerRadius: Self.radius)
         let opened = choice.opened
         WitlyAtMostHigh(maxHeight: maxHeight) {
             ZStack {
@@ -187,7 +187,7 @@ struct WitlyPopularCard: View {
                 shape.strokeBorder(WitlyTokens.edge, lineWidth: 1).allowsHitTesting(false)
             }
         }
-        .background { shape.fill(WitlyTokens.paper).shadow(color: accent.fill.opacity(0.3), radius: 8, y: 5) }
+        .background { WitlyPopularGround(radius: Self.radius) }
         .background { WitlyFingerMoveWatch(finger: finger).allowsHitTesting(false) }
         .environment(\.witlyFinger, finger)
         .environment(\.witlyIsPopularCard, true)

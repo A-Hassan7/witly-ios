@@ -114,22 +114,91 @@ extension WitlyRoomSuggestionsViewModel {
     }
 }
 
-/// The message above the card with popular memes and GIFs, as Element shows the one that the message field replies to.
+extension EnvironmentValues {
+    /// For Element's view of a quote, which is then without its own ground and has one line of the message at the accessibility text sizes.
+    @Entry var witlyIsPopularQuote = false
+}
+
+extension View {
+    /// For the ground of Element's quote: `WitlyPopularQuote` has its own.
+    func witlyNotInPopularQuote() -> some View {
+        modifier(WitlyNotInPopularQuote())
+    }
+}
+
+private struct WitlyNotInPopularQuote: ViewModifier {
+    @Environment(\.witlyIsPopularQuote) private var isPopularQuote
+    
+    func body(content: Content) -> some View {
+        if !isPopularQuote {
+            content
+        }
+    }
+}
+
+/// The message above the card with popular memes and GIFs, and above Send on the page. What it says is laid out by Element's view.
 struct WitlyPopularQuote: View {
+    /// Above it, and between it and the card.
+    private static let space: CGFloat = 8
+    
     let reply: WitlyPopularReply
+    /// On the page it lies on the sheet, in the grey of the search field and without a shadow.
+    var isOnPage = false
     let onRemove: () -> Void
     
     @Environment(\.timelineContext) private var timelineContext
     
     var body: some View {
         if let timelineContext {
-            MessageComposerReplyHeader(replyDetails: reply.details, witlyCloseTitle: UntranslatedL10n.screenWitlyPopularRemoveReply, action: onRemove)
-                // That one reaches 4 over its edges, for the message field.
-                .padding(.horizontal, 4)
+            TimelineReplyView(placement: .composer, timelineItemReplyDetails: reply.details, maxWidth: .infinity)
+                // The × is never higher than the quote.
+                .frame(minHeight: WitlyTokens.tapSize)
+                // Or it would get lower than its words where there is little room.
+                .fixedSize(horizontal: false, vertical: true)
+                .background { ground }
+                .overlay(alignment: .topTrailing) { removeButton }
+                .environment(\.witlyIsPopularQuote, true)
                 .environmentObject(timelineContext)
                 .environment(\.shouldAutomaticallyLoadImages, !timelineContext.viewState.hideTimelineMedia)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("witly-popular-quote")
+                .padding(.vertical, Self.space)
         }
+    }
+    
+    // MARK: - Private
+    
+    @ViewBuilder
+    private var ground: some View {
+        if isOnPage {
+            RoundedRectangle(cornerRadius: WitlyPopularLayout.quoteRadius).fill(WitlyPopularWell())
+        } else {
+            WitlyPopularGround(radius: WitlyPopularLayout.quoteRadius)
+        }
+    }
+    
+    /// The sign is where Element has it. The button itself is that large, as a larger `contentShape` alone doesn't get every tap beside the sign.
+    private var removeButton: some View {
+        WitlySteadyButton(action: onRemove) {
+            CompoundIcon(\.close, size: .small, relativeTo: .compound.bodySMSemibold)
+                .foregroundStyle(.compound.iconTertiary)
+                .padding(4)
+                .frame(minWidth: WitlyTokens.tapSize, minHeight: WitlyTokens.tapSize, alignment: .topTrailing)
+                .contentShape(.rect)
+        }
+        .accessibilityLabel(UntranslatedL10n.screenWitlyPopularRemoveReply)
+    }
+}
+
+/// What the card and the quote above it lie on, in the chat.
+struct WitlyPopularGround: View {
+    let radius: CGFloat
+    
+    @Environment(\.witlyAccent) private var accent
+    
+    var body: some View {
+        RoundedRectangle(cornerRadius: radius)
+            .fill(WitlyTokens.paper)
+            .shadow(color: accent.fill.opacity(0.3), radius: 8, y: 5)
     }
 }

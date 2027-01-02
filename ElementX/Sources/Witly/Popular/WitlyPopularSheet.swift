@@ -129,6 +129,8 @@ nonisolated enum WitlyPopularLayout {
     static let tileRadius: CGFloat = 6
     /// Of one that is open.
     static let pictureRadius: CGFloat = 22
+    /// Of the message that it replies to.
+    static let quoteRadius: CGFloat = 16
     
     /// Of the phone, whichever way it is held.
     @MainActor static var windowSize: CGSize {
@@ -596,7 +598,7 @@ struct WitlyPopularItemPage: View {
                 note(WitlyPopularMessage.Content(error: problem, hasButton: !isLoaded))
             }
             if let target, let reply {
-                WitlyPopularQuote(reply: reply, onRemove: target.removeReply)
+                WitlyPopularQuote(reply: reply, isOnPage: true, onRemove: target.removeReply)
                     .disabled(target.isSending)
             }
             button
