@@ -198,7 +198,7 @@ final class WitlyPopularUITests: XCTestCase {
     }
     
     /// Each in its own shape, 4 apart and 8 from the sides, and the fourth under the one that ends first.
-    func testThreeAreBesideEachOther() throws {
+    func testThreeAreBesideEachOther() {
         let app = open("popular")
         let items = app.buttons.matching(identifier: "witly-popular-item")
         XCTAssertTrue(items.element(boundBy: 3).waitForExistence(timeout: 10))

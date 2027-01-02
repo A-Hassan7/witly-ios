@@ -232,7 +232,7 @@ final class WitlyDubUITests: XCTestCase {
     }
     
     /// In columns of different shapes, at the edges of the card and right after a scroll. The card then fits the one that is open.
-    func testATapOpensTheOneUnderTheFinger() throws {
+    func testATapOpensTheOneUnderTheFinger() {
         let app = open("dubGifsCard")
         let items = app.buttons.matching(identifier: "witly-popular-item")
         XCTAssertTrue(items.firstMatch.waitForExistence(timeout: 20))
