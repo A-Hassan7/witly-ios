@@ -22,6 +22,8 @@ final class WitlyMenuSlide {
     @ObservationIgnored private var start: CGPoint?
     /// A finger that only held may shake a little, and the menu can open right under it.
     @ObservationIgnored private var hasMoved = false
+    /// The menu can open with a row right under the finger. That one counts only once the finger was somewhere else.
+    @ObservationIgnored private var hasLeftStart = false
     
     /// - Parameter rowAt: for tests. Without it the rows are where `places` has them.
     init(rowAt: ((CGPoint) -> AnyHashable?)? = nil) {
@@ -31,6 +33,7 @@ final class WitlyMenuSlide {
     func began(at point: CGPoint) {
         start = point
         hasMoved = false
+        hasLeftStart = false
     }
     
     func moved(to point: CGPoint) {
@@ -39,10 +42,19 @@ final class WitlyMenuSlide {
             guard max(abs(point.x - start.x), abs(point.y - start.y)) > WitlyFinger.slack else { return }
             hasMoved = true
         }
+        let row = row(at: point)
+        if !hasLeftStart {
+            guard row != self.row(at: start) else { return }
+            hasLeftStart = true
+        }
+        show(row)
+    }
+    
+    private func row(at point: CGPoint) -> AnyHashable? {
         if let rowAt {
-            show(rowAt(point))
+            rowAt(point)
         } else {
-            show(places.row(at: point))
+            places.row(at: point)
         }
     }
     
@@ -152,7 +164,19 @@ final class WitlyMenuPlaces {
     }
     
     private func view(of id: AnyHashable) -> WitlyMenuPlace.PlaceView? {
-        views.allObjects.first { $0.id == id && $0.window != nil }
+        // A list keeps rows that were scrolled away, hidden and with the message they had. That message can be in another row by now.
+        let found = views.allObjects.filter { view in
+            view.id == id && view.window != nil && !sequence(first: view as UIView, next: \.superview).contains(where: \.isHidden)
+        }
+        return found.first(where: isInList) ?? found.first
+    }
+    
+    /// Not in a row that is just fading out.
+    private func isInList(_ view: UIView) -> Bool {
+        let parents = sequence(first: view, next: \.superview)
+        guard let cell = parents.first(where: { $0 is UITableViewCell }) as? UITableViewCell,
+              let list = parents.first(where: { $0 is UITableView }) as? UITableView else { return false }
+        return list.indexPath(for: cell) != nil
     }
 }
 

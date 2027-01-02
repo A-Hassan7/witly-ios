@@ -623,7 +623,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                        let item = actionMenuInfo.item as? EventBasedMessageTimelineItemProtocol {
                         actionsSubject.send(.displayMediaDetails(item: item))
                     } else {
-                        actionMenuInfo.witlyHeld = state.witlyMessageChat?.held(actionMenuInfo.id) // WITLY SEAM (held message)
+                        actionMenuInfo.witlyHeld = WitlyHeldMessageRoute.held(actionMenuInfo.item, in: state) // WITLY SEAM (held message)
                         self.state.bindings.actionMenuInfo = actionMenuInfo
                     }
                 case .showRedactConfirmation(let itemID):

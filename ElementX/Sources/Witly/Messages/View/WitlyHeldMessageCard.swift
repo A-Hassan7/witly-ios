@@ -111,7 +111,11 @@ struct WitlyHeldMessageCard: View {
                 }
             }
         }
-        .onDisappear(perform: slide.cancelled)
+        .onDisappear {
+            slide.cancelled()
+            // It holds on to the card, and so to the pictures of the chat. The slide stays as long as the chat does.
+            slide.onChoose = nil
+        }
         .task(id: page) {
             rest.shown()
             // Until the card stands, or VoiceOver stays where it was.
