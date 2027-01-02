@@ -12,12 +12,18 @@ final class WitlyBoardModel {
     enum Need: Hashable, Identifiable {
         case reconnect(WitlyPlatform)
         case finishSetup(WitlyPlatform)
-        /// There is no recovery code yet.
+        /// There is no recovery code yet, or the user hasn't kept it yet.
         case saveCode
         /// There is one, but this phone doesn't have it.
         case enterCode
         /// Witly made one, but could not make sure that it is saved.
         case checkCode
+        /// The server has lost the backup, and a new code starts it again.
+        case newCode
+        /// The same, and the code from before does that, or there never was one.
+        case startBackup
+        /// Nobody has seen it yet, and the one from before no longer works.
+        case saveUnseenCode
         
         var id: Self {
             self
@@ -37,17 +43,19 @@ final class WitlyBoardModel {
         case blocked
     }
     
-    private enum RecoveryCode {
+    private enum RecoveryCode: Equatable {
         case unknown
         case saved
         case missing
         case notOnThisPhone
         case notConfirmed
+        case backupLost(WitlyLostBackup)
     }
     
     private(set) var profile: UserProfile
     /// What the server said last.
     private var answeredApps = Apps.checking
+    private var neverLinkedApps: Set<WitlyPlatform> = []
     private var appsWithChats: Set<WitlyPlatformIdentity> = []
     private(set) var notifications = Notifications.on
     private(set) var mutedCount = 0
@@ -58,6 +66,8 @@ final class WitlyBoardModel {
     private var recoveryCode = RecoveryCode.unknown
     /// Matrix also calls recovery set up where this phone has no code that works, and then nothing may say that it is saved.
     private var savedCopy = WitlySavedRecoveryCode.Copy.unknown
+    /// Whether the user has the code somewhere else too.
+    private var codeReminder = WitlyCodeReminder.Status.kept
     private(set) var deviceCount: Int?
     
     @ObservationIgnored let mediaProvider: MediaProviderProtocol?
@@ -79,6 +89,7 @@ final class WitlyBoardModel {
          notificationCenter: UserNotificationCenterProtocol, platformsService: WitlyPlatformsService,
          credits: WitlyCredits, devicesService: WitlyDevicesService, appsInterval: Duration = .seconds(10),
          recentConnections: WitlyRecentConnections = .shared, recoverySaveCheck: WitlyRecoverySaveCheck,
+         codeReminder: WitlyCodeReminder? = nil,
          checkSavedCopy: @escaping () async -> WitlySavedRecoveryCode.Copy) {
         clientProxy = userSession.clientProxy
         mediaProvider = userSession.mediaProvider
@@ -94,6 +105,8 @@ final class WitlyBoardModel {
         self.recoverySaveCheck = recoverySaveCheck
         self.checkSavedCopy = checkSavedCopy
         securityState = userSession.sessionSecurityStatePublisher
+        // Before the code can show as saved.
+        self.codeReminder = codeReminder?.status.value ?? .kept
         updateFromPhone()
         
         clientProxy.userProfilePublisher
@@ -103,6 +116,17 @@ final class WitlyBoardModel {
         securityState
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.updateRecoveryCode($0) }
+            .store(in: &cancellables)
+        clientProxy.secureBackupController.keyBackupState
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self else { return }
+                updateRecoveryCode(securityState.value)
+            }
+            .store(in: &cancellables)
+        codeReminder.statuses
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.codeReminder = $0 }
             .store(in: &cancellables)
         clientProxy.witlyAppsWithChats
             .sink { [weak self] in self?.appsWithChats = $0 }
@@ -125,7 +149,10 @@ final class WitlyBoardModel {
         // key without meaning to. The Board may: the page is in the settings anyway, Witly's own try is over, and entering or
         // changing the key there is all that the user can do about it. That key is then saved, which ends the doubt.
         case .notConfirmed: [.checkCode]
-        case .saved, .unknown: []
+        case .backupLost(let lostBackup): [lostBackup == .unsure ? .newCode : .startBackup]
+        // Not for a code that this phone can't show.
+        case .saved: codeReminder.showsRow && savedCopy != .missing ? [codeReminder.endsOldCode ? .saveUnseenCode : .saveCode] : []
+        case .unknown: []
         }
         return code + platforms(.disconnected).map(Need.reconnect) + platforms(.needsAttention).map(Need.finishSetup)
     }
@@ -135,7 +162,8 @@ final class WitlyBoardModel {
     /// Which of them stopped is decided in the same place as for Chats, Connected apps and Flirting.
     var apps: Apps {
         guard case .known(let statuses) = answeredApps else { return answeredApps }
-        return .known(WitlyAppsReport.statuses(statuses, appsWithChats: appsWithChats, recentConnections: recentConnections))
+        return .known(WitlyAppsReport.statuses(statuses, appsWithChats: appsWithChats, neverLinked: neverLinkedApps,
+                                               recentConnections: recentConnections))
     }
     
     /// The apps that are certainly set up, however they are doing.
@@ -187,8 +215,8 @@ final class WitlyBoardModel {
     /// Whether there is a lock, and what is certain about the recovery code. A code in doubt takes the place of both.
     var privacyText: String {
         let code: String? = switch recoveryCode {
-        case .saved: savedCopy == .works ? UntranslatedL10n.screenWitlySecurityCodeSaved : nil
-        case .missing, .notOnThisPhone: UntranslatedL10n.screenWitlySettingsCodeNeeded
+        case .saved: savedCopy == .works && codeReminder.isKept == true ? UntranslatedL10n.screenWitlySecurityCodeSaved : nil
+        case .missing, .notOnThisPhone, .backupLost: UntranslatedL10n.screenWitlySettingsCodeNeeded
         case .unknown, .notConfirmed: nil
         }
         guard recoveryCode != .notConfirmed else { return UntranslatedL10n.screenWitlySettingsCodeNotConfirmed }
@@ -243,13 +271,18 @@ final class WitlyBoardModel {
         switch recoveryCode {
         case .saved:
             switch savedCopy {
-            case .works: UntranslatedL10n.screenWitlySettingsCodeSaved
             case .missing: UntranslatedL10n.screenWitlySettingsRecoveryNotHere
-            case .unknown: nil
+            case .works, .unknown:
+                switch codeReminder.isKept {
+                case true: savedCopy == .works ? UntranslatedL10n.screenWitlySettingsCodeSaved : nil
+                case false: UntranslatedL10n.screenWitlySettingsCodeNotSavedYet
+                default: nil
+                }
             }
         case .missing: UntranslatedL10n.screenWitlySettingsCodeNotSaved
         case .notOnThisPhone: UntranslatedL10n.screenWitlySettingsCodeNeeded
         case .notConfirmed: UntranslatedL10n.screenWitlySettingsRecoveryNotConfirmed
+        case .backupLost(let lostBackup): lostBackup == .unsure ? UntranslatedL10n.screenWitlySettingsNewCodeNeeded : UntranslatedL10n.screenWitlySettingsCodeNeeded
         case .unknown: nil
         }
     }
@@ -285,6 +318,7 @@ final class WitlyBoardModel {
         // The user opened a page meanwhile. That says nothing about the server, and this runs again when they are back.
         guard !Task.isCancelled else { return }
         answeredApps = list.map { .known(statuses(in: $0)) } ?? .unavailable
+        neverLinkedApps = list?.neverLinkedPlatforms() ?? []
         deviceCount = count
         await copyChecked
     }
@@ -341,6 +375,7 @@ final class WitlyBoardModel {
     private func refreshApps() async {
         guard let list = try? await platformsService.bridgeList(), !Task.isCancelled else { return }
         answeredApps = .known(statuses(in: list))
+        neverLinkedApps = list.neverLinkedPlatforms()
     }
     
     private var isAnAppUnknown: Bool {
@@ -366,9 +401,11 @@ final class WitlyBoardModel {
         // The check goes first, as in the inbox: Matrix may call it set up though nobody has the code.
         recoveryCode = switch (recoverySaveCheck.state, security.verificationState, security.recoveryState) {
         case (.notConfirmed, _, _): .notConfirmed
+        case (.backupLost, _, _): .backupLost(recoverySaveCheck.lostBackup ?? .unsure)
         // Nothing is said about a code that the user doesn't want.
         case (.settingUp, _, _), (.switchedOff, _, _): .unknown
-        case (.settled, _, .enabled): .saved
+        // Without a backup it opens nothing.
+        case (.settled, _, .enabled): clientProxy.secureBackupController.keyBackupState.value == .unknown ? .unknown : .saved
         case (.settled, .verified, .disabled): .missing
         case (.settled, .verified, .incomplete): .notOnThisPhone
         case (.settled, _, _): .unknown

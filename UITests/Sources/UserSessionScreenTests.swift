@@ -289,15 +289,15 @@ class UserSessionScreenTests: XCTestCase {
         // `Failed to scroll to visible (by AX action) Button` https://stackoverflow.com/a/33534187/730924
         profileButton.tap(.center)
         
-        // Open Privacy & Security, then analytics
-        app.swipeUp() // Make sure the Privacy & Security entry is visible
+        // Open Privacy and security, then analytics
+        app.swipeUp() // Make sure the Privacy and security entry is visible
         // Witly identifier, spelled out as UITests only compile the shared A11yIdentifiers file.
         app.buttons["witly-settings-privacy_security"].tap()
         XCTAssertTrue(app.buttons[A11yIdentifiers.settingsScreen.analytics].waitForExistence(timeout: 10))
         app.buttons[A11yIdentifiers.settingsScreen.analytics].tap()
         
-        // Go back to Privacy & Security, then settings
-        tapOnBackButton("Privacy & Security", app)
+        // Go back to Privacy and security, then settings
+        tapOnBackButton("Privacy and security", app)
         tapOnBackButton("Settings", app)
         
         // Open report a bug

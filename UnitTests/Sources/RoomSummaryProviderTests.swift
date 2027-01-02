@@ -213,7 +213,7 @@ final class RoomSummaryProviderTests {
     }
     
     @Test
-    func unreadableLastMessageHasATimeButNoPreview() async throws {
+    func unreadableLastMessageHasATimeAndSaysMessage() async throws {
         setup()
         let unreadable = makeRoom(id: "!unreadable:example.com", lastMessage: .unableToDecrypt(msg: .unknown))
         let removed = makeRoom(id: "!removed:example.com", lastMessage: .redacted)
@@ -222,8 +222,120 @@ final class RoomSummaryProviderTests {
         
         let summaries = roomSummaryProvider.roomListPublisher.value
         #expect(summaries.map(\.lastMessageDate) == [Date(timeIntervalSince1970: 1000), Date(timeIntervalSince1970: 1000)])
-        #expect(summaries.first?.lastMessage == nil)
+        #expect(summaries.first?.lastMessage?.string == "Message", "Nothing is unread")
         #expect(summaries.last?.lastMessage != nil)
+    }
+    
+    @Test("A message that the phone can't open yet stands without a name, in a group and with one person, until its words are there", arguments: [
+        (false, false, "New message", "Alice: Hello"), (false, true, "New message", "Hello"),
+        (true, false, "Message", "You: Hello"), (true, true, "Message", "Hello")
+    ])
+    func unreadableLastMessageUntilItOpens(isOwn: Bool, isDirect: Bool, unreadable: String, opened: String) async throws {
+        setup()
+        func room(_ kind: MsgLikeKind) -> RoomSDKMock {
+            let room = makeRoom(id: "!locked:example.com", lastMessage: kind)
+            let sender = isOwn ? "@me:example.com" : "@alice:example.com"
+            let profile = ProfileDetails.ready(displayName: "Alice", displayNameAmbiguous: false, avatarUrl: nil, status: nil, call: nil)
+            room.latestEventReturnValue = .remote(timestamp: 1_000_000, sender: sender, isOwn: isOwn, profile: profile,
+                                                  content: .msgLike(content: .init(kind: kind, inReplyTo: nil, threadRoot: nil, threadSummary: nil)))
+            var info = RoomInfo.mock(id: "!locked:example.com")
+            info.isDirect = isDirect
+            info.numUnreadMessages = 2
+            room.roomInfoReturnValue = info
+            return room
+        }
+        
+        try await sendRooms([.append(values: [room(.unableToDecrypt(msg: .unknown))])], count: 1)
+        let before = try #require(roomSummaryProvider.roomListPublisher.value.first)
+        #expect(before.lastMessage?.string == unreadable)
+        #expect(before.lastMessageDate == Date(timeIntervalSince1970: 1000))
+        #expect(before.unreadMessagesCount == 2)
+        
+        let text = MsgLikeKind.message(content: .init(msgType: .text(content: .init(body: "Hello", formatted: nil)), body: "Hello", isEdited: false, mentions: nil))
+        try await sendRooms([.set(index: 0, value: room(text))], count: 1)
+        let after = try #require(roomSummaryProvider.roomListPublisher.value.first)
+        #expect(after.lastMessage?.string == opened)
+        #expect(after.lastMessageDate == before.lastMessageDate)
+        #expect(after.unreadMessagesCount == 2)
+    }
+    
+    @Test("It is a new message only while something is unread, and the row changes with that", arguments: [false, true])
+    func newMessageOnlyWhileUnread(isNotice: Bool) async throws {
+        setup()
+        let notice = MsgLikeKind.message(content: .init(msgType: .other(msgtype: WitlyNotice.typePrefix + "unsupported", body: ""),
+                                                        body: "", isEdited: false, mentions: nil))
+        func row(_ update: (RoomSDKMock) -> RoomListEntriesUpdate, _ change: (inout RoomInfo) -> Void) async throws -> String? {
+            let room = makeRoom(id: "!new:example.com", lastMessage: isNotice ? notice : .unableToDecrypt(msg: .unknown), from: "@whatsapp_447700900001:matrix.org")
+            var info = RoomInfo.mock(id: "!new:example.com", isDirect: true)
+            change(&info)
+            room.roomInfoReturnValue = info
+            try await sendRooms([update(room)], count: 1)
+            return roomSummaryProvider.roomListPublisher.value.first?.lastMessage?.string
+        }
+        
+        #expect(try await row({ .append(values: [$0]) }, { $0.numUnreadMessages = 1 }) == "New message")
+        #expect(try await row({ .set(index: 0, value: $0) }, { _ in }) == "Message", "It was read")
+        #expect(try await row({ .set(index: 0, value: $0) }, { $0.isMarkedUnread = true }) == "New message")
+        #expect(try await row({ .set(index: 0, value: $0) }, { $0.numUnreadNotifications = 1 }) == "New message")
+    }
+    
+    @Test("A chat whose newest message comes from the bridge's bot names nobody, and keeps its time and its count")
+    func lastMessageFromTheBot() async throws {
+        setup()
+        let text = MsgLikeKind.message(content: .init(msgType: .text(content: .init(body: "Hello", formatted: nil)), body: "Hello", isEdited: false, mentions: nil))
+        let room = makeRoom(id: "!bot:example.com", lastMessage: text, from: "@whatsappbot:matrix.org")
+        var info = RoomInfo.mock(id: "!bot:example.com")
+        info.numUnreadMessages = 3
+        room.roomInfoReturnValue = info
+        
+        try await sendRooms([.append(values: [room])], count: 1)
+        
+        let summary = try #require(roomSummaryProvider.roomListPublisher.value.first)
+        #expect(summary.lastMessage?.string == "Hello")
+        #expect(summary.lastMessageDate == Date(timeIntervalSince1970: 1000))
+        #expect(summary.unreadMessagesCount == 3)
+    }
+    
+    @Test("An invitation from the bridge's bot doesn't say who invited the user, and one from a person does", arguments: [
+        ("@whatsappbot:example.com", true), ("@whatsappbot:elsewhere.com", false), ("@whatsapp_447700900001:example.com", false)
+    ])
+    func invitationFromTheBot(inviterID: String, isBot: Bool) async throws {
+        setup()
+        let room = makeRoom(id: "!invitation:example.com", lastMessage: .redacted)
+        room.latestEventReturnValue = .remoteInvite(inviter: inviterID, inviterProfile: .ready(displayName: "Somebody", displayNameAmbiguous: false, avatarUrl: nil,
+                                                                                               status: nil, call: nil))
+        
+        try await sendRooms([.append(values: [room])], count: 1)
+        
+        #expect(roomSummaryProvider.roomListPublisher.value.first?.lastMessage?.string == (isBot ? nil : L10n.stateEventRoomInviteYou("Somebody")))
+    }
+    
+    @Test("The list shows before it is known what the last message was missing, and that row changes later")
+    func missingMediaDoesNotHoldBackTheList() async throws {
+        setup()
+        let (room, release) = makeRoomMissingPhoto()
+        try await sendRooms([.append(values: [room])], count: 1)
+        #expect(roomSummaryProvider.roomListPublisher.value.first?.lastMessage?.string.hasSuffix("File") == true)
+        
+        let changed = deferFulfillment(roomSummaryProvider.roomListPublisher) { $0.first?.lastMessage?.string.hasSuffix("Photo") == true }
+        release.finish()
+        try await changed.fulfill()
+    }
+    
+    @Test("That row is still the right one if another chat came on top before the answer")
+    func missingMediaOfARowThatMoved() async throws {
+        setup()
+        let (room, release) = makeRoomMissingPhoto()
+        try await sendRooms([.append(values: [room])], count: 1)
+        try await sendRooms([.pushFront(value: makeRoom(id: "!top:example.com", lastMessage: .redacted))], count: 2)
+        let top = roomSummaryProvider.roomListPublisher.value.first?.lastMessage
+        #expect(roomSummaryProvider.roomListPublisher.value.last?.lastMessage?.string.hasSuffix("File") == true)
+        
+        let changed = deferFulfillment(roomSummaryProvider.roomListPublisher) { $0.last?.lastMessage?.string.hasSuffix("Photo") == true }
+        release.finish()
+        let summaries = try await changed.fulfill()
+        #expect(summaries.map(\.id) == ["!top:example.com", room.id()])
+        #expect(summaries.first?.lastMessage == top)
     }
     
     @Test
@@ -292,14 +404,39 @@ final class RoomSummaryProviderTests {
         return room
     }
     
-    private func makeRoom(id: String, lastMessage: MsgLikeKind) -> RoomSDKMock {
+    private func makeRoom(id: String, lastMessage: MsgLikeKind, from sender: String = "@alice:example.com") -> RoomSDKMock {
         let room = RoomSDKMock(.init())
         room.idReturnValue = id
         room.ownUserIdReturnValue = "@me:example.com"
         room.roomInfoReturnValue = .mock(id: id)
-        room.latestEventReturnValue = .remote(timestamp: 1_000_000, sender: "@alice:example.com", isOwn: false, profile: .pending,
+        room.latestEventReturnValue = .remote(timestamp: 1_000_000, sender: sender, isOwn: false, profile: .pending,
                                               content: .msgLike(content: .init(kind: lastMessage, inReplyTo: nil, threadRoot: nil, threadSummary: nil)))
         return room
+    }
+    
+    /// Its last message is a photo that the phone didn't have any more, which only its timeline says. That comes once the stream ends.
+    private func makeRoomMissingPhoto() -> (RoomSDKMock, AsyncStream<Void>.Continuation) {
+        // The lookup is shared and knows each message only once, also if a test runs again.
+        let timestamp = UInt64(Date.now.timeIntervalSince1970 * 1000) + UInt64.random(in: 0..<1_000_000_000)
+        let priya = WitlyMadeUp.Person(name: "Priya", id: "@whatsapp_447700900001:matrix.org")
+        let words = "Failed to bridge media after re-requesting it from your phone: media no longer available on phone"
+        guard case .event(let event) = WitlyMadeUp.sentence(words, id: "$last\(timestamp)", from: priya,
+                                                            original: ["fi.mau.whatsapp.failed_media": ["type_description": "photo"]]) else { fatalError("Made up as an event") }
+        let item = TimelineItemSDKMock()
+        item.asEventReturnValue = event.item
+        let timeline = TimelineSDKMock()
+        timeline.addListenerListenerClosure = { listener in
+            listener.onUpdate(diff: [.reset(values: [item])])
+            return TaskHandleSDKMock()
+        }
+        let (answer, release) = AsyncStream<Void>.makeStream()
+        let room = makeRoom(id: "!missing\(timestamp):example.com", lastMessage: .redacted)
+        room.latestEventReturnValue = .remote(timestamp: timestamp, sender: priya.id, isOwn: false, profile: .pending, content: event.content)
+        room.timelineClosure = {
+            for await _ in answer { }
+            return timeline
+        }
+        return (room, release)
     }
     
     private func sendState(_ state: RoomListLoadingState) {

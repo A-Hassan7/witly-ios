@@ -7,9 +7,9 @@ import Compound
 import SwiftUI
 
 /// "Turn Witly off in this chat?" in the new look: what goes, to confirm. As high as its content, and with more than fits the text
-/// scrolls above the buttons. At the accessibility sizes the buttons scroll too, after the last sentence: above fixed ones only the first
-/// would show, and somebody could delete without knowing that there is more to read. Today's look is in `WitlyKnowsForgetScreen`;
-/// `WitlyKnowsForgetModel` does the same for both.
+/// scrolls above the buttons. At the accessibility sizes, and on an iPhone on its side where not all of it fits, the buttons scroll too, after the
+/// last sentence: above fixed ones only the first would show, and somebody could delete without knowing that there is more to read.
+/// Today's look is in `WitlyKnowsForgetScreen`; `WitlyKnowsForgetModel` does the same for both.
 struct WitlyTurnOffSheet: View {
     let model: WitlyKnowsForgetModel
     /// Set on the pages of What Witly knows. A check from the chat or its info shows nothing from behind it.
@@ -17,11 +17,22 @@ struct WitlyTurnOffSheet: View {
     
     @State private var textHeight: CGFloat = 200
     @State private var buttonsHeight: CGFloat = 100
+    /// Nil until the sheet is in a window.
+    @State private var room: WitlySheetRoom?
     @AccessibilityFocusState private var isTitleFocused: Bool
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     private static let fadeHeight: CGFloat = 30
+    
+    private var usedRoom: WitlySheetRoom {
+        room ?? .current
+    }
+    
+    /// Both heights are the same wherever the buttons stand, so this can't go back and forth.
+    private var buttonsScroll: Bool {
+        dynamicTypeSize.isAccessibilitySize || usedRoom.cutsOnItsSide(textHeight + buttonsHeight)
+    }
     
     var body: some View {
         let words = WitlyTurnOffWords(phase: model.phase)
@@ -32,13 +43,14 @@ struct WitlyTurnOffSheet: View {
                 VStack(spacing: 0) {
                     text(words)
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { textHeight = $0 }
-                    if dynamicTypeSize.isAccessibilitySize {
+                    if buttonsScroll {
                         steadyButtons(words)
                     }
                 }
             }
-            .witlyFadesWhereCut(height: Self.fadeHeight)
-            if !dynamicTypeSize.isAccessibilitySize {
+            // On its side nothing else says that there is more: no button shows there.
+            .witlyFadesWhereCut(height: usedRoom.isOnItsSide ? WitlyFadedEdges.maxHeight : Self.fadeHeight)
+            if !buttonsScroll {
                 steadyButtons(words)
                     .witlyTakesPulls()
             }
@@ -46,6 +58,7 @@ struct WitlyTurnOffSheet: View {
         .modifier(Privacy(lock: lock, onClose: model.isForgetting ? nil : { dismiss() }))
         // The cover of the lock needs the room.
         .witlySheetHeight(lock?.isOpen == false ? nil : textHeight + buttonsHeight)
+        .witlyReadsSheetRoom($room)
         .presentationDragIndicator(.hidden)
         .presentationCornerRadius(28)
         .presentationBackground(WitlyTokens.input)
@@ -84,6 +97,9 @@ struct WitlyTurnOffSheet: View {
                     }
                 }
                 .padding(.leading, 6)
+            }
+            if let answers = words.answers {
+                important(answers)
             }
             ForEach(words.after, id: \.self) { sentence($0) }
         }
@@ -137,7 +153,7 @@ struct WitlyTurnOffSheet: View {
                 .disabled(model.isForgetting)
                 .accessibilityIdentifier("witly-off-keep")
         }
-        .witlyIsFoot(!dynamicTypeSize.isAccessibilitySize)
+        .witlyIsFoot(!buttonsScroll)
         .padding(.horizontal, 20)
         .padding(.top, 8)
         .padding(.bottom, 8)
@@ -169,8 +185,10 @@ struct WitlyTurnOffWords: Equatable {
     var before: [String] = []
     /// How much of what Witly learned is deleted.
     var learned: String?
-    /// What is deleted when Witly has learned nothing.
+    /// What is deleted when Witly has learned nothing, the saved answers of Ask Witly last.
     var goes: [String] = []
+    /// How many saved answers of Ask Witly are deleted, where no list says it.
+    var answers: String?
     var after: [String] = []
     /// Nil while nothing can be confirmed yet.
     var button: MainButton?
@@ -181,16 +199,18 @@ struct WitlyTurnOffWords: Equatable {
         case .checking:
             title = UntranslatedL10n.screenWitlyKnowsForgetChecking
         case .ready(let check), .forgetting(let check):
-            let all = check.goes(isWholeChat: true)
             title = UntranslatedL10n.screenWitlyOffTitle
             before = [UntranslatedL10n.screenWitlyOffStops]
             if check.things > 0 {
                 learned = check.things == 1 ? UntranslatedL10n.screenWitlyOffLearnedOne : UntranslatedL10n.screenWitlyOffLearned(check.things)
             } else {
-                goes = all
+                goes = check.goesWithOff
             }
-            after = [UntranslatedL10n.screenWitlyKnowsForgetOldAnswers, UntranslatedL10n.screenWitlyOffWordsStay, UntranslatedL10n.screenWitlyOffAgain]
-            button = .turnOff(deletes: !all.isEmpty)
+            answers = check.answersWithOff
+            // Always: the check doesn't say whether there are any, and some can end though no saved answer goes.
+            after = [UntranslatedL10n.screenWitlyOffConversations, UntranslatedL10n.screenWitlyKnowsForgetOldAnswers,
+                     UntranslatedL10n.screenWitlyOffWordsStay, UntranslatedL10n.screenWitlyOffAgain]
+            button = .turnOff(deletes: !check.goes(isWholeChat: true).isEmpty)
         case .failed(let reason, let confirmed):
             button = .tryAgain
             switch reason {

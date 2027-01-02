@@ -213,6 +213,24 @@ struct TimelineControllerTests {
         #expect(failures == (fails ? 1 : 0))
     }
     
+    @Test("Somebody that the bridge's bot added is one line in the chat")
+    func addedByBot() async throws {
+        roomProxy.ownUserID = "@alice:matrix.org"
+        func membership(_ id: String, _ change: MembershipChange, from sender: String) -> TimelineItemProxy {
+            let content = TimelineItemContent.roomMembership(userId: "@whatsapp_2:matrix.org", userDisplayName: "Leila", change: change, reason: nil)
+            return .event(.init(item: .init(configuration: .init(eventID: id, sender: sender, latestJSON: #"{"content":{"membership":"invite","fi.mau.will_auto_accept":true}}"#,
+                                                                 content: content)), uniqueID: .init(id)))
+        }
+        let timeline = makeTimeline(itemProxies: [WitlyMadeUp.text("hi", id: "$hi", from: WitlyMadeUp.priyaOnWhatsApp),
+                                                  membership("$invited", .invited, from: "@whatsappbot:matrix.org"),
+                                                  membership("$joined", .invitationAccepted, from: "@whatsapp_2:matrix.org")],
+                                    paginationState: .init(backward: .endReached, forward: .endReached))
+        let controller = makeController(liveTimeline: timeline)
+        try await waitForTimelineItems(controller)
+        #expect(controller.timelineItems.count == 2)
+        #expect((controller.timelineItems.last as? StateRoomTimelineItem)?.body == "Leila is now in the group")
+    }
+    
     @Test("A reaction that only the other app still has is never sent again, and what comes while the chat is open is said once")
     func keptReaction() async throws {
         roomProxy.ownUserID = WitlyMadeUp.me.id

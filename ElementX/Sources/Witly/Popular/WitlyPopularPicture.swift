@@ -14,8 +14,8 @@ struct WitlyPopularPicture: View {
     let isMoving: Bool
     /// Fills its frame, where the sides are cut off, instead of being whole.
     var isFilling = false
-    /// Around one that is whole, and until it is there.
-    var ground = AnyShapeStyle(WitlyPopularWell())
+    /// Around one that is whole, and until it is there. Nil for `WitlyPopularWell`.
+    var ground: AnyShapeStyle?
     /// Is called once with nil when it is there, or with what went wrong.
     var onEnd: (WitlyKlipyError?) -> Void = { _ in }
     
@@ -23,10 +23,11 @@ struct WitlyPopularPicture: View {
     @State private var still: UIImage?
     @State private var hasFailed = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.witlyIsPopularCard) private var isCard
     
     var body: some View {
         Rectangle()
-            .fill(ground)
+            .fill(ground ?? AnyShapeStyle(WitlyPopularWell(isCard: isCard)))
             .overlay {
                 if let still, let data, let file {
                     Color.clear

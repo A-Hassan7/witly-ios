@@ -45,6 +45,10 @@ extension SessionVerificationControllerProxyMock {
             return .success(())
         }
         
+        mock.requestOwnDeviceVerificationClosure = { [weak mock] _ in
+            await mock?.requestDeviceVerificationClosure?() ?? .failure(.failedRequestingVerification)
+        }
+        
         mock.startSasVerificationClosure = { [weak mock] in
             Task {
                 guard let mock else { return }

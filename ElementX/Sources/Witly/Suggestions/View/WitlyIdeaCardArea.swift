@@ -44,6 +44,15 @@ struct WitlyIdeaCardArea: View {
             if !isNoteAbove {
                 noteRow
             }
+            
+            // Popular memes and GIFs cost nothing and need no reply.
+            if viewModel.isOnlyPopularPillUp {
+                WitlyDubRow(viewModel: viewModel, card: card, row: .makeAndSuggestions, isNarrow: isNarrow, hasOnlyPopular: true)
+                    .padding(.horizontal, WitlyTokens.Space.chatEdge)
+                    .padding(.top, WitlyIdeaCard.spaceBelow)
+                    .padding(.bottom, WitlyDubRow.spaceBelow)
+                    .transition(.opacity)
+            }
         }
         .background { ruler }
         .background { WitlyFingerMoveWatch(finger: finger).allowsHitTesting(false) }
@@ -90,7 +99,7 @@ struct WitlyIdeaCardArea: View {
     
     private var noteRow: some View {
         Group {
-            if let note = card.note, card.canTakeIdea, !card.isMenuShown, card.hasRoomForNote, !viewModel.isOff {
+            if let note = card.note, card.canTakeIdea, !card.isMenuShown, !card.isPopularShown, card.hasRoomForNote, !viewModel.isOff {
                 WitlyIdeaNote(note: note, maxHeight: card.maxNoteHeight,
                               onTryAgain: viewModel.tryAgain, onOpenCredits: viewModel.openCredits)
             }
@@ -147,6 +156,7 @@ struct WitlyIdeaCardArea: View {
             
             if hasRow {
                 WitlyDubRow(viewModel: viewModel, card: card, row: card.row, isNarrow: isNarrow)
+                    .background { WitlyPillMark { viewModel.assistant.making.travel.add(row: $0) }.allowsHitTesting(false) }
                     .padding(.horizontal, WitlyTokens.Space.chatEdge)
                     .padding(.top, viewModel.isCardUp ? 0 : WitlyIdeaCard.spaceBelow)
                     .padding(.bottom, WitlyDubRow.spaceBelow)
@@ -221,7 +231,7 @@ struct WitlyIdeaCardArea: View {
     
     /// Undo would change a field that is used for something else.
     private var hasNotice: Bool {
-        card.hasReplacedDraft && card.canTakeIdea && !card.isMenuShown
+        card.hasReplacedDraft && card.canTakeIdea && !card.isMenuShown && !card.isPopularShown
     }
     
     private func transition(hasRow: Bool) -> AnyTransition {

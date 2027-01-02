@@ -15,6 +15,10 @@ enum IdentityConfirmationScreenViewModelAction: Equatable {
     case skip
     case reset(hasConfirmationOptions: Bool)
     case logoutWithoutConfirmation
+    /// WITLY SEAM (account-deletion)
+    case witlyDeleteAccount
+    /// WITLY SEAM (account-deletion): they don't have what the page offers.
+    case witlyLostCode(WitlyLostCode)
 }
 
 struct IdentityConfirmationScreenViewState: BindableState {
@@ -33,6 +37,8 @@ struct IdentityConfirmationScreenViewState: BindableState {
     
     var availableActions: [AvailableActions]?
     var witlySavedCode = WitlySavedCodeState.untried
+    /// WITLY SEAM (saved-code): the homeserver said that it has another one by now. Otherwise it may still work.
+    var witlyIsSavedCodeOutdated = false
     /// Until then only a loading indicator is shown, so the screen doesn't flash for sessions that turn out to be verified.
     var isUnverified: Bool
     let learnMoreURL: URL
@@ -45,6 +51,26 @@ struct IdentityConfirmationScreenViewState: BindableState {
     /// WITLY SEAM (identity-reset): there is no other way on, besides signing out.
     var witlyOffersCheckAgain: Bool {
         !witlyOffersReset && availableActions?.isEmpty == true && ![.trying, .failed].contains(witlySavedCode)
+    }
+    
+    /// WITLY SEAM (identity-reset): what "Try again" found when the page stays.
+    enum WitlyCheckedAgain {
+        case unchanged
+        case noAnswer
+    }
+    
+    var witlyCheckedAgain: WitlyCheckedAgain?
+    
+    /// WITLY SEAM (account-deletion): the homeserver said that nothing is left that could confirm this device, and the account can be deleted
+    /// in this app. The page says so, and offers that.
+    var witlyIsLocked = false
+    
+    /// WITLY SEAM (account-deletion): the quiet button for somebody who doesn't have what the page offers. Not where the next page
+    /// couldn't offer anything else, and not while the code saved on this phone may still open everything.
+    var witlyCanDeleteAccount = false
+    var witlyLostCode: WitlyLostCode? {
+        guard witlyCanDeleteAccount, !witlyOffersReset, witlySavedCode != .failed || witlyIsSavedCodeOutdated else { return nil }
+        return availableActions.flatMap(WitlyLostCode.init)
     }
     
     /// WITLY SEAM (log-out question)
@@ -66,6 +92,10 @@ enum IdentityConfirmationScreenViewAction {
     case witlyRetrySavedCode
     /// WITLY SEAM (identity-reset)
     case witlyCheckAgain
+    /// WITLY SEAM (account-deletion)
+    case witlyDeleteAccount
+    /// WITLY SEAM (account-deletion)
+    case witlyLostCode
     /// Only possible in debug builds.
     case skip
     case reset

@@ -194,6 +194,45 @@ struct TimelineInteractionHandlerTests {
         #expect(!voiceMessageRecorder.stopRecordingCalled)
     }
     
+    // WITLY SEAM (voice taps)
+    @Test("A second tap on the microphone does nothing until the recording shows, has failed or was cancelled", arguments: ["shows", "not allowed", "cancelled"])
+    func startsRecordingOnce(ending: String) async throws {
+        let recorderActions = PassthroughSubject<VoiceMessageRecorderAction, Never>()
+        let recorder = VoiceMessageRecorderMock()
+        recorder.isRecording = false
+        recorder.actions = recorderActions.eraseToAnyPublisher()
+        // As slow as a real one, or as iOS while it asks for the microphone.
+        recorder.startRecordingClosure = { try? await Task.sleep(for: .milliseconds(200)) }
+        let handler = makeHandler(timelineItems: [], voiceMessageRecorder: recorder)
+        
+        let first = Task { await handler.startRecordingVoiceMessage() }
+        for _ in 0..<100 where !recorder.startRecordingCalled {
+            try await Task.sleep(for: .milliseconds(1))
+        }
+        await handler.startRecordingVoiceMessage()
+        #expect(recorder.startRecordingCallsCount == 1)
+        await first.value
+        // The recorder has started, but the microphone is still there.
+        await handler.startRecordingVoiceMessage()
+        #expect(recorder.startRecordingCallsCount == 1)
+        
+        switch ending {
+        case "shows":
+            let audioRecorder = AudioRecorderMock()
+            audioRecorder.actions = Empty().eraseToAnyPublisher()
+            audioRecorder.isRecording = false
+            recorderActions.send(.didStartRecording(audioRecorder: audioRecorder))
+        case "not allowed":
+            recorderActions.send(.didFailWithError(error: .audioRecorderError(.recordPermissionNotGranted)))
+        default:
+            await handler.cancelRecordingVoiceMessage()
+        }
+        // The handler hears of it a moment later.
+        try await Task.sleep(for: .milliseconds(200))
+        await handler.startRecordingVoiceMessage()
+        #expect(recorder.startRecordingCallsCount == 2, "The microphone works again")
+    }
+    
     // MARK: - Helpers
     
     private var loadedSourceURLs: [URL] {

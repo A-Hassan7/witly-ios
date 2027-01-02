@@ -83,6 +83,40 @@ struct WitlyBarTests {
         #expect(tab.details.barVisibility(in: .compact) == .automatic)
     }
     
+    /// "Show my code" in the question before a log-out: a second tap hit "Your devices" below it.
+    @Test("From the answer to an alert until its page is open the page below takes no tap")
+    func nothingBelowIsTappedWhileAPageOpens() async throws {
+        let lateTaps = WitlyLateTaps { [] }
+        let witlyTabs = WitlyTabs(userSession: UserSessionMock(.init(clientProxy: ClientProxyMock(.init()))), assistant: .preview(),
+                                  navigationTabCoordinator: App().tabs, lateTaps: lateTaps)
+        var (isAlertThere, isOpen) = (true, false)
+        witlyTabs.isPageCovered = { isAlertThere }
+        #expect(!lateTaps.stopsTap(at: .zero))
+        
+        witlyTabs.afterAlert { isOpen = true }
+        #expect(lateTaps.stopsTap(at: .zero))
+        try await Task.sleep(for: .milliseconds(200))
+        isAlertThere = false
+        try await waitUntil { isOpen }
+        #expect(lateTaps.stopsTap(at: .zero), "The page is on its way in")
+        #expect(!lateTaps.stopsTap(at: .zero, begunAt: .now + WitlyRestTime.page))
+    }
+    
+    @Test("A page of You that is opened from another tab stops taps too", arguments: [true, false])
+    func nothingInYouIsTappedWhileItsPageOpens(isVisit: Bool) {
+        let lateTaps = WitlyLateTaps { [] }
+        let witlyTabs = WitlyTabs(userSession: UserSessionMock(.init(clientProxy: ClientProxyMock(.init()))), assistant: .preview(),
+                                  navigationTabCoordinator: App().tabs, lateTaps: lateTaps)
+        var isOpen = false
+        if isVisit {
+            witlyTabs.visitYou { isOpen = true }
+        } else {
+            witlyTabs.showYou { isOpen = true }
+        }
+        #expect(isOpen)
+        #expect(lateTaps.stopsTap(at: .zero))
+    }
+    
     @Test
     func youShowsTheUsersPicture() async throws {
         let profile = CurrentValueSubject<UserProfile, Never>(.init(userID: "@me:example.com", displayName: "Me"))
@@ -1681,6 +1715,55 @@ extension WitlyBarTests {
     }
 }
 
+// MARK: - Deleting an account that nothing can open any more
+
+extension WitlyBarTests {
+    @Test("Delete account opens over \"Confirm your digital identity\", and closing it leads back there")
+    func deletionOverTheIdentityPage() async throws {
+        let app = App(isUnconfirmed: true)
+        let onboarding = try await deleteFromTheIdentityPage(app)
+        #expect(app.flow.witlyIsCovered, "Nothing opens over these pages.")
+        
+        // What a route does that only closes what is open.
+        app.flow.clearRoute(animated: false)
+        
+        #expect(onboarding.fullScreenCoverCoordinator == nil)
+        #expect(app.tabs.fullScreenCoverCoordinator === onboarding)
+        #expect(onboarding.rootCoordinator is IdentityConfirmationScreenCoordinator)
+        #expect(app.flow.witlyIsCovered)
+    }
+    
+    @Test("Nothing closes it while the account is being deleted, also if the device is confirmed meanwhile")
+    func deletionUnderWayOverTheIdentityPage() async throws {
+        let app = App(isUnconfirmed: true)
+        let onboarding = try await deleteFromTheIdentityPage(app)
+        app.flow.witlyIsDeletingAccountSubject.send(true)
+        
+        app.flow.clearRoute(animated: false)
+        app.security.send(.init(verificationState: .verified, recoveryState: .disabled))
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(app.deletion(over: onboarding) != nil)
+        #expect(app.tabs.fullScreenCoverCoordinator === onboarding)
+        
+        // It failed, so the chats are next.
+        app.flow.witlyIsDeletingAccountSubject.send(false)
+        app.flow.clearRoute(animated: false)
+        #expect(app.tabs.fullScreenCoverCoordinator == nil)
+    }
+    
+    private func deleteFromTheIdentityPage(_ app: App) async throws -> NavigationStackCoordinator {
+        try await waitUntil { (app.tabs.fullScreenCoverCoordinator as? NavigationStackCoordinator)?.rootCoordinator is IdentityConfirmationScreenCoordinator }
+        let onboarding = try #require(app.tabs.fullScreenCoverCoordinator as? NavigationStackCoordinator)
+        let page = try #require(onboarding.rootCoordinator)
+        let viewModel = try #require(Mirror(reflecting: page).descendant("viewModel") as? IdentityConfirmationScreenViewModel)
+        #expect(app.deletion(over: onboarding) == nil)
+        viewModel.state.witlyIsLocked = true
+        viewModel.context.send(viewAction: .witlyDeleteAccount)
+        #expect(app.deletion(over: onboarding) != nil)
+        return onboarding
+    }
+}
+
 /// The signed-in app on invented chats.
 private final class App {
     let root = NavigationRootCoordinator()
@@ -1689,19 +1772,26 @@ private final class App {
     let flow: UserSessionFlowCoordinator
     let tabs: NavigationTabCoordinator<UserSessionFlowCoordinator.HomeTab>
     
+    let security: CurrentValueSubject<SessionSecurityState, Never>
+    
     private let windowManager: WindowManagerMock?
     
-    init(showsBar: Bool = true, hasStatus: Bool = true) {
+    /// - Parameter isUnconfirmed: The device isn't confirmed, and there is nothing to confirm it with.
+    init(showsBar: Bool = true, hasStatus: Bool = true, isUnconfirmed: Bool = false) {
+        security = .init(.init(verificationState: isUnconfirmed ? .unverified : .verified, recoveryState: isUnconfirmed ? .disabled : .enabled))
         let clientProxy = ClientProxyMock(.init(userID: "@me:example.com", roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms)))))
         clientProxy.isOnlyDeviceLeftReturnValue = .success(false)
-        clientProxy.hasDevicesToVerifyAgainstReturnValue = .success(true)
+        clientProxy.hasDevicesToVerifyAgainstReturnValue = .success(!isUnconfirmed)
         clientProxy.secureBackupController = SecureBackupControllerMock(.init())
         clientProxy.isUserStatusSupportedReturnValue = .success(hasStatus)
         self.clientProxy = clientProxy
         let appMediator = AppMediatorMock(.init())
         windowManager = appMediator.windowManager as? WindowManagerMock
         let userSession = UserSessionMock(.init(clientProxy: clientProxy))
-        // The onboarding isn't part of this.
+        if isUnconfirmed {
+            userSession.sessionSecurityStatePublisher = security.asCurrentValuePublisher()
+        }
+        // The rest of the onboarding isn't part of this.
         userSession.userSettings.account.hasRunIdentityConfirmationOnboarding = true
         userSession.userSettings.app.hasRunNotificationPermissionsOnboarding = true
         userSession.userSettings.app.analyticsConsentState = .optedOut
@@ -1780,6 +1870,11 @@ private final class App {
     /// The page that deletes the account, over everything else.
     var deletion: WitlyAccountDeletionScreenCoordinator? {
         (tabs.fullScreenCoverCoordinator as? NavigationStackCoordinator)?.rootCoordinator as? WitlyAccountDeletionScreenCoordinator
+    }
+    
+    /// The same over the first pages after a sign-in.
+    func deletion(over onboarding: NavigationStackCoordinator) -> WitlyAccountDeletionScreenCoordinator? {
+        (onboarding.fullScreenCoverCoordinator as? NavigationStackCoordinator)?.rootCoordinator as? WitlyAccountDeletionScreenCoordinator
     }
     
     var settings: SettingsScreenCoordinator? {

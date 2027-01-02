@@ -379,6 +379,6 @@ private extension HomeScreenRoom {
     func witly(isFavourite: Bool) -> HomeScreenRoom {
         .init(id: id, roomID: roomID, type: type, badges: badges, name: name, isDirect: isDirect, isHighlighted: isHighlighted, isFavourite: isFavourite,
               timestamp: timestamp, lastMessage: lastMessage, lastMessageState: lastMessageState, avatar: avatar, statusEmoji: statusEmoji,
-              canonicalAlias: canonicalAlias, isTombstoned: isTombstoned, platform: platform)
+              canonicalAlias: canonicalAlias, isTombstoned: isTombstoned, platform: platform, witlyIsInvitedByBot: witlyIsInvitedByBot)
     }
 }

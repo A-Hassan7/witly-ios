@@ -30,6 +30,12 @@ struct RootFlowCoordinatorTests {
         return tabCoordinator?.tabCoordinators.first as? NavigationSplitCoordinator
     }
     
+    /// The pages after a sign-in, such as "Confirm your digital identity", while they are over the chats.
+    private var firstPages: NavigationStackCoordinator? {
+        let tabCoordinator = navigationRootCoordinator.rootCoordinator as? NavigationTabCoordinator<UserSessionFlowCoordinator.HomeTab>
+        return tabCoordinator?.fullScreenCoverCoordinator as? NavigationStackCoordinator
+    }
+    
     private var sessionVerificationScreenCoordinator: SessionVerificationScreenCoordinator? {
         let stackCoordinator = navigationRootCoordinator.sheetCoordinator as? NavigationStackCoordinator
         return stackCoordinator?.rootCoordinator as? SessionVerificationScreenCoordinator
@@ -40,6 +46,8 @@ struct RootFlowCoordinatorTests {
         return fullScreenCoverCoordinator?.rootCoordinator as? RemoteLogoutScreenCoordinator
     }
     
+    private let unconfirmedSecurityState = CurrentValueSubject<SessionSecurityState, Never>(.init(verificationState: .unverified, recoveryState: .enabled))
+    private var showsFirstPages = false
     private var userSessionManager: UserSessionManagerMock!
     private var sessionsSubject: CurrentValueSubject<[UserSessionProtocol], Never>!
     private var roomJoinedMemberIDs: [String] = []
@@ -835,14 +843,182 @@ struct RootFlowCoordinatorTests {
         #expect(sessionVerificationScreenCoordinator === verificationScreen)
     }
     
+    @Test("If the app couldn't make the controller, the page that verifies a person opens and says so, and \"Try again\" finds a later one")
+    mutating func verifyingAPersonWithoutController() async throws {
+        setupCoordinator()
+        rootFlowCoordinator.handleAppRoute(.roomList, animated: false)
+        let clientProxy = try #require(userSessionManager.session(for: "@alice:matrix.org")?.clientProxy as? ClientProxyMock)
+        #expect(clientProxy.sessionVerificationController == nil)
+        
+        let root = try #require(rootFlowCoordinator)
+        let flow = try #require(Mirror(reflecting: root).descendant("userSessionFlowCoordinator", "some"))
+        let flowActions = try #require(Mirror(reflecting: flow).descendant("actionsSubject") as? PassthroughSubject<UserSessionFlowCoordinatorAction, Never>)
+        flowActions.send(.verifyUser(userID: "@bob:matrix.org"))
+        let context = try viewModel(of: #require(sessionVerificationScreenCoordinator)).context
+        
+        let failed = deferFulfillment(context.$viewState) { $0.verificationState == .cancelled }
+        context.send(viewAction: .requestVerification)
+        try await failed.fulfill()
+        #expect(context.viewState.title == "That didn’t work")
+        
+        let controller = SessionVerificationControllerProxyMock.configureMock()
+        controller.requestUserVerificationClosure = { _ in .success(()) }
+        clientProxy.sessionVerificationController = controller
+        context.send(viewAction: .witlyTryAgain)
+        try await waitUntil { controller.requestUserVerificationCalled }
+        #expect(controller.requestUserVerificationReceivedInvocations == ["@bob:matrix.org"])
+        #expect(context.viewState.verificationState == .requestingVerification)
+    }
+    
+    // MARK: Session verification over the first pages
+    
+    @Test("A request during the first pages opens over them, as a sheet of the root stays unseen there")
+    mutating func verificationDuringFirstPages() throws {
+        setupCoordinator(showsFirstPages: true)
+        rootFlowCoordinator.handleAppRoute(.roomList, animated: false)
+        let pages = try #require(firstPages)
+        #expect(pages.rootCoordinator is IdentityConfirmationScreenCoordinator)
+        
+        sessionVerificationActions.send(.mockDevice)
+        
+        let screen = try #require(verificationScreen(over: pages))
+        #expect(navigationRootCoordinator.sheetCoordinator == nil)
+        
+        // Another one doesn't take its place.
+        sessionVerificationActions.send(.mockDevice)
+        #expect(verificationScreen(over: pages) === screen)
+        
+        // Ignoring it leads back to the first pages, and the next one opens again.
+        try viewModel(of: screen).context.send(viewAction: .ignoreVerificationRequest)
+        #expect(pages.sheetCoordinator == nil)
+        #expect(firstPages === pages)
+        #expect(pages.rootCoordinator is IdentityConfirmationScreenCoordinator)
+        
+        sessionVerificationActions.send(.mockDevice)
+        #expect(verificationScreen(over: pages) != nil)
+    }
+    
+    @Test("The first pages stay until the verification over them is closed, also if they are done before")
+    mutating func firstPagesEndDuringVerification() async throws {
+        setupCoordinator(showsFirstPages: true)
+        rootFlowCoordinator.handleAppRoute(.roomList, animated: false)
+        let pages = try #require(firstPages)
+        sessionVerificationActions.send(.mockDevice)
+        let screen = try #require(verificationScreen(over: pages))
+        let settings = try #require(userSessionManager.activeSession?.userSettings)
+        settings.account.hasRunIdentityConfirmationOnboarding = false
+        
+        // When this device is confirmed.
+        unconfirmedSecurityState.send(.init(verificationState: .verified, recoveryState: .enabled))
+        try await waitUntil { settings.account.hasRunIdentityConfirmationOnboarding }
+        
+        #expect(firstPages === pages)
+        #expect(verificationScreen(over: pages) === screen)
+        
+        try viewModel(of: screen).context.send(viewAction: .done)
+        #expect(firstPages == nil)
+        
+        // From then on the root shows a request again.
+        sessionVerificationActions.send(.mockDevice)
+        #expect(sessionVerificationScreenCoordinator != nil)
+    }
+    
+    @Test("Removing the account being verified closes its verification over the first pages")
+    mutating func removeVerifyingAccountDuringFirstPages() throws {
+        setupCoordinator(showsFirstPages: true)
+        rootFlowCoordinator.handleAppRoute(.roomList, animated: false)
+        let pages = try #require(firstPages)
+        sessionVerificationActions.send(.mockDevice)
+        #expect(verificationScreen(over: pages) != nil)
+        
+        userSessionManagerCallbacks.send(.didRemoveAccount(userID: "@bob:matrix.org", error: nil))
+        
+        #expect(pages.sheetCoordinator == nil)
+        #expect(firstPages === pages)
+    }
+    
+    @Test("Logging out closes the verification over the first pages, and the next account's requests open again")
+    mutating func logOutDuringVerificationOverFirstPages() throws {
+        setupCoordinator(showsFirstPages: true)
+        rootFlowCoordinator.handleAppRoute(.roomList, animated: false)
+        let pages = try #require(firstPages)
+        sessionVerificationActions.send(.mockDevice)
+        #expect(verificationScreen(over: pages) != nil)
+        
+        let root = try #require(rootFlowCoordinator)
+        let flow = try #require(Mirror(reflecting: root).descendant("userSessionFlowCoordinator", "some"))
+        let flowActions = try #require(Mirror(reflecting: flow).descendant("actionsSubject") as? PassthroughSubject<UserSessionFlowCoordinatorAction, Never>)
+        flowActions.send(.logout)
+        
+        #expect(navigationRootCoordinator.rootCoordinator is SplashScreenCoordinator)
+        #expect(pages.sheetCoordinator == nil)
+        #expect(navigationRootCoordinator.sheetCoordinator == nil)
+        
+        // Bob hasn't seen the first pages.
+        let bob = UserSessionMock(.init(clientProxy: ClientProxyMock(.init(userID: "@bob:matrix.org"))))
+        userSessionManager.activeSession = bob
+        userSessionManager.sessionsPublisher = .init([bob])
+        userSessionManagerCallbacks.send(.didRemoveAccount(userID: "@alice:matrix.org", error: nil))
+        let nextPages = try #require(firstPages)
+        #expect(nextPages !== pages)
+        #expect(nextPages.sheetCoordinator == nil)
+        
+        sessionVerificationActions.send(.mockDevice)
+        #expect(verificationScreen(over: nextPages) != nil)
+    }
+    
+    @Test("A request doesn't take the place of the sheet to reset the identity, and the next one opens after it")
+    mutating func verificationDuringReset() throws {
+        setupCoordinator(showsFirstPages: true)
+        rootFlowCoordinator.handleAppRoute(.roomList, animated: false)
+        let pages = try #require(firstPages)
+        let resetSheet = NavigationStackCoordinator()
+        pages.setSheetCoordinator(resetSheet)
+        
+        sessionVerificationActions.send(.mockDevice)
+        #expect(pages.sheetCoordinator === resetSheet)
+        #expect(navigationRootCoordinator.sheetCoordinator == nil)
+        
+        pages.setSheetCoordinator(nil)
+        sessionVerificationActions.send(.mockDevice)
+        #expect(verificationScreen(over: pages) != nil)
+    }
+    
+    @Test("A request doesn't open unseen behind the page that deletes the account")
+    mutating func verificationDuringDeletion() throws {
+        setupCoordinator(showsFirstPages: true)
+        rootFlowCoordinator.handleAppRoute(.roomList, animated: false)
+        let pages = try #require(firstPages)
+        let identityPage = try #require(pages.rootCoordinator)
+        let identityViewModel = try #require(Mirror(reflecting: identityPage).descendant("viewModel") as? IdentityConfirmationScreenViewModel)
+        identityViewModel.state.witlyIsLocked = true
+        identityViewModel.context.send(viewAction: .witlyDeleteAccount)
+        let deletionPage = try #require(pages.fullScreenCoverCoordinator)
+        
+        sessionVerificationActions.send(.mockDevice)
+        
+        #expect(pages.fullScreenCoverCoordinator === deletionPage)
+        #expect(pages.sheetCoordinator == nil)
+        #expect(navigationRootCoordinator.sheetCoordinator == nil)
+    }
+    
     // MARK: - Helpers
+    
+    private func verificationScreen(over pages: NavigationStackCoordinator) -> SessionVerificationScreenCoordinator? {
+        (pages.sheetCoordinator as? NavigationStackCoordinator)?.rootCoordinator as? SessionVerificationScreenCoordinator
+    }
+    
+    private func viewModel(of screen: SessionVerificationScreenCoordinator) throws -> SessionVerificationScreenViewModelProtocol {
+        try #require(Mirror(reflecting: screen).descendant("viewModel") as? SessionVerificationScreenViewModelProtocol)
+    }
     
     /// Builds the coordinator with the given accounts signed in, most recently selected first.
     ///
     /// Every account has a live session unless it's still restoring. The first account is the active one,
     /// though it has no active session while it's restoring.
-    private mutating func setupCoordinator(userIDs: [String] = ["@alice:matrix.org"], restoringUserIDs: [String] = [], joinedUserIDs: [String] = []) {
+    private mutating func setupCoordinator(userIDs: [String] = ["@alice:matrix.org"], restoringUserIDs: [String] = [], joinedUserIDs: [String] = [], showsFirstPages: Bool = false) {
         roomJoinedMemberIDs = joinedUserIDs
+        self.showsFirstPages = showsFirstPages
         let sessions = userIDs.filter { !restoringUserIDs.contains($0) }.map { makeUserSession(userID: $0) }
         let sessionsByUserID = Dictionary(uniqueKeysWithValues: sessions.map { ($0.clientProxy.userID, $0) })
         sessionsSubject = .init(sessions)
@@ -889,7 +1065,14 @@ struct RootFlowCoordinatorTests {
                                                 roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded([RoomSummary].mockRooms + .mockInvites))),
                                                 overrides: overrides))
         clientProxy.roomPreviewForIdentifierViaReturnValue = .success(RoomPreviewProxyMock.invited())
-        return UserSessionMock(.init(clientProxy: clientProxy))
+        let userSession = UserSessionMock(.init(clientProxy: clientProxy))
+        if showsFirstPages {
+            userSession.sessionSecurityStatePublisher = unconfirmedSecurityState.asCurrentValuePublisher()
+        }
+        // Otherwise the first pages would be open in every test.
+        userSession.userSettings.account.hasRunIdentityConfirmationOnboarding = true
+        userSession.userSettings.app.hasRunNotificationPermissionsOnboarding = true
+        return userSession
     }
     
     /// Gives a restoring account a live session, then reports it restored like the manager does.

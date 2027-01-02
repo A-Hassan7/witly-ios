@@ -26,7 +26,8 @@ nonisolated struct WitlyAlert: Equatable {
     ///   - showsText: The switch "Show message text".
     ///   - isInstagramLine: Whether Instagram itself wrote the text, see below.
     init(of item: NotificationItemProxyProtocol, text: String?, showsText: Bool, isInstagramLine: Bool = false) {
-        let name = item.senderID.isEmpty ? "" : WitlyPersonName.shown(item.senderDisplayName, of: item.senderID)
+        // The bridge's bot isn't named, as in the chat list.
+        let name = item.senderID.isEmpty || Self.isFromBot(item) ? "" : WitlyPersonName.shown(item.senderDisplayName, of: item.senderID)
         let chat = item.isDM && !name.isEmpty ? name : item.roomDisplayName
         title = chat.isBlank ? InfoPlistReader(bundle: .app).bundleDisplayName : chat
         
@@ -44,6 +45,11 @@ nonisolated struct WitlyAlert: Equatable {
         body = item.isDM || name.isEmpty ? shown : "\(name): \(shown)"
     }
     
+    /// Whether the bot of one of the user's own bridges sent it.
+    static func isFromBot(_ item: NotificationItemProxyProtocol) -> Bool {
+        WitlyBridgeIdentity.isOwnBridgeBot(item.senderID, ownUserID: item.receiverID)
+    }
+    
     static func isSilent(sentAt date: Date, now: Date = .now) -> Bool {
         now.timeIntervalSince(date) > soundLimit
     }
@@ -51,7 +57,7 @@ nonisolated struct WitlyAlert: Equatable {
     /// The words of the chat list for what a bridge writes itself, such as "Photo" for one that didn't load. Nil for what a person sent.
     static func noticeText(of message: MessageType, from item: NotificationItemProxyProtocol) -> String? {
         guard let notice = WitlyNotice(message, from: item.senderID, ownUserID: item.receiverID, roomPlatform: .unknown) else { return nil }
-        return notice.shortText(by: WitlyPersonName.shown(item.senderDisplayName, of: item.senderID)) ?? newMessage
+        return notice.shortText(by: WitlyPersonName.shown(item.senderDisplayName, of: item.senderID), isUnread: true) ?? newMessage
     }
     
     /// Whether this is a line of Instagram's own about a call or a poll, such as "Tess started a video chat". The bridge can't tell these

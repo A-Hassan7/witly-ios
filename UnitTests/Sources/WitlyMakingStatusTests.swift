@@ -56,6 +56,18 @@ struct WitlyMakingStatusTests {
         #expect(store.creations.map(\.id) == [id])
     }
     
+    @Test("What it says without a new one that is still on its way to it")
+    func besidesANewOne() async throws {
+        let store = makeStore(PricedServer())
+        let status = makeStatus(store)
+        let first = try await make(in: store)
+        #expect(status.content(besides: first.id) == nil)
+        let alone = status.content
+        let second = try await make(in: store)
+        #expect(words(status) == "Making 2")
+        #expect(status.content(besides: second.id) == alone)
+    }
+    
     /// The page Make closes when the store doesn't have its creation any more, so this is also what keeps the page open.
     @Test("Only the server's 404 takes away what is being made, never a lost connection or an error", arguments: [nil, -1, 401, 429, 500, 502, 503, 504])
     func onlyA404TakesItAway(status: Int?) async throws {

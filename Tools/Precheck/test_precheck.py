@@ -118,6 +118,32 @@ class RuleTests(Case):
         # What was there before isn't this change's.
         self.assertEqual(found(sheet(plain) + "// End\n", sheet(plain)), [])
     
+    def test_red_button_rest(self):
+        def sheet(role, after="", more=""):
+            return ("struct WitlyThing: View {\n    var body: some View {\n        WitlySteadyButton(" + role + ") {\n            context.send(viewAction: .delete)\n        } label: {\n"
+                    "            Text(name)\n        }\n        .buttonStyle(WitlyMainButtonStyle(isDestructive: true))" + after + "\n    }\n}\n" + more)
+        
+        def found(text, before=None, path=APP):
+            return self.found("red-button-rest", {path: before} if before else {}, {path: text})
+        
+        red, rests = "role: .destructive", "\n        .witlyWaitsUnderFirstTap()"
+        self.assertEqual(found(sheet(red)), [(APP, 3)])
+        self.assertEqual(found(sheet("title(of: thing), role: deletes ? .destructive : nil")), [(APP, 3)])
+        self.assertEqual(found(sheet(red), path="ElementX/Sources/Screens/Thing.swift"), [("ElementX/Sources/Screens/Thing.swift", 3)])
+        self.assertEqual(found(sheet(red, rests)), [])
+        self.assertEqual(found(sheet(red, "\n        .environment(\\.witlyTapRest, rest)")), [])
+        self.assertEqual(found(sheet(red, more="let shown = buttons.environment(\\.witlyTapRest, rest)\n")), [])
+        self.assertEqual(found(sheet(red, more="let open = { WitlyLateTaps.shared.stop(for: time) }\n")), [])
+        self.assertEqual(found(sheet(red, more="let page = buttons.modifier(WitlyThingRest(context: context))\n")), [])
+        # Another one that waits says nothing about this one.
+        self.assertEqual(found(sheet(red, more=sheet(red, rests))), [(APP, 3)])
+        self.assertEqual(found(sheet("title")), [])
+        self.assertEqual(found(sheet("role: nil").replace("Text(name)", "Button(role: .destructive) { }")), [])
+        self.assertEqual(found(sheet(red).replace("        WitlySteady", "        // precheck:ignore red-button-rest: it only asks first\n        WitlySteady")), [])
+        # What was there before isn't this change's, unless it has lost its rest.
+        self.assertEqual(found(sheet(red) + "// End\n", sheet(red)), [])
+        self.assertEqual(found(sheet(red), sheet(red, rests)), [(APP, 3)])
+    
     def test_own_tap_rest(self):
         def found(code, path=APP):
             return self.found("own-tap-rest", {}, {path: code})
@@ -367,6 +393,26 @@ class RuleTests(Case):
             self.assertEqual(found(turn, wait, swipe), [5], wait)
         for lines in [("if " + wide + " {", "return drag()", "}"), ("let isWide = " + wide, "if isWide { return drag() }"), ("guard app.exists,", wide + " else { return }"), (wide + " ? drag() : rest()",)]:
             self.assertEqual(found(turn, *lines, swipe), [], lines)
+    
+    def test_hittable_loop(self):
+        def found(*lines, before=None):
+            text = "final class A: XCTestCase {\n    func testA() {\n" + "".join(line + "\n" for line in lines) + "    }\n}\n"
+            return [line for _, line in self.found("hittable-loop", {UI: before} if before else {}, {UI: text})]
+        
+        claim = 'XCTAssertTrue(keep.isHittable, "Keep")'
+        # As in #409.
+        self.assertEqual(found("for _ in 0..<15 where !keep.isHittable {", "app.swipe(.up, velocity: .slow)", "}", claim), [3])
+        self.assertEqual(found("for _ in 0..<5 where !(keep.exists && keep.isHittable) {", "drag(app, from: 0.4, to: 0.12)", "}", claim), [3])
+        self.assertEqual(found("while !keep.isHittable, attempts < 5 {", "app.swipeUp()", "}", claim), [3])
+        # It looks at the place too, only taps, scrolls nothing, or is about something else.
+        self.assertEqual(found("for _ in 0..<4 where !keep.isHittable || keep.frame.maxY > app.frame.maxY {", "app.swipeUp()", "}", claim), [])
+        self.assertEqual(found("for _ in 0..<4 where !keep.isHittable {", "app.swipeUp()", "}", "keep.tap()"), [])
+        self.assertEqual(found("for _ in 0..<4 where !keep.isHittable {", "Thread.sleep(forTimeInterval: 1)", "}", claim), [])
+        self.assertEqual(found("for _ in 0..<4 where !row.isHittable {", "app.swipeUp()", "}", "row.tap()", claim), [])
+        self.assertEqual(found("XCTAssertTrue(app.scroll(toAllOf: keep))", claim), [])
+        # What was there before isn't this author's.
+        old = "final class A: XCTestCase {\n    func testA() {\nfor _ in 0..<4 where !keep.isHittable {\napp.swipeUp()\n}\n" + claim + "\n    }\n}\n"
+        self.assertEqual(self.found("hittable-loop", {UI: old}, {UI: old + "// More\n"}), [])
     
     def test_private_type_as_parameter(self):
         def found(text, before=None):
@@ -623,6 +669,19 @@ class StyleTests(Case):
         self.assertEqual(names("VStack {\nVStack(spacing: 0) {\nNavigationStack\n// NavigationStack\nElementNavigationStack\n"), [("spacing", 1), ("stack", 3)])
         self.assertEqual(names("NavigationStack\n", "ElementX/Sources/Ours.swift"), [])
         self.assertEqual(names("// swiftlint:disable:next stack\nNavigationStack\nNavigationStack\n"), [("stack", 3)])
+    
+    def test_hidden_is_no_element(self):
+        root = Path(__file__).resolve().parents[2]
+        
+        def lines(text, path=APP):
+            return [finding.line for finding in style.own_lint_rules(root, path, text) if finding.rule == "witly_hidden_is_no_element"]
+        
+        self.assertEqual(lines("title\n    .opacity(isBusy ? 0 : 1)\n    .accessibilityHidden(isBusy)\n"), [2])
+        self.assertEqual(lines("title\n    .opacity(isThere ? 1 : 0)\n    // A note\n    .allowsHitTesting(isThere)\n    .accessibilityHidden(!isThere)\n"), [2])
+        self.assertEqual(lines("title\n    .opacity(isBusy ? 0 : 1)\n    .accessibilityElement(children: isBusy ? .ignore : .contain)\n    .accessibilityHidden(isBusy)\n"), [2])
+        self.assertEqual(lines("title\n    .opacity(isPressed ? 0.6 : 1)\n    .accessibilityHidden(isBusy)\n"), [])
+        self.assertEqual(lines("title\n    .witlyKeepsPlace(when: isBusy)\npicture\n    .opacity(0)\n    .accessibilityHidden(true)\n"), [])
+        self.assertEqual(lines("title\n    .opacity(isBusy ? 0 : 1)\n    .accessibilityHidden(isBusy)\n", "ElementX/Sources/Other/SwiftUI/CollapsedInPlaceModifier.swift"), [])
 
 
 class NumberTests(unittest.TestCase):

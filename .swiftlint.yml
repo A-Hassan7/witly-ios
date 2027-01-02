@@ -106,6 +106,29 @@ custom_rules:
     included: "ElementX/Sources/.*\\.swift"
     excluded: "NativeCallAnalytics.swift"
 
+  witly_recovery_code_clipboard: # WITLY SEAM (element-words)
+    regex: "UIPasteboard\\.general\\.(string|strings)\\s*="
+    excluded_match_kinds: [comment, doccomment]
+    message: "A recovery code copied like this stays on the clipboard and goes to the user's other devices. Use setItems with .localOnly and an .expirationDate of two minutes."
+    severity: error
+    included: "ElementX/Sources/(Screens/SecureBackup/.*|Witly/.*Recovery.*)\\.swift"
+
+  witly_keeps_backup: # WITLY SEAM (kept-code)
+    regex: "\\.recoverAndFixBackup\\("
+    excluded_match_kinds: [comment, doccomment]
+    message: "This can put a new backup in the place of a good one. Call recover, and then restoreMissingBackup, as SecureBackupController does (PATCHES.md, kept-code)."
+    severity: error
+    included: "ElementX/Sources/.*\\.swift"
+    excluded: ".*/Generated/.*"
+
+  witly_hidden_is_no_element: # WITLY SEAM (hidden elements)
+    regex: "\\.opacity\\((?:0|[^()\\n]*\\? *(?:0 *: *1|1 *: *0))\\)[^\\n]*(?:\\n[ \\t]*(?://[^\\n]*|\\.(?!accessibilityHidden)[^\\n]*)?)*\\n[ \\t]*\\.accessibilityHidden\\((?!true\\))"
+    message: "VoiceOver and tests can still find this on iOS 27.0. Take it out with an if, and keep its space with witlyKeepsPlace()."
+    severity: error
+    included: "ElementX/Sources/.*\\.swift"
+    # Element's.
+    excluded: "(CollapsedInPlaceModifier|TimelineScrollButton|SecureBackupRecoveryKeyScreen)\\.swift"
+
   witly_sheet_bounce: # WITLY SEAM (sheet height)
     regex: "\\.basedOnSize\\b(?!,\\s*axes:\\s*\\.horizontal\\s*\\))"
     excluded_match_kinds: [comment, doccomment]

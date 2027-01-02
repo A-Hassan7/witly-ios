@@ -497,6 +497,7 @@ struct WitlyKnowsEditorPage: View {
     let problemText: (WitlyKnowsEditor.DraftProblem) -> String
     
     @Environment(\.witlyKnowsLook) private var look
+    @Environment(\.witlyNoticeRoomHeight) private var noticeRoom
     /// As wide as the icons of the other rows.
     @ScaledMetric private var iconWidth = 24.0
     
@@ -542,7 +543,8 @@ struct WitlyKnowsEditorPage: View {
         .disabled(editor.isSaving)
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
-        .frame(minHeight: 156, alignment: .top)
+        // Lower by what "Offline" takes above it, so that Save and Cancel stay above the keyboard.
+        .frame(minHeight: max(156 - noticeRoom, WitlyTokens.tapSize), alignment: .top)
         .background(WitlyTokens.field, in: .rect(cornerRadius: WitlyTokens.Radius.textBox))
         .contentShape(Rectangle())
         .onTapGesture { isFocused.wrappedValue = true }

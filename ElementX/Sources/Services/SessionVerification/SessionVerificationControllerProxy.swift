@@ -77,10 +77,13 @@ class SessionVerificationControllerProxy: SessionVerificationControllerProxyProt
     init(sessionVerificationController: SessionVerificationController) {
         self.sessionVerificationController = sessionVerificationController
         sessionVerificationController.setDelegate(delegate: WeakSessionVerificationControllerProxy(proxy: self))
+        MXLog.info("Made a session verification proxy") // WITLY SEAM (emoji check)
     }
     
     deinit {
-        sessionVerificationController.setDelegate(delegate: nil)
+        // WITLY SEAM (emoji check): the delegate stays. All proxies of a client share it, so it may be a newer one's by now,
+        // and this one's only holds the proxy weakly.
+        MXLog.info("A session verification proxy is gone")
     }
     
     let actions = PassthroughSubject<SessionVerificationControllerProxyAction, Never>()
@@ -121,6 +124,19 @@ class SessionVerificationControllerProxy: SessionVerificationControllerProxyProt
             return .success(())
         } catch {
             MXLog.error("Failed requesting device verification with error: \(error)")
+            return .failure(.failedRequestingVerification)
+        }
+    }
+    
+    /// WITLY SEAM (emoji check)
+    func requestOwnDeviceVerification(_ deviceID: String) async -> Result<Void, SessionVerificationControllerProxyError> {
+        MXLog.info("Requesting verification from one device")
+        
+        do {
+            try await sessionVerificationController.requestOwnDeviceVerification(deviceId: deviceID)
+            return .success(())
+        } catch {
+            MXLog.error("Failed requesting verification from device \(deviceID) with error: \(error)")
             return .failure(.failedRequestingVerification)
         }
     }

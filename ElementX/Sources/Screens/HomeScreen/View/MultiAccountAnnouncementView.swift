@@ -67,6 +67,7 @@ struct MultiAccountAnnouncementView: View {
             Label(L10n.screenMultiAccountAnnouncementAction, icon: \.plus)
         }
         .buttonStyle(.compound(.primary))
+        .accessibilityIdentifier(A11yIdentifiers.homeScreen.addAccount) // WITLY SEAM (account tests)
         .padding(.horizontal, 16)
         .padding(.top, 16)
         .padding(.bottom, hasBottomSafeAreaInset ? 0 : 16)

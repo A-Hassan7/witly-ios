@@ -27,7 +27,8 @@ struct WitlyBoardCoordinatorParameters {
     var accountService: WitlyAccountServiceProtocol = WitlyAccountService(session: WitlySession())
     var recoveryStorage: WitlyRecoveryStoragePendingIndicating = WitlyRecoveryStoragePendingIndicatorStore()
     var showsAskPage = WitlyRedesign.showsAskPage
-    var checkSavedCopy: (ClientProxyProtocol) async -> WitlySavedRecoveryCode.Copy = { await WitlySavedRecoveryCode(clientProxy: $0)?.copy() ?? .unknown }
+    var checkSavedCopy: (ClientProxyProtocol) async -> WitlySavedRecoveryCode.Copy = { await WitlySavedRecoveryCode.copy(for: $0) }
+    var lateTaps = WitlyLateTaps.shared
 }
 
 /// The Board and the pages of its own: Find a setting, AI credits and Your rules. For every other page it sends the action
@@ -68,6 +69,7 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
                                 notificationCenter: parameters.notificationCenter, platformsService: parameters.platformsService,
                                 credits: parameters.assistant.credits, devicesService: parameters.devicesService,
                                 recoverySaveCheck: .init(clientProxy: parameters.userSession.clientProxy, storage: parameters.recoveryStorage),
+                                codeReminder: parameters.userSession.clientProxy.witlyCodeReminder,
                                 checkSavedCopy: { await parameters.checkSavedCopy(parameters.userSession.clientProxy) })
     }
     
@@ -78,6 +80,7 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
     
     func openNeed(_ need: WitlyBoardModel.Need) {
         if let step = need.step {
+            restRows()
             actionsSubject.send(.witlyPlatforms(opening: step))
         } else {
             open(need.setting)
@@ -85,6 +88,7 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
     }
     
     func open(_ setting: WitlySetting) {
+        restRows()
         guard !pages.open(setting) else { return }
         switch setting {
         case .rules: openRules()
@@ -161,7 +165,13 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
         (parameters.navigationStackCoordinator.stackCoordinators.last as? WitlyBoardPageCoordinator)?.page == page
     }
     
+    /// Every row of You that opens a page, and of the pages behind it, comes through here. Until that page stands a tap on another row would open a second one.
+    private func restRows() {
+        parameters.lateTaps.stop(for: WitlyRestTime.page)
+    }
+    
     private func find() {
+        restRows()
         push(.find, WitlyFindSettingScreen(styleControls: parameters.assistant.styleControls) { [weak self] in
             self?.hiddenSettings ?? []
         } onOpen: { [weak self] in

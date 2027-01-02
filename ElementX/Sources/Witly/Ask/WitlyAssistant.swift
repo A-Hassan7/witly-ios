@@ -26,6 +26,8 @@ enum WitlyAssistantAction {
     /// Shows a screen of What Witly knows, covered until the lock is open.
     case showKnows(WitlyKnowsDestination)
     case showConnectedApps(opening: WitlyConnectedAppsStep? = nil)
+    /// Opens the page "Recovery code".
+    case showRecoveryCode
 }
 
 /// Everything behind Ask Witly and Create for the signed-in session: the conversations, what was made and the credits.
@@ -408,11 +410,11 @@ final class WitlyAssistant {
 
 extension WitlyAssistant {
     /// One that never answers, for tests and previews of the screens around it.
-    static func inert(knows: WitlyKnows = .inert(), styleControls: WitlyStyleControlsStore = .init(),
+    static func inert(knows: WitlyKnows = .inert(), styleControls: WitlyStyleControlsStore = .init(), popular: WitlyPopular = .init(),
                       loadCredits: @escaping () async throws -> WitlyCreditsResponse = { throw CancellationError() }) -> WitlyAssistant {
         WitlyAssistant(askService: InertService(), creationService: InertService(), historyService: InertService(),
                        loadCredits: loadCredits, sources: InertSourceLoader(), knows: knows,
-                       styleControls: styleControls, notificationCenter: .init())
+                       styleControls: styleControls, popular: popular, notificationCenter: .init())
     }
     
     private struct InertSourceLoader: WitlyAskSourceLoaderProtocol {

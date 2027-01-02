@@ -67,6 +67,11 @@ class EncryptionResetScreenViewModel: EncryptionResetScreenViewModelType, Encryp
     }
     
     func stop() {
+        // WITLY SEAM (log-out question): or "Loading…" would lie over the next page until the look at the backup is over.
+        if witlyLogoutTask != nil {
+            witlyLogoutTask = nil
+            hideLoadingIndicator()
+        }
         Task {
             await identityResetHandle?.cancel()
         }

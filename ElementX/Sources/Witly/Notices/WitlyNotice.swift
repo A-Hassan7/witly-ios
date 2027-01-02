@@ -195,27 +195,29 @@ nonisolated extension WitlyNotice {
     }
     
     /// The small line in the middle. Nil for the other kinds.
-    /// - Parameter name: Of who did it.
+    /// - Parameter name: Of who did it. A bridge's bot, and somebody without a name, isn't named in it.
     func line(by name: String) -> String? {
         let person = name
+        let known = isOwn ? L10n.commonYou : isKnown(name) ? name : nil
         let name = isOwn ? L10n.commonYou : name
         return switch kind {
         case .securityCode: securityCodeLine(of: person)
         case .notBridged: notBridgedLine
         case .huddleEnded: UntranslatedL10n.screenWitlyNoticeHuddleEnded
-        case .pinned: UntranslatedL10n.screenWitlyNoticePinned(name)
-        case .unpinned: UntranslatedL10n.screenWitlyNoticeUnpinned(name)
-        case .kept: UntranslatedL10n.screenWitlyNoticeKept(name)
-        case .unkept: UntranslatedL10n.screenWitlyNoticeUnkept(name)
+        case .pinned: known.map { UntranslatedL10n.screenWitlyNoticePinned($0, pinApp) } ?? UntranslatedL10n.screenWitlyNoticePinnedUnnamed(pinApp)
+        case .unpinned: known.map { UntranslatedL10n.screenWitlyNoticeUnpinned($0, pinApp) } ?? UntranslatedL10n.screenWitlyNoticeUnpinnedUnnamed(pinApp)
+        case .kept: known.map { UntranslatedL10n.screenWitlyNoticeKept($0) } ?? UntranslatedL10n.screenWitlyNoticeKeptUnnamed
+        case .unkept: known.map { UntranslatedL10n.screenWitlyNoticeUnkept($0) } ?? UntranslatedL10n.screenWitlyNoticeUnkeptUnnamed
         case .timer: timerLine(by: name)
         case .historyShared: UntranslatedL10n.screenWitlyNoticeHistoryShared
-        case .statusMention: UntranslatedL10n.screenWitlyNoticeStatusMention(name)
+        case .statusMention: known.map { UntranslatedL10n.screenWitlyNoticeStatusMention($0) } ?? UntranslatedL10n.screenWitlyNoticeStatusMentionUnnamed
         default: nil
         }
     }
     
     /// In the inbox and in a quote: what the person wrote, else what it is, and never a reason.
-    func shortText(by name: String) -> String? {
+    /// - Parameter isUnread: whether something in the chat is unread, as only then it is a "New message". False where that isn't known.
+    func shortText(by name: String, isUnread: Bool = false) -> String? {
         if kind == .album {
             return UntranslatedL10n.screenWitlyNoticeAlbum
         }
@@ -232,16 +234,25 @@ nonisolated extension WitlyNotice {
         return switch kind {
         case .mediaFailed(let medium): shortName(of: medium)
         case .waiting: UntranslatedL10n.screenWitlyNoticeWaitingShort
-        case .unsupported, .restricted, .error: isOwn ? L10n.commonMessage : UntranslatedL10n.screenWitlyNoticeNewMessage
+        case .unsupported, .restricted, .error: WitlyLastMessage.unknownText(isOwn: isOwn, isUnread: isUnread)
         default: title
         }
     }
     
     // MARK: - Private
     
+    /// Whether the name is that of a person.
+    private func isKnown(_ name: String) -> Bool {
+        !isFromBot && !name.isBlank && name != WitlyPersonName.unknown && !name.hasPrefix("@")
+    }
+    
+    /// Where nothing says which app it is, it is WhatsApp: its bridge is the only one that tells of pins.
+    private var pinApp: String {
+        platform.displayName ?? WitlyPlatformIdentity.whatsapp.displayName ?? ""
+    }
+    
     private func securityCodeLine(of name: String) -> String {
-        let isKnown = !isOwn && !isFromBot && !name.isBlank && name != WitlyPersonName.unknown && !name.hasPrefix("@")
-        return isKnown ? UntranslatedL10n.screenWitlyNoticeSecurityCodeOf(name) : UntranslatedL10n.screenWitlyNoticeSecurityCode
+        !isOwn && isKnown(name) ? UntranslatedL10n.screenWitlyNoticeSecurityCodeOf(name) : UntranslatedL10n.screenWitlyNoticeSecurityCode
     }
     
     private var notBridgedLine: String {
@@ -324,6 +335,14 @@ nonisolated extension WitlyNotice {
     }
 }
 
+nonisolated extension MessageType {
+    /// The same message in a form whose text doesn't name who wrote it: an emote is "* Name waves", and becomes "waves".
+    var witlyWithoutSender: MessageType {
+        guard case .emote(let content) = self else { return self }
+        return .text(content: .init(body: content.body, formatted: content.formatted))
+    }
+}
+
 #if IS_MAIN_APP
 
 // MARK: - Look
@@ -360,10 +379,11 @@ nonisolated extension WitlyPlatformIdentity {
 }
 
 extension RoomTimelineItemFactoryProtocol {
-    /// The same, and it knows the app of the room: for what a bridge reports, and for the names of people.
+    /// The same, and it knows the room and its app: for what a bridge reports, and for the names of people.
     func witlyMaking(rowsOf roomProxy: JoinedRoomProxyProtocol) -> RoomTimelineItemFactoryProtocol {
         guard var factory = self as? RoomTimelineItemFactory else { return self }
         factory.witlyPlatform = .ofRoom(roomProxy)
+        factory.witlyRoomID = roomProxy.id
         return factory
     }
 }

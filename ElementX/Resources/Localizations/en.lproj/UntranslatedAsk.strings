@@ -50,6 +50,7 @@
 "screen_witly_ask_source_a11y" = "Source %1$d";
 "screen_witly_ask_back_to_answer" = "Back to answer";
 "screen_witly_ask_history_title" = "History";
+"screen_witly_ask_history_untitled" = "Picture or video";
 "screen_witly_ask_history_empty_title" = "No past questions yet";
 "screen_witly_ask_history_empty_message" = "What you ask Witly is kept here until you delete it.";
 "screen_witly_ask_history_failed_title" = "That didn’t work";
@@ -73,7 +74,7 @@
 "screen_witly_ask_sources_messages" = "Messages";
 "screen_witly_ask_sources_websites" = "Websites";
 "screen_witly_ask_offline" = "No signal";
-"screen_witly_ask_ended" = "This conversation ends here, because you turned Witly off in a chat it used.";
+"screen_witly_ask_ended" = "This conversation ends here, because you turned Witly off in a chat.";
 "screen_witly_ask_draft_replaced" = "Draft replaced";
 "screen_witly_ask_no_credits_title" = "Out of AI credits";
 "screen_witly_ask_no_credits_message" = "Reply ideas and Ask Witly share the same balance.";

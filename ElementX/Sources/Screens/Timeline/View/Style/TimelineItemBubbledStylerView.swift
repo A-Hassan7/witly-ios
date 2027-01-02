@@ -144,7 +144,7 @@ struct TimelineItemBubbledStylerView<Content: View>: View {
     
     @ViewBuilder
     private var header: some View {
-        if shouldShowSenderDetails {
+        if shouldShowSenderDetails, !timelineItem.sender.witlyIsBot { // WITLY SEAM (no bot)
             HStack(alignment: .top, spacing: 4) {
                 TimelineSenderAvatarView(timelineItem: timelineItem)
                 
@@ -188,6 +188,7 @@ struct TimelineItemBubbledStylerView<Content: View>: View {
                         context.send(viewAction: .displayTimelineItemMenu(itemID: timelineItem.id))
                     }
                 }
+                .witlyTakesVoiceOverCursor(timelineItem.id.eventID) // WITLY SEAM (stays there)
             
             // Do not display reactions in the pinned events timeline
             if context.viewState.timelineKind != .pinned,
@@ -324,6 +325,10 @@ struct TimelineItemBubbledStylerView<Content: View>: View {
     }
     
     private var messageBubbleTopPadding: CGFloat {
+        // WITLY SEAM (no bot): apart from the message above, as it has no name to tell that it isn't from the same person.
+        if timelineItem.sender.witlyIsBot, !isDM {
+            return shouldShowSenderDetails ? 8 : 0
+        }
         guard timelineItem.isOutgoing || isDM, WitlyBubble.spacing == nil else { return 0 }
         return timelineGroupStyle == .single || timelineGroupStyle == .first ? 8 : 0
     }

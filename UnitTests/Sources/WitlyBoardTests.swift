@@ -172,7 +172,18 @@ struct WitlyBoardTests {
         }
     }
     
-    /// WhatsApp was set up again without signing in, beside chats that stayed. The same chats are there after the removal.
+    /// Removed and set up again, beside chats that stayed. The user began to sign in, or did not, and closed Witly.
+    @Test(arguments: [WitlyMadeUp.Bridge.neverSignedIn, .signingInFirst])
+    func anAppThatWasNeverSignedInToDidNotStopBesideOldChats(bridge: WitlyMadeUp.Bridge) async {
+        let places = makePlaces(.init([.whatsapp: bridge]))
+        await places.ask()
+        
+        #expect(Place.allCases.allSatisfy { places.stopped[$0] == [] })
+        #expect(places.connectedApps.state.rows.first { $0.platform == .whatsapp }?.status == .readyToLink)
+        #expect(places.board.appsText == "None yet")
+    }
+    
+    /// The server doesn't know whether WhatsApp was ever signed in to, and some chats stayed. The same chats are there after the removal.
     @Test(arguments: [BridgeRemovalOutcome.completed, .queued])
     func afterRemoveNothingSaysStopped(outcome: BridgeRemovalOutcome) async {
         let places = makePlaces(.init([.whatsapp: .signedOut], removal: outcome))
@@ -309,6 +320,52 @@ struct WitlyBoardTests {
             #expect(model.privacyText == "Lock on")
             #expect(model.needs.isEmpty)
         }
+    }
+    
+    @Test("When the server has lost the backup You says so, whatever the SDK says about the recovery, and asks for a new code only if the one there is in doubt",
+          arguments: [SecureBackupRecoveryState.enabled, .incomplete], [true, false])
+    func lostBackup(recovery: SecureBackupRecoveryState, isCodeConfirmed: Bool) async {
+        let clientProxy = ClientProxyMock(.init(deviceID: "PHONE"))
+        clientProxy.secureBackupController = SecureBackupControllerMock(.init(recoveryState: recovery, keyBackupState: .unknown, witlyIsBackupLost: true))
+        let model = makeModel(platforms: .init([.slack: .stopped]), clientProxy: clientProxy, recoveryState: recovery, isCodeConfirmed: isCodeConfirmed)
+        let need: WitlyBoardModel.Need = isCodeConfirmed ? .startBackup : .newCode
+        #expect(model.needs == [need])
+        #expect(model.needs.map(\.title) == [isCodeConfirmed ? "Start your backup again" : "Get a new recovery code"])
+        #expect(model.needs.map(\.note) == ["Your messages aren’t being backed up."])
+        #expect(model.needs.map(\.setting) == [.recovery])
+        #expect(model.privacyText == "Lock on · Code needed")
+        #expect(model.recoveryCodeText == (isCodeConfirmed ? "Code needed" : "New code needed"))
+        
+        await model.refresh()
+        #expect(model.needs == [need, .reconnect(.slack)])
+        #expect(WitlyBoardModel.Need.names(model.needs) == "Your recovery code and Slack")
+    }
+    
+    @Test("Without a code You speaks of the lost backup once the server has said that there is none, and until then of the code")
+    func lostBackupWithoutACode() {
+        let clientProxy = ClientProxyMock(.init(deviceID: "PHONE"))
+        let controller = SecureBackupControllerMock(.init(recoveryState: .disabled, keyBackupState: .unknown, witlyIsBackupSwitchedOff: false))
+        clientProxy.secureBackupController = controller
+        #expect(makeModel(clientProxy: clientProxy, recoveryState: .disabled).needs == [.saveCode])
+        
+        controller.witlyHasBackupOnServer = false
+        controller.witlyIsBackupSwitchedOff = true
+        #expect(makeModel(clientProxy: clientProxy, recoveryState: .disabled).needs.isEmpty, "The user has switched it off")
+        controller.witlyIsBackupSwitchedOff = false
+        let model = makeModel(clientProxy: clientProxy, recoveryState: .disabled)
+        #expect(model.needs.map(\.title) == ["Start your backup again"])
+        #expect(model.needs.map(\.note) == ["Your messages aren’t being backed up."])
+        #expect(model.needs.map(\.setting) == [.recovery])
+        #expect(model.privacyText == "Lock on · Code needed")
+        #expect(model.recoveryCodeText == "Code needed")
+    }
+    
+    @Test("You says nothing when no backup runs and the server doesn't answer")
+    func backupWithoutAnAnswer() {
+        let clientProxy = ClientProxyMock(.init(deviceID: "PHONE"))
+        clientProxy.secureBackupController = SecureBackupControllerMock(.init(recoveryState: .enabled, keyBackupState: .unknown, witlyIsBackupOnServer: nil))
+        let model = makeModel(clientProxy: clientProxy)
+        #expect(model.needs.isEmpty && model.privacyText == "Lock on" && model.recoveryCodeText == nil)
     }
     
     /// A code would switch the backup on again.
@@ -556,6 +613,23 @@ struct WitlyBoardTests {
         // Setup is finished from the list.
         #expect(steps == [.reconnect(.whatsapp), .reconnect(.slack), nil])
         cancellable.cancel()
+    }
+    
+    @Test("While a page opens from You no tap counts, so no other row opens a second one, and soon every tap does", arguments: [true, false])
+    func rowsRestWhileAPageOpens(isNeed: Bool) {
+        var parameters = WitlyMadeUp.boardParameters()
+        let lateTaps = WitlyLateTaps { [] }
+        parameters.lateTaps = lateTaps
+        let board = WitlyBoardCoordinator(parameters: parameters)
+        #expect(!lateTaps.stopsTap(at: .zero))
+        
+        if isNeed {
+            board.openNeed(.reconnect(.slack))
+        } else {
+            board.open(.devices)
+        }
+        #expect(lateTaps.stopsTap(at: .zero))
+        #expect(!lateTaps.stopsTap(at: .zero, begunAt: .now + WitlyRestTime.page))
     }
     
     @Test

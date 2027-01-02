@@ -119,6 +119,15 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
         setupVisibleRangeObservers()
         
         setupNotificationSettingsSubscription()
+        
+        // WITLY SEAM (bridge notices): no updates stand for a row that can say more now, so that it waits for its turn in the same stream.
+        WitlyMissingMediaLookup.shared.found
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] roomID in
+                self?.witlyFoundRoomIDs.insert(roomID)
+                self?.diffsContinuation.yield([])
+            }
+            .store(in: &cancellables)
     }
     
     deinit {
@@ -298,10 +307,20 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
             .store(in: &cancellables)
     }
     
+    /// WITLY SEAM (bridge notices): the chats of which it is known by now what their last message was missing.
+    private var witlyFoundRoomIDs = Set<String>()
+    
+    private func witlyFoundRows() -> [RoomListEntriesUpdate] {
+        defer { witlyFoundRoomIDs = [] }
+        return rooms.enumerated().filter { witlyFoundRoomIDs.contains($0.element.id) }.map { .set(index: UInt32($0.offset), value: $0.element.room) }
+    }
+    
     fileprivate func updateRoomsWithDiffs(_ diffs: [RoomListEntriesUpdate]) async {
         // Building the room summaries (SDK fetches + string building) and applying the
         // CollectionDifference can be expensive, so compute off the main actor and only
         // hop back to publish the result.
+        let diffs = diffs.isEmpty ? witlyFoundRows() : diffs // WITLY SEAM (bridge notices)
+        guard !diffs.isEmpty else { return }
         rooms = await Self.updatedRooms(from: diffs, on: rooms, eventStringBuilder: eventStringBuilder, name: name)
     }
     
@@ -357,7 +376,7 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
                                                            serviceMembers: roomInfo.serviceMembers,
                                                            isSpace: roomInfo.isSpace,
                                                            ownUserID: room.ownUserId())
-        let eventStringBuilder = eventStringBuilder.witlyPreviewBuilder(isDirect: roomInfo.isDirect, platform: witlyPlatform)
+        let eventStringBuilder = eventStringBuilder.witlyPreviewBuilder(isDirect: roomInfo.isDirect, platform: witlyPlatform, isUnread: roomInfo.witlyIsUnread)
         
         var attributedLastMessage: AttributedString?
         var lastMessageDate: Date?
@@ -380,13 +399,14 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
                 }
             case .remote(let timestamp, let senderID, let isOwn, let profile, let content):
                 let sender = TimelineItemSender(senderID: senderID, senderProfile: profile)
-                // WITLY SEAM: a message that can't be read counts for the order, but has nothing to show.
-                if !content.witlyIsUnreadable {
-                    attributedLastMessage = eventStringBuilder.buildAttributedString(for: content, sender: sender, isOutgoing: isOwn)
-                }
+                // WITLY SEAM: a message that can't be read counts for the order, and the row says only that there is one.
+                var witlyBuilder = eventStringBuilder
+                witlyBuilder.witlyMedium = WitlyMissingMediaLookup.shared.medium(ofLast: content, from: senderID, at: timestamp, in: room) // WITLY SEAM (bridge notices)
+                attributedLastMessage = content.witlyUnreadableText(isOwn: isOwn, isUnread: roomInfo.witlyIsUnread)
+                    ?? witlyBuilder.buildAttributedString(for: content, sender: sender, isOutgoing: isOwn)
                 lastMessageDate = Date(timeIntervalSince1970: TimeInterval(timestamp / 1000))
             case .remoteInvite(let senderID, let profile):
-                if let senderID {
+                if let senderID, !WitlyBridgeIdentity.isOwnBridgeBot(senderID, ownUserID: room.ownUserId()) { // WITLY SEAM (no bot)
                     let sender = TimelineItemSender(senderID: senderID, senderProfile: profile)
                     let senderDisplayName = sender.displayName ?? sender.id
                     let invitedYouString = eventStringBuilder.stateEventStringBuilder.buildInvitedYouString(senderDisplayName)
@@ -453,7 +473,8 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
                                                                   memberIDs: roomInfo.heroes.map(\.userId),
                                                                   canonicalAlias: roomInfo.canonicalAlias,
                                                                   isSpace: roomInfo.isSpace,
-                                                                  ownUserID: room.ownUserId()))
+                                                                  ownUserID: room.ownUserId()),
+                           witlyIsInvitedByBot: roomInfo.inviter.map { WitlyBridgeIdentity.isOwnBridgeBot($0.userId, ownUserID: room.ownUserId()) } ?? false)
     }
     
     private nonisolated static func buildDiff(from diff: RoomListEntriesUpdate, on rooms: [RoomSummary], eventStringBuilder: RoomEventStringBuilder) async -> CollectionDifference<RoomSummary>? {

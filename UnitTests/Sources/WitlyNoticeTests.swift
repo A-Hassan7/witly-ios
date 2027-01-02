@@ -68,7 +68,8 @@ struct WitlyNoticeTests {
         let notice = try #require(makeNotice(kind, from: priya))
         #expect(notice.title == title)
         #expect(notice.secondLine == line)
-        #expect(notice.shortText(by: "Priya") == inbox)
+        #expect(notice.shortText(by: "Priya", isUnread: true) == inbox)
+        #expect(notice.shortText(by: "Priya") == (inbox == "New message" ? "Message" : inbox), "Nothing is unread, or nobody knows")
         #expect(notice.line(by: "Priya") == nil)
     }
     
@@ -96,6 +97,7 @@ struct WitlyNoticeTests {
         let unsupported = try #require(makeNotice("unsupported", from: me))
         #expect(unsupported.secondLine == nil)
         #expect(unsupported.shortText(by: "Sam") == "Message")
+        #expect(unsupported.shortText(by: "Sam", isUnread: true) == "Message")
         #expect(try #require(makeNotice("view_once", from: me)).secondLine == nil)
     }
     
@@ -131,6 +133,30 @@ struct WitlyNoticeTests {
         #expect(theirs.shortText(by: "Priya") == "Priya \(words)")
         #expect(theirs.title == nil)
         #expect(try #require(makeNotice(kind, from: me)).line(by: "Sam") == "You \(words)")
+    }
+    
+    @Test("The bridge's bot and somebody without a name aren't named, and the line says what happened", arguments: [
+        ("pinned", "A message was pinned in WhatsApp"),
+        ("unpinned", "A message was unpinned in WhatsApp"),
+        ("kept", "A message was kept"),
+        ("unkept", "A message is no longer kept"),
+        ("status_mention", "This chat was mentioned in a status")
+    ])
+    func lineWithoutPerson(kind: String, line: String) throws {
+        let ofBot = try #require(makeNotice(kind, from: bot))
+        #expect(ofBot.line(by: "WhatsApp bridge bot") == line)
+        #expect(ofBot.shortText(by: "WhatsApp bridge bot") == line)
+        let ofPriya = try #require(makeNotice(kind, from: priya))
+        for name in ["", WitlyPersonName.unknown, priya] {
+            #expect(ofPriya.line(by: name) == line)
+        }
+    }
+    
+    @Test("A pin names the app that it was in")
+    func pinInOtherApps() throws {
+        #expect(try #require(makeNotice("pinned", from: kofi)).line(by: "Kofi") == "Kofi pinned a message in Instagram")
+        #expect(try #require(makeNotice("pinned", from: "@instagrambot:example.com")).line(by: "Bot") == "A message was pinned in Instagram")
+        #expect(try #require(makeNotice("unpinned", from: leila)).line(by: "") == "A message was unpinned in Slack")
     }
     
     @Test("Two lines name nobody")

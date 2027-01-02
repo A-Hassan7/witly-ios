@@ -23,6 +23,10 @@ struct SecureBackupLogoutConfirmationScreenViewModelTests {
     
     init() {
         secureBackupController = SecureBackupControllerMock()
+        // WITLY SEAM (log-out question): after a failure the page asks whether there still is a backup, and which code counts.
+        secureBackupController.recoveryState = CurrentValueSubject<SecureBackupRecoveryState, Never>(.enabled).asCurrentValuePublisher()
+        secureBackupController.keyBackupState = CurrentValueSubject<SecureBackupKeyBackupState, Never>(.enabled).asCurrentValuePublisher()
+        secureBackupController.witlyIsBackupOnServerReturnValue = true
         
         reachabilitySubject = CurrentValueSubject<HomeserverReachability, Never>(.reachable)
         
@@ -228,12 +232,20 @@ struct SecureBackupLogoutConfirmationScreenViewModelTests {
     }
     
     /// WITLY SEAM (log-out question)
-    @Test("Offline with nothing left to back up the first tap logs out")
+    @Test("Offline with nothing left to back up the page asks first, as nobody can tell whether the server still has the backup")
     func offlineWithEverythingBackedUp() async throws {
         secureBackupController.waitForKeyBackupUploadUploadStateSubjectReturnValue = .success(())
         reachabilitySubject.send(.unreachable)
-        let logout = deferFulfillment(viewModel.actions) { $0.isLogout }
+        let notYet = deferFailure(viewModel.actions, timeout: .seconds(1)) { _ in true }
         context.send(viewAction: .logout)
+        try await waitUntil { context.alertInfo?.id == .witlyNoBackup }
+        try await notYet.fulfill()
+        #expect(context.alertInfo?.title == UntranslatedL10n.screenWitlyLogoutConfirmTitle)
+        #expect(context.alertInfo?.message == UntranslatedL10n.screenWitlyLogoutNoBackupLostMessage)
+        #expect(!secureBackupController.witlyIsBackupOnServerCalled)
+        
+        let logout = deferFulfillment(viewModel.actions) { $0.isLogout }
+        context.alertInfo?.primaryButton.action?()
         try await logout.fulfill()
     }
     
@@ -252,8 +264,11 @@ struct SecureBackupLogoutConfirmationScreenViewModelTests {
         try await waitUntil { secureBackupController.waitForKeyBackupUploadUploadStateSubjectCallsCount == 1 }
         #expect(context.viewState.witlyIsCheckingBackup)
         
-        let logout = deferFulfillment(viewModel.actions) { $0.isLogout }
         backupIsDone.finish()
+        try await waitUntil { context.alertInfo?.id == .witlyNoBackup }
+        #expect(!context.viewState.witlyIsCheckingBackup)
+        let logout = deferFulfillment(viewModel.actions) { $0.isLogout }
+        context.alertInfo?.primaryButton.action?()
         try await logout.fulfill()
         try await neverOffline.fulfill()
     }
@@ -342,6 +357,10 @@ struct SecureBackupLogoutConfirmationScreenViewModelTests {
         reachabilitySubject.send(isOffline ? .unreachable : .reachable)
         let logout = deferFulfillment(viewModel.actions) { $0.isLogout }
         context.send(viewAction: .logout)
+        if isOffline {
+            try await waitUntil { context.alertInfo?.id == .witlyNoBackup }
+            context.alertInfo?.primaryButton.action?()
+        }
         try await logout.fulfill()
         let mode = context.viewState.mode
         #expect(mode == (isOffline ? .saveRecoveryKey : .waitingToStart(hasStalled: false)))
@@ -350,7 +369,7 @@ struct SecureBackupLogoutConfirmationScreenViewModelTests {
         let noChange = deferFailure(context.observe(\.viewState.mode), timeout: .milliseconds(2500)) { $0 != mode }
         reachabilitySubject.send(isOffline ? .reachable : .unreachable)
         try await noChange.fulfill()
-        #expect(context.viewState.witlyIsCheckingBackup == isOffline)
+        #expect(!context.viewState.witlyIsCheckingBackup)
         #expect(secureBackupController.waitForKeyBackupUploadUploadStateSubjectCallsCount == 1)
     }
     
@@ -461,7 +480,7 @@ struct SecureBackupLogoutConfirmationScreenViewModelTests {
         recoveryState.send(.settingUp)
         try await waitUntil { !viewModel.context.viewState.witlyOffersNewCode && viewModel.context.viewState.mode == .saveRecoveryKey }
         recoveryState.send(before)
-        try await waitUntil { viewModel.context.viewState.mode == mode && viewModel.context.viewState.witlyOffersNewCode == (before == .enabled) }
+        try await waitUntil { viewModel.context.viewState.mode == mode && viewModel.context.viewState.witlyOffersNewCode }
         #expect(viewModel.context.viewState.witlyOffersCodeCheck == (before == .enabled))
     }
     
@@ -635,8 +654,11 @@ struct SecureBackupLogoutConfirmationScreenViewModelTests {
     
     @Test("Generating a recovery key is forwarded to the coordinator")
     func generateRecoveryKey() async throws {
+        secureBackupController.recoveryState = .init(.enabled) // WITLY SEAM (new-code)
         let deferred = deferFulfillment(viewModel.actions) { $0.isGenerateRecoveryKey }
         context.send(viewAction: .generateRecoveryKey)
+        #expect(context.alertInfo?.id == .witlyNewCode) // WITLY SEAM (new-code): it asks before the code from before stops working.
+        context.alertInfo?.primaryButton.action?()
         try await deferred.fulfill()
     }
     
@@ -652,6 +674,7 @@ struct SecureBackupLogoutConfirmationScreenViewModelTests {
         let viewModel = SecureBackupLogoutConfirmationScreenViewModel(userSession: UserSessionMock(.init(clientProxy: clientProxy)),
                                                                       mode: .noRecovery)
         secureBackupController.waitForKeyBackupUploadUploadStateSubjectClosure = { _ in .success(()) }
+        secureBackupController.recoveryState = .init(.disabled) // WITLY SEAM (new-code): then nothing is asked before.
         clientProxy.witlyUnsentMessageCountReturnValue = 2 // WITLY SEAM (unsent-messages): the recovery key screen has asked.
         
         let deferredLogout = deferFulfillment(viewModel.actions) { $0.isLogout }

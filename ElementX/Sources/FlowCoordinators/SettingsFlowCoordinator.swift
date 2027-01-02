@@ -197,6 +197,12 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
         }
     }
     
+    // WITLY SEAM (kept-code): the page "Recovery code", with `onClose` as above.
+    /// - Parameter showsCode: at once, after Face ID or the passcode. "I've saved it" closes the page then.
+    func presentWitlyRecovery(showsCode: Bool = false, onClose: @escaping () -> Void = { }) {
+        startEncryptionSettingsFlow(witlyShowsCode: showsCode, witlyOnClose: onClose)
+    }
+    
     // WITLY SEAM (quick taps): Element's lines from `.bugReport` above, with a guard. See PATCHES.md.
     func presentBugReport() { // Not private, for the tests.
         // A second quick tap. The page needs its coordinator to close after sending.
@@ -226,7 +232,8 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
                                                             witlySession: WitlySession(),
                                                             matrixDeviceID: flowParameters.userSession.clientProxy.deviceID,
                                                             appsWithChats: flowParameters.userSession.clientProxy.witlyAppsWithChats,
-                                                            diagnostics: .live(dsn: userSettings.app.bugReportSentryURL?.absoluteString))
+                                                            diagnostics: .live(dsn: userSettings.app.bugReportSentryURL?.absoluteString),
+                                                            waitForRecovery: WitlyRecoverySetup.waitInConnectedApps(of: flowParameters.userSession))
         if let witlyBoardCoordinator, userSettings.account.bugReportRageshakeConfiguration.publisher.value.isEnabled { // WITLY SEAM (you pages): see PATCHES.md.
             flowCoordinator.onReport = { [weak witlyBoardCoordinator] in witlyBoardCoordinator?.open(.report) }
         }
@@ -286,17 +293,19 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
         navigationStackCoordinator.push(coordinator)
     }
     
-    private func startEncryptionSettingsFlow() {
+    private func startEncryptionSettingsFlow(witlyShowsCode: Bool = false, witlyOnClose: (() -> Void)? = nil) { // WITLY SEAM (kept-code)
         // WITLY SEAM (quick taps): a second one does nothing, as the page needs its coordinator for its buttons.
         guard encryptionSettingsFlowCoordinator == nil else { return }
         let coordinator = EncryptionSettingsFlowCoordinator(parameters: .init(userSession: flowParameters.userSession,
                                                                               userIndicatorController: flowParameters.userIndicatorController,
-                                                                              navigationStackCoordinator: navigationStackCoordinator))
+                                                                              navigationStackCoordinator: navigationStackCoordinator,
+                                                                              witlyShowsCode: witlyShowsCode)) // WITLY SEAM (new-code)
         coordinator.actionsPublisher.sink { [weak self] action in
             switch action {
             case .complete:
                 // The flow coordinator tidies up the stack, no need to do anything.
                 self?.encryptionSettingsFlowCoordinator = nil
+                witlyOnClose?() // WITLY SEAM (kept-code)
             }
         }
         .store(in: &cancellables)
@@ -478,7 +487,10 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
     private func presentWitlyDevices() {
         let session = WitlySession()
         let service = AGChatAPIClient(session: session, matrixDeviceID: flowParameters.userSession.clientProxy.deviceID)
-        let coordinator = WitlyDevicesScreenCoordinator(service: service)
+        let clientProxy = flowParameters.userSession.clientProxy
+        let coordinator = WitlyDevicesScreenCoordinator(ownDeviceID: clientProxy.deviceID, service: service) {
+            await (clientProxy as? ClientProxy)?.witlyConfirmedDevices() ?? .noAnswer
+        }
         coordinator.actionsPublisher
             .sink { [weak self] action in
                 switch action {

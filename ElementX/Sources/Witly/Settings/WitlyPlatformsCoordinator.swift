@@ -123,6 +123,9 @@ final class WitlyPlatformsFlowCoordinator {
     private let appsWithChats: AnyPublisher<Set<WitlyPlatformIdentity>, Never>
     private let diagnostics: WitlyDiagnosticsReporter
     private let service: any WitlyPlatformsService
+    private let prepareApp: (@Sendable () async throws -> Void)?
+    /// Asked before any sign-in to an app, see `WitlyRecoverySetup.waitInConnectedApps(of:)`.
+    private let waitForRecovery: (() async -> Bool)?
     /// Closes the whole sheet, where there is one.
     private var onClose: (() -> Void)?
     /// Opens "Report a problem", where the app has that. Only the redesign shows it: on the page of an app, and in the list for an app
@@ -136,13 +139,19 @@ final class WitlyPlatformsFlowCoordinator {
     private var isConnectOpen = false
     private var cancellables = Set<AnyCancellable>()
     
-    /// - Parameter appsWithChats: `witlyAppsWithChats` of the client.
+    /// - Parameters:
+    ///   - appsWithChats: `witlyAppsWithChats` of the client.
+    ///   - prepareApp: in the place of the server, for tests.
     init(navigationStackCoordinator: NavigationStackCoordinator,
          witlySession: WitlySession,
          matrixDeviceID: String?,
          appsWithChats: AnyPublisher<Set<WitlyPlatformIdentity>, Never>,
          diagnostics: WitlyDiagnosticsReporter,
-         service: (any WitlyPlatformsService)? = nil) {
+         waitForRecovery: (() async -> Bool)? = nil,
+         service: (any WitlyPlatformsService)? = nil,
+         prepareApp: (@Sendable () async throws -> Void)? = nil) {
+        self.waitForRecovery = waitForRecovery
+        self.prepareApp = prepareApp
         self.navigationStackCoordinator = navigationStackCoordinator
         self.witlySession = witlySession
         self.matrixDeviceID = matrixDeviceID
@@ -237,16 +246,24 @@ final class WitlyPlatformsFlowCoordinator {
             prepareInstagramBridge = { try await controller.awaitExistingBridgeReady(service: .instagram) }
             prepareSlackBridge = { try await controller.awaitExistingBridgeReady(service: .slack) }
         }
+        if let prepareApp {
+            (prepareBridge, prepareInstagramBridge, prepareSlackBridge) = (prepareApp, prepareApp, prepareApp)
+        }
         
         let connectCoordinator = WitlyOnboardingConnectCoordinator(parameters: .init(witlySession: witlySession,
                                                                                      matrixDeviceID: matrixDeviceID,
                                                                                      prepareBridge: prepareBridge,
                                                                                      prepareInstagramBridge: prepareInstagramBridge,
                                                                                      prepareSlackBridge: prepareSlackBridge,
+                                                                                     waitForRecovery: waitForRecovery,
                                                                                      diagnostics: diagnostics,
                                                                                      initialPlatform: platform.connectPlatform))
         connectCoordinator.actionsPublisher
-            .sink { [weak self] action in self?.connectEnded(action) }
+            .sink { [weak self] action in
+                // The app is known here, so there is no picker.
+                if case .chose = action { return }
+                self?.connectEnded(action)
+            }
             .store(in: &cancellables)
         
         isConnectOpen = true

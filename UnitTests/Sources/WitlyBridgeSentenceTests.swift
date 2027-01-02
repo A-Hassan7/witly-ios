@@ -6,6 +6,7 @@
 @testable import ElementX
 import Foundation
 import MatrixRustSDK
+import MatrixRustSDKMocks
 import Testing
 
 /// The sentences are word for word those in the source of the bridges: mautrix-whatsapp 26.09 and 26.11, the Instagram bridge 26.11 and
@@ -259,13 +260,60 @@ struct WitlyBridgeSentenceTests {
         #expect(row.content.witlyNotice == nil)
     }
     
+    // MARK: - From the bridge's bot
+    
+    @Test("A sentence of the bot that Witly doesn't know is something new, and its words never show")
+    func unknownSentenceOfBot() throws {
+        for text in ["Something the app has no words for", ""] {
+            let row = try #require(row(WitlyMadeUp.sentence(text, id: "$1", from: WitlyMadeUp.whatsAppBot)))
+            let notice = try #require(row.content.witlyNotice)
+            #expect(notice.title == "Something new in WhatsApp")
+            #expect(notice.secondLine == "See it in WhatsApp.")
+            #expect(row.body.isEmpty)
+        }
+        let instagram = WitlyMadeUp.Person(name: "Instagram bridge bot", id: "@instagrambot:\(WitlyMadeUp.me.id.split(separator: ":")[1])")
+        #expect(row(WitlyMadeUp.sentence("Something else", id: "$1", from: instagram))?.content.witlyNotice?.title == "Something new in Instagram")
+    }
+    
+    @Test("The words of a business that the bot passed on stay, without who")
+    func businessThroughBot() throws {
+        let words = "Your table is booked for Friday"
+        let row = try #require(row(WitlyMadeUp.sentence(words, id: "$1", from: WitlyMadeUp.whatsAppBot, extra: ["fi.mau.whatsapp.business_message_type": "template"])))
+        #expect(row.body == words)
+        #expect(row.content.witlyNotice == nil)
+        #expect(row.sender.witlyIsBot)
+    }
+    
+    @Test("One that it knows stands for what a person sent or did, without who")
+    func knownSentenceOfBot() throws {
+        let photo = try #require(row(WitlyMadeUp.sentence(Self.photo, id: "$1", from: WitlyMadeUp.whatsAppBot)))
+        #expect(photo.content.witlyNotice?.title == "Photo didn’t load")
+        let pin = WitlyMadeUp.rows(of: [WitlyMadeUp.sentence("Pinned a message", id: "$1", from: WitlyMadeUp.whatsAppBot)]).first
+        #expect((pin as? StateRoomTimelineItem)?.body == "A message was pinned in WhatsApp")
+    }
+    
+    @Test("Only the bot's rows are without a name and a picture, never a person's")
+    func rowsOfBot() {
+        func isOfBot(_ sender: WitlyMadeUp.Person) -> [Bool] {
+            WitlyMadeUp.rows(of: [WitlyMadeUp.text("Hello", id: "$1", from: sender), WitlyMadeUp.sentence(Self.photo, id: "$2", from: sender)])
+                .compactMap { ($0 as? EventBasedTimelineItemProtocol)?.sender.witlyIsBot }
+        }
+        #expect(isOfBot(WitlyMadeUp.whatsAppBot) == [true, true])
+        #expect(isOfBot(priya) == [false, false])
+        #expect(isOfBot(.init(name: "WhatsApp bridge bot", id: "@whatsappbot:elsewhere.com")) == [false, false])
+    }
+    
+    @Test("What the bot wrote as a message may be a person's, so its words stay")
+    func messageOfBot() {
+        let row = WitlyMadeUp.rows(of: [WitlyMadeUp.text("Hello", id: "$1", from: WitlyMadeUp.whatsAppBot)]).first
+        #expect((row as? TextRoomTimelineItem)?.body == "Hello")
+    }
+    
     // MARK: - Elsewhere
     
     @Test("A quote and a found message have the short text")
     func quote() {
-        let factory = RoomTimelineItemFactory(userID: WitlyMadeUp.me.id,
-                                              attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(), permalinkBuilder: .mock),
-                                              stateEventStringBuilder: RoomStateEventStringBuilder(userID: WitlyMadeUp.me.id))
+        let factory = makeFactory()
         func quoted(_ message: MessageType, from sender: WitlyMadeUp.Person) -> String? {
             guard case .text(let content) = factory.buildMessageTimelineItemContent(messageType: message, senderID: sender.id, senderDisplayName: sender.name) else { return nil }
             return content.body
@@ -277,7 +325,225 @@ struct WitlyBridgeSentenceTests {
         #expect(quoted(.text(content: .init(body: Self.photo, formatted: nil)), from: priya) == Self.photo)
     }
     
+    @Test("A quote of media that the phone didn't have any more says what it was once the chat has shown it")
+    func quotedMissingMedia() {
+        let id = "$\(UUID().uuidString)"
+        let words = Self.retry + "media no longer available on phone"
+        #expect(WitlyMissingMedia.medium(ofEvent: id) == nil)
+        _ = WitlyMadeUp.rows(of: [WitlyMadeUp.sentence(words, id: id, from: priya,
+                                                       original: ["fi.mau.whatsapp.failed_media": ["type_description": "voice message"]])])
+        #expect(WitlyMissingMedia.medium(ofEvent: id) == .voice)
+        let notice = WitlyNotice(.notice(content: .init(body: words, formatted: nil)), from: priya.id, ownUserID: WitlyMadeUp.me.id, roomPlatform: .whatsapp, medium: .voice)
+        #expect(notice?.shortText(by: "Priya") == "Voice message")
+    }
+    
+    @Test("The quote in the row of an answer says it too, and is a file until then")
+    func quoteInAnAnswer() {
+        let id = "$\(UUID().uuidString)"
+        let event = WitlyMadeUp.sentence(Self.retry + "media no longer available on phone", id: id, from: priya,
+                                         original: ["fi.mau.whatsapp.failed_media": ["type_description": "voice message"]])
+        guard case .event(let quoted) = event else { return }
+        let details = InReplyToDetailsSDKMock()
+        details.eventIdReturnValue = id
+        details.eventReturnValue = .ready(content: quoted.content, sender: priya.id, senderProfile: .pending, timestamp: 1,
+                                          eventOrTransactionId: .eventId(eventId: id))
+        let factory = makeFactory()
+        func quote() -> String? {
+            guard case .loaded(_, _, .message(.text(let content))) = factory.buildTimelineItemReply(details).details else { return nil }
+            return content.body
+        }
+        #expect(quote() == "File")
+        _ = WitlyMadeUp.rows(of: [event])
+        #expect(quote() == "Voice message")
+    }
+    
+    @Test("The inbox gets no answer at first, and then what the phone has of the chat", arguments: [
+        ("photo", "photo"), ("video message", "video"), ("voice message", "voice"), ("audio attachment", "audio"), ("sticker", "sticker"),
+        ("file attachment", "file")
+    ])
+    func lastMissingMedia(name: String, medium: String) async throws {
+        let lookup = WitlyMissingMediaLookup(atOnce: 2, atMost: 40)
+        let (room, last, timeline) = makeChat("!1", missing: name)
+        let found = deferFulfillment(lookup.found) { $0 == "!1" }
+        #expect(lookup.medium(ofLast: last, from: priya.id, at: 1, in: room) == nil)
+        try await found.fulfill()
+        for _ in 0..<2 {
+            #expect(lookup.medium(ofLast: last, from: priya.id, at: 1, in: room)?.rawValue == medium)
+        }
+        #expect(timeline.addListenerListenerCallsCount == 1)
+    }
+    
+    @Test("A chat that never answers holds up nothing but its own place, and no more than the limit are looked into")
+    func lookupThatHangs() async throws {
+        let lookup = WitlyMissingMediaLookup(atOnce: 2, atMost: 3)
+        let (stuck, last, _) = makeChat("!stuck", missing: "photo")
+        let (never, release) = AsyncStream<Void>.makeStream()
+        stuck.timelineClosure = {
+            for await _ in never { }
+            throw CancellationError()
+        }
+        #expect(lookup.medium(ofLast: last, from: priya.id, at: 10, in: stuck) == nil)
+        
+        let chats = (1...3).map { makeChat("!\($0)", missing: "photo") }
+        let found = deferFulfillment(lookup.found) { $0 == "!2" }
+        for (index, (room, last, _)) in chats.enumerated() {
+            #expect(lookup.medium(ofLast: last, from: priya.id, at: UInt64(index), in: room) == nil)
+        }
+        try await found.fulfill()
+        #expect(lookup.medium(ofLast: chats[0].1, from: priya.id, at: 0, in: chats[0].0) == .photo)
+        #expect(lookup.medium(ofLast: chats[2].1, from: priya.id, at: 2, in: chats[2].0) == nil)
+        #expect(chats[2].2.addListenerListenerCallsCount == 0)
+        release.finish()
+    }
+    
+    @Test("Two chats are looked into at a time, and the next one once one of them has answered")
+    func lookupTwoAtATime() async throws {
+        let lookup = WitlyMissingMediaLookup(atOnce: 2, atMost: 40)
+        let (started, start) = AsyncStream<Void>.makeStream()
+        var releases = [AsyncStream<Void>.Continuation]()
+        for index in 1...2 {
+            let (stuck, last, _) = makeChat("!stuck\(index)", missing: "photo")
+            let (answer, release) = AsyncStream<Void>.makeStream()
+            releases.append(release)
+            stuck.timelineClosure = {
+                start.yield()
+                for await _ in answer { }
+                throw CancellationError()
+            }
+            #expect(lookup.medium(ofLast: last, from: priya.id, at: UInt64(index), in: stuck) == nil)
+        }
+        let (next, last, _) = makeChat("!next", missing: "photo")
+        let found = deferFulfillment(lookup.found) { $0 == "!next" }
+        #expect(lookup.medium(ofLast: last, from: priya.id, at: 3, in: next) == nil)
+        
+        var both = started.makeAsyncIterator()
+        _ = await both.next()
+        _ = await both.next()
+        // Time for the third, if nothing held it back.
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(next.timelineCallsCount == 0)
+        
+        releases[0].finish()
+        try await found.fulfill()
+        #expect(next.timelineCallsCount == 1)
+        releases[1].finish()
+    }
+    
+    @Test("Old chats leave the places that are kept for what fails after the launch")
+    func lookupKeepsPlacesForNew() async throws {
+        let lookup = WitlyMissingMediaLookup(atOnce: 2, atMost: 2, keptForNew: 1, start: 100)
+        let old = (1...3).map { makeChat("!old\($0)", missing: "photo") }
+        for (index, (room, last, _)) in old.enumerated() {
+            #expect(lookup.medium(ofLast: last, from: priya.id, at: UInt64(index), in: room) == nil)
+        }
+        let (new, last, _) = makeChat("!new", missing: "video message")
+        let found = deferFulfillment(lookup.found) { $0 == "!new" }
+        #expect(lookup.medium(ofLast: last, from: priya.id, at: 100, in: new) == nil)
+        try await found.fulfill()
+        #expect(lookup.medium(ofLast: last, from: priya.id, at: 100, in: new) == .video)
+        
+        let (late, lateLast, _) = makeChat("!late", missing: "photo")
+        #expect(lookup.medium(ofLast: lateLast, from: priya.id, at: 101, in: late) == nil)
+        #expect(old[2].0.timelineCallsCount == 0)
+        #expect(late.timelineCallsCount == 0)
+    }
+    
+    @Test("A row that got no answer takes it from its chat once that was open")
+    func lastMissingMediaOfOpenChat() async throws {
+        let lookup = WitlyMissingMediaLookup.shared
+        // Not used before, also if the test runs again.
+        let date = Date(timeIntervalSince1970: TimeInterval(Int.random(in: 1...1_000_000_000)))
+        let timestamp = UInt64(date.timeIntervalSince1970) * 1000
+        let roomID = "!open\(timestamp)"
+        let event = WitlyMadeUp.sentence(Self.retry + "media no longer available on phone", id: "$open\(timestamp)", from: priya,
+                                         original: ["fi.mau.whatsapp.failed_media": ["type_description": "photo"]], at: date)
+        guard case .event(let last) = event else { return }
+        let (room, _) = makeRoom(roomID, [])
+        #expect(lookup.medium(ofLast: last.content, from: priya.id, at: timestamp, in: room) == nil)
+        
+        let (other, _) = makeRoom("!other\(timestamp)", [])
+        #expect(lookup.medium(ofLast: last.content, from: priya.id, at: timestamp, in: other) == nil)
+        
+        let found = deferFulfillment(lookup.found) { $0 == roomID }
+        _ = WitlyMadeUp.rows(of: [event], roomID: roomID)
+        try await found.fulfill()
+        #expect(lookup.medium(ofLast: last.content, from: priya.id, at: timestamp, in: room) == .photo)
+        // The same sender and second in another chat.
+        #expect(lookup.medium(ofLast: last.content, from: priya.id, at: timestamp, in: other) == nil)
+    }
+    
+    @Test("Two chats whose answers came in the same second each get their own")
+    func lookupInTheSameSecond() async throws {
+        let lookup = WitlyMissingMediaLookup(atOnce: 2, atMost: 40)
+        let (first, photo, _) = makeChat("!photo", missing: "photo")
+        let (second, voice, _) = makeChat("!voice", missing: "voice message")
+        let foundPhoto = deferFulfillment(lookup.found) { $0 == "!photo" }
+        let foundVoice = deferFulfillment(lookup.found) { $0 == "!voice" }
+        #expect(lookup.medium(ofLast: photo, from: priya.id, at: 1000, in: first) == nil)
+        #expect(lookup.medium(ofLast: voice, from: priya.id, at: 1000, in: second) == nil)
+        try await foundPhoto.fulfill()
+        try await foundVoice.fulfill()
+        #expect(lookup.medium(ofLast: photo, from: priya.id, at: 1000, in: first) == .photo)
+        #expect(lookup.medium(ofLast: voice, from: priya.id, at: 1000, in: second) == .voice)
+        
+        // Two in one chat: the newer one counts, and the row hears of it.
+        let changed = deferFulfillment(lookup.found) { $0 == "!photo" }
+        lookup.learn(.video, for: .init(roomID: "!photo", senderID: priya.id, timestamp: 1000))
+        try await changed.fulfill()
+        #expect(lookup.medium(ofLast: photo, from: priya.id, at: 1000, in: first) == .video)
+    }
+    
+    @Test("The rows of an open chat know which chat it is")
+    func factoryOfOpenChat() {
+        let factory = makeFactory().witlyMaking(rowsOf: JoinedRoomProxyMock(.init(id: "!open:example.com"))) as? RoomTimelineItemFactory
+        #expect(factory?.witlyRoomID == "!open:example.com")
+    }
+    
+    @Test("No other message is looked up in the inbox")
+    func lastMessageOfAnotherKind() {
+        let lookup = WitlyMissingMediaLookup(atOnce: 2, atMost: 40)
+        let events = [WitlyMadeUp.text("nice", id: "$1", from: priya), WitlyMadeUp.sentence(Self.photo, id: "$2", from: priya),
+                      WitlyMadeUp.sentence(Self.retry + "media no longer available on phone\n\nour dog", id: "$3", from: priya)]
+        let (room, _) = makeRoom("!other", events)
+        for case .event(let event) in events {
+            #expect(lookup.medium(ofLast: event.content, from: priya.id, at: 1, in: room) == nil)
+        }
+        #expect(room.timelineCallsCount == 0)
+    }
+    
     // MARK: - Helpers
+    
+    private func makeFactory() -> RoomTimelineItemFactory {
+        RoomTimelineItemFactory(userID: WitlyMadeUp.me.id,
+                                attributedStringBuilder: AttributedStringBuilder(mentionBuilder: MentionBuilder(), permalinkBuilder: .mock),
+                                stateEventStringBuilder: RoomStateEventStringBuilder(userID: WitlyMadeUp.me.id))
+    }
+    
+    private func makeChat(_ roomID: String, missing name: String) -> (RoomSDKMock, TimelineItemContent, TimelineSDKMock) {
+        let event = WitlyMadeUp.sentence(Self.retry + "media no longer available on phone", id: "$last\(roomID)", from: priya,
+                                         original: ["fi.mau.whatsapp.failed_media": ["type_description": name]])
+        guard case .event(let last) = event else { fatalError("Made up as an event") }
+        let (room, timeline) = makeRoom(roomID, [event, WitlyMadeUp.text("nice", id: "$after", from: WitlyMadeUp.me)])
+        return (room, last.content, timeline)
+    }
+    
+    private func makeRoom(_ roomID: String, _ events: [TimelineItemProxy]) -> (RoomSDKMock, TimelineSDKMock) {
+        let items = events.compactMap { event -> MatrixRustSDK.TimelineItem? in
+            guard case .event(let event) = event else { return nil }
+            let item = TimelineItemSDKMock()
+            item.asEventReturnValue = event.item
+            return item
+        }
+        let timeline = TimelineSDKMock()
+        timeline.addListenerListenerClosure = { listener in
+            listener.onUpdate(diff: [.reset(values: items)])
+            return TaskHandleSDKMock()
+        }
+        let room = RoomSDKMock()
+        room.idReturnValue = roomID
+        room.timelineReturnValue = timeline
+        return (room, timeline)
+    }
     
     /// The old and the new one side by side.
     private func expectSame(_ text: String, _ kind: String, _ reason: String, from sender: WitlyMadeUp.Person, in platform: WitlyPlatformIdentity) throws {

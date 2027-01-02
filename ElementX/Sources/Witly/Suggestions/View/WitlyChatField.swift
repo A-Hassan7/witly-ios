@@ -32,7 +32,7 @@ extension View {
                 }
                 .modifier(WitlyFieldGivesWay(card: ideaCard))
         } else {
-            self
+            background { WitlyPillMark { viewModel.assistant.making.travel.add(field: $0) }.allowsHitTesting(false) }
         }
     }
     
@@ -52,11 +52,19 @@ extension View {
 }
 
 /// A view of its own, so that the chat isn't built anew for it.
+///
+/// The field is taken out, as VoiceOver could still find one that is only transparent. The hint has the keyboard then, and what was typed is in
+/// the view model.
 private struct WitlyFieldGivesWay: ViewModifier {
     let card: WitlyIdeaCard
     
     func body(content: Content) -> some View {
-        content.collapsedInPlace(card.isHintInPlaceOfField)
+        if card.isHintInPlaceOfField {
+            // Without any view here, the colour behind the field would go too.
+            Color.clear.frame(height: 0)
+        } else {
+            content
+        }
     }
 }
 
@@ -117,11 +125,14 @@ private struct WitlyMessageFieldStyle<Header: View>: ViewModifier {
     let hint: String
     
     func body(content: Content) -> some View {
-        if let viewModel, let card = viewModel.ideaCard {
-            WitlyChatField(viewModel: viewModel, card: card, hint: hint) { header } text: { content }
-        } else {
-            content.messageComposerStyle(header: header)
+        Group {
+            if let viewModel, let card = viewModel.ideaCard {
+                WitlyChatField(viewModel: viewModel, card: card, hint: hint) { header } text: { content }
+            } else {
+                content.messageComposerStyle(header: header)
+            }
         }
+        .background { WitlyPillMark { viewModel?.assistant.making.travel.add(field: $0) }.allowsHitTesting(false) }
     }
 }
 
@@ -176,6 +187,7 @@ private struct WitlyChatField<Header: View, Content: View>: View {
                                 .foregroundStyle(WitlyTokens.muted)
                                 .allowsHitTesting(false)
                                 .accessibilityHidden(true)
+                                .witlyGivesWayToVoiceBar()
                         }
                         text.tint(accent.text)
                     }
@@ -282,6 +294,11 @@ struct WitlyFieldMascotButton: View {
                     isFocused = true
                 }
             }
+            .onAppear {
+                guard card.takesMascotToFocus() else { return }
+                // VoiceOver doesn't know it yet.
+                Task { isFocused = true }
+            }
     }
     
     private var picture: some View {
@@ -312,7 +329,7 @@ struct WitlyFieldMascotButton: View {
     
     private func tapped() {
         // A tap that closes the menu brings no idea, but one can wait.
-        let showsIdea = card.isMenuShown ? viewModel.hasWaitingIdea : viewModel.idea != nil && !viewModel.isDubShowing
+        let showsIdea = card.isMenuShown || card.isPopularShown ? viewModel.hasWaitingIdea : viewModel.idea != nil && !viewModel.isDubShowing
         card.lively.tapped(showsIdea: showsIdea)
         viewModel.fieldMascotTapped()
     }

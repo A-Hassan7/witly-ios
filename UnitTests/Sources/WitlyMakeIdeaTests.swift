@@ -102,9 +102,84 @@ struct WitlyMakeIdeaTests {
         
         let settled = WitlyMakeSheetIdeas([], isLooking: true)
         settled.settle()
+        settled.noteWasFilled()
         settled.take([], isLooking: false)
-        settled.take([.meme])
-        #expect(settled.ideas.isEmpty)
+        settled.take([.meme, .video])
+        #expect(settled.ideas == [.meme], "Paid for, so it gets a picture, however late")
+        #expect(!settled.canFillIn)
+        settled.take([.meme, .video])
+        #expect(settled.ideas == [.meme], "Only the first one")
+    }
+    
+    @Test("The first idea of a look gets a picture also when somebody taps after the look is over, but not once it has come")
+    func firstIdeaAfterATap() {
+        let tapped = WitlyMakeSheetIdeas([.video], isLooking: true)
+        tapped.take([.video], isLooking: false)
+        tapped.settle()
+        tapped.take([.video, .meme])
+        #expect(tapped.ideas == [.video, .meme])
+        #expect(!tapped.canFillIn)
+        
+        let found = WitlyMakeSheetIdeas([], isLooking: true)
+        found.take([.video], isLooking: true)
+        found.settle()
+        found.take([.video, .meme])
+        #expect(found.ideas == [.video])
+    }
+    
+    @Test("The empty note says so when Witly has found nothing. A later idea only gets its picture, and the line is gone for good")
+    func saysNothingFound() {
+        let ideas = WitlyMakeSheetIdeas([], isLooking: true)
+        ideas.take([], isLooking: true)
+        #expect(!ideas.saysNothingFound)
+        #expect(ideas.canFillIn)
+        ideas.take([], isLooking: false)
+        #expect(ideas.saysNothingFound)
+        #expect(!ideas.canFillIn)
+        ideas.take([.meme])
+        #expect(ideas.ideas == [.meme])
+        #expect(!ideas.saysNothingFound)
+        #expect(!ideas.canFillIn)
+        
+        let other = WitlyMakeSheetIdeas([.video], isLooking: true)
+        other.take([.video], isLooking: false)
+        #expect(other.saysNothingFound, "Nothing came for this kind")
+        
+        let found = WitlyMakeSheetIdeas([], isLooking: true)
+        found.take([.meme], isLooking: false)
+        #expect(!found.saysNothingFound)
+        #expect(found.canFillIn)
+        
+        let withoutLook = WitlyMakeSheetIdeas([])
+        withoutLook.take([])
+        #expect(!withoutLook.saysNothingFound)
+    }
+    
+    @Test("Somebody who has begun to write never sees it, and neither do they once they clear the note again")
+    func saysNothingFoundOnlyInAnEmptyNote() {
+        let written = WitlyMakeSheetIdeas([], isLooking: true)
+        written.noteWasFilled()
+        written.take([], isLooking: false)
+        #expect(!written.saysNothingFound)
+        
+        let cleared = WitlyMakeSheetIdeas([], isLooking: true)
+        cleared.take([], isLooking: false)
+        cleared.noteWasFilled()
+        #expect(!cleared.saysNothingFound)
+        cleared.take([], isLooking: false)
+        #expect(!cleared.saysNothingFound)
+        #expect(!cleared.canFillIn)
+    }
+    
+    @Test("After a tap into the empty note it says so too, and one later idea still gets a picture")
+    func saysNothingFoundAfterATap() {
+        let ideas = WitlyMakeSheetIdeas([], isLooking: true)
+        ideas.settle()
+        ideas.take([], isLooking: false)
+        #expect(ideas.saysNothingFound)
+        ideas.take([.video, .meme])
+        #expect(ideas.ideas == [.video])
+        #expect(!ideas.saysNothingFound)
     }
     
     @Test("A sheet for which Witly looks is as high before as after, whatever is found")

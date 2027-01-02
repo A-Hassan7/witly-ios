@@ -10,6 +10,7 @@ import Combine
 @testable import ElementX
 import Foundation
 import MatrixRustSDK
+import MatrixRustSDKMocks
 import SwiftUI
 import Testing
 import UIKit
@@ -1268,6 +1269,28 @@ final class TimelineViewModelTests {
         let viewModel = makeViewModel(timelineController: timelineController, userSettings: userSettings)
         
         #expect(viewModel.state.shouldShowJumpToReadMarker == isShown)
+    }
+    
+    @Test("Jump to unread goes to the line for new messages when that isn't loaded, also if what was read last has no row", arguments: [false, true])
+    func jumpToLine(isHidden: Bool) async throws {
+        let timelineController = TimelineControllerMock(.init(timelineItems: [TextRoomTimelineItem(eventID: "t9")]))
+        timelineController.fullyReadEventID = "read"
+        let roomProxy = JoinedRoomProxyMock(.init(name: ""))
+        roomProxy.loadOrFetchEventDetailsForReturnValue = .success(TimelineEventSDKMock())
+        let viewModel = makeViewModel(roomProxy: roomProxy, timelineController: timelineController)
+        
+        var deferred = deferFulfillment(viewModel.context.$viewState) {
+            $0.timelineState.focussedEvent == .init(eventID: "read", appearance: .immediate, witlyGoesToLine: true)
+        }
+        viewModel.context.send(viewAction: .scrollToReadMarker)
+        try await deferred.fulfill()
+        guard isHidden else { return }
+        
+        deferred = deferFulfillment(viewModel.context.$viewState) {
+            $0.timelineState.focussedEvent == .init(eventID: "shown", appearance: .immediate, witlyGoesToLine: true)
+        }
+        timelineController.callbacks.send(.fullyReadEventID("shown"))
+        try await deferred.fulfill()
     }
     
     @Test("A jump to an event without a row goes to the closest one before it, once that is known")

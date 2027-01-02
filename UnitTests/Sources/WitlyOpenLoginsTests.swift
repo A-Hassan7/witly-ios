@@ -277,7 +277,7 @@ final class WitlyOpenLoginsTests {
         leftLogins = makeLeftLogins()
         
         await bridge.holdCancel()
-        let viewModel = makeViewModel(bridge)
+        let viewModel = makeViewModel(bridge, platform: platform)
         await openForm(viewModel, platform: platform)
         submit(viewModel, platform: platform)
         #expect(await eventually { await bridge.cancelled == ["l1"] })
@@ -311,7 +311,7 @@ final class WitlyOpenLoginsTests {
         let closed = await waitingPage(bridge, platform: platform)
         leftLogins = makeLeftLogins()
         
-        let viewModel = makeViewModel(bridge)
+        let viewModel = makeViewModel(bridge, platform: platform)
         await openForm(viewModel, platform: platform)
         submit(viewModel, platform: platform)
         
@@ -416,15 +416,15 @@ final class WitlyOpenLoginsTests {
         WitlyLeftLogins(defaults: defaults) { [unowned self] in now }
     }
     
-    private func makeViewModel(_ bridge: FakeBridge) -> WitlyOnboardingConnectViewModel {
+    private func makeViewModel(_ bridge: FakeBridge, platform: WitlyConnectPlatform = .instagram) -> WitlyOnboardingConnectViewModel {
         WitlyOnboardingConnectViewModel(witlySession: WitlySession(), prepareBridge: { }, prepareInstagramBridge: { },
                                         whatsAppLogin: bridge, instagramLogin: WitlyInstagramLogin(api: bridge),
-                                        recentConnections: recentConnections, leftLogins: leftLogins)
+                                        initialPlatform: platform, recentConnections: recentConnections, leftLogins: leftLogins)
     }
     
     /// A page whose login waits for the user.
     private func waitingPage(_ bridge: FakeBridge, platform: WitlyConnectPlatform) async -> WitlyOnboardingConnectViewModel {
-        let viewModel = makeViewModel(bridge)
+        let viewModel = makeViewModel(bridge, platform: platform)
         await openForm(viewModel, platform: platform)
         submit(viewModel, platform: platform)
         #expect(await eventually { isWaiting(viewModel) })
@@ -432,7 +432,6 @@ final class WitlyOpenLoginsTests {
     }
     
     private func openForm(_ viewModel: WitlyOnboardingConnectViewModel, platform: WitlyConnectPlatform) async {
-        viewModel.process(viewAction: platform == .instagram ? .connectInstagram : .connectWhatsApp)
         #expect(await eventually { viewModel.state.phase == (platform == .instagram ? .instagramLogin : .ready) })
         if platform == .whatsapp {
             viewModel.process(viewAction: .confirmReady)
@@ -467,6 +466,149 @@ final class WitlyOpenLoginsTests {
     
     private func isConnected(_ platform: WitlyConnectPlatform) -> Bool {
         recentConnections.apply(to: .unknown, of: platform.settingsPlatform) == .connectedImportingHistory
+    }
+    
+    private func eventually(_ condition: @MainActor () async -> Bool) async -> Bool {
+        for _ in 0..<500 {
+            if await condition() {
+                return true
+            }
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        return false
+    }
+}
+
+/// "Connect your first app" in onboarding. Below it is the form that made the account.
+@MainActor
+struct WitlyFirstAppFlowTests {
+    private let stack = NavigationStackCoordinator()
+    private let form = PlaceholderScreenCoordinator(hideBrandChrome: true)
+    
+    @Test("Back from an app leads to the choice, and another app can be chosen there", arguments: [WitlyConnectPlatform.whatsapp, .instagram, .slack])
+    func backLeadsToTheChoice(platform: WitlyConnectPlatform) throws {
+        let flow = makeFlow()
+        flow.start()
+        let choice = try #require(page)
+        #expect(choice.context.viewState.phase == .picker)
+        
+        for platform in [platform, .whatsapp] {
+            choice.context.send(viewAction: .choose(platform))
+            
+            #expect(stack.stackCoordinators.count == 3)
+            let app = try #require(page)
+            #expect(app !== choice)
+            #expect(app.context.viewState.platform == platform)
+            #expect(app.context.viewState.phase != .picker)
+            
+            // As the arrow and the swipe do.
+            stack.pop(animated: false)
+            #expect(page === choice)
+            #expect(choice.context.viewState.phase == .picker)
+        }
+    }
+    
+    @Test("A second quick tap opens no second app")
+    func quickTaps() throws {
+        let flow = makeFlow()
+        flow.start()
+        let choice = try #require(page)
+        
+        choice.context.send(viewAction: .choose(.whatsapp))
+        choice.context.send(viewAction: .choose(.instagram))
+        
+        #expect(stack.stackCoordinators.count == 3)
+        #expect(page?.context.viewState.platform == .whatsapp)
+    }
+    
+    @Test("Going back from an app ends the login that was begun there")
+    func backEndsTheLogin() async throws {
+        let bridge = FakeBridge()
+        let atOnce: @Sendable () async throws -> Void = { }
+        let flow = makeFlow(instagramLogin: WitlyInstagramLogin(api: bridge), prepare: atOnce)
+        flow.start()
+        page?.context.send(viewAction: .choose(.instagram))
+        let context = try #require(page?.context)
+        #expect(await eventually { context.viewState.phase == .instagramLogin })
+        context.instagramUsername = "someone"
+        context.instagramPassword = "pw"
+        context.send(viewAction: .submitInstagramCredentials)
+        #expect(await eventually {
+            if case .instagramWaiting = context.viewState.phase {
+                true
+            } else {
+                false
+            }
+        })
+        #expect(await bridge.cancelled.isEmpty)
+        
+        stack.pop(animated: false)
+        
+        #expect(await eventually { await bridge.cancelled == ["l1"] })
+    }
+    
+    @Test("If the recovery code isn't saved in time, the page says so and can try again or go back to Skip for now", arguments: [WitlyConnectPlatform.whatsapp, .instagram])
+    func recoveryTakesTooLong(platform: WitlyConnectPlatform) async throws {
+        var isSaved = false
+        var ends = 0
+        let onEnd = { ends += 1 }
+        let atOnce: @Sendable () async throws -> Void = { }
+        let flow = makeFlow(prepare: atOnce, waitForRecovery: { isSaved }, onEnd: onEnd)
+        flow.start()
+        let choice = try #require(page)
+        choice.context.send(viewAction: .choose(platform))
+        let context = try #require(page?.context)
+        
+        #expect(await eventually { context.viewState.errorMessage == "That didn't work. Please try again." })
+        #expect(context.viewState.phase == .preparing, "No sign-in")
+        #expect(context.viewState.diagnosticsPrompt == nil, "The app's own set-up didn't fail")
+        
+        isSaved = true
+        context.send(viewAction: .retryPrepare)
+        #expect(await eventually { context.viewState.phase == (platform == .whatsapp ? .ready : .instagramLogin) })
+        #expect(context.viewState.errorMessage == nil)
+        
+        stack.pop(animated: false)
+        #expect(page === choice)
+        choice.context.send(viewAction: .skip)
+        #expect(ends == 1)
+    }
+    
+    @Test("Skipping and finishing both end the flow, from either page")
+    func ends() throws {
+        var ends = 0
+        let onEnd = { ends += 1 }
+        let flow = makeFlow(onEnd: onEnd)
+        flow.start()
+        let choice = try #require(page)
+        choice.context.send(viewAction: .skip)
+        #expect(ends == 1)
+        
+        choice.context.send(viewAction: .choose(.instagram))
+        let app = try #require(page)
+        #expect(app.context.viewState.isFirstApp)
+        app.context.send(viewAction: .skip)
+        #expect(ends == 2)
+        app.context.send(viewAction: .finish)
+        #expect(ends == 3)
+    }
+    
+    private var page: WitlyOnboardingConnectCoordinator? {
+        stack.stackCoordinators.last as? WitlyOnboardingConnectCoordinator
+    }
+    
+    /// - Parameter prepare: takes as long as the tests, unless it is given.
+    private func makeFlow(instagramLogin: WitlyInstagramLogin? = nil,
+                          prepare: @escaping @Sendable () async throws -> Void = { try await Task.sleep(for: .seconds(60)) },
+                          waitForRecovery: (() async -> Bool)? = nil,
+                          onEnd: @escaping () -> Void = { }) -> WitlyFirstAppFlow {
+        stack.setRootCoordinator(PlaceholderScreenCoordinator(hideBrandChrome: true))
+        stack.push(form)
+        return WitlyFirstAppFlow(navigationStackCoordinator: stack,
+                                 parameters: .init(witlySession: WitlySession(keychainService: "witly.tests.firstApp"), prepareBridge: prepare,
+                                                   prepareInstagramBridge: prepare, prepareSlackBridge: prepare, waitForRecovery: waitForRecovery, instagramLogin: instagramLogin,
+                                                   isSlackLoginEnabled: true),
+                                 onEnd: onEnd)
     }
     
     private func eventually(_ condition: @MainActor () async -> Bool) async -> Bool {

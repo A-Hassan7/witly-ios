@@ -237,10 +237,12 @@ struct TimelineReplyView: View {
                     .accessibilityHidden(true)
                 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(sender.disambiguatedDisplayName ?? sender.id)
-                        .font(.compound.bodySMSemibold)
-                        .foregroundColor(.compound.textPrimary)
-                        .accessibilityLabel(L10n.commonInReplyTo(WitlyPersonName.spoken(sender.disambiguatedDisplayName, of: sender.id, isOwn: sender.id == context.viewState.ownUserID))) // WITLY SEAM (person names)
+                    if !sender.witlyIsBot { // WITLY SEAM (no bot)
+                        Text(sender.disambiguatedDisplayName ?? sender.id)
+                            .font(.compound.bodySMSemibold)
+                            .foregroundColor(.compound.textPrimary)
+                            .accessibilityLabel(L10n.commonInReplyTo(WitlyPersonName.spoken(sender.disambiguatedDisplayName, of: sender.id, isOwn: sender.id == context.viewState.ownUserID))) // WITLY SEAM (person names)
+                    }
                     
                     WitlyAddressText(context.viewState.buildMessagePreview(formattedBody: formattedBody, plainBody: plainBody)) // WITLY SEAM (chat look)
                         .font(.compound.bodyMD)

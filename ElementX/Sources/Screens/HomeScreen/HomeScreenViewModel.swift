@@ -22,6 +22,7 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
     private let userIndicatorController: UserIndicatorControllerProtocol
     
     private let roomSummaryProvider: RoomSummaryProviderProtocol?
+    private let witlyCodeReminder: WitlyCodeReminder? // WITLY SEAM (kept-code)
     
     private var actionsSubject: PassthroughSubject<HomeScreenViewModelAction, Never> = .init()
     var actions: AnyPublisher<HomeScreenViewModelAction, Never> {
@@ -35,8 +36,10 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
          analyticsService: AnalyticsServiceProtocol,
          bugReportService: BugReportServiceProtocol,
          userIndicatorController: UserIndicatorControllerProtocol,
-         witlyRecoverySaveCheck: WitlyRecoverySaveCheck? = nil) { // WITLY SEAM (first-device)
+         witlyRecoverySaveCheck: WitlyRecoverySaveCheck? = nil, // WITLY SEAM (first-device)
+         witlyCodeReminder: WitlyCodeReminder? = nil) { // WITLY SEAM (kept-code)
         self.userSession = userSession
+        self.witlyCodeReminder = witlyCodeReminder ?? userSession.clientProxy.witlyCodeReminder // WITLY SEAM (kept-code)
         self.availableSessionsPublisher = availableSessionsPublisher
         self.analyticsService = analyticsService
         userSettings = userSession.userSettings
@@ -80,6 +83,14 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
                         state.securityBannerMode = .none
                     }
                     return
+                case .backupLost: // WITLY SEAM (lost-backup)
+                    state.securityBannerMode = switch witlyRecoverySaveCheck.lostBackup {
+                    case .hasCode: .show(.witlyStartBackup)
+                    case .noCode: .show(.witlyBackupLostWithoutCode)
+                    case .unsure, nil: .show(.witlyBackupLost)
+                    case .unused: .show(.recoveryOutOfSync) // Nothing is lost, only the code is missing. `lostBackup` never says it here.
+                    }
+                    return
                 case .notConfirmed:
                     // An interrupted Witly attempt must not offer paths that could reset or
                     // rotate the remote key, regardless of the SDK's current snapshot.
@@ -99,6 +110,16 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
                 default:
                     state.securityBannerMode = .none
                 }
+            }
+            .store(in: &cancellables)
+        
+        // WITLY SEAM (kept-code)
+        self.witlyCodeReminder.statuses
+            .receive(on: DispatchQueue.main)
+            .removeDuplicates()
+            .sink { [weak self] in
+                self?.state.witlyHasUnseenCode = $0.endsOldCode
+                self?.state.witlyShowsCodeReminder = $0.showsCard
             }
             .store(in: &cancellables)
         
@@ -258,10 +279,20 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
             actionsSubject.send(.switchAccount(userID: userID))
         case .setupRecovery, .confirmRecoveryKey:
             actionsSubject.send(.presentRecoveryKeyScreen)
+        case .witlyShowRecovery: // WITLY SEAM (lost-backup): the page does the rest.
+            actionsSubject.send(.witlyPresentRecovery)
         case .resetEncryption:
-            if WitlyIdentityReset.isOffered { actionsSubject.send(.presentEncryptionResetScreen) } // WITLY SEAM (identity-reset)
+            if WitlyIdentityReset.isOffered {
+                actionsSubject.send(.presentEncryptionResetScreen)
+            } // WITLY SEAM (identity-reset)
         case .skipRecoveryKeyConfirmation:
             state.securityBannerMode = .dismissed
+        case .witlyShowCode, .witlyCloseCodeReminder: // WITLY SEAM (kept-code)
+            state.witlyShowsCodeReminder = false
+            Task { [witlyCodeReminder] in await witlyCodeReminder?.cardWasTapped() }
+            if case .witlyShowCode = viewAction {
+                actionsSubject.send(.presentWitlyRecoveryCode)
+            }
         case .dismissNewSoundBanner:
             userSettings.app.hasSeenNewSoundBanner = true
         case .dismissMultiAccountGestureBanner:

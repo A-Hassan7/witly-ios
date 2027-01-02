@@ -2484,6 +2484,11 @@ nonisolated class ClientProxyMock: ClientProxyProtocol, @unchecked Sendable {
         set(value) { underlyingActionsPublisher = value }
     }
     nonisolated(unsafe) var underlyingActionsPublisher: AnyPublisher<ClientProxyAction, Never>!
+    var witlyHasSynced: Bool {
+        get { return underlyingWitlyHasSynced }
+        set(value) { underlyingWitlyHasSynced = value }
+    }
+    nonisolated(unsafe) var underlyingWitlyHasSynced: Bool!
     var loadingStatePublisher: CurrentValuePublisher<ClientProxyLoadingState, Never> {
         get { return underlyingLoadingStatePublisher }
         set(value) { underlyingLoadingStatePublisher = value }
@@ -12251,7 +12256,46 @@ nonisolated class SecureBackupControllerMock: SecureBackupControllerProtocol, @u
     }
     nonisolated(unsafe) var underlyingKeyBackupState: CurrentValuePublisher<SecureBackupKeyBackupState, Never>!
     nonisolated(unsafe) var witlyIsBackupSwitchedOff: Bool?
+    nonisolated(unsafe) var witlyIsBackupLost: Bool?
+    nonisolated(unsafe) var witlyHasBackupOnServer: Bool?
+    nonisolated(unsafe) var witlyUnclearCode: WitlyUnclearCode?
+    nonisolated(unsafe) var witlyTakenCode: String?
+    nonisolated(unsafe) var witlyUnseenCode: WitlyUnclearCode?
 
+    //MARK: - witlyCompareNewCode
+
+    private let witlyCompareNewCodeCallsCountLock = NSLock()
+    private nonisolated(unsafe) var witlyCompareNewCodeUnderlyingCallsCount = 0
+    var witlyCompareNewCodeCallsCount: Int {
+        get { witlyCompareNewCodeCallsCountLock.withLock { witlyCompareNewCodeUnderlyingCallsCount } }
+        set { witlyCompareNewCodeCallsCountLock.withLock { witlyCompareNewCodeUnderlyingCallsCount = newValue } }
+    }
+    var witlyCompareNewCodeCalled: Bool {
+        return witlyCompareNewCodeCallsCount > 0
+    }
+    nonisolated(unsafe) var witlyCompareNewCodeClosure: (() async -> Void)?
+
+    @concurrent func witlyCompareNewCode() async {
+        witlyCompareNewCodeCallsCountLock.withLock { witlyCompareNewCodeUnderlyingCallsCount += 1 }
+        await witlyCompareNewCodeClosure?()
+    }
+    //MARK: - witlyCodeWasSeen
+
+    private let witlyCodeWasSeenCallsCountLock = NSLock()
+    private nonisolated(unsafe) var witlyCodeWasSeenUnderlyingCallsCount = 0
+    var witlyCodeWasSeenCallsCount: Int {
+        get { witlyCodeWasSeenCallsCountLock.withLock { witlyCodeWasSeenUnderlyingCallsCount } }
+        set { witlyCodeWasSeenCallsCountLock.withLock { witlyCodeWasSeenUnderlyingCallsCount = newValue } }
+    }
+    var witlyCodeWasSeenCalled: Bool {
+        return witlyCodeWasSeenCallsCount > 0
+    }
+    nonisolated(unsafe) var witlyCodeWasSeenClosure: (() async -> Void)?
+
+    @concurrent func witlyCodeWasSeen() async {
+        witlyCodeWasSeenCallsCountLock.withLock { witlyCodeWasSeenUnderlyingCallsCount += 1 }
+        await witlyCodeWasSeenClosure?()
+    }
     //MARK: - witlyHasCodeOnPhone
 
     private let witlyHasCodeOnPhoneCallsCountLock = NSLock()
@@ -12278,6 +12322,76 @@ nonisolated class SecureBackupControllerMock: SecureBackupControllerProtocol, @u
             return await witlyHasCodeOnPhoneClosure()
         } else {
             return witlyHasCodeOnPhoneReturnValue
+        }
+    }
+    //MARK: - witlyIsBackupOnServer
+
+    private let witlyIsBackupOnServerCallsCountLock = NSLock()
+    private nonisolated(unsafe) var witlyIsBackupOnServerUnderlyingCallsCount = 0
+    var witlyIsBackupOnServerCallsCount: Int {
+        get { witlyIsBackupOnServerCallsCountLock.withLock { witlyIsBackupOnServerUnderlyingCallsCount } }
+        set { witlyIsBackupOnServerCallsCountLock.withLock { witlyIsBackupOnServerUnderlyingCallsCount = newValue } }
+    }
+    var witlyIsBackupOnServerCalled: Bool {
+        return witlyIsBackupOnServerCallsCount > 0
+    }
+
+    private let witlyIsBackupOnServerReturnValueLock = NSLock()
+    private nonisolated(unsafe) var witlyIsBackupOnServerUnderlyingReturnValue: Bool?
+    var witlyIsBackupOnServerReturnValue: Bool? {
+        get { witlyIsBackupOnServerReturnValueLock.withLock { witlyIsBackupOnServerUnderlyingReturnValue } }
+        set { witlyIsBackupOnServerReturnValueLock.withLock { witlyIsBackupOnServerUnderlyingReturnValue = newValue } }
+    }
+    nonisolated(unsafe) var witlyIsBackupOnServerClosure: (() async -> Bool?)?
+
+    @concurrent func witlyIsBackupOnServer() async -> Bool? {
+        witlyIsBackupOnServerCallsCountLock.withLock { witlyIsBackupOnServerUnderlyingCallsCount += 1 }
+        if let witlyIsBackupOnServerClosure = witlyIsBackupOnServerClosure {
+            return await witlyIsBackupOnServerClosure()
+        } else {
+            return witlyIsBackupOnServerReturnValue
+        }
+    }
+    //MARK: - witlyNewCodeStartsBackup
+
+    private let witlyNewCodeStartsBackupAsksServerCallsCountLock = NSLock()
+    private nonisolated(unsafe) var witlyNewCodeStartsBackupAsksServerUnderlyingCallsCount = 0
+    var witlyNewCodeStartsBackupAsksServerCallsCount: Int {
+        get { witlyNewCodeStartsBackupAsksServerCallsCountLock.withLock { witlyNewCodeStartsBackupAsksServerUnderlyingCallsCount } }
+        set { witlyNewCodeStartsBackupAsksServerCallsCountLock.withLock { witlyNewCodeStartsBackupAsksServerUnderlyingCallsCount = newValue } }
+    }
+    var witlyNewCodeStartsBackupAsksServerCalled: Bool {
+        return witlyNewCodeStartsBackupAsksServerCallsCount > 0
+    }
+    private let witlyNewCodeStartsBackupAsksServerReceivedAsksServerLock = NSLock()
+    private nonisolated(unsafe) var witlyNewCodeStartsBackupAsksServerUnderlyingReceivedAsksServer: Bool?
+    var witlyNewCodeStartsBackupAsksServerReceivedAsksServer: Bool? {
+        get { witlyNewCodeStartsBackupAsksServerReceivedAsksServerLock.withLock { witlyNewCodeStartsBackupAsksServerUnderlyingReceivedAsksServer } }
+        set { witlyNewCodeStartsBackupAsksServerReceivedAsksServerLock.withLock { witlyNewCodeStartsBackupAsksServerUnderlyingReceivedAsksServer = newValue } }
+    }
+    private let witlyNewCodeStartsBackupAsksServerReceivedInvocationsLock = NSLock()
+    private nonisolated(unsafe) var witlyNewCodeStartsBackupAsksServerUnderlyingReceivedInvocations: [Bool] = []
+    var witlyNewCodeStartsBackupAsksServerReceivedInvocations: [Bool] {
+        get { witlyNewCodeStartsBackupAsksServerReceivedInvocationsLock.withLock { witlyNewCodeStartsBackupAsksServerUnderlyingReceivedInvocations } }
+        set { witlyNewCodeStartsBackupAsksServerReceivedInvocationsLock.withLock { witlyNewCodeStartsBackupAsksServerUnderlyingReceivedInvocations = newValue } }
+    }
+
+    private let witlyNewCodeStartsBackupAsksServerReturnValueLock = NSLock()
+    private nonisolated(unsafe) var witlyNewCodeStartsBackupAsksServerUnderlyingReturnValue: Bool?
+    var witlyNewCodeStartsBackupAsksServerReturnValue: Bool? {
+        get { witlyNewCodeStartsBackupAsksServerReturnValueLock.withLock { witlyNewCodeStartsBackupAsksServerUnderlyingReturnValue } }
+        set { witlyNewCodeStartsBackupAsksServerReturnValueLock.withLock { witlyNewCodeStartsBackupAsksServerUnderlyingReturnValue = newValue } }
+    }
+    nonisolated(unsafe) var witlyNewCodeStartsBackupAsksServerClosure: ((Bool) async -> Bool?)?
+
+    @concurrent func witlyNewCodeStartsBackup(asksServer: Bool) async -> Bool? {
+        witlyNewCodeStartsBackupAsksServerCallsCountLock.withLock { witlyNewCodeStartsBackupAsksServerUnderlyingCallsCount += 1 }
+        witlyNewCodeStartsBackupAsksServerReceivedAsksServer = asksServer
+        witlyNewCodeStartsBackupAsksServerReceivedInvocationsLock.withLock { witlyNewCodeStartsBackupAsksServerUnderlyingReceivedInvocations.append(asksServer) }
+        if let witlyNewCodeStartsBackupAsksServerClosure = witlyNewCodeStartsBackupAsksServerClosure {
+            return await witlyNewCodeStartsBackupAsksServerClosure(asksServer)
+        } else {
+            return witlyNewCodeStartsBackupAsksServerReturnValue
         }
     }
     //MARK: - enable
@@ -12664,6 +12778,48 @@ nonisolated class SessionVerificationControllerProxyMock: SessionVerificationCon
             return await requestDeviceVerificationClosure()
         } else {
             return requestDeviceVerificationReturnValue
+        }
+    }
+    //MARK: - requestOwnDeviceVerification
+
+    private let requestOwnDeviceVerificationCallsCountLock = NSLock()
+    private nonisolated(unsafe) var requestOwnDeviceVerificationUnderlyingCallsCount = 0
+    var requestOwnDeviceVerificationCallsCount: Int {
+        get { requestOwnDeviceVerificationCallsCountLock.withLock { requestOwnDeviceVerificationUnderlyingCallsCount } }
+        set { requestOwnDeviceVerificationCallsCountLock.withLock { requestOwnDeviceVerificationUnderlyingCallsCount = newValue } }
+    }
+    var requestOwnDeviceVerificationCalled: Bool {
+        return requestOwnDeviceVerificationCallsCount > 0
+    }
+    private let requestOwnDeviceVerificationReceivedDeviceIDLock = NSLock()
+    private nonisolated(unsafe) var requestOwnDeviceVerificationUnderlyingReceivedDeviceID: String?
+    var requestOwnDeviceVerificationReceivedDeviceID: String? {
+        get { requestOwnDeviceVerificationReceivedDeviceIDLock.withLock { requestOwnDeviceVerificationUnderlyingReceivedDeviceID } }
+        set { requestOwnDeviceVerificationReceivedDeviceIDLock.withLock { requestOwnDeviceVerificationUnderlyingReceivedDeviceID = newValue } }
+    }
+    private let requestOwnDeviceVerificationReceivedInvocationsLock = NSLock()
+    private nonisolated(unsafe) var requestOwnDeviceVerificationUnderlyingReceivedInvocations: [String] = []
+    var requestOwnDeviceVerificationReceivedInvocations: [String] {
+        get { requestOwnDeviceVerificationReceivedInvocationsLock.withLock { requestOwnDeviceVerificationUnderlyingReceivedInvocations } }
+        set { requestOwnDeviceVerificationReceivedInvocationsLock.withLock { requestOwnDeviceVerificationUnderlyingReceivedInvocations = newValue } }
+    }
+
+    private let requestOwnDeviceVerificationReturnValueLock = NSLock()
+    private nonisolated(unsafe) var requestOwnDeviceVerificationUnderlyingReturnValue: Result<Void, SessionVerificationControllerProxyError>!
+    var requestOwnDeviceVerificationReturnValue: Result<Void, SessionVerificationControllerProxyError>! {
+        get { requestOwnDeviceVerificationReturnValueLock.withLock { requestOwnDeviceVerificationUnderlyingReturnValue } }
+        set { requestOwnDeviceVerificationReturnValueLock.withLock { requestOwnDeviceVerificationUnderlyingReturnValue = newValue } }
+    }
+    nonisolated(unsafe) var requestOwnDeviceVerificationClosure: ((String) async -> Result<Void, SessionVerificationControllerProxyError>)?
+
+    @concurrent func requestOwnDeviceVerification(_ deviceID: String) async -> Result<Void, SessionVerificationControllerProxyError> {
+        requestOwnDeviceVerificationCallsCountLock.withLock { requestOwnDeviceVerificationUnderlyingCallsCount += 1 }
+        requestOwnDeviceVerificationReceivedDeviceID = deviceID
+        requestOwnDeviceVerificationReceivedInvocationsLock.withLock { requestOwnDeviceVerificationUnderlyingReceivedInvocations.append(deviceID) }
+        if let requestOwnDeviceVerificationClosure = requestOwnDeviceVerificationClosure {
+            return await requestOwnDeviceVerificationClosure(deviceID)
+        } else {
+            return requestOwnDeviceVerificationReturnValue
         }
     }
     //MARK: - requestUserVerification

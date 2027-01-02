@@ -407,6 +407,19 @@ struct WitlyRequestsTests {
         try await expect(requests) { $0.invitations.first.map { WitlyInvitation(room: $0).message } == "Nina invited you" }
     }
     
+    @Test("An invitation from the bridge's bot names nobody")
+    func anInvitationFromTheBotNamesNobody() {
+        var summary = WitlyMadeUp.invitation(to: "Park run", from: WitlyMadeUp.whatsAppBot)
+        summary.witlyIsInvitedByBot = true
+        let room = HomeScreenRoom(summary: summary)
+        let invitation = WitlyInvitation(room: room)
+        #expect(invitation.name == "Park run")
+        #expect(invitation.message == nil)
+        #expect(invitation.inviter == nil)
+        #expect(invitation.row(hidesAvatar: false).lastMessage == nil)
+        #expect(room.inviter?.id == WitlyMadeUp.whatsAppBot.id, "Declining still needs to know who it was")
+    }
+    
     @Test
     func theWordsAreThoseOfTheDrawing() {
         #expect(UntranslatedL10n.screenWitlyRequestsTitle == "Requests")

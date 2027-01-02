@@ -16,6 +16,10 @@ final class WitlyPopularUITests: XCTestCase {
         let app = open("popular")
         let item = app.buttons["Preview Just one song"].firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: 10))
+        // The GIFs stand first, and the page still starts with the memes.
+        XCTAssertLessThan(app.buttons["GIFs"].frame.maxX, app.buttons["Memes"].frame.minX)
+        XCTAssertTrue(app.buttons["Memes"].isSelected)
+        XCTAssertFalse(app.buttons["GIFs"].isSelected)
         attach(app, "Popular-Memes")
         item.tap()
         
@@ -25,11 +29,50 @@ final class WitlyPopularUITests: XCTestCase {
         assertBecomesTrue { send.isEnabled }
         XCTAssertTrue(app.staticTexts["Meme"].exists)
         XCTAssertTrue(app.images["Just one song"].exists)
+        // Nothing of the list is there for VoiceOver.
+        XCTAssertFalse(item.exists)
+        XCTAssertFalse(app.textFields["witly-popular-field"].exists)
         attach(app, "Popular-Preview")
         
         app.buttons["Back"].tap()
         XCTAssertTrue(send.waitForNonExistence(timeout: 5))
         XCTAssertTrue(item.isHittable)
+    }
+    
+    /// The list is gone while one is open.
+    func testBackLeadsToWhereTheListWasScrolled() throws {
+        let app = open("popular-gifs")
+        let items = app.buttons.matching(identifier: "witly-popular-item")
+        XCTAssertTrue(items.firstMatch.waitForExistence(timeout: 10))
+        try WitlyPopularUITests.assertKeepsPlace(items, in: app, back: app.buttons["Back"]) {
+            let start = app.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.85))
+            start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: -150)), withVelocity: .default, thenHoldForDuration: 0.3)
+        }
+    }
+    
+    /// Scrolls, opens one that can be seen and goes back, twice: the same one is at the same place.
+    static func assertKeepsPlace(_ items: XCUIElementQuery, in app: XCUIApplication, back: XCUIElement, line: UInt = #line, scroll: () -> Void) throws {
+        let top = items.firstMatch.frame.minY
+        scroll()
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertFalse(items.allElementsBoundByIndex.contains { abs($0.frame.minY - top) < 2 }, "It has to scroll, or this proves nothing", line: line)
+        let item = try XCTUnwrap(items.allElementsBoundByIndex.first { $0.isHittable && $0.frame.minY > top }, line: line)
+        let (label, frame) = (item.label, item.frame)
+        let send = app.buttons["witly-popular-send"]
+        var shown = item
+        // The second time without a scroll between, which is the same place again.
+        for time in 1...2 {
+            shown.tap()
+            XCTAssertTrue(send.waitForExistence(timeout: 5), line: line)
+            XCTAssertEqual(items.count, 0, line: line)
+            back.tap()
+            XCTAssertTrue(send.waitForNonExistence(timeout: 5), line: line)
+            Thread.sleep(forTimeInterval: 1)
+            let same = items.allElementsBoundByIndex.first {
+                $0.label == label && abs($0.frame.minY - frame.minY) <= 2 && abs($0.frame.minX - frame.minX) <= 2
+            }
+            shown = try XCTUnwrap(same, "\(label) isn't at \(frame) any more, time \(time)", line: line)
+        }
     }
     
     func testHoldingOneReportsIt() {
@@ -71,8 +114,15 @@ final class WitlyPopularUITests: XCTestCase {
         if app.frame.height >= 716 {
             assertBecomesTrue { field.frame.minY < top }
         }
+        let arrow = app.buttons["witly-popular-search"]
+        let empty = ground(of: arrow)
+        XCTAssertEqual(empty.count, 3)
         field.typeText("karaoke")
         assertBecomesTrue { app.buttons["Clear"].exists }
+        assertBecomesTrue { self.difference(self.ground(of: arrow), empty) > 150 }
+        attach(app, "Popular-Typed")
+        // Long enough for an answer, if typing did ask.
+        Thread.sleep(forTimeInterval: 1)
         XCTAssertTrue(onlyPopular.exists)
         
         app.buttons["witly-popular-search"].tap()
@@ -90,6 +140,24 @@ final class WitlyPopularUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Clear"].waitForExistence(timeout: 5))
         app.buttons["Clear"].tap()
         XCTAssertTrue(app.buttons["Preview Good morning"].firstMatch.waitForExistence(timeout: 5))
+        assertBecomesTrue { self.difference(self.ground(of: arrow), empty) < 30 }
+    }
+    
+    func testTheKeyOnTheKeyboardSearches() {
+        let app = open("popular")
+        let onlyPopular = app.buttons["Preview Nailed it"].firstMatch
+        XCTAssertTrue(app.buttons["Preview Just one song"].firstMatch.waitForExistence(timeout: 10))
+        let field = app.textFields["witly-popular-field"]
+        field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
+        field.typeText("karaoke")
+        let key = app.keyboards.buttons.matching(NSPredicate(format: "label ==[c] 'search'")).firstMatch
+        XCTAssertTrue(key.waitForExistence(timeout: 5))
+        XCTAssertTrue(onlyPopular.exists)
+        attach(app, "Popular-Keyboard")
+        key.tap()
+        XCTAssertTrue(onlyPopular.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Preview Just one song"].firstMatch.exists)
     }
     
     func testScrollingAsksForMore() {
@@ -292,13 +360,37 @@ final class WitlyPopularUITests: XCTestCase {
     /// Witly thought of a popular GIF as well, which shows nowhere. The page is over the Make sheet, and both have to go for the chat.
     func testSendingFromTheMakeSheet() {
         let app = open("stickers-popular", switches: ["WITLY_IDEA_CARD", "WITLY_MAKE"])
-        let sticker = app.buttons["witly-idea-peek"]
-        XCTAssertTrue(sticker.waitForExistence(timeout: 20))
-        XCTAssertTrue(sticker.label.hasPrefix("Meme idea"), sticker.label)
+        XCTAssertTrue(app.buttons["witly-dub-gifs"].waitForExistence(timeout: 20))
+        XCTAssertFalse(app.buttons["witly-idea-peek"].exists, "With GIFs in the row there is no room beside it")
         XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Popular GIF idea'")).firstMatch.exists)
         sendFromTheMakeSheet(app)
         WitlySendAtOnceUITests.assertIsSentOnce(in: app)
         attach(app, "Popular-Sent-From-Make")
+    }
+    
+    /// From "GIFs" in the row under the reply: only Send sends, and then the card goes.
+    func testSendingFromTheCard() {
+        let app = open("stickers-popular", switches: ["WITLY_IDEA_CARD", "WITLY_MAKE"])
+        let pill = app.buttons["witly-dub-gifs"]
+        XCTAssertTrue(pill.waitForExistence(timeout: 20))
+        assertBecomesTrue { pill.isHittable }
+        pill.tap()
+        let item = app.buttons["Preview On repeat"].firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 10))
+        assertBecomesTrue { item.isHittable }
+        item.tap()
+        let send = app.buttons["witly-popular-send"]
+        XCTAssertTrue(send.waitForExistence(timeout: 5))
+        assertBecomesTrue { send.isEnabled }
+        XCTAssertEqual(send.label, "Send to Priya")
+        // It takes no tap for half a second once the picture is there.
+        Thread.sleep(forTimeInterval: 0.7)
+        // A second tap must not send it twice.
+        send.doubleTap()
+        XCTAssertTrue(send.waitForNonExistence(timeout: 10))
+        WitlySendAtOnceUITests.assertIsSentOnce(in: app)
+        XCTAssertFalse(app.buttons["witly-popular-card-search"].exists)
+        attach(app, "Popular-Sent-From-Card")
     }
     
     /// The finger starts on Send, moves for a second and lifts while it is still over it. The tap at the end shows that Send worked all
@@ -330,6 +422,8 @@ final class WitlyPopularUITests: XCTestCase {
         XCTAssertTrue(send.waitForExistence(timeout: 5))
         assertBecomesTrue { send.isEnabled }
         XCTAssertEqual(send.label, "Send to a chat")
+        // It takes no tap for half a second once the picture is there.
+        Thread.sleep(forTimeInterval: 0.7)
         send.tap()
         
         let chat = WitlySendAtOnceUITests.chatToPick("Priya", in: app)
@@ -383,10 +477,12 @@ final class WitlyPopularUITests: XCTestCase {
     /// From the idea for a meme to make.
     /// - Returns: Send, once it can be pressed.
     private func openPreviewFromTheMakeSheet(_ app: XCUIApplication) -> XCUIElement {
-        let sticker = app.buttons["witly-idea-peek"]
-        XCTAssertTrue(sticker.waitForExistence(timeout: 20))
-        assertBecomesTrue { sticker.label.hasPrefix("Meme idea") && sticker.isHittable }
-        sticker.tap()
+        for name in ["witly-dub-make", "witly-dub-make-meme"] {
+            let button = app.buttons[name]
+            XCTAssertTrue(button.waitForExistence(timeout: 20), name)
+            assertBecomesTrue { button.isHittable }
+            button.tap()
+        }
         let title = app.buttons["witly-make-kind"]
         XCTAssertTrue(title.waitForExistence(timeout: 10))
         // The sheet takes no tap for 0.7 seconds once it opens.
@@ -399,6 +495,8 @@ final class WitlyPopularUITests: XCTestCase {
         let send = app.buttons["witly-popular-send"]
         XCTAssertTrue(send.waitForExistence(timeout: 5))
         assertBecomesTrue { send.isEnabled }
+        // It takes no tap for half a second once the picture is there.
+        Thread.sleep(forTimeInterval: 0.7)
         return send
     }
     
@@ -411,6 +509,24 @@ final class WitlyPopularUITests: XCTestCase {
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", textSize]
         app.launch()
         return app
+    }
+    
+    /// Red, green and blue beside the icon of a round button, each up to 255.
+    private func ground(of button: XCUIElement) -> [Int] {
+        guard let image = button.screenshot().image.cgImage,
+              let point = image.cropping(to: CGRect(x: image.width * 9 / 44, y: image.height / 2, width: 1, height: 1)) else { return [] }
+        var pixel = [UInt8](repeating: 0, count: 4)
+        pixel.withUnsafeMutableBytes { bytes in
+            CGContext(data: bytes.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
+                .draw(point, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        }
+        return pixel.prefix(3).map(Int.init)
+    }
+    
+    /// Of all three together, so that it works with any accent.
+    private func difference(_ one: [Int], _ other: [Int]) -> Int {
+        zip(one, other).reduce(0) { $0 + abs($1.0 - $1.1) }
     }
     
     private func assertBecomesTrue(line: UInt = #line, _ condition: () -> Bool) {

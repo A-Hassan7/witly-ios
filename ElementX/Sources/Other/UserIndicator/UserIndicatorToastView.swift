@@ -11,6 +11,8 @@ import SwiftUI
 
 struct UserIndicatorToastView: View {
     let indicator: UserIndicator
+    @Environment(\.witlyIsLowNotice) private var witlyIsLow // WITLY SEAM (chat-signal)
+    @Environment(\.witlyOnlyFadesNotice) private var witlyOnlyFades // WITLY SEAM (chat-signal)
     
     var body: some View {
         HStack(spacing: 4) {
@@ -29,11 +31,11 @@ struct UserIndicatorToastView: View {
         }
         .id(indicator.id)
         .padding(.horizontal, 12.0)
-        .padding(.vertical, 10.0)
+        .padding(.vertical, witlyIsLow ? 4 : 10.0) // WITLY SEAM (chat-signal)
         .background(.compound.bgSubtlePrimary, in: .rect(cornerRadius: 24.0, style: .circular))
         .shadow(color: .black.opacity(0.1), radius: 6.0, y: 4.0)
         .accessibilityHidden(true)
-        .transition(toastTransition)
+        .transition(witlyOnlyFades ? .opacity : toastTransition) // WITLY SEAM (chat-signal)
     }
     
     private var toastTransition: AnyTransition {

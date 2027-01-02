@@ -513,6 +513,10 @@ class RootFlowCoordinator: FlowCoordinatorProtocol {
                         MXLog.info("Ignoring the session verification, another verification is in progress.")
                         return
                     }
+                    guard userSessionFlowCoordinator?.witlyHidesVerification != true else { // WITLY SEAM (emoji check)
+                        MXLog.info("Ignoring the session verification, it would stay unseen behind another page.")
+                        return
+                    }
                     stateMachine.tryEvent(.presentSessionVerification(userID: request.userSession.clientProxy.userID),
                                           userInfo: EventUserInfo(animated: true, sessionVerificationRequest: request))
                 }
@@ -559,7 +563,7 @@ class RootFlowCoordinator: FlowCoordinatorProtocol {
         
         // Will be handled elsewhere when the manager is fleshed out.
         if stateMachine.state.presented?.sessionVerificationUserID == userID {
-            navigationRootCoordinator.setSheetCoordinator(nil)
+            closeSessionVerificationScreen() // WITLY SEAM (emoji check)
         }
         
         pendingAppRouteService.removeRoute(for: userID) // Its account is gone, so the route can't be shown.
@@ -978,10 +982,8 @@ class RootFlowCoordinator: FlowCoordinatorProtocol {
             userSessionFlowCoordinator?.clearRoute(animated: animated)
         }
         
-        guard let sessionVerificationController = request.userSession.clientProxy.sessionVerificationController else {
-            fatalError("The sessionVerificationController should aways be valid at this point")
-        }
-        
+        // WITLY SEAM (emoji check): making it can have failed. Then the page says that the check didn't work, and "Try again" makes it.
+        let sessionVerificationController = WitlyLateVerificationController.controller(of: request.userSession.clientProxy)
         let stackCoordinator = NavigationStackCoordinator()
         let coordinator = SessionVerificationScreenCoordinator(parameters: .init(sessionVerificationControllerProxy: sessionVerificationController,
                                                                                  flow: flow,
@@ -990,17 +992,29 @@ class RootFlowCoordinator: FlowCoordinatorProtocol {
             .sink { [weak self] action in
                 switch action {
                 case .done:
-                    self?.navigationRootCoordinator.setSheetCoordinator(nil)
+                    self?.closeSessionVerificationScreen() // WITLY SEAM (emoji check)
                 }
             }
             .store(in: &cancellables)
         
         stackCoordinator.setRootCoordinator(coordinator)
         
-        navigationRootCoordinator.setSheetCoordinator(stackCoordinator, animated: animated) { [weak self] in
+        let dismissalCallback = { [weak self] in
             self?.stateMachine.tryEvent(.dismissedSessionVerification)
             self?.openRouteHeldByWitly() // WITLY SEAM (onboarding)
         }
+        
+        // WITLY SEAM (emoji check): iOS doesn't show a sheet of the root while the first pages cover the tabs, so they show it.
+        guard userSessionFlowCoordinator?.witlyShowVerificationOverOnboarding(stackCoordinator,
+                                                                              animated: animated,
+                                                                              dismissalCallback: dismissalCallback) != true else { return }
+        navigationRootCoordinator.setSheetCoordinator(stackCoordinator, animated: animated, dismissalCallback: dismissalCallback)
+    }
+    
+    /// WITLY SEAM (emoji check): closes the sheet where it was opened.
+    private func closeSessionVerificationScreen() {
+        guard userSessionFlowCoordinator?.witlyCloseVerificationOverOnboarding() != true else { return }
+        navigationRootCoordinator.setSheetCoordinator(nil)
     }
     
     // MARK: - Sharing

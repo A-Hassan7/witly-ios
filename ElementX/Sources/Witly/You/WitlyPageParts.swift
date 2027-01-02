@@ -25,6 +25,8 @@ struct WitlyPage<Content: View>: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .background { WitlyTokens.paper.ignoresSafeArea() }
+        // 12 below it, 6 of them the page's own.
+        .witlyMakesRoomForConnectionNotice(on: WitlyTokens.paper, space: 6)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -43,6 +45,8 @@ struct WitlyPageBackIcon: View {
 struct WitlyPageHero<Art: View, Action: View>: View {
     let title: String
     var message: String?
+    /// Smaller, under the message.
+    var note: String?
     /// Only keeps the room of the title, so that nothing moves once it can be shown.
     var hidesTitle = false
     @ViewBuilder let art: Art
@@ -56,11 +60,15 @@ struct WitlyPageHero<Art: View, Action: View>: View {
                     .font(WitlyTokens.Fonts.message)
                     .foregroundStyle(WitlyTokens.ink)
                     .accessibilityAddTraits(.isHeader)
-                    .opacity(hidesTitle ? 0 : 1)
-                    .accessibilityHidden(hidesTitle)
+                    .witlyKeepsPlace(when: hidesTitle)
                 if let message {
                     Text(message)
                         .font(WitlyTokens.Fonts.body)
+                        .foregroundStyle(WitlyTokens.muted)
+                }
+                if let note {
+                    Text(note)
+                        .font(WitlyTokens.Fonts.note)
                         .foregroundStyle(WitlyTokens.muted)
                 }
             }

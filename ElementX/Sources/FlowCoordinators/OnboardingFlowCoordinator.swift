@@ -14,6 +14,8 @@ enum OnboardingFlowCoordinatorAction {
     case requestPresentation(animated: Bool)
     case dismiss
     case logoutWithoutConfirmation
+    /// WITLY SEAM (account-deletion)
+    case witlyDeleteAccount
 }
 
 class OnboardingFlowCoordinator: FlowCoordinatorProtocol {
@@ -296,6 +298,30 @@ class OnboardingFlowCoordinator: FlowCoordinatorProtocol {
                 Task { await startEncryptionResetFlow(hasConfirmationOptions: hasConfirmationOptions) }
             case .logoutWithoutConfirmation:
                 actionsSubject.send(.logoutWithoutConfirmation)
+            case .witlyDeleteAccount:
+                actionsSubject.send(.witlyDeleteAccount)
+            case .witlyLostCode(let lost):
+                witlyPresentLostCodeScreen(lost)
+            }
+        }
+        .store(in: &cancellables)
+        
+        presentCoordinator(coordinator)
+    }
+    
+    /// WITLY SEAM (account-deletion)
+    private func witlyPresentLostCodeScreen(_ lost: WitlyLostCode) {
+        let coordinator = WitlyLostCodeScreenCoordinator(lost: lost, userSession: userSession)
+        coordinator.actionsPublisher.sink { [weak self] action in
+            guard let self else { return }
+            
+            switch action {
+            case .recoveryKey:
+                presentRecoveryKeyScreen()
+            case .otherDevice:
+                presentSessionVerificationScreen()
+            case .deleteAccount:
+                actionsSubject.send(.witlyDeleteAccount)
             }
         }
         .store(in: &cancellables)
@@ -304,9 +330,8 @@ class OnboardingFlowCoordinator: FlowCoordinatorProtocol {
     }
     
     private func presentSessionVerificationScreen() {
-        guard let sessionVerificationController = userSession.clientProxy.sessionVerificationController else {
-            fatalError("The sessionVerificationController should aways be valid at this point")
-        }
+        // WITLY SEAM (emoji check): making it can have failed. Then the page says that the check didn't work, and "Try again" makes it.
+        let sessionVerificationController = WitlyLateVerificationController.controller(of: userSession.clientProxy)
         
         let parameters = SessionVerificationScreenCoordinatorParameters(sessionVerificationControllerProxy: sessionVerificationController,
                                                                         flow: .deviceInitiator,
@@ -329,7 +354,8 @@ class OnboardingFlowCoordinator: FlowCoordinatorProtocol {
     private func presentRecoveryKeyScreen() {
         let parameters = SecureBackupRecoveryKeyScreenCoordinatorParameters(secureBackupController: userSession.clientProxy.secureBackupController,
                                                                             userIndicatorController: userIndicatorController,
-                                                                            isModallyPresented: false)
+                                                                            isModallyPresented: false,
+                                                                            witlyEntrance: .never) // WITLY SEAM (new-code)
         
         let coordinator = userSession.userHooks.recoveryKeyScreenHook.makeCoordinator(parameters: parameters, isCheckingKey: false)
         

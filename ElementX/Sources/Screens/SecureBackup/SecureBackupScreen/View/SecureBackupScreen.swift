@@ -13,20 +13,51 @@ import SwiftUI
 struct SecureBackupScreen: View {
     @Bindable var context: SecureBackupScreenViewModel.Context
     var recoveryCodeClient: ClientProxyProtocol?
+    var witlyShowing: WitlyCodeShowing? // WITLY SEAM (new-code)
     
     var body: some View {
         Form {
-            // Show recovery options for confirming the recovery key and
-            // getting access to secrets and implicitly the key backup
-            if context.viewState.recoveryState == .incomplete {
+            // WITLY SEAM (log-out question)
+            let isStillChecking = context.viewState.witlyIsStillChecking // WITLY SEAM (new-code)
+            if isStillChecking, let unclearCode = context.viewState.witlyUnclearCode {
+                WitlyRecoveryNote(title: UntranslatedL10n.screenWitlyNewCodeUnclearTitle, message: unclearCode.stillCheckingMessage)
+                if [.enabled, .disabled].contains(context.viewState.recoveryState), context.viewState.witlyLostBackup != .unused {
+                    recoveryKeySection
+                }
+            }
+            if let lostBackup = context.viewState.witlyLostBackup, !isStillChecking || context.viewState.recoveryState == .incomplete || lostBackup == .unused {
+                if !isStillChecking {
+                    WitlyRecoveryNote(title: lostBackup.title, message: lostBackup.message, note: context.viewState.witlyFindCodeNote)
+                }
+                WitlyLostBackupButtons(lostBackup: lostBackup) { context.send(viewAction: $0.viewAction) }
+            } else if context.viewState.recoveryState == .incomplete {
+                // Show recovery options for confirming the recovery key and
+                // getting access to secrets and implicitly the key backup
                 recoveryKeySection
-            } else {
+            } else if context.viewState.witlyShowsBackupSwitch { // WITLY SEAM (lost-backup)
                 keyBackupSection
                 
                 // Don't show recovery options until key backup is enabled
-                if context.viewState.keyBackupState != .unknown {
+                if context.viewState.keyBackupState != .unknown, !isStillChecking {
                     recoveryKeySection
+                } else if context.viewState.witlyOffersBothCodes { // WITLY SEAM (lost-backup)
+                    WitlyLostBackupButtons(lostBackup: .unsure) { context.send(viewAction: $0.viewAction) }
                 }
+            } else if context.viewState.witlyCanNotCheckBackup { // WITLY SEAM (lost-backup)
+                WitlyRecoveryNote(title: UntranslatedL10n.screenWitlySecurityBackupUncheckedTitle, message: UntranslatedL10n.screenWitlySecurityBackupUncheckedMessage)
+                Section {
+                    ListRow(label: .action(title: L10n.actionTryAgain, icon: \.restart), details: .isWaiting(context.viewState.witlyIsTryingAgain),
+                            kind: .button { context.send(viewAction: .witlyCheckBackup) })
+                        .disabled(context.viewState.witlyIsTryingAgain)
+                        .accessibilityIdentifier("witlyCheckBackup")
+                }
+            } else if context.viewState.witlyIsLookingForBackup { // WITLY SEAM (lost-backup)
+                Section {
+                    ListRow(label: .plain(title: L10n.commonLoading), details: .isWaiting(true), kind: .label)
+                }
+                WitlyLostBackupButtons(lostBackup: .unsure) { context.send(viewAction: $0.viewAction) }
+            } else if context.viewState.recoveryState == .unknown, !isStillChecking { // WITLY SEAM (lost-backup)
+                recoveryKeySection
             }
         }
         .compoundList()
@@ -73,8 +104,8 @@ struct SecureBackupScreen: View {
         Section {
             switch context.viewState.recoveryState {
             case .enabled:
-                if let recoveryCodeClient {
-                    WitlyRecoveryCodeRevealRow(client: recoveryCodeClient)
+                if let recoveryCodeClient, context.viewState.witlyUnclearCode == nil { // WITLY SEAM (new-code)
+                    WitlyRecoveryCodeRevealRow(client: recoveryCodeClient, showing: witlyShowing)
                 }
                 ListRow(label: .default(title: L10n.screenChatBackupRecoveryActionChange,
                                         description: L10n.screenChatBackupRecoveryActionChangeDescription,

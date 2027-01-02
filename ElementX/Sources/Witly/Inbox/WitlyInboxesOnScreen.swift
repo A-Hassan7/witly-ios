@@ -177,6 +177,32 @@ final class WitlyInboxPlace {
         return pages(over: root).last { isPage($0) && $0.viewIfLoaded?.window === window } ?? root
     }
     
+    /// The page that opened from below and lies over all others that start above this height. Nil if one that fills the screen does.
+    static func sheet(in window: UIWindow, startingAbove height: CGFloat) -> UIView? {
+        let front = front(in: window, startingAbove: height)
+        return front?.presentationController is UISheetPresentationController ? front?.viewIfLoaded : nil
+    }
+    
+    /// The pages from the right of which the last one has this view in it. Nil if another page lies over it above this height.
+    static func stack(showing view: UIView, in window: UIWindow, startingAbove height: CGFloat) -> UINavigationController? {
+        // A page that fills the screen and has the view in it, as Delete account over the tabs, doesn't lie over it.
+        guard view.window === window, front(in: window, startingAbove: height)?.viewIfLoaded.map(view.isDescendant(of:)) ?? true else { return nil }
+        var found: UINavigationController?
+        for controller in sequence(first: view as UIResponder, next: \.next).lazy.compactMap({ $0 as? UIViewController }) {
+            guard let stack = controller.parent as? UINavigationController, stack.viewControllers.contains(controller) else { continue }
+            guard stack.viewControllers.last === controller else { return nil }
+            found = found ?? stack
+        }
+        return found
+    }
+    
+    private static func front(in window: UIWindow, startingAbove height: CGFloat) -> UIViewController? {
+        window.rootViewController.map { pages(over: $0) }?.last { page in
+            guard isPage(page), let view = page.viewIfLoaded, view.window === window else { return false }
+            return view.convert(view.bounds, to: window).minY < height
+        }
+    }
+    
     /// A low sheet, such as Info on a photo, leaves the top bar of the page behind it free, and the room below that.
     private static func reachesTop(_ controller: UIViewController) -> Bool {
         guard let view = controller.viewIfLoaded, let window = view.window else { return false }

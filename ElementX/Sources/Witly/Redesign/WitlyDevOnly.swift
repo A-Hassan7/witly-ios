@@ -97,7 +97,8 @@ nonisolated extension RoomSummary {
                     isFavourite: isFavourite,
                     isTombstoned: isTombstoned,
                     platform: platform,
-                    serviceRoom: serviceRoom)
+                    serviceRoom: serviceRoom,
+                    witlyIsInvitedByBot: witlyIsInvitedByBot)
     }
 }
 

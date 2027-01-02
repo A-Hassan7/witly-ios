@@ -19,6 +19,8 @@ nonisolated struct RoomTimelineItemFactory: RoomTimelineItemFactoryProtocol {
     
     /// WITLY SEAM (bridge notices): the app that the room is from, set by the timeline.
     var witlyPlatform = WitlyPlatformIdentity.unknown
+    /// WITLY SEAM (bridge notices): the room itself, set with it.
+    var witlyRoomID: String?
     
     init(userID: String,
          attributedStringBuilder: AttributedStringBuilderProtocol,
@@ -37,7 +39,8 @@ nonisolated struct RoomTimelineItemFactory: RoomTimelineItemFactoryProtocol {
         }
         
         // WITLY SEAM (person names): with the app, for the names in the row.
-        let eventItemProxy = EventTimelineItemProxy(item: eventItemProxy.item, uniqueID: eventItemProxy.id.uniqueID, witlyPlatform: witlyPlatform)
+        let eventItemProxy = EventTimelineItemProxy(item: eventItemProxy.item, uniqueID: eventItemProxy.id.uniqueID, witlyPlatform: witlyPlatform,
+                                                    witlyOwnUserID: userID)
         let isOutgoing = eventItemProxy.isOwn
         
         switch eventItemProxy.content {
@@ -101,6 +104,7 @@ nonisolated struct RoomTimelineItemFactory: RoomTimelineItemFactoryProtocol {
             return .init(details: .loading(eventID: details.eventId()), isThreaded: isThreaded)
         case let .ready(timelineItem, senderID, senderProfile, _, _):
             let sender = TimelineItemSender(senderID: senderID, senderProfile: senderProfile).witlyNamed(in: witlyPlatform) // WITLY SEAM (person names)
+                .witlyMarked(ownUserID: userID) // WITLY SEAM (no bot)
             
             let replyContent: TimelineEventContent
             
@@ -108,9 +112,11 @@ nonisolated struct RoomTimelineItemFactory: RoomTimelineItemFactoryProtocol {
             case .msgLike(let messageLikeContent):
                 switch messageLikeContent.kind {
                 case .message(let messageContent):
-                    let replyContent = buildMessageTimelineItemContent(messageType: messageContent.msgType,
-                                                                       senderID: sender.id,
-                                                                       senderDisplayName: sender.displayName)
+                    // WITLY SEAM (bridge notices): what was missing, where only the quoted message itself says it.
+                    let replyContent = witlyQuote(messageContent.msgType, eventID: details.eventId(), from: sender)
+                        ?? buildMessageTimelineItemContent(messageType: messageContent.msgType,
+                                                           senderID: sender.id,
+                                                           senderDisplayName: sender.displayName)
                     return .init(details: .loaded(sender: sender,
                                                   eventID: details.eventId(),
                                                   eventContent: .message(replyContent)),
@@ -137,7 +143,8 @@ nonisolated struct RoomTimelineItemFactory: RoomTimelineItemFactoryProtocol {
     }
     
     func buildMessageTimelineItemContent(messageType: MessageType?, senderID: String, senderDisplayName: String?) -> EventBasedMessageTimelineItemContentType {
-        switch messageType {
+        let isFromBot = WitlyBridgeIdentity.isOwnBridgeBot(senderID, ownUserID: userID) // WITLY SEAM (no bot)
+        return switch isFromBot ? messageType?.witlyWithoutSender : messageType {
         case .audio(let content):
             if content.voice != nil {
                 .voice(buildAudioTimelineItemContent(content))
@@ -186,7 +193,7 @@ nonisolated struct RoomTimelineItemFactory: RoomTimelineItemFactoryProtocol {
                                           _ messageLikeContent: MsgLikeContent,
                                           _ messageContent: MessageContent,
                                           _ isOutgoing: Bool) -> RoomTimelineItemProtocol? {
-        switch messageContent.msgType {
+        switch eventItemProxy.sender.witlyIsBot ? messageContent.msgType.witlyWithoutSender : messageContent.msgType { // WITLY SEAM (no bot)
         case .text(content: let textMessageContent):
             // WITLY SEAM (bridge notices): WhatsApp's line about a call.
             if let notice = witlyNotice(messageContent.msgType, from: eventItemProxy.sender.id, item: eventItemProxy.item) {
@@ -239,8 +246,15 @@ nonisolated struct RoomTimelineItemFactory: RoomTimelineItemFactoryProtocol {
                                        witlyNotice: notice)
     }
     
+    private func witlyQuote(_ message: MessageType, eventID: String, from sender: TimelineItemSender) -> EventBasedMessageTimelineItemContentType? {
+        guard let medium = WitlyMissingMedia.medium(ofEvent: eventID),
+              let notice = WitlyNotice(message, from: sender.id, ownUserID: userID, roomPlatform: witlyPlatform, medium: medium),
+              let text = notice.shortText(by: sender.displayName ?? sender.id) else { return nil }
+        return .text(.init(body: text))
+    }
+    
     private func witlyNotice(_ message: MessageType?, from senderID: String, item: EventTimelineItem? = nil) -> WitlyNotice? {
-        message.flatMap { WitlyNotice($0, from: senderID, ownUserID: userID, roomPlatform: witlyPlatform, item: item) }
+        message.flatMap { WitlyNotice($0, from: senderID, ownUserID: userID, roomPlatform: witlyPlatform, item: item, roomID: witlyRoomID) }
     }
     
     private func buildTextTimelineItem(for eventItemProxy: EventTimelineItemProxy,
@@ -861,6 +875,7 @@ nonisolated struct RoomTimelineItemFactory: RoomTimelineItemFactoryProtocol {
             return .loading
         case .ready(let content, let senderID, let senderProfile, _, _):
             let sender = TimelineItemSender(senderID: senderID, senderProfile: senderProfile).witlyNamed(in: witlyPlatform) // WITLY SEAM (person names)
+                .witlyMarked(ownUserID: userID) // WITLY SEAM (no bot)
             
             let latestEventContent: TimelineEventContent = switch content {
             case .msgLike(let messageLikeContent):

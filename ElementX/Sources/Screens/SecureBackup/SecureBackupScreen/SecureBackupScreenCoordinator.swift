@@ -13,16 +13,22 @@ struct SecureBackupScreenCoordinatorParameters {
     let userSettings: UserSettings
     let clientProxy: ClientProxyProtocol
     let userIndicatorController: UserIndicatorControllerProtocol
+    var witlyShowsCode = false // WITLY SEAM (new-code): at once, after Face ID or the passcode.
 }
 
 enum SecureBackupScreenCoordinatorAction {
     case manageRecoveryKey
+    case witlyEnterRecoveryKey // WITLY SEAM (lost-backup)
+    case witlyCodeWasKept // WITLY SEAM (new-code): "I've saved it".
     case disableKeyBackup
 }
 
 final class SecureBackupScreenCoordinator: CoordinatorProtocol {
     private var viewModel: SecureBackupScreenViewModelProtocol
     private let clientProxy: ClientProxyProtocol
+    private let witlyShowsCode: Bool // WITLY SEAM (new-code)
+    /// WITLY SEAM (new-code): kept here, so that the code only shows once by itself.
+    private lazy var witlyShowing = WitlyCodeShowing(isAsked: witlyShowsCode) { [weak self] in self?.actionsSubject.send(.witlyCodeWasKept) }
     
     private var cancellables = Set<AnyCancellable>()
     
@@ -33,9 +39,16 @@ final class SecureBackupScreenCoordinator: CoordinatorProtocol {
     
     init(parameters: SecureBackupScreenCoordinatorParameters) {
         clientProxy = parameters.clientProxy
+        witlyShowsCode = parameters.witlyShowsCode // WITLY SEAM (new-code)
         viewModel = SecureBackupScreenViewModel(secureBackupController: parameters.clientProxy.secureBackupController,
                                                 userIndicatorController: parameters.userIndicatorController,
-                                                chatBackupDetailsURL: parameters.userSettings.app.chatBackupDetailsURL)
+                                                chatBackupDetailsURL: parameters.userSettings.app.chatBackupDetailsURL,
+                                                witlyIsCodeCertain: { [clientProxy] in
+                                                    WitlyRecoverySaveCheck(clientProxy: clientProxy).isCodeCertain // WITLY SEAM (new-code)
+                                                },
+                                                witlyIsOnlyDevice: { [clientProxy] in
+                                                    await WitlyOwnDevices.isSurelyOnlyDevice(clientProxy) // WITLY SEAM (lost-backup)
+                                                })
     }
     
     func start() {
@@ -45,6 +58,8 @@ final class SecureBackupScreenCoordinator: CoordinatorProtocol {
             switch action {
             case .manageRecoveryKey:
                 actionsSubject.send(.manageRecoveryKey)
+            case .witlyEnterRecoveryKey: // WITLY SEAM (lost-backup)
+                actionsSubject.send(.witlyEnterRecoveryKey)
             case .disableKeyBackup:
                 actionsSubject.send(.disableKeyBackup)
             }
@@ -55,8 +70,8 @@ final class SecureBackupScreenCoordinator: CoordinatorProtocol {
     func toPresentable() -> AnyView {
         // WITLY SEAM (you pages): the redesign's page over the same view model, once it is on.
         if WitlyRedesign.showsBoard {
-            return AnyView(WitlyRecoveryScreen(context: viewModel.context, clientProxy: clientProxy))
+            return AnyView(WitlyRecoveryScreen(context: viewModel.context, clientProxy: clientProxy, showing: witlyShowing))
         }
-        return AnyView(SecureBackupScreen(context: viewModel.context, recoveryCodeClient: clientProxy))
+        return AnyView(SecureBackupScreen(context: viewModel.context, recoveryCodeClient: clientProxy, witlyShowing: witlyShowing))
     }
 }

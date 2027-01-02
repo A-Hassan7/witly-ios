@@ -19,6 +19,10 @@ struct WitlyMakingPill: View {
     let content: WitlyMakingStatus.Content
     let status: WitlyMakingStatus
     let store: WitlyCreationStore
+    /// It has just come, and has the full accent so that it is seen.
+    var isFull = false
+    /// Not while a new one is on its way to it: that one would be put away too, before anybody has seen it here.
+    var canPutAway = true
     let onOpen: (WitlyCreation) -> Void
     /// Opens "Your creations", where all are that wait.
     let onOpenAll: () -> Void
@@ -26,6 +30,8 @@ struct WitlyMakingPill: View {
     
     /// How far the finger has pulled it up.
     @State private var lift: CGFloat = 0
+    /// The finger came down while it could be put away.
+    @State private var isPulled = false
     @Environment(\.witlyAccent) private var accent
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
@@ -62,16 +68,20 @@ struct WitlyMakingPill: View {
         .background {
             RoundedRectangle(cornerRadius: Self.radius)
                 .fill(fill)
-                .shadow(color: .black.opacity(0.13), radius: 2, y: 1)
+                .shadow(color: isFull ? WitlyTokens.Pill.shadow.color : .black.opacity(0.13), radius: isFull ? WitlyTokens.Pill.shadow.radius : 2,
+                        y: isFull ? WitlyTokens.Pill.shadow.y : 1)
                 .opacity(isPictures ? 0 : 1)
         }
         .offset(y: reduceMotion ? 0 : -lift)
         .gesture(WitlyPullUp { recognizer in
             let distance = -recognizer.translation(in: nil).y
             switch recognizer.state {
-            case .began, .changed:
+            case .began:
+                isPulled = canPutAway
+                lift = isPulled ? max(0, distance) : 0
+            case .changed where isPulled && canPutAway:
                 lift = max(0, distance)
-            case .ended where distance > Self.enough:
+            case .ended where isPulled && canPutAway && distance > Self.enough:
                 status.putAway()
                 // What waited behind one that wasn't made takes its place. Without another it goes from where the finger left it.
                 if status.content != nil {
@@ -88,12 +98,24 @@ struct WitlyMakingPill: View {
     
     // MARK: - Private
     
+    /// What VoiceOver has in place of the swipe.
+    private func putAway() {
+        if canPutAway {
+            status.putAway()
+        }
+    }
+    
     private var fill: Color {
         if case .failed = content {
             WitlyTokens.input
         } else {
-            accent.tint
+            isFull ? accent.fill : accent.tint
         }
+    }
+    
+    /// On `fill`. The pictures alone have none behind them.
+    private var ink: Color {
+        isFull && !isPictures ? accent.onFill : accent.text
     }
     
     /// - Parameter creation: what they open, nil for "Your creations".
@@ -111,7 +133,7 @@ struct WitlyMakingPill: View {
                     symbol(of: lone.kind)
                         .frame(width: 20, height: 20)
                         .frame(width: 30, height: 30)
-                        .background(accent.text.opacity(0.1), in: .circle)
+                        .background(ink.opacity(0.1), in: .circle)
                     WitlyMakingWheel()
                 }
                 Text(title)
@@ -121,7 +143,7 @@ struct WitlyMakingPill: View {
                     .frame(width: 16)
             }
             .font(WitlyTokens.Fonts.note.weight(.semibold))
-            .foregroundStyle(accent.text)
+            .foregroundStyle(ink)
             .padding(.leading, lone == nil ? 1 : 7)
             .padding(.trailing, 12)
             .padding(.vertical, 6)
@@ -130,7 +152,7 @@ struct WitlyMakingPill: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(creation == nil ? UntranslatedL10n.screenWitlyMakingOpenAll(title) : UntranslatedL10n.screenWitlyMakingOpen(title))
-        .accessibilityAction(named: UntranslatedL10n.screenWitlyIdeasPutAway, status.putAway)
+        .accessibilityAction(named: UntranslatedL10n.screenWitlyIdeasPutAway, putAway)
         .accessibilityIdentifier("witly-making-open")
     }
     
@@ -143,7 +165,7 @@ struct WitlyMakingPill: View {
                         WitlyCreationThumbnail(creation: creation, store: store, cornerRadius: 11)
                             .frame(width: Self.pictureSize, height: Self.pictureSize)
                     } else {
-                        WitlyMakingWheel().foregroundStyle(accent.text)
+                        WitlyMakingWheel().foregroundStyle(ink)
                     }
                 }
                 .frame(width: WitlyTokens.tapSize, height: WitlyTokens.tapSize)
@@ -161,7 +183,7 @@ struct WitlyMakingPill: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(UntranslatedL10n.screenWitlyMakingOpen(status.title(of: creation)))
-            .accessibilityAction(named: UntranslatedL10n.screenWitlyIdeasPutAway, status.putAway)
+            .accessibilityAction(named: UntranslatedL10n.screenWitlyIdeasPutAway, putAway)
             .accessibilityHidden(isHidden)
             .accessibilityIdentifier("witly-making-picture")
         }
@@ -184,7 +206,7 @@ struct WitlyMakingPill: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(UntranslatedL10n.screenWitlyMakingFailedLabel)
-        .accessibilityAction(named: UntranslatedL10n.screenWitlyIdeasPutAway, status.putAway)
+        .accessibilityAction(named: UntranslatedL10n.screenWitlyIdeasPutAway, putAway)
         .accessibilityIdentifier("witly-making-try-again")
     }
     

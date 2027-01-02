@@ -205,7 +205,7 @@ struct WitlyInstagramLoginTests {
 struct WitlyInstagramConnectViewModelTests {
     private func makeViewModel(_ api: FakeLoginAPI) -> WitlyOnboardingConnectViewModel {
         WitlyOnboardingConnectViewModel(witlySession: WitlySession(), prepareInstagramBridge: { },
-                                        instagramLogin: WitlyInstagramLogin(api: api))
+                                        instagramLogin: WitlyInstagramLogin(api: api), initialPlatform: .instagram)
     }
     
     private func waitFor(_ viewModel: WitlyOnboardingConnectViewModel, _ condition: @MainActor () -> Bool) async {
@@ -215,7 +215,6 @@ struct WitlyInstagramConnectViewModelTests {
     }
     
     private func logIn(_ viewModel: WitlyOnboardingConnectViewModel) async {
-        viewModel.process(viewAction: .connectInstagram)
         await waitFor(viewModel) { viewModel.state.phase == .instagramLogin }
         viewModel.context.instagramUsername = "ali"
         viewModel.context.instagramPassword = "pw"
@@ -228,7 +227,7 @@ struct WitlyInstagramConnectViewModelTests {
                                submits: [.success(completeStep)])
         let recent = WitlyRecentConnections()
         let viewModel = WitlyOnboardingConnectViewModel(witlySession: WitlySession(), prepareInstagramBridge: { },
-                                                        instagramLogin: WitlyInstagramLogin(api: api), recentConnections: recent)
+                                                        instagramLogin: WitlyInstagramLogin(api: api), initialPlatform: .instagram, recentConnections: recent)
         #expect(recent.apply(to: .connected, of: .instagram) == .connected)
         
         await logIn(viewModel)
@@ -241,7 +240,6 @@ struct WitlyInstagramConnectViewModelTests {
     @Test
     func selectingInstagramGoesStraightToTheLoginForm() async {
         let viewModel = makeViewModel(FakeLoginAPI(flows: [], starts: [:]))
-        viewModel.process(viewAction: .connectInstagram)
         await waitFor(viewModel) { viewModel.state.phase == .instagramLogin }
         #expect(viewModel.state.phase == .instagramLogin)
         #expect(viewModel.state.platform == .instagram)
@@ -340,7 +338,6 @@ struct WitlyInstagramConnectViewModelTests {
     func emptyCredentialsAreNotSent() async {
         let api = FakeLoginAPI(flows: ["instagram-password"], starts: ["instagram-password": credentialsStep])
         let viewModel = makeViewModel(api)
-        viewModel.process(viewAction: .connectInstagram)
         await waitFor(viewModel) { viewModel.state.phase == .instagramLogin }
         viewModel.process(viewAction: .submitInstagramCredentials)
         await waitFor(viewModel) { viewModel.state.errorMessage != nil }
@@ -518,7 +515,7 @@ struct WitlyInstagramWebChallengeTests {
 struct WitlyInstagramWebChallengeViewModelTests {
     private func makeViewModel(_ api: FakeLoginAPI) -> WitlyOnboardingConnectViewModel {
         WitlyOnboardingConnectViewModel(witlySession: WitlySession(), prepareInstagramBridge: { },
-                                        instagramLogin: WitlyInstagramLogin(api: api))
+                                        instagramLogin: WitlyInstagramLogin(api: api), initialPlatform: .instagram)
     }
     
     private func waitFor(_ condition: @MainActor () -> Bool) async {
@@ -528,7 +525,6 @@ struct WitlyInstagramWebChallengeViewModelTests {
     }
     
     private func logIn(_ viewModel: WitlyOnboardingConnectViewModel) async {
-        viewModel.process(viewAction: .connectInstagram)
         await waitFor { viewModel.state.phase == .instagramLogin }
         viewModel.context.instagramUsername = "ali"
         viewModel.context.instagramPassword = "pw"
@@ -1038,8 +1034,9 @@ struct WitlySlackLoginTests {
 @MainActor
 struct WitlySlackConnectViewModelTests {
     private func makeViewModel(_ api: FakeLoginAPI, enabled: Bool = true, deviceID: String? = "DEV",
+                               waitForRecovery: (() async -> Bool)? = nil,
                                now: @escaping @Sendable () -> Date = { Date() }) -> WitlyOnboardingConnectViewModel {
-        WitlyOnboardingConnectViewModel(witlySession: WitlySession(), prepareSlackBridge: { },
+        WitlyOnboardingConnectViewModel(witlySession: WitlySession(), prepareSlackBridge: { }, waitForRecovery: waitForRecovery,
                                         slackLogin: WitlySlackLogin(api: api, matrixDeviceID: deviceID),
                                         slackAccountID: { "test-account" },
                                         isSlackLoginEnabled: enabled, now: now, slackCooldown: .milliseconds(30),
@@ -1076,6 +1073,55 @@ struct WitlySlackConnectViewModelTests {
         
         #expect(viewModel.state.phase == .slackUnavailable)
         #expect(await api.startedFlows.isEmpty)
+    }
+    
+    /// Its sign-in starts by itself.
+    @Test
+    func theSignInStartsOnlyOnceTheRecoveryCodeIsSaved() async {
+        let api = FakeLoginAPI(flows: ["email"], starts: ["email": slackEmailStep])
+        var isSaved = false
+        let waitForRecovery: () async -> Bool = { isSaved }
+        let viewModel = makeViewModel(api, waitForRecovery: waitForRecovery)
+        await waitFor(viewModel) { viewModel.state.errorMessage != nil }
+        #expect(viewModel.state.errorMessage == "That didn't work. Please try again.", "Slack isn't the cause")
+        #expect(viewModel.state.phase == .preparing)
+        #expect(await api.startedFlows.isEmpty)
+        
+        isSaved = true
+        viewModel.process(viewAction: .retryPrepare)
+        await waitFor(viewModel) { viewModel.state.phase == .slackEmail }
+        #expect(viewModel.state.phase == .slackEmail)
+        #expect(await api.startedFlows == ["email"])
+    }
+    
+    /// The page can go out of sight meanwhile, such as when a notification opens the chats.
+    @Test
+    func startingOverWaitsForTheRecoveryCodeToo() async {
+        let api = FakeLoginAPI(flows: ["email"], starts: ["email": slackEmailStep])
+        var isSaved = false
+        var waits = 0
+        let waitForRecovery: () async -> Bool = {
+            waits += 1
+            while !isSaved, !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(5))
+            }
+            return isSaved
+        }
+        let viewModel = makeViewModel(api, waitForRecovery: waitForRecovery)
+        await waitFor(viewModel) { waits == 1 }
+        viewModel.process(viewAction: .slackSceneInvalidated)
+        #expect(viewModel.state.phase == .slackStartOverRequired)
+        
+        viewModel.process(viewAction: .confirmSlackStartOver)
+        await waitFor(viewModel) { waits == 2 }
+        #expect(waits == 2)
+        #expect(viewModel.state.phase == .preparing)
+        #expect(await api.startedFlows.isEmpty)
+        
+        isSaved = true
+        await waitFor(viewModel) { viewModel.state.phase == .slackEmail }
+        #expect(viewModel.state.phase == .slackEmail)
+        #expect(await api.startedFlows == ["email"])
     }
     
     @Test

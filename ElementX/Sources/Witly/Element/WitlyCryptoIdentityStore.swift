@@ -48,6 +48,11 @@ struct WitlyCryptoIdentityStore {
         (try? keychain.contains(deviceID)) == true && load(deviceID: deviceID) == nil
     }
     
+    /// Whether `deviceID` was certainly never set up on this phone. `false` also when the Keychain can't say.
+    func isNew(deviceID: String) -> Bool {
+        (try? keychain.contains(deviceID)) == false
+    }
+    
     func remove(deviceID: String) {
         try? keychain.remove(deviceID)
     }

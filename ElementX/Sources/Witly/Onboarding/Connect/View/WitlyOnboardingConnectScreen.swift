@@ -102,19 +102,20 @@ struct WitlyOnboardingConnectScreen: View {
     
     // MARK: - Picker
     
+    /// Without the arrow: below it is the form that made the account, which would only refuse to make it again.
     private var picker: some View {
         WitlyWayInPage(mark: .mascot(.rest, size: 72), title: UntranslatedL10n.screenWitlyInboxConnectFirst,
                        message: UntranslatedL10n.screenWitlyConnectPickerMessage) {
             WitlyBoardGroup {
                 platformRow(.whatsapp, subtitle: UntranslatedL10n.screenWitlyConnectPickerWhatsapp, identifier: "witlyConnectWhatsAppRow") {
-                    context.send(viewAction: .connectWhatsApp)
+                    context.send(viewAction: .choose(.whatsapp))
                 }
                 platformRow(.instagram, subtitle: UntranslatedL10n.screenWitlyConnectPickerInstagram, identifier: "witlyConnectInstagramRow") {
-                    context.send(viewAction: .connectInstagram)
+                    context.send(viewAction: .choose(.instagram))
                 }
                 if context.viewState.isSlackOffered {
                     platformRow(.slack, subtitle: UntranslatedL10n.screenWitlyConnectPickerSlack, identifier: "witlyConnectSlackRow") {
-                        context.send(viewAction: .connectSlack)
+                        context.send(viewAction: .choose(.slack))
                     }
                 }
             }
@@ -123,6 +124,7 @@ struct WitlyOnboardingConnectScreen: View {
                 context.send(viewAction: .skip)
             }
         }
+        .navigationBarBackButtonHidden()
     }
     
     private func platformRow(_ platform: WitlyPlatform, subtitle: String, identifier: String,
@@ -138,7 +140,7 @@ struct WitlyOnboardingConnectScreen: View {
     
     /// I2-3: while WhatsApp is being prepared, use the wait to show how connecting will work.
     /// Stays on this same screen once ready (in case the user hasn't finished reading it yet) —
-    /// the moving line goes and a Continue button comes.
+    /// the moving line goes, a Continue button comes and the words say so.
     @ViewBuilder
     private var preparing: some View {
         if let errorMessage = context.viewState.errorMessage {
@@ -146,32 +148,44 @@ struct WitlyOnboardingConnectScreen: View {
                            messageIdentifier: "witlyConnectErrorMessage") {
                 EmptyView()
             } buttons: {
-                WitlyMainButton(title: L10n.actionRetry) {
+                WitlyMainButton(title: L10n.actionTryAgain) {
                     context.send(viewAction: .retryPrepare)
                 }
                 .accessibilityIdentifier("witlyConnectRetryButton")
             }
         } else {
             let isWhatsApp = context.viewState.platform == .whatsapp
-            WitlyWayInPage(mark: mark, title: UntranslatedL10n.screenWitlyPreparingTitle(context.viewState.platform.name),
-                           message: isWhatsApp ? UntranslatedL10n.screenWitlyConnectStepsMessage : UntranslatedL10n.screenWitlyPreparingMessage) {
+            let isReady = context.viewState.phase == .ready
+            let name = context.viewState.platform.name
+            WitlyWayInPage(mark: mark, title: isReady ? UntranslatedL10n.screenWitlyConnectReadyTitle(name) : UntranslatedL10n.screenWitlyPreparingTitle(name),
+                           message: preparingMessage) {
                 if isWhatsApp {
                     WitlyWayInSteps(title: UntranslatedL10n.screenWitlyConnectStepsTitle,
                                     steps: [UntranslatedL10n.screenWitlyConnectStepNumber,
                                             UntranslatedL10n.screenWitlyConnectStepAlert,
                                             UntranslatedL10n.screenWitlyConnectStepCode])
                 }
-                if !isWhatsApp || context.viewState.phase == .preparing {
+                if !isReady {
                     WitlyIndeterminateBar(color: WitlyAccent.coral.fill, track: WitlyTokens.edge, height: 4)
                         .frame(width: 216)
                 }
             } buttons: {
-                if context.viewState.phase == .ready {
+                if isReady {
                     WitlyMainButton(title: L10n.actionContinue) {
                         context.send(viewAction: .confirmReady)
                     }
                 }
             }
+        }
+    }
+    
+    private var preparingMessage: String {
+        if context.viewState.phase == .ready {
+            UntranslatedL10n.screenWitlyConnectReadyMessage
+        } else if context.viewState.platform == .whatsapp {
+            UntranslatedL10n.screenWitlyConnectStepsMessage
+        } else {
+            UntranslatedL10n.screenWitlyPreparingMessage
         }
     }
     
@@ -515,6 +529,7 @@ struct WitlyOnboardingConnectScreen: View {
                 context.send(viewAction: .finish)
             }
         }
+        .navigationBarBackButtonHidden(context.viewState.isFirstApp)
     }
 }
 

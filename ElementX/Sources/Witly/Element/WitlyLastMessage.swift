@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
+import Foundation
 import MatrixRustSDK
 
 /// What the last message of a chat is, which puts the chat in its place in the inbox.
@@ -23,6 +24,18 @@ nonisolated enum WitlyLastMessage {
     // `album`, `timer`, `history_shared`, `status_mention` and `not_delivered`.
     //
     // A plain `m.notice` counts unless the bot of the bridge sent it.
+    
+    /// For a message whose words can't be shown. It is only new while something in the chat is unread.
+    static func unknownText(isOwn: Bool, isUnread: Bool) -> String {
+        isUnread && !isOwn ? UntranslatedL10n.screenWitlyNoticeNewMessage : L10n.commonMessage
+    }
+}
+
+nonisolated extension RoomInfo {
+    /// Whether the chat has something unread, or the user marked it so. False until the SDK has counted.
+    var witlyIsUnread: Bool {
+        isMarkedUnread || numUnreadMessages > 0 || numUnreadNotifications > 0 || numUnreadMentions > 0
+    }
 }
 
 nonisolated extension ClientBuilder {
@@ -33,9 +46,10 @@ nonisolated extension ClientBuilder {
 }
 
 nonisolated extension TimelineItemContent {
-    /// Whether this is a message that can't be decrypted, or not yet.
-    var witlyIsUnreadable: Bool {
-        guard case .msgLike(let content) = self, case .unableToDecrypt = content.kind else { return false }
-        return true
+    /// What a row in Chats says for a message that can't be decrypted, or not yet, and nil for any other.
+    /// It has no name in front, also in a group.
+    func witlyUnreadableText(isOwn: Bool, isUnread: Bool) -> AttributedString? {
+        guard case .msgLike(let content) = self, case .unableToDecrypt = content.kind else { return nil }
+        return AttributedString(WitlyLastMessage.unknownText(isOwn: isOwn, isUnread: isUnread))
     }
 }

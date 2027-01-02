@@ -227,6 +227,17 @@ final class WitlyMadeUpInChatTurnOffOtherScreen: WitlyMadeUpInChatTurnOffScreen 
     }
 }
 
+/// Only saved answers of Ask Witly go.
+final class WitlyMadeUpInChatTurnOffAnswersScreen: WitlyMadeUpInChatTurnOffScreen {
+    override class var name: String {
+        "in-chat-turn-off-answers"
+    }
+    
+    override fileprivate var service: WitlyPreviewContextService {
+        .init(offCheckResult: .init(code: "1", askAnswers: 3))
+    }
+}
+
 final class WitlyMadeUpInChatTurnOffNothingScreen: WitlyMadeUpInChatTurnOffScreen {
     override class var name: String {
         "in-chat-turn-off-nothing"

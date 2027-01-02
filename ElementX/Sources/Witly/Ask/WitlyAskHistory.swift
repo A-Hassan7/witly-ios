@@ -14,11 +14,26 @@ nonisolated struct WitlyAskPastConversation: Equatable, Sendable, Decodable, Ide
     /// The chat it was asked from.
     var roomID: String?
     let updatedAt: Date
+    /// What was made in it. Text, as this app may not know every kind.
+    var kind: String?
     
     enum CodingKeys: String, CodingKey {
-        case id, title
+        case id, title, kind
         case roomID = "room_id"
         case updatedAt = "updated_at"
+    }
+}
+
+extension WitlyAskPastConversation {
+    /// What a list calls it: without words, the kind of what was made.
+    var shownTitle: String {
+        guard title.isEmpty else { return title }
+        return switch kind.flatMap(WitlyCreationKind.init) {
+        case .image: UntranslatedL10n.screenWitlyCreationsKindPicture
+        case .meme: UntranslatedL10n.screenWitlyCreationsKindMeme
+        case .video: L10n.commonVideo
+        case nil: UntranslatedL10n.screenWitlyAskHistoryUntitled
+        }
     }
 }
 
@@ -59,7 +74,7 @@ nonisolated struct WitlyAskSavedEntry: Equatable, Sendable, Codable {
 /// What the server has of one conversation.
 nonisolated struct WitlyAskSavedConversation: Equatable, Sendable {
     var entries: [WitlyAskSavedEntry]
-    /// The user switched Witly off in a chat that it used. It can be read, but no question is answered in it any more, also
+    /// The user switched Witly off in a chat that it used or may have used. It can be read, but no question is answered in it any more, also
     /// when Witly is on again in that chat.
     var isEnded = false
 }

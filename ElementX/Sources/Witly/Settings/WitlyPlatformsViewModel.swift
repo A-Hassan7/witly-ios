@@ -38,6 +38,8 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
     private var lastEvent: [WitlyPlatform: Int] = [:]
     /// What the server said last about each app, before its chats on the phone count.
     private var answers: [WitlyPlatform: WitlyPlatformStatus] = [:]
+    /// Those of them that were never signed in to.
+    private var neverLinked: Set<WitlyPlatform> = []
     private var appsWithChats: Set<WitlyPlatformIdentity> = []
     /// Platforms seen connected on this screen: their setup is never started again.
     private var previouslyConnected: Set<WitlyPlatform> = []
@@ -131,10 +133,16 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
         
         let statuses = list?.statuses()
         let retryable = list?.retryableSetupPlatforms() ?? []
+        let newNeverLinked = list?.neverLinkedPlatforms() ?? []
         for index in state.rows.indices {
             let platform = state.rows[index].platform
             guard state.rows[index].removal != .removing, (lastEvent[platform] ?? 0) <= startedAt else { continue }
             state.rows[index].canRetrySetup = retryable.contains(platform) && !previouslyConnected.contains(platform)
+            if newNeverLinked.contains(platform) {
+                neverLinked.insert(platform)
+            } else {
+                neverLinked.remove(platform)
+            }
             let status = statuses?[platform].map { recentConnections.apply(to: $0, of: platform) }
             apply(status ?? .unknown, toRowAt: index)
         }
@@ -272,7 +280,8 @@ final class WitlyPlatformsViewModel: WitlyPlatformsViewModelType, WitlyPlatforms
     
     /// Decided in the same place as for Chats, You and Flirting.
     private func currentStatus(_ answer: WitlyPlatformStatus, of platform: WitlyPlatform) -> WitlyPlatformStatus {
-        WitlyAppsReport.status(answer, of: platform, appsWithChats: appsWithChats, recentConnections: recentConnections)
+        WitlyAppsReport.status(answer, of: platform, appsWithChats: appsWithChats, neverLinked: neverLinked,
+                               recentConnections: recentConnections)
     }
     
     private func apply(_ fetchedStatus: WitlyPlatformStatus, toRowAt index: Int) {

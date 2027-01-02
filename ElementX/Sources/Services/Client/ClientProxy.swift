@@ -74,6 +74,10 @@ class ClientProxy: ClientProxyProtocol {
     let secureBackupController: SecureBackupControllerProtocol
     
     private(set) var sessionVerificationController: SessionVerificationControllerProxyProtocol?
+    /// WITLY SEAM (emoji check): the try to make the above that is under way.
+    private var witlyVerificationControllerTask: Task<Void, Never>?
+    /// WITLY SEAM (emoji check): counts the updates, as those that waited for the same try can go on in any order.
+    private var witlyVerificationUpdate = 0
     
     private let spaceServiceProxy: SpaceServiceProxy
     var spaceService: SpaceServiceProxyProtocol {
@@ -121,6 +125,9 @@ class ClientProxy: ClientProxyProtocol {
     var actionsPublisher: AnyPublisher<ClientProxyAction, Never> {
         actionsSubject.eraseToAnyPublisher()
     }
+    
+    /// WITLY SEAM (first-device): stays set when sync stops, as it only tells that this client has had an answer.
+    private(set) var witlyHasSynced = false
     
     private let loadingStateSubject = CurrentValueSubject<ClientProxyLoadingState, Never>(.notLoading)
     var loadingStatePublisher: CurrentValuePublisher<ClientProxyLoadingState, Never> {
@@ -179,12 +186,8 @@ class ClientProxy: ClientProxyProtocol {
         
         notificationSettings = await NotificationSettingsProxy(notificationSettings: client.getNotificationSettings())
         
-        secureBackupController = SecureBackupController(encryption: client.encryption(), witlyKeepCode: { [client] in // WITLY SEAM (kept-code)
-            await WitlyRecoveryCodeKeeper(client: client)?.keep($0)
-        }, witlyBackupIsCertain: { [client] in // WITLY SEAM (own-devices)
-            guard let userID = try? client.userId(), let deviceID = try? client.deviceId() else { return }
-            WitlyBackupLetGo.shared.backupIsCertain(userID: userID, deviceID: deviceID)
-        }, witlyBackupChoice: WitlyBackupChoice(client: client)) // WITLY SEAM (backup-off)
+        // WITLY SEAM (kept-code, own-devices, backup-off, new-code)
+        secureBackupController = SecureBackupController(witlyClient: client)
         
         spaceServiceProxy = await SpaceServiceProxy(spaceService: client.spaceService())
         
@@ -321,6 +324,15 @@ class ClientProxy: ClientProxyProtocol {
     }
     
     /// WITLY SEAM (kept-code)
+    private(set) lazy var witlyReminder = WitlyCodeReminder(clientProxy: self)
+    
+    /// WITLY SEAM (kept-code)
+    func witlyAccountDataNow(_ type: String) async -> WitlyCodeReminder.Answer {
+        guard let session = try? client.session() else { return .unclear }
+        return await WitlyOwnKeys().accountData(type, for: session)
+    }
+    
+    /// WITLY SEAM (kept-code)
     var witlyRecoveryCodeCheck: WitlyRecoveryCodeCheck? {
         (try? client.session()).map { WitlyRecoveryCodeCheck(session: $0) }
     }
@@ -404,6 +416,18 @@ class ClientProxy: ClientProxyProtocol {
     
     /// WITLY SEAM (own-devices)
     var witlyOwnDevices = WitlyOwnDevices()
+    
+    /// WITLY SEAM (own-devices): which of the user's devices are confirmed. Only a confirmed one can tell.
+    func witlyConfirmedDevices() async -> WitlyConfirmedDevices {
+        switch verificationStatePublisher.value {
+        case .unknown: return .noAnswer
+        case .unverified: return .notThisOne
+        case .verified: break
+        }
+        guard let session = try? client.session(),
+              let masterKey = try? await client.encryption().userIdentity(userId: session.userId, fallbackToServer: false)?.masterKey() else { return .noAnswer }
+        return await WitlyOwnKeys().confirmedDevices(for: session, masterKey: masterKey)
+    }
     
     /// WITLY SEAM (requests)
     func witlyBridgeNotes(of roomIDs: [String], timeLimit: TimeInterval = 10) async -> [String: WitlyBridgeNote] {
@@ -1163,6 +1187,17 @@ class ClientProxy: ClientProxyProtocol {
             }
             .store(in: &cancellables)
         
+        // WITLY SEAM (lost-backup, new-code): after a start without a connection nobody has asked the server about the backup, or about a new code.
+        // Another phone can have brought the backup back while this app was away.
+        homeserverReachabilityPublisher
+            .removeDuplicates()
+            .dropFirst()
+            .filter { $0 == .reachable }
+            .map { _ in }
+            .merge(with: SecureBackupController.witlyAppIsActive)
+            .sink { [weak self] _ in (self?.secureBackupController as? SecureBackupController)?.witlyConnectionIsBack() }
+            .store(in: &cancellables)
+        
         if canSubscribeToUserProfile {
             userProfileListenerTaskHandle = try? client.subscribeToOwnProfile(listener: SDKListener.onMainActor { [weak self] profile in
                 self?.userProfileSubject.send(.init(rustUserProfile: profile))
@@ -1173,10 +1208,11 @@ class ClientProxy: ClientProxyProtocol {
             self?.ignoredUsersSubject.send(ignoredUsers)
         })
         
-        await updateVerificationState(client.encryption().verificationState())
-        verificationStateListenerTaskHandle = client.encryption().verificationStateListener(listener: SDKListener { [weak self] verificationState in
-            Task { await self?.updateVerificationState(verificationState) }
+        // WITLY SEAM (emoji check): in the order in which the SDK says them. It listens before it asks, or an update in between would be lost.
+        verificationStateListenerTaskHandle = client.encryption().verificationStateListener(listener: SDKListener.onMainActor { [weak self] verificationState in
+            self?.witlyHear(verificationState)
         })
+        await witlyHear(client.encryption().verificationState()).value
         
         // WITLY SEAM (waiting-messages): before anything can be sent.
         client.setSendQueueMaxWaitingAge(maxAge: WitlyAIDeviceKeeper.maxAgeToSendAgain)
@@ -1306,7 +1342,16 @@ class ClientProxy: ClientProxyProtocol {
         _ = try? await client.accountUrl(action: nil)
     }
     
-    private func updateVerificationState(_ verificationState: VerificationState) async {
+    /// WITLY SEAM (emoji check): numbers the update at once, as a task may start after that of a later one.
+    @discardableResult
+    private func witlyHear(_ verificationState: VerificationState) -> Task<Void, Never> {
+        witlyVerificationUpdate += 1
+        return Task { [weak self, witlyVerificationUpdate] in
+            await self?.updateVerificationState(verificationState, witlyUpdate: witlyVerificationUpdate)
+        }
+    }
+    
+    private func updateVerificationState(_ verificationState: VerificationState, witlyUpdate: Int) async {
         let verificationState: SessionVerificationState = switch verificationState {
         case .unknown:
             .unknown
@@ -1321,22 +1366,59 @@ class ClientProxy: ClientProxyProtocol {
         // state updates as an aproximation for when that happens.
         await buildSessionVerificationControllerProxyIfPossible(verificationState: verificationState)
         
+        guard witlyUpdate == witlyVerificationUpdate else { return } // WITLY SEAM (emoji check): a newer one sends its own.
+        
         // Only update the session verification state after creating a session
         // verification proxy to avoid race conditions
         verificationStateSubject.send(verificationState)
     }
     
     private func buildSessionVerificationControllerProxyIfPossible(verificationState: SessionVerificationState) async {
-        guard sessionVerificationController == nil, verificationState != .unknown else {
+        guard verificationState != .unknown else {
             return
         }
         
-        do {
-            let sessionVerificationController = try await client.getSessionVerificationController()
-            self.sessionVerificationController = SessionVerificationControllerProxy(sessionVerificationController: sessionVerificationController)
-        } catch {
-            MXLog.error("Failed retrieving session verification controller proxy with error: \(error)")
+        // WITLY SEAM (emoji check): one try at a time. Updates can come at once, and a second proxy would leave the app
+        // listening to the wrong one. If the try of another update fails, this one makes its own.
+        while let witlyVerificationControllerTask {
+            await witlyVerificationControllerTask.value
         }
+        guard sessionVerificationController == nil else {
+            return
+        }
+        
+        let task = Task { [weak self, client] in
+            let result: Result<SessionVerificationController, Error>
+            do {
+                result = try await .success(client.getSessionVerificationController())
+            } catch {
+                result = .failure(error)
+            }
+            
+            guard let self else { return }
+            witlyVerificationControllerTask = nil // Also after a failure, so that the next update tries again.
+            
+            switch result {
+            case .success(let controller):
+                sessionVerificationController = SessionVerificationControllerProxy(sessionVerificationController: controller)
+            case .failure(let error):
+                MXLog.error("Failed retrieving session verification controller proxy with error: \(error)")
+            }
+        }
+        witlyVerificationControllerTask = task
+        await task.value
+    }
+    
+    /// WITLY SEAM (emoji check): the controller, made now if that failed after the last update.
+    func witlyMakeVerificationController() async -> SessionVerificationControllerProxyProtocol? {
+        guard sessionVerificationController == nil else { return sessionVerificationController }
+        
+        await buildSessionVerificationControllerProxyIfPossible(verificationState: verificationStateSubject.value)
+        if sessionVerificationController != nil {
+            // Whoever waits for requests from other devices looks for the controller only when the state is sent.
+            verificationStateSubject.send(verificationStateSubject.value)
+        }
+        return sessionVerificationController
     }
     
     private func loadUserAvatarURLFromCache() {
@@ -1432,6 +1514,7 @@ class ClientProxy: ClientProxyProtocol {
             case .initial, .settingUp, .recovering:
                 break // Don't do anything until we're actually running.
             case .running:
+                witlyHasSynced = true // WITLY SEAM (first-device)
                 // Hide the sync spinner as soon as we get any update back
                 actionsSubject.send(.receivedSyncUpdate)
                 

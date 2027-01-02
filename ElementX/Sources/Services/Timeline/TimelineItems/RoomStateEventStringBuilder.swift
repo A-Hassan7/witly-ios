@@ -23,6 +23,12 @@ nonisolated struct RoomStateEventStringBuilder {
             return nil
         }
         
+        // WITLY SEAM (no bot): nobody knows who did what a bridge's bot did.
+        if WitlyBridgeIdentity.isOwnBridgeBot(sender.id, ownUserID: userID), ![.joined, .left, .invitationAccepted].contains(change) {
+            return change.witlyLineWithoutActor(memberName: memberDisplayName, memberID: memberUserID, isYou: memberUserID == userID,
+                                                platform: WitlyBridgeIdentity.platform(ofBridge: sender.id))
+        }
+        
         let senderIsYou = isOutgoing
         let memberIsYou = memberUserID == userID
         let member = WitlyPersonName.modelName(memberDisplayName, of: memberUserID) ?? memberUserID // WITLY SEAM (person names)

@@ -679,6 +679,12 @@ struct WitlyMessageMenuTests {
         #expect(logOut.witlyShortcut(for: settings) == nil)
         #expect(try logOut.witlyShortcut(for: #require(logOut.secondaryButton)) == .defaultAction)
         
+        // What helps instead stands out, and then Return takes that.
+        let newCode = AlertInfo.witlyLogOut(id: "newCode", newCode: .unseen(.replacesOld), unsent: nil, showCode: { }, logOut: { })
+        #expect(try newCode.witlyShortcut(for: #require(newCode.verticalButtons?.first)) == .defaultAction)
+        #expect(newCode.witlyShortcut(for: newCode.primaryButton) == nil)
+        #expect(try newCode.witlyShortcut(for: #require(newCode.secondaryButton)) == nil)
+        
         // The red one among the buttons above.
         let above = AlertInfo(id: "above", title: "", primaryButton: .init(title: "Cancel", role: .cancel, action: nil),
                               verticalButtons: [.init(title: "Delete", role: .destructive, action: nil)])
@@ -857,6 +863,15 @@ struct WitlyMessageMenuTests {
         #expect(WitlyMessageMenu.spokenQuote(of: text(senderName: "Priya")) == "Priya, ok but who's telling him, \(time)")
         #expect(WitlyMessageMenu.spokenQuote(of: text()) == "\(UntranslatedL10n.screenWitlySettingsBlockedUnknown), ok but who's telling him, \(time)")
         #expect(WitlyMessageMenu.spokenQuote(of: text(isOutgoing: true)) == "\(L10n.commonYou), ok but who's telling him, \(time)")
+    }
+    
+    @Test("VoiceOver doesn't name the bridge's bot")
+    func spokenQuoteOfBot() {
+        var sender = TimelineItemSender(id: WitlyMadeUp.whatsAppBot.id, displayName: WitlyMadeUp.whatsAppBot.name)
+        sender.witlyIsBot = true
+        let item = TextRoomTimelineItem(id: .event(uniqueID: .init("text"), eventOrTransactionID: .eventID("$text")), timestamp: Self.sentAt, isOutgoing: false,
+                                        isEditable: false, canBeRepliedTo: true, sender: sender, content: .init(body: "Hello"))
+        #expect(WitlyMessageMenu.spokenQuote(of: item) == "Hello, \(Self.sentAt.formattedTime())")
     }
     
     @Test("The user's own reaction is found whichever form of the emoji the app sent")

@@ -518,11 +518,14 @@ class TimelineController: TimelineControllerProtocol {
     private func witlyShownEventID(at eventID: String?) -> String? {
         guard let eventID else { return nil }
         return WitlyTimelineRules(ownUserID: roomProxy.ownUserID)
-            .shownEventID(at: eventID, in: activeTimelineItemProvider.itemProxies, isDM: roomProxy.infoPublisher.value.isDM, alsoHidden: witlyPlacedNotices)
+            .shownEventID(at: eventID, in: activeTimelineItemProvider.itemProxies, isDM: roomProxy.infoPublisher.value.isDM,
+                          alsoHidden: witlyPlacedNotices.union(witlyHiddenChanges))
     }
     
     /// WITLY SEAM (bridge notices): those that stand on a message.
     private var witlyPlacedNotices = Set<String>()
+    /// WITLY SEAM (no bot): its changes of people that have no row.
+    private var witlyHiddenChanges = Set<String>()
     
     private func updateTimelineItems(itemProxies: [TimelineItemProxy], paginationState: TimelinePaginationState) async {
         let isNewTimeline = isSwitchingTimelines
@@ -537,21 +540,24 @@ class TimelineController: TimelineControllerProtocol {
         // WITLY SEAM (bridge notices)
         let sentAgain = WitlySentAgain(userID: ownUserID)
         let (unanswered, answered) = (sentAgain.unanswered, sentAgain.answered)
-        let (builtItems, undelivered) = await Task.detached { [timelineItemFactory, activeTimeline] in
+        let (builtItems, undelivered, hiddenChanges) = await Task.detached { [timelineItemFactory, activeTimeline] in
             var newTimelineItems = [RoomTimelineItemProtocol]()
+            let hiddenChanges = WitlyTimelineRules(ownUserID: ownUserID).hiddenChangesByBot(in: itemProxies) // WITLY SEAM (no bot)
             
             let collapsibleChunks = itemProxies.groupBy { $0.isItemCollapsible }
             
             for (index, collapsibleChunk) in collapsibleChunks.enumerated() {
                 let isLastItem = index == collapsibleChunks.indices.last
                 
-                let items = collapsibleChunk.compactMap { itemProxy in
-                    self.buildTimelineItem(for: itemProxy,
-                                           isDM: isDM,
-                                           hasPredecessor: hasPredecessor,
-                                           roomDisplayName: displayName,
-                                           timelineItemFactory: timelineItemFactory,
-                                           activeTimeline: activeTimeline)
+                let items = collapsibleChunk.compactMap { itemProxy -> RoomTimelineItemProtocol? in
+                    // WITLY SEAM (no bot)
+                    if case .event(let event) = itemProxy, let eventID = event.id.eventID, hiddenChanges.contains(eventID) { return nil }
+                    return self.buildTimelineItem(for: itemProxy,
+                                                  isDM: isDM,
+                                                  hasPredecessor: hasPredecessor,
+                                                  roomDisplayName: displayName,
+                                                  timelineItemFactory: timelineItemFactory,
+                                                  activeTimeline: activeTimeline)
                 }
                 
                 if items.isEmpty {
@@ -572,7 +578,7 @@ class TimelineController: TimelineControllerProtocol {
             }
             
             let undelivered = WitlyUndeliveredNotices(in: itemProxies, ownUserID: ownUserID, unanswered: unanswered, answered: answered)
-            return (WitlyTimelineRules.withoutEmptyDays(undelivered.marked(newTimelineItems)), undelivered) // WITLY SEAM (hidden rows)
+            return (WitlyTimelineRules.withoutEmptyDays(undelivered.marked(newTimelineItems)), undelivered, hiddenChanges) // WITLY SEAM (hidden rows)
         }.value
         guard !Task.isCancelled else { return } // WITLY SEAM (newest update): the chat has switched to another timeline meanwhile.
         var newTimelineItems = builtItems
@@ -594,6 +600,7 @@ class TimelineController: TimelineControllerProtocol {
         
         timelineItems = newTimelineItems
         witlyPlacedNotices = undelivered.placed // WITLY SEAM (bridge notices)
+        witlyHiddenChanges = hiddenChanges // WITLY SEAM (no bot)
         
         callbacks.send(.updatedTimelineItems(timelineItems: newTimelineItems, isSwitchingTimelines: isNewTimeline))
         // WITLY SEAM (hidden rows): the event may only be known to be hidden now that it has loaded.

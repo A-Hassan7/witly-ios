@@ -362,6 +362,31 @@ def swipe_on_its_side(change):
                     "Use `app.swipe(.up)` or `app.swipe(.down)` of `WitlyFingers.swift`, which goes over the middle of the window.".format(min(turned)))
 
 
+UNTIL_HITTABLE = re.compile(r"\b(?:for\b[^{\n]*\bwhere\b|while\b)(?P<until>[^{\n]*\.isHittable\b[^{\n]*)\{")
+SCROLLS = re.compile(r"\.swipe(?:Up|Down)?\(|thenDragTo:|\b(?:drag|scroll|swipe)\w*\(")
+
+
+@rule("hittable-loop", "409, with three older places")
+def hittable_loop(change):
+    for file in change.present(".swift"):
+        if not file.path.startswith("UITests/"):
+            continue
+        code = without_comments(change.text(file.path), keep_strings=False)
+        for _, _, start, end in functions(code):
+            for loop in UNTIL_HITTABLE.finditer(code, start, end):
+                opening, closing = body(code, loop.end() - 1)
+                if ".frame" in loop["until"] or not SCROLLS.search(code, opening, closing):
+                    continue
+                for element in sorted(set(re.findall(r"!\s*\(?(?:[^|]*&&\s*)?([\w.]+)\.isHittable\b", loop["until"]))):
+                    # A tap afterwards is fine: it goes where the element shows.
+                    claim = re.compile(r"XCTAssertTrue\(\s*" + re.escape(element) + r"\.isHittable\b").search(code, closing, end)
+                    line = line_at(code, loop.start())
+                    if claim and (line in file.added or line_at(code, claim.start()) in file.added):
+                        yield file.path, line, (
+                            "`isHittable` is true as soon as an edge of {} shows, so this stops too early and proves only the edge. Use "
+                            "`XCTAssertTrue(app.scroll(toAllOf: {}))` of `WitlyFingers.swift`, which wants all of it inside the window.".format(element, element))
+
+
 # MARK: - Tests that don't compile
 
 @rule("cgfloat-expect", "226, and named by the Captain")
@@ -531,6 +556,45 @@ def steady_buttons(change):
             yield button.path, first, "A slow drag that starts on this `{}` presses it, and it sends something or costs credits. {}".format(button.button, fix)
         else:
             yield button.path, first, "A slow scroll in this sheet presses the `{}` it starts on. {}".format(button.button, fix)
+
+
+RED = re.compile(r"\brole:[^,\n]*\.destructive\b")
+RED_RESTS = re.compile(r"witlyWaitsUnderFirstTap|witlyTapRest")
+
+
+def red_buttons(code):
+    """Start and end of each red `WitlySteadyButton`, with what is set on it."""
+    for match in re.finditer(r"(?<![\w.])WitlySteadyButton\s*\(", code):
+        arguments = steady.brackets_end(code, match.end() - 1)
+        if not RED.search(code, match.end(), arguments):
+            continue
+        end = steady.call_end(code, match.end() - 1)
+        while True:
+            modifier = re.compile(r"\s*\.\w+").match(code, end)
+            if not modifier:
+                break
+            end = steady.call_end(code, modifier.end())
+        yield match.start(), end
+
+
+@rule("red-button-rest", "403, 408, 412")
+def red_button_rest(change):
+    for file in change.present(".swift"):
+        if not file.path.startswith("ElementX/Sources/") or "/MadeUp/" in file.path:
+            continue
+        code = without_comments(change.text(file.path), keep_strings=False)
+        # Set around the button, or the whole window rests when it comes up.
+        if re.search(r"witlyTapRest|WitlyLateTaps\.shared\.stop|\.modifier\(Witly\w*Rest\(", code):
+            continue
+        lost = any(RED_RESTS.search(line) for line in file.removed)
+        for start, end in red_buttons(code):
+            first, last = line_at(code, start), line_at(code, end)
+            if RED_RESTS.search(code, start, end) or not lost and not any(first <= line <= last for line in file.added):
+                continue
+            yield file.path, first, (
+                "This red button takes a tap at once, so a quick second tap can sign out or delete before anybody has read what it does. In a sheet that opens with it put "
+                "`.witlyWaitsUnderFirstTap()` on it. Where it takes the place of another button, set a `witlyTapRest` on it (`Common/WitlyFinger.swift`). If it only asks "
+                "first, or can't be pressed before something was typed, say so with `precheck:ignore`.")
 
 
 @rule("takes-pulls", "255, 275", only_warns=True)

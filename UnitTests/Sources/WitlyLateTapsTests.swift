@@ -32,6 +32,48 @@ struct WitlyLateTapsTests {
         #expect(!taps.stopsTap(at: .init(x: 100, y: 300), begunAt: moment(300)))
     }
     
+    @Test("A place that can move or go is asked for each tap, and has the same limit")
+    func movingPlace() {
+        var place: CGRect? = .init(x: 50, y: 300, width: 200, height: 50)
+        taps.stop(for: WitlyRestTime.question, now: now) { place }
+        #expect(!taps.stopsTap(at: point, begunAt: now))
+        place = .init(x: 50, y: 380, width: 200, height: 50)
+        for time in stride(from: 0, to: 3000, by: 600) {
+            #expect(taps.stopsTap(at: point, begunAt: moment(time)), "\(time)")
+            taps.tapWasStopped(at: point, begunAt: moment(time))
+        }
+        #expect(!taps.stopsTap(at: point, begunAt: moment(3000)))
+        place = nil
+        #expect(!taps.stopsTap(at: point, begunAt: moment(2900)))
+    }
+    
+    @Test("At the end of the message field only what nobody can have meant yet rests. Send for a text never does")
+    func endOfField() {
+        let resting: [(former: WitlyEndOfField, shown: WitlyEndOfField, time: Duration)] = [
+            (.textSend, .microphone, WitlyRestTime.question), (.sending, .microphone, WitlyRestTime.question), (.stop, .voiceSend, WitlyRestTime.question),
+            (.microphone, .stop, WitlyRestTime.shortestRecording), (.microphone, .barSend, WitlyRestTime.shortestRecording),
+            (.textSend, .stop, WitlyRestTime.shortestRecording), (.textSend, .barSend, WitlyRestTime.shortestRecording)
+        ]
+        for former in WitlyEndOfField.allCases {
+            for shown in WitlyEndOfField.allCases {
+                let time = resting.first { $0.former == former && $0.shown == shown }?.time
+                #expect(shown.rest(after: former) == time, "\(shown) after \(former)")
+            }
+        }
+    }
+    
+    /// The second of these taps has started a recording, which shows a little later.
+    @Test("Taps every 0.8 seconds don't send the recording that one of them has started, and one tap sends it after 1.5 seconds", arguments: [3, 4, 5])
+    func tapsGoOn(count: Int) {
+        let shown = 850
+        taps.stop(for: WitlyRestTime.shortestRecording, now: moment(shown))
+        #expect(!taps.stopsTap(at: point, begunAt: moment(shown + 1500)))
+        for time in (2..<count).map({ $0 * 800 }) {
+            #expect(taps.stopsTap(at: point, begunAt: moment(time)), "\(time)")
+            taps.tapWasStopped(at: point, begunAt: moment(time))
+        }
+    }
+    
     @Test("Each tap that is stopped starts the time again, from when the finger went down")
     func startsAgain() {
         taps.stop(for: WitlyRestTime.question, now: now)

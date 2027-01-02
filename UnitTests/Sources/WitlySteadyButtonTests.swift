@@ -274,6 +274,7 @@ struct WitlySteadyButtonTests {
     @Test("Without a connection \"Log out anyway\" rests where \"Log out\" was, and \"Stay signed in\" doesn't", arguments: [true, false])
     func logOutAnywayRests(isResting: Bool) async throws {
         let secureBackupController = SecureBackupControllerMock()
+        secureBackupController.recoveryState = CurrentValueSubject<SecureBackupRecoveryState, Never>(.enabled).asCurrentValuePublisher()
         secureBackupController.waitForKeyBackupUploadUploadStateSubjectReturnValue = .failure(.failedUploadingForBackup)
         let clientProxy = ClientProxyMock(.init(homeserverReachability: .unreachable))
         clientProxy.secureBackupController = secureBackupController
@@ -283,7 +284,7 @@ struct WitlySteadyButtonTests {
             switch action {
             case .cancel: stays += 1
             case .logout: logOuts += 1
-            case .checkRecoveryKey, .generateRecoveryKey: break
+            case .checkRecoveryKey, .generateRecoveryKey, .witlyStartBackup, .witlyShowCode: break
             }
         }
         defer { cancellable.cancel() }
@@ -311,6 +312,80 @@ struct WitlySteadyButtonTests {
                 }
             }
         }
+    }
+    
+    /// It can take seconds to come, and nothing else asks there.
+    @Test("A page that opens with \"Log out anyway\" takes no tap on it at first", arguments: [SecureBackupLogoutConfirmationScreenViewMode.witlyNoBackup, .noRecovery],
+          [true, false])
+    func logOutAnywayRestsFromTheStart(mode: SecureBackupLogoutConfirmationScreenViewMode, isResting: Bool) async throws {
+        let clientProxy = ClientProxyMock(.init())
+        clientProxy.secureBackupController = SecureBackupControllerMock(.init(recoveryState: .disabled, keyBackupState: mode == .noRecovery ? .enabled : .unknown))
+        let viewModel = SecureBackupLogoutConfirmationScreenViewModel(userSession: UserSessionMock(.init(clientProxy: clientProxy)), mode: mode)
+        var logOuts = 0
+        let cancellable = viewModel.actions.sink { action in
+            if case .logout = action {
+                logOuts += 1
+            }
+        }
+        defer { cancellable.cancel() }
+        
+        let page = SecureBackupLogoutConfirmationScreen(context: viewModel.context)
+            .environment(\.witlyTapRestTime, isResting ? .seconds(60) : .zero)
+            .environment(\.scenePhase, .active)
+        try await withWindow(showing: page) { window in
+            try await waitUntil { window.accessibleButton(UntranslatedL10n.screenWitlyLogoutAnyway) != nil }
+            let logOut = try #require(window.accessibleButton(UntranslatedL10n.screenWitlyLogoutAnyway))
+            if isResting {
+                _ = logOut.accessibilityActivate()
+                // The rest has begun to count by then.
+                try await Task.sleep(for: .milliseconds(300))
+                _ = logOut.accessibilityActivate()
+                try await Task.sleep(for: .milliseconds(300))
+                #expect(logOuts == 0)
+            } else {
+                try await waitUntil {
+                    _ = logOut.accessibilityActivate()
+                    return logOuts > 0
+                }
+            }
+        }
+    }
+    
+    @Test("Below a popular GIF that has just opened VoiceOver sends at once, on the page and on the card", arguments: [true, false])
+    func popularPictureDoesNotHoldVoiceOver(isCard: Bool) async throws {
+        let klipy = PopularFake()
+        await klipy.draw(UIGraphicsImageRenderer(size: .init(width: 40, height: 30)).pngData { $0.fill(.init(x: 0, y: 0, width: 40, height: 30)) })
+        let page = WitlyPopularItemPage(popular: .init(client: klipy), item: PopularFake.item("cat", kind: .gif), isFull: true, sendTitle: "Send to Priya",
+                                        onBack: { }, onConfirm: { presses.count += 1 })
+            .environment(\.witlyIsPopularCard, isCard)
+            .environment(\.witlyPopularRestTime, .seconds(60))
+        try await withWindow(showing: page) { window in
+            try await waitUntil { window.accessibleButton("Send to Priya")?.accessibilityTraits.contains(.notEnabled) == false }
+            _ = window.accessibleButton("Send to Priya")?.accessibilityActivate()
+            try await waitUntil { presses.count == 1 }
+        }
+    }
+    
+    @Test("A rest that leaves VoiceOver alone still stops a finger")
+    func restForFingersOnly() {
+        #expect(WitlyRestTime.popular == .milliseconds(500))
+        let (finger, rest) = (WitlyFinger(), WitlyTapRest(stopsVoiceOver: false))
+        let start = ContinuousClock.now
+        rest.began()
+        #expect(rest.takesPressWithoutFinger())
+        rest.shown(for: WitlyRestTime.popular, at: start)
+        finger.touched(at: 400, time: start + .milliseconds(300))
+        finger.lifted(at: start + .milliseconds(350))
+        #expect(!rest.takesPress(of: finger, at: start + .milliseconds(350)))
+        #expect(rest.takesPressWithoutFinger())
+        // Half a second after that one.
+        finger.touched(at: 400, time: start + .milliseconds(850))
+        finger.lifted(at: start + .milliseconds(900))
+        #expect(rest.takesPress(of: finger, at: start + .milliseconds(900)))
+        
+        let forAll = WitlyTapRest()
+        forAll.began()
+        #expect(!forAll.takesPressWithoutFinger())
     }
     
     @Test("With VoiceOver too somebody who presses again and again gets to send in the end")
@@ -356,9 +431,49 @@ struct WitlySteadyButtonTests {
         #expect(try alpha(of: rating.disabled(true)) < usual * 0.7)
     }
     
+    @Test("A page that pauses looks as before until that takes long")
+    func pauseKeepsTheLook() throws {
+        let creation = WitlyCreation(id: "made-up", kind: .image, status: .done, createdAt: .now)
+        let store = WitlyCreationStore(service: WitlyPreviewCreationService())
+        let buttons = VStack(spacing: 8) {
+            WitlyMainButton(title: "Send") { }
+            WitlyTextButton(title: "Make another") { }
+            WitlyCreationRatingView(creation: creation, store: store)
+            WitlySteadyButton("Save") { }.buttonStyle(WitlyRestingButtonStyle())
+            WitlySteadyButton("Saved") { }.buttonStyle(WitlyRestingButtonStyle()).disabled(true)
+        }
+        .frame(width: 320)
+        let usual = try bytes(of: buttons)
+        #expect(try bytes(of: buttons.witlyPauses(true, isShown: false)) == usual)
+        #expect(try bytes(of: buttons.witlyPauses(false, isShown: false)) == usual)
+        #expect(try bytes(of: buttons.witlyPauses(true, isShown: true)) != usual)
+    }
+    
+    @Test("A page that pauses takes no press from the first moment, and VoiceOver hears that its buttons are off", arguments: [false, true])
+    func pauseTakesNoPress(isShown: Bool) async throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        defer { window.isHidden = true }
+        let automation = try WitlyTestAutomation()
+        defer { automation.end() }
+        for isPaused in [true, false] {
+            let presses = Presses()
+            window.rootViewController = UIHostingController(rootView: WitlyMainButton(title: "Send") { presses.count += 1 }
+                .witlySteadyButtons()
+                .witlyPauses(isPaused, isShown: isShown && isPaused))
+            window.isHidden = false
+            try await waitUntil { window.accessibleButton("Send") != nil }
+            let button = try #require(window.accessibleButton("Send"))
+            #expect(button.accessibilityTraits.contains(.notEnabled) == isPaused)
+            _ = button.accessibilityActivate()
+            try await Task.sleep(for: .milliseconds(100))
+            #expect(presses.count == (isPaused ? 0 : 1))
+        }
+    }
+    
     @Test("When the connection is back the buttons of the question rest, so a tap on \"Log out anyway\" doesn't get a new code", arguments: [true, false])
     func questionRestsAfterOffline(isResting: Bool) async throws {
-        let secureBackupController = SecureBackupControllerMock()
+        let secureBackupController = SecureBackupControllerMock(.init(recoveryState: .disabled)) // So that no question comes before the new code.
         secureBackupController.waitForKeyBackupUploadUploadStateSubjectReturnValue = .failure(.failedUploadingForBackup)
         let reachability = CurrentValueSubject<HomeserverReachability, Never>(.unreachable)
         let clientProxy = ClientProxyMock(.init())
@@ -393,6 +508,78 @@ struct WitlySteadyButtonTests {
                 try await waitUntil {
                     _ = newCode.accessibilityActivate()
                     return newCodes > 0
+                }
+            }
+        }
+    }
+    
+    @Test("After a new code the page shows no \"Log out\" until the new backup is finished, upright and on its side",
+          arguments: [UserInterfaceSizeClass.regular, .compact])
+    func noLogOutBeforeTheNewBackup(height: UserInterfaceSizeClass) async throws {
+        let (backup, backupIsDone) = AsyncStream<Void>.makeStream()
+        defer { backupIsDone.finish() }
+        let secureBackupController = SecureBackupControllerMock(.init(recoveryState: .disabled, keyBackupState: .unknown))
+        secureBackupController.waitForKeyBackupUploadUploadStateSubjectClosure = { _ in
+            for await _ in backup { }
+            return .success(())
+        }
+        let clientProxy = ClientProxyMock(.init())
+        clientProxy.secureBackupController = secureBackupController
+        let viewModel = SecureBackupLogoutConfirmationScreenViewModel(userSession: UserSessionMock(.init(clientProxy: clientProxy)), mode: .witlyNoBackup,
+                                                                      witlyFollowsRecovery: true, witlySlowTime: .seconds(600))
+        let cancellable = viewModel.actions.sink { action in
+            if case .witlyStartBackup(let continuation) = action {
+                continuation.yield()
+            }
+        }
+        defer { cancellable.cancel() }
+        let logOuts = [UntranslatedL10n.screenWitlyAccountLogoutTitle, UntranslatedL10n.screenWitlyLogoutAnyway]
+        let buttons = [UntranslatedL10n.screenWitlyLogoutOfflineStay, L10n.bannerSetUpRecoverySubmit, UntranslatedL10n.screenWitlyLogoutAnyway]
+        try await withWindow(showing: SecureBackupLogoutConfirmationScreen(context: viewModel.context).environment(\.verticalSizeClass, height)) { window in
+            try await waitUntil { buttons.allSatisfy { window.accessibleButton($0) != nil } }
+            viewModel.context.send(viewAction: .generateRecoveryKey)
+            try await waitUntil { viewModel.context.viewState.mode.witlyIsWaiting && logOuts.allSatisfy { window.accessibleButton($0) == nil } }
+            backupIsDone.finish()
+            try await waitUntil { window.accessibleButton(UntranslatedL10n.screenWitlyAccountLogoutTitle) != nil }
+            #expect(viewModel.context.viewState.mode == .saveRecoveryKey)
+        }
+    }
+    
+    @Test("When the backup moves again \"Log out\" rests on the progress page, as \"Log out anyway\" stood there", arguments: [true, false])
+    func progressRests(isResting: Bool) async throws {
+        let clock = ManualClock()
+        var uploadState: CurrentValueSubject<SecureBackupSteadyState, Never>?
+        let secureBackupController = SecureBackupControllerMock(.init())
+        secureBackupController.waitForKeyBackupUploadUploadStateSubjectClosure = {
+            uploadState = $0
+            try? await Task.sleep(for: .seconds(600))
+            return .success(())
+        }
+        let clientProxy = ClientProxyMock(.init())
+        clientProxy.secureBackupController = secureBackupController
+        let viewModel = SecureBackupLogoutConfirmationScreenViewModel(userSession: UserSessionMock(.init(clientProxy: clientProxy)), mode: .saveRecoveryKey,
+                                                                      witlyClock: clock)
+        let page = SecureBackupLogoutConfirmationScreen(context: viewModel.context)
+            .environment(\.witlyTapRestTime, isResting ? .seconds(60) : .zero)
+            .environment(\.scenePhase, .active)
+        try await withWindow(showing: page) { window in
+            viewModel.context.send(viewAction: .logout)
+            await clock.waitForScheduledSleep()
+            clock.advance(by: .seconds(5))
+            try await waitUntil { window.accessibleButton(UntranslatedL10n.screenWitlyLogoutAnyway) != nil }
+            // A tap that counts looks for unsent messages first.
+            let looks = clientProxy.witlyUnsentMessageCountCallsCount
+            uploadState?.send(.uploading(uploadedKeyCount: 1, totalKeyCount: 2))
+            try await waitUntil { window.accessibleButton(UntranslatedL10n.screenWitlyAccountLogoutTitle) != nil }
+            let logOut = try #require(window.accessibleButton(UntranslatedL10n.screenWitlyAccountLogoutTitle))
+            if isResting {
+                _ = logOut.accessibilityActivate()
+                try await Task.sleep(for: .milliseconds(200))
+                #expect(clientProxy.witlyUnsentMessageCountCallsCount == looks)
+            } else {
+                try await waitUntil {
+                    _ = logOut.accessibilityActivate()
+                    return clientProxy.witlyUnsentMessageCountCallsCount > looks
                 }
             }
         }
@@ -486,6 +673,16 @@ struct WitlySteadyButtonTests {
     
     // MARK: - Helpers
     
+    private func bytes(of view: some View) throws -> [UInt8] {
+        let image = try #require(ImageRenderer(content: view).cgImage)
+        let (width, height) = (image.width, image.height)
+        let context = try #require(CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(image, in: .init(x: 0, y: 0, width: width, height: height))
+        let bytes = try #require(context.data).assumingMemoryBound(to: UInt8.self)
+        return Array(UnsafeBufferPointer(start: bytes, count: width * height * 4))
+    }
+    
     /// Of all of the view, on average.
     private func alpha(of view: some View) throws -> Double {
         let image = try #require(ImageRenderer(content: view).cgImage)
@@ -508,7 +705,7 @@ struct WitlySteadyButtonTests {
         switch sheet {
         case .signOut:
             let device = WitlyDevice(id: "made-up", name: "iPhone 13", lastActiveAt: nil, isThisDevice: false)
-            let viewModel = WitlyDevicesViewModel(service: Devices { [presses] in presses.count += 1 },
+            let viewModel = WitlyDevicesViewModel(ownDeviceID: "this-one", service: Devices { [presses] in presses.count += 1 },
                                                   initialState: .init(list: .loaded([device]), bindings: .init(pendingSignOut: .one(device))))
             return (AnyView(WitlySignOutQuestion(request: .one(device), context: viewModel.context)), [viewModel])
         case .removeMessage:

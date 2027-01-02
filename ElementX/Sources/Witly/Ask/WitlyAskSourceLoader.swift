@@ -27,7 +27,9 @@ struct WitlyAskSourceLoader: WitlyAskSourceLoaderProtocol {
         let senderID = event.senderId()
         let isOwn = senderID == clientProxy.userID
         let member = try? await roomProxy.getMember(userID: senderID).get()
-        let senderName = isOwn ? L10n.commonYou : member?.displayName
+        // A bridge's bot isn't named.
+        let isFromBot = WitlyBridgeIdentity.isOwnBridgeBot(senderID, ownUserID: clientProxy.userID)
+        let senderName = isOwn ? L10n.commonYou : isFromBot ? nil : member?.displayName
         let builder = RoomMessageEventStringBuilder(attributedStringBuilder: AttributedStringBuilder(mentionBuilder: PlainMentionBuilder(),
                                                                                                      permalinkBuilder: PermalinkBuilder(userSettings: userSettings)),
                                                     style: .plain)
@@ -44,7 +46,7 @@ struct WitlyAskSourceLoader: WitlyAskSourceLoaderProtocol {
                                      date: Date(timeIntervalSince1970: TimeInterval(event.timestamp()) / 1000),
                                      text: text,
                                      // A chat with one person has the name that the user knows.
-                                     sender: info.isDirect && !isOwn ? roomName : senderName)
+                                     sender: info.isDirect && !isOwn && !isFromBot ? roomName : senderName)
     }
     
     func roomName(for roomID: String) -> String? {

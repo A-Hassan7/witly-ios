@@ -8,12 +8,18 @@ import XCTest
 /// The checks before Forget and Off in the new look, with the largest text. The answers are made up, and nothing real is deleted.
 @MainActor
 final class WitlyKnowsForgetUITests: XCTestCase {
+    /// A failure that ends a test skips its `defer`, and the next tests would run on a phone on its side.
+    override func tearDown() async throws {
+        XCUIDevice.shared.orientation = .portrait
+    }
+    
     func testEverythingThatIsForgottenCanBeRead() {
         checkThatAllIsReadBeforeTheButtons(screen: "knowsForgetChat", name: "forget", count: "2 lines about you", last: "Some older Ask Witly answers")
     }
     
     func testWhatTurningOffDeletesCanBeRead() {
-        checkThatAllIsReadBeforeTheButtons(screen: "knowsTurnOff", name: "off", count: "The 12 things", last: "You can turn it on again")
+        checkThatAllIsReadBeforeTheButtons(screen: "knowsTurnOff", name: "off", count: "The 12 things", last: "You can turn it on again",
+                                           others: ["3 saved Ask Witly answers", "Ask Witly conversations"])
     }
     
     /// With the largest text a person can stop right before the buttons, with only the edge of the red one on the screen, under the fade.
@@ -76,14 +82,16 @@ final class WitlyKnowsForgetUITests: XCTestCase {
     
     /// Only at the accessibility sizes do they scroll.
     func testTheButtonsStayInViewWithLargeText() {
-        for (screen, name) in [("knowsForgetChat", "forget"), ("knowsTurnOff", "off")] {
-            let app = open(screen, size: "UICTContentSizeCategoryXXXL")
+        for (screen, name, isNewLook) in [("knowsForgetChat", "forget", true), ("knowsTurnOff", "off", true),
+                                          ("knowsForgetChat", "forget", false), ("knowsTurnOff", "off", false)] {
+            let app = open(screen, size: "UICTContentSizeCategoryXXXL", isNewLook: isNewLook)
             let confirm = app.buttons["witly-\(name)-confirm"]
             let keep = app.buttons["witly-\(name)-keep"]
             XCTAssertTrue(confirm.waitForExistence(timeout: 10))
             // Until the sheet stands.
             Thread.sleep(forTimeInterval: 1)
-            attach(app, "\(screen)-XXXL")
+            // In both looks the text fades above the buttons while there is more.
+            attach(app, "\(screen)-XXXL\(isNewLook ? "" : "-Today")")
             XCTAssertTrue(confirm.isHittable, screen)
             XCTAssertTrue(keep.isHittable, screen)
             XCTAssertLessThanOrEqual(keep.frame.maxY, app.frame.maxY + 0.5, screen)
@@ -91,6 +99,32 @@ final class WitlyKnowsForgetUITests: XCTestCase {
             app.swipeUp()
             Thread.sleep(forTimeInterval: 1)
             XCTAssertEqual(confirm.frame.minY, place.minY, accuracy: 1, screen)
+        }
+    }
+    
+    /// The buttons go into the text when the phone is turned, and out of it again. The page stays where it was, and doesn't go back to its top.
+    func testThePageKeepsItsPlaceWhenThePhoneIsTurned() {
+        continueAfterFailure = false
+        for isNewLook in [true, false] {
+            XCUIDevice.shared.orientation = .portrait
+            let app = open("knowsForgetChat", size: "UICTContentSizeCategoryXXXL", isNewLook: isNewLook)
+            let title = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Forget everything from your chat'")).firstMatch
+            XCTAssertTrue(app.buttons["witly-forget-confirm"].waitForExistence(timeout: 10))
+            // Until the sheet stands.
+            Thread.sleep(forTimeInterval: 1)
+            let top = title.frame.minY
+            app.swipe(.up)
+            app.swipe(.up)
+            Thread.sleep(forTimeInterval: 1)
+            // On an iPhone 17 there are only 87 points to scroll.
+            XCTAssertLessThan(title.frame.minY, top - 60, "It has to scroll, or this proves nothing")
+            
+            XCUIDevice.shared.orientation = .landscapeLeft
+            Thread.sleep(forTimeInterval: 2)
+            XCTAssertLessThan(title.frame.minY, 0, "On its side it is back at its top")
+            XCUIDevice.shared.orientation = .portrait
+            Thread.sleep(forTimeInterval: 2)
+            XCTAssertLessThan(title.frame.minY, top - 50, "Upright it is back at its top")
         }
     }
     
@@ -124,8 +158,10 @@ final class WitlyKnowsForgetUITests: XCTestCase {
     /// The fade at the lower edge, and the room for the home indicator below it.
     private static let lowerEdge: CGFloat = 72 + 34
     
-    /// - Parameter name: What the identifiers of the buttons have in them.
-    private func checkThatAllIsReadBeforeTheButtons(screen: String, name: String, count: String, last: String) {
+    /// - Parameters:
+    ///   - name: What the identifiers of the buttons have in them.
+    ///   - others: How more sentences begin that have to be read, from the top to the bottom.
+    private func checkThatAllIsReadBeforeTheButtons(screen: String, name: String, count: String, last: String, others: [String] = []) {
         continueAfterFailure = false
         let app = open(screen, size: "UICTContentSizeCategoryAccessibilityXXXL")
         let confirm = app.buttons["witly-\(name)-confirm"]
@@ -147,17 +183,21 @@ final class WitlyKnowsForgetUITests: XCTestCase {
         // Slowly and short, so that every line comes by. The sentence with the count is up to seven lines high, so on a small iPhone
         // there are only a few points where all of it can be read: close to them it goes in small steps.
         var (counted, ending) = (Reading(), Reading())
+        var othersRead = others.map { _ in Reading() }
         func look() -> CGFloat {
             let (start, end) = (max(page.frame.minY, 0), min(page.frame.maxY, app.frame.maxY) - Self.lowerEdge)
             counted.look(at: line.frame, from: start, to: end)
             ending.look(at: text(last).frame, from: start, to: end)
+            for (index, other) in others.enumerated() {
+                othersRead[index].look(at: text(other).frame, from: start, to: end)
+            }
             return end
         }
-        var way = 30 * 0.2
+        var way = 45 * 0.2
         while way > 0 {
             let end = look()
             guard keep.frame.maxY > app.frame.maxY else { break }
-            let isClose = [(counted, line), (ending, text(last))].contains { reading, sentence in
+            let isClose = ([(counted, line), (ending, text(last))] + zip(othersRead, others.map(text))).contains { reading, sentence in
                 reading.fits && !reading.wasRead && sentence.frame.maxY - end < app.frame.height * 0.25
             }
             let step = isClose ? 0.05 : 0.2
@@ -168,6 +208,9 @@ final class WitlyKnowsForgetUITests: XCTestCase {
         }
         attach(app, "\(screen)-End")
         XCTAssertTrue(counted.wasRead, "All of the sentence with the count can be read on the way to the buttons.")
+        for (other, reading) in zip(others, othersRead) {
+            XCTAssertTrue(reading.wasRead, "All of “\(other)” can be read on the way to the buttons.")
+        }
         XCTAssertTrue(ending.wasRead, "All of the last sentence can be read on the way to the buttons.")
         XCTAssertLessThanOrEqual(text(last).frame.maxY, confirm.frame.minY + 0.5, "The buttons come after the last sentence.")
         XCTAssertTrue(confirm.isHittable)
@@ -275,9 +318,9 @@ final class WitlyKnowsForgetUITests: XCTestCase {
         }
     }
     
-    private func open(_ screen: String, size: String) -> XCUIApplication {
+    private func open(_ screen: String, size: String, isNewLook: Bool = true) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen]
+        app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen, "WITLY_KNOWS": isNewLook ? "1" : "0"]
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", size]
         app.launch()
         return app
