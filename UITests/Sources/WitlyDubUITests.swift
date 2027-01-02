@@ -290,7 +290,8 @@ final class WitlyDubUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 3)
         message.press(forDuration: 1.2)
         
-        let menu = element(A11yIdentifiers.roomScreen.timelineItemActionMenu, in: app)
+        // Two empty elements have the identifier as well, and come first.
+        let menu = app.scrollViews[A11yIdentifiers.roomScreen.timelineItemActionMenu].firstMatch
         XCTAssertTrue(menu.waitForExistence(timeout: 5))
         let row = menu.buttons["GIFs and memes"]
         for _ in 0..<6 where !(row.exists && row.isHittable) {
