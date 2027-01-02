@@ -31,9 +31,12 @@ struct WitlyYourDevicesScreen: View {
         }
         .refreshable { context.send(viewAction: .load) }
         .witlyKeepsDevicesFresh(context)
-        .sheet(item: $context.pendingSignOut) { request in
+        .sheet(item: $context.pendingSignOut) {
+            context.send(viewAction: .signOutPageClosed)
+        } content: { request in
             WitlySignOutQuestion(request: request, context: context)
         }
+        .witlyAsksToSignInAgain(context)
     }
     
     @ViewBuilder

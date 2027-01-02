@@ -265,6 +265,41 @@ struct WitlyLogoutBackupTests {
         try await loggedOut.fulfill()
     }
     
+    @Test("After a question of our own it logs out at once if there is nothing to warn of")
+    func alreadyAsked() async throws {
+        let flow = Flow(.init(), isOnlyDevice: false)
+        let loggedOut = deferFulfillment(flow.coordinator.actionsPublisher) { $0.isLogout }
+        await flow.coordinator.runLogoutFlow(witlyHasAsked: true)
+        try await loggedOut.fulfill()
+        #expect(flow.root.alertInfo == nil)
+        #expect(!flow.showsPage)
+    }
+    
+    private nonisolated enum Warning: CaseIterable {
+        case unsent, unfinishedBackup, noBackup, noCode, newCode, onlyDevice
+    }
+    
+    @Test("After a question of our own everything that warns before a log-out still does", arguments: Warning.allCases)
+    private func alreadyAskedWithAWarning(warning: Warning) async throws {
+        let configuration: SecureBackupControllerMock.Configuration = switch warning {
+        case .noBackup: .init(keyBackupState: .unknown)
+        case .noCode: .init(recoveryState: .disabled)
+        default: .init()
+        }
+        let flow = Flow(configuration, isOnlyDevice: warning == .onlyDevice, unsentCount: warning == .unsent ? 2 : 0)
+        if warning == .unfinishedBackup {
+            flow.backup.waitForKeyBackupUploadUploadStateSubjectReturnValue = .failure(.failedUploadingForBackup)
+        }
+        if warning == .newCode {
+            flow.backup.witlyUnseenCode = .replacesOld
+        }
+        let noLogout = deferFailure(flow.coordinator.actionsPublisher, timeout: .seconds(1)) { $0.isLogout }
+        await flow.coordinator.runLogoutFlow(witlyHasAsked: true)
+        try await noLogout.fulfill()
+        #expect(flow.showsPage == [.unfinishedBackup, .onlyDevice].contains(warning))
+        #expect((flow.root.alertInfo != nil) != flow.showsPage)
+    }
+    
     @Test("When something came in while the question stood there, its Log out opens the page instead")
     func changedUnderTheQuestion() async throws {
         let flow = Flow(.init(), isOnlyDevice: false)
@@ -907,8 +942,9 @@ struct WitlyLogoutBackupTests {
             return tabs?.sheetCoordinator as? NavigationStackCoordinator
         }
         
-        init(_ configuration: SecureBackupControllerMock.Configuration, isOnlyDevice: Bool = true, isOffline: Bool = false) {
+        init(_ configuration: SecureBackupControllerMock.Configuration, isOnlyDevice: Bool = true, isOffline: Bool = false, unsentCount: Int = 0) {
             let clientProxy = WitlyLogoutBackupTests.clientProxy(configuration, isOnlyDevice: isOnlyDevice)
+            clientProxy.witlyUnsentMessageCountReturnValue = unsentCount
             if isOffline {
                 clientProxy.homeserverReachabilityPublisher = .init(.unreachable)
             }
