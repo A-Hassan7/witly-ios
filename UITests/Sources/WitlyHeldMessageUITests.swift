@@ -18,9 +18,11 @@ final class WitlyHeldMessageUITests: XCTestCase {
     
     func testDarkAndLargerText() {
         attach(launch("own", isDark: true), "own-dark")
-        let app = launch("own", textSize: "UICTContentSizeCategoryXXXL")
-        attach(app, "own-XXXL")
-        checkPlaces(in: app, "own-XXXL")
+        for message in ["own", "long"] {
+            let app = launch(message, textSize: "UICTContentSizeCategoryXXXL")
+            attach(app, "\(message)-XXXL")
+            checkPlaces(in: app, "\(message)-XXXL")
+        }
     }
     
     func testTheLargestTextHasTheMenuAtTheBottom() {
