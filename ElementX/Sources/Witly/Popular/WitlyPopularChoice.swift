@@ -67,15 +67,40 @@ final class WitlyPopularChoice {
     }
 }
 
+/// How far the results were scrolled when one of them was opened. They are taken away while it is: hidden with `opacity(0)` and
+/// `accessibilityHidden`, VoiceOver and tests still found them, also with `accessibilityElement(children: .ignore)`.
+final class WitlyPopularPlace {
+    fileprivate var now: CGFloat = 0
+    fileprivate var left: CGFloat = 0
+    fileprivate var isMoving = false
+    
+    /// Right before one is opened.
+    func leave() {
+        left = now
+    }
+}
+
 extension View {
-    /// For the results while one of them is open. They are kept, so that they are still where the user left them, but can't be seen or tapped, and
-    /// VoiceOver doesn't find them. Hidden from it alone, a test still found the way back of the card, so they are also no elements then, as in
-    /// `witlyKeepsPlace()`. That one can't be switched without losing the place in the list.
-    func witlyIsUnderPicture(_ isUnder: Bool) -> some View {
-        opacity(isUnder ? 0 : 1)
-            .allowsHitTesting(!isUnder)
-            .accessibilityElement(children: isUnder ? .ignore : .contain)
-            .accessibilityHidden(isUnder)
+    /// For the `ScrollView` of the results, which is gone while one of them is open: it comes back where it was.
+    func witlyComesBack(to place: WitlyPopularPlace, with position: Binding<ScrollPosition>) -> some View {
+        scrollPosition(position)
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { [place] in place.now = $1 }
+            .onScrollPhaseChange { [place] _, phase in
+                place.isMoving = phase != .idle
+            }
+            .task {
+                guard place.left > 0 else { return }
+                position.wrappedValue.scrollTo(y: place.left)
+                // Again once the results have their height, if it was too early.
+                try? await Task.sleep(for: .milliseconds(50))
+                guard !Task.isCancelled, !place.isMoving, abs(place.now - place.left) > 1 else { return }
+                position.wrappedValue.scrollTo(y: place.left)
+            }
+    }
+    
+    /// The phone answers when one is held to report it. Not on its tile, which is gone by then.
+    func witlyAnswersHold(of choice: WitlyPopularChoice) -> some View {
+        sensoryFeedback(.impact(weight: .heavy), trigger: choice.opened?.isReport == true) { _, isReport in isReport }
     }
     
     /// Takes what came of a report away after a moment.

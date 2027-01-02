@@ -449,7 +449,7 @@ screens and tests give it a search.
 
 - **The card in a chat** (`WitlyPopularCard`, from "GIFs" in the row under a reply, §7.0) has the results, the picture with Send and the report of the page: both use `WitlyPopularSearch`, `WitlyPopularGrid`, `WitlyPopularChoice` and `WitlyPopularItemPage`. `witlyIsPopularCard` in the environment is what they look different by. It only ever asks for what is popular, GIFs first, and remembers the tab while the chat is open. **Nobody types there:** its "Search KLIPY" is a button that opens the page with the same tab, the cursor in the field and a search of its own, so closing the page leads back to the same place on the card.
 - **Send takes no tap for a second once the picture is there** (`WitlyTapRest`, "Late taps" in §13), on the card and on the page: it comes up where a picture of the list was, and the second of two quick taps on that one would send it.
-- **While a picture is open nothing of the list under it is there for VoiceOver** (`witlyIsUnderPicture(_:)`), on the card and on the page. `accessibilityHidden` alone left the card's way back to the row there.
+- **While a picture is open the list isn't there at all,** on the card and on the page, and comes back where it was (`WitlyPopularPlace`). Hidden with `opacity(0)`, `accessibilityHidden` and `accessibilityElement(children: .ignore)`, its buttons were still found on iOS 27.
 - **Hidden until our server says that it is on** (`WitlyPopular.isAvailable`), and again once KLIPY refuses the key.
 - **It searches after a tap on Search or the return key, not at every letter:** KLIPY answers only so many requests an hour. Clearing the field
   brings back what is popular. `WitlyPopularSearch` drops the answer to an older search, however late it comes.
