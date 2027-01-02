@@ -207,7 +207,7 @@ struct WitlyAppsReportTests {
         report.neverLinked = [.whatsapp]
         #expect(report.stoppedApps(appsWithChats: [.whatsapp, .instagram, .slack])?.apps == [.instagram, .slack])
         
-        report.statuses = [.whatsapp: .readyToLink]
+        report.statuses = self.report([.whatsapp: .readyToLink]).statuses
         #expect(report.listEnd(appsWithChats: [.whatsapp]) == .connectApp)
     }
     
