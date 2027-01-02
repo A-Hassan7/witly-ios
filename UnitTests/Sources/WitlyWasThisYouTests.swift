@@ -564,6 +564,32 @@ final class WitlyTakeBackPagesTests {
         #expect(try await makeModel(isTakingBack: true).isOtherSignedOut, "The page doesn't promise it again")
     }
     
+    @Test("If the server can't do it for this account yet, it says what is left to do, and nothing begins")
+    func notYet() async throws {
+        let model = try await makeModel(isTakingBack: true)
+        model.canOpenDevices = { true }
+        model.takeBack()
+        model.goOn()
+        #expect(!model.offersDevices)
+        model.openDevices()
+        #expect(ends.isEmpty)
+        
+        signIn.challengeError = .homeserverOutdated
+        model.begin()
+        await model.task?.value
+        #expect(model.problem == .notYet)
+        #expect(model.page == .check)
+        #expect(model.offersDevices)
+        #expect(model.canClose && model.canGoBack, "The usual ways back stay")
+        #expect(WitlyStartFreshScreen.notYet(offersDevices: true)
+            == "Witly can’t do this for your account yet. That’s on us, and nothing has changed. If you don’t recognise a device in Your devices, sign it out there.")
+        
+        model.openDevices()
+        #expect(ends == [.devices])
+        #expect(wasThisYou.lastPutOff?.deviceID == "B")
+        #expect(start.runs == 0)
+    }
+    
     @Test("One that was cut off first finishes that")
     func unfinished() async throws {
         start.state = .begun
@@ -899,6 +925,31 @@ final class WitlyWasThisYouFlowTests {
         #expect(start.runs == 0)
     }
     
+    @Test("If the account can't be taken back yet, Your devices opens on a confirmed phone, and the question stays in Chats. On another phone nothing leads there", arguments: [true, false])
+    func notYet(isConfirmed: Bool) async throws {
+        phoneConfirmed.send(isConfirmed)
+        let flow = makeFlow()
+        flow.resume()
+        await flow.asking?.value
+        let model = try #require(model)
+        model.answer(itWasMe: false)
+        model.takeBack()
+        model.goOn()
+        signIn.challengeError = .homeserverOutdated
+        model.begin()
+        await model.task?.value
+        #expect(model.problem == .notYet)
+        #expect(signIns.isEmpty)
+        
+        #expect(model.offersDevices == isConfirmed)
+        model.openDevices()
+        #expect(ends == (isConfirmed ? [.devices] : []))
+        #expect(flow.isOpen == !isConfirmed)
+        #expect((question.freshStart?.deviceID == "B") == isConfirmed)
+        #expect(server.answered.isEmpty)
+        #expect(start.runs == 0)
+    }
+    
     @Test("A start from before one of the user's own waits until the phone is confirmed. \"It wasn't me\" then leads to Your devices, never to a new start")
     func replacedStart() async {
         server.entries = [.invented("r5", of: "B", at: 5), .invented("r3", of: "C", at: 3)]
@@ -986,7 +1037,7 @@ final class WitlyWasThisYouFlowTests {
 
 // MARK: - Stand-ins
 
-private final class WitlyBlankCoordinator: CoordinatorProtocol { }
+final class WitlyBlankCoordinator: CoordinatorProtocol { }
 
 /// Witly's server, as far as it asks about fresh starts.
 final class WitlyWasThisYouServer {

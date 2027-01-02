@@ -9,10 +9,18 @@ import SwiftUI
 typealias WitlyDevicesViewModelType = StateStoreViewModelV2<WitlyDevicesViewState, WitlyDevicesViewAction>
 
 final class WitlyDevicesViewModel: WitlyDevicesViewModelType {
+    private enum SignOutEnd {
+        case over
+        case failed(String)
+        case signInRequired
+        case signedOutElsewhere
+    }
+    
     /// The app goes by its own device ID.
     private let ownDeviceID: String?
     private let service: any WitlyDevicesService
     private let confirmedDevices: @MainActor () async -> WitlyConfirmedDevices
+    let signInAgain: @MainActor (WitlyDeviceSignOut) async -> Bool
     private let checkDelay: Duration
     private let checkLimit: Duration
     /// Runs from the first look that the homeserver didn't answer until it has answered one.
@@ -21,6 +29,10 @@ final class WitlyDevicesViewModel: WitlyDevicesViewModelType {
     private var runningLoads = 0
     /// Whether the last list names the same device as this one as the app does.
     private var isOwnDeviceAgreed = true
+    /// Waits until the confirmation page is gone, as iOS opens no other page while it closes.
+    private var refusedSignOut: WitlyDeviceSignOut?
+    /// From the page for signing in until the sign-out after it is over.
+    private(set) var signingInAgain: Task<Void, Never>?
     
     private let actionsSubject: PassthroughSubject<WitlyDevicesViewModelAction, Never> = .init()
     var actionsPublisher: AnyPublisher<WitlyDevicesViewModelAction, Never> {
@@ -28,13 +40,16 @@ final class WitlyDevicesViewModel: WitlyDevicesViewModelType {
     }
     
     /// - Parameters:
+    ///   - signInAgain: shows the page for signing in to Witly again, before the given sign-out, and says whether somebody did.
     ///   - checkDelay: how long the list waits for what the homeserver says about the devices. Then the page says that it checks.
     ///   - checkLimit: and then that it can't.
     init(ownDeviceID: String?, service: any WitlyDevicesService, confirmedDevices: @escaping @MainActor () async -> WitlyConfirmedDevices = { .noAnswer },
+         signInAgain: @escaping @MainActor (WitlyDeviceSignOut) async -> Bool = { _ in false },
          checkDelay: Duration = .seconds(2), checkLimit: Duration = .seconds(30), initialState: WitlyDevicesViewState = .init()) {
         self.ownDeviceID = ownDeviceID
         self.service = service
         self.confirmedDevices = confirmedDevices
+        self.signInAgain = signInAgain
         self.checkDelay = checkDelay
         self.checkLimit = checkLimit
         super.init(initialViewState: initialState)
@@ -56,6 +71,10 @@ final class WitlyDevicesViewModel: WitlyDevicesViewModelType {
         case .cancelSignOut:
             guard !state.isSigningOut else { return }
             state.bindings.pendingSignOut = nil
+        case .signOutPageClosed:
+            guard let refusedSignOut else { return }
+            self.refusedSignOut = nil
+            signingInAgain = Task { await signInAgainAndSignOut(refusedSignOut) }
         }
     }
     
@@ -86,7 +105,8 @@ final class WitlyDevicesViewModel: WitlyDevicesViewModelType {
     
     /// Not while something is asked or under way: a load that is replaced doesn't get to its end.
     func refresh() async {
-        guard runningLoads == 0, !state.isSigningOut, state.bindings.pendingSignOut == nil else { return }
+        guard runningLoads == 0, !state.isSigningOut, state.bindings.pendingSignOut == nil,
+              refusedSignOut == nil, signingInAgain == nil else { return }
         await load(isQuiet: true)
     }
     
@@ -176,27 +196,63 @@ final class WitlyDevicesViewModel: WitlyDevicesViewModelType {
         guard let request = state.bindings.pendingSignOut, !state.isSigningOut else { return }
         state.isSigningOut = true
         state.signOutError = nil
-        let isOver = await signOut(request)
+        let end = await signOut(request)
         state.isSigningOut = false
-        guard isOver else { return }
-        state.bindings.pendingSignOut = nil
-        await load(showsAtOnce: true)
+        switch end {
+        case .over:
+            state.bindings.pendingSignOut = nil
+            await load(showsAtOnce: true)
+        case .failed(let text):
+            state.signOutError = text
+        case .signInRequired:
+            refusedSignOut = request
+            state.bindings.pendingSignOut = nil
+        case .signedOutElsewhere:
+            state.bindings.pendingSignOut = nil
+            actionsSubject.send(.signedOutElsewhere)
+        }
     }
     
-    /// - Returns: Whether the question is answered and the list has to be asked for again.
-    private func signOut(_ request: WitlyDeviceSignOut) async -> Bool {
+    /// The same sign-out once more, after a new sign-in. Without one nothing is sent.
+    private func signInAgainAndSignOut(_ request: WitlyDeviceSignOut) async {
+        defer { signingInAgain = nil }
+        guard await signInAgain(request) else { return }
+        state.isSigningOut = true
+        let end = await signOut(request)
+        state.isSigningOut = false
+        switch end {
+        case .over:
+            await load(showsAtOnce: true)
+        case .failed(let text):
+            await showFailedSignOut(text)
+        case .signInRequired: // Asking a second time wouldn't help.
+            await showFailedSignOut(UntranslatedL10n.screenWitlyDevicesSignOutFailed)
+        case .signedOutElsewhere:
+            actionsSubject.send(.signedOutElsewhere)
+        }
+    }
+    
+    /// Above the list, as the page with the question is gone.
+    private func showFailedSignOut(_ text: String) async {
+        state.notice = text
+        // Quiet, or its own failure would take the place of this one.
+        await load(isQuiet: true, showsAtOnce: true)
+    }
+    
+    private func signOut(_ request: WitlyDeviceSignOut) async -> SignOutEnd {
         do {
             switch request {
             case .one(let device): try await service.signOut(deviceID: device.id)
             case .allOthers: try await signOutOthers()
             }
-            return true
+            return .over
         } catch {
             WitlyLog.error("Couldn't sign out a device")
             switch WitlyDevicesFailure(error) {
             case .signedOut:
-                state.bindings.pendingSignOut = nil
-                actionsSubject.send(.signedOutElsewhere)
+                return .signedOutElsewhere
+            case .signInRequired:
+                return .signInRequired
             case .deviceGone:
                 // Only the list shows whether it is.
                 let devices = await fetch(isQuiet: true)?.devices
@@ -204,21 +260,19 @@ final class WitlyDevicesViewModel: WitlyDevicesViewModelType {
                     show(devices)
                 }
                 guard let devices, !devices.contains(where: { isStillThere($0, after: request) }) else {
-                    state.signOutError = UntranslatedL10n.screenWitlyDevicesUnconfirmed
-                    return false
+                    return .failed(UntranslatedL10n.screenWitlyDevicesUnconfirmed)
                 }
                 state.notice = UntranslatedL10n.screenWitlyDevicesAlreadyGone
-                return true
+                return .over
             case .offline:
-                state.signOutError = UntranslatedL10n.screenWitlyDevicesOffline
+                return .failed(UntranslatedL10n.screenWitlyDevicesOffline)
             case .thisDeviceUnknown:
-                state.signOutError = UntranslatedL10n.screenWitlyDevicesThisUnknown
+                return .failed(UntranslatedL10n.screenWitlyDevicesThisUnknown)
             case .unconfirmed:
-                state.signOutError = UntranslatedL10n.screenWitlyDevicesUnconfirmed
+                return .failed(UntranslatedL10n.screenWitlyDevicesUnconfirmed)
             case .other:
-                state.signOutError = UntranslatedL10n.screenWitlyDevicesSignOutFailed
+                return .failed(UntranslatedL10n.screenWitlyDevicesSignOutFailed)
             }
-            return false
         }
     }
     
@@ -230,6 +284,8 @@ final class WitlyDevicesViewModel: WitlyDevicesViewModelType {
             do {
                 try await service.signOut(deviceID: device.id)
             } catch {
+                // It is about this phone, so the others would get the same answer.
+                guard WitlyDevicesFailure(error) != .signInRequired else { throw error }
                 failure = failure ?? error
             }
         }

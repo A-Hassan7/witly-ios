@@ -60,8 +60,10 @@ extension AGChatAPIClient: WitlyDevicesService { }
 
 nonisolated enum WitlyDevicesFailure: Equatable, Sendable {
     case offline
-    /// This phone was signed out from elsewhere, or its sign-in is too old to act: sign in again.
+    /// This phone was signed out from elsewhere.
     case signedOut
+    /// This phone is still signed in, but can't sign out another device before it has signed in again.
+    case signInRequired
     /// The device to sign out isn't signed in any more.
     case deviceGone
     case thisDeviceUnknown
@@ -79,7 +81,8 @@ nonisolated enum WitlyDevicesFailure: Equatable, Sendable {
             return
         }
         switch (error.status, error.code) {
-        case (403, "sign_in_required"), (403, "device_signed_out"): self = .signedOut
+        case (403, "device_signed_out"): self = .signedOut
+        case (403, "sign_in_required"): self = .signInRequired
         case (404, _): self = .deviceGone
         case (409, "caller_device_unknown"): self = .thisDeviceUnknown
         case (502, "sign_out_unconfirmed"): self = .unconfirmed
@@ -234,6 +237,8 @@ enum WitlyDevicesViewAction {
     case requestSignOut(WitlyDeviceSignOut)
     case confirmSignOut
     case cancelSignOut
+    /// The confirmation page is gone, so that another one can open.
+    case signOutPageClosed
 }
 
 enum WitlyDevicesViewModelAction: Equatable {

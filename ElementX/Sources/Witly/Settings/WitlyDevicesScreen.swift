@@ -38,7 +38,9 @@ struct WitlyDevicesScreen: View {
         .navigationBarTitleDisplayMode(dynamicTypeSize.isAccessibilitySize ? .inline : .large)
         .refreshable { context.send(viewAction: .load) }
         .witlyKeepsDevicesFresh(context)
-        .sheet(item: $context.pendingSignOut) { request in
+        .sheet(item: $context.pendingSignOut) {
+            context.send(viewAction: .signOutPageClosed)
+        } content: { request in
             WitlyDeviceSignOutScreen(request: request, context: context)
         }
     }

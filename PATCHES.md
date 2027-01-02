@@ -325,7 +325,7 @@ Template for a new seam:
 
 ### Your devices
 
-- `SettingsScreen.swift` ("Your devices" row under App), `SettingsScreenModels/ViewModel/Coordinator` (`witlyDevices`) and `SettingsFlowCoordinator` (pushes `WitlyDevicesScreenCoordinator`; a "signed out elsewhere" answer clears the Witly session and reuses `forceLogout`). The page itself is additive: `Witly/Settings/WitlyDevices*.swift`. Which devices are confirmed it asks `ClientProxy.witlyConfirmedDevices()` (tagged `// WITLY SEAM (own-devices)`), passed in by `SettingsFlowCoordinator.presentWitlyDevices`.
+- `SettingsScreen.swift` ("Your devices" row under App), `SettingsScreenModels/ViewModel/Coordinator` (`witlyDevices`) and `SettingsFlowCoordinator` (pushes `WitlyDevicesScreenCoordinator`; a "signed out elsewhere" answer clears the Witly session and reuses `forceLogout`). When the server wants a new sign-in before it signs out another device, `witlySignInAgain` opens the page for that over Your devices (tagged `// WITLY SEAM (devices)`; test `WitlyBarTests.signInAgainFromDevices`), and nobody is logged out. The page itself is additive: `Witly/Settings/WitlyDevices*.swift`. Which devices are confirmed it asks `ClientProxy.witlyConfirmedDevices()` (tagged `// WITLY SEAM (own-devices)`), passed in by `SettingsFlowCoordinator.presentWitlyDevices`.
 
 ## New (additive) Witly modules
 

@@ -490,9 +490,9 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
         let session = WitlySession()
         let service = AGChatAPIClient(session: session, matrixDeviceID: flowParameters.userSession.clientProxy.deviceID)
         let clientProxy = flowParameters.userSession.clientProxy
-        let coordinator = WitlyDevicesScreenCoordinator(ownDeviceID: clientProxy.deviceID, service: service, asksWhatIsUnknown: asksWhatIsUnknown) {
-            await (clientProxy as? ClientProxy)?.witlyConfirmedDevices() ?? .noAnswer
-        }
+        let coordinator = WitlyDevicesScreenCoordinator(ownDeviceID: clientProxy.deviceID, service: service, asksWhatIsUnknown: asksWhatIsUnknown,
+                                                        signInAgain: { [weak self] in await self?.witlySignInAgain(toSignOut: $0, session: session) ?? false },
+                                                        confirmedDevices: { await (clientProxy as? ClientProxy)?.witlyConfirmedDevices() ?? .noAnswer })
         coordinator.actionsPublisher
             .sink { [weak self] action in
                 switch action {
@@ -505,6 +505,14 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
         
         coordinator.redesignedPage = witlyBoardCoordinator?.devicesPage // WITLY SEAM (you pages): see PATCHES.md.
         navigationStackCoordinator.push(coordinator, dismissalCallback: onClose)
+    }
+    
+    /// WITLY SEAM (devices): over Your devices, which goes on after it. The chats stay open.
+    private func witlySignInAgain(toSignOut request: WitlyDeviceSignOut, session: WitlySession) async -> Bool {
+        await navigationStackCoordinator.witlySignInAgain { onEnd in
+            WitlySignInAgainCoordinator(signIn: .init(userID: flowParameters.userSession.clientProxy.userID, session: session),
+                                        words: .signInAgain(toSignOut: request), presentationAnchor: flowParameters.windowManager.mainWindow, onEnd: onEnd)
+        }
     }
     
     // WITLY SEAM (account) — Account management, with the gated deletion entry (account-deletion).

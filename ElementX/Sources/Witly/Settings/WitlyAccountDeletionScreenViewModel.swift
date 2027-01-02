@@ -381,7 +381,7 @@ class WitlyAccountDeletionScreenViewModel: WitlyAccountDeletionScreenViewModelTy
     
     private static func stepAfterChallengeFailure(_ error: WitlyAccountDeletionError) -> WitlyAccountDeletionStep {
         switch error {
-        case .unavailable, .reauthUnavailable: .unavailable
+        case .unavailable, .reauthUnavailable, .homeserverOutdated: .unavailable
         default: .explain
         }
     }

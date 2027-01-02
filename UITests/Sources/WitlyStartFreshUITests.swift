@@ -182,6 +182,19 @@ final class WitlyStartFreshUITests: XCTestCase {
         }
     }
     
+    /// Nothing there says "Try again", and only Cancel and Back lead away.
+    func testAnAccountThatHasToWait() {
+        let app = launch("startFreshNotYet", .light)
+        app.buttons["Continue"].firstMatch.tapWhenThere()
+        app.buttons["Verify identity"].firstMatch.tapWhenThere()
+        XCTAssertTrue(text("Try again another day.", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Verify identity"].firstMatch.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Try again"].exists || app.buttons["Your devices"].exists)
+        attach(app, "not-yet", .light)
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Left: closed"].firstMatch.waitForExistence(timeout: 5))
+    }
+    
     /// The field for the password is the one of Delete account.
     func testWithAnEmailAddressItAsksForThePasswordOrACode() {
         let app = launch("startFreshEmail", .light)
@@ -380,6 +393,24 @@ final class WitlyStartFreshUITests: XCTestCase {
         attach(app, "take-back-one-device", .light)
         app.buttons["Cancel"].firstMatch.tap()
         XCTAssertTrue(app.staticTexts["Left: putOff"].firstMatch.waitForExistence(timeout: 5))
+    }
+    
+    func testTakingBackThatHasToWait() {
+        for (isConfirmed, message) in [("1", "sign it out there."), ("0", "Try again another day.")] {
+            let app = launch("wasThisYou", .light, settings: ["WITLY_TAKE_BACK": "notYet", "WITLY_CONFIRMED": isConfirmed])
+            openTakeBack(in: app)
+            app.buttons["Start fresh"].firstMatch.tapWhenThere()
+            app.buttons["Continue"].firstMatch.tapWhenThere()
+            app.buttons["Verify identity"].firstMatch.tapWhenThere()
+            XCTAssertTrue(text(message, in: app).waitForExistence(timeout: 5))
+            attach(app, "take-back-not-yet-\(isConfirmed)", .light)
+            guard isConfirmed == "1" else {
+                XCTAssertFalse(app.buttons["Your devices"].exists)
+                continue
+            }
+            app.buttons["Your devices"].firstMatch.tap()
+            XCTAssertTrue(app.staticTexts["Left: devices"].firstMatch.waitForExistence(timeout: 5))
+        }
     }
     
     func testTakingBackThatFailed() {

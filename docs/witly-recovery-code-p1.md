@@ -215,11 +215,13 @@ The new sign-in only counts for the account of the chats on this phone. `GET /pr
 Taking it back is a start with `isTakingBack`. It differs in this:
 
 1. The challenge comes from the sign-in that the app had, as always. After Face ID the new sign-in takes its place (`WitlySession.establish`), as the old one ends too.
-2. The chat login is got once more with the same installation secret, so that the server knows whose sign-in it is. It has to be for this device. The phone keeps the new token for the next time the chats are opened (`WitlyChatLogin`). Homeservers before Tuwunel 1.8 end the old one: the chats are opened again with the new one then, and nothing is removed. **Every homeserver has to be on 1.9.1 or newer before this goes to anybody outside the team**, as the start can't get to its end otherwise.
+2. The chat login is got once more with the same installation secret, so that the server knows whose sign-in it is. It has to be for this device. The phone keeps the new token for the next time the chats are opened (`WitlyChatLogin`). Homeservers before Tuwunel 1.8 end the old one: the chats are opened again with the new one then, and nothing is removed. If the answer was lost, that holds for an hour. **Every homeserver has to be on 1.9.1 or newer before this goes to anybody outside the team**, as the start can't get to its end otherwise.
 3. `POST /devices/sign-out-others`, and never a `DELETE` for a single device. Only `204` counts. **Until then no pass is asked for and nothing is replaced.**
 4. Then the pass and the rest as above. Identity and recovery aren't compared again, as what the other device changed until then is to be replaced. A phone that is confirmed, or has a code that works, goes on too, and so does one while yet another device has started fresh. Only if nobody can say what the account has, it stops before 2.
 
 Without a sign-in to Witly there is no challenge. "Check it’s you" then opens "Sign in again" over the pages and asks for the challenge once more after it. The sign-in of the start itself comes after that, as it has to be newer than the challenge.
+
+If the homeserver is too old, the server answers the challenge with `409` `homeserver_outdated`, for any start. Nothing has changed then, and the page says that it can't be done yet. Whoever takes their account back gets the button "Your devices" there, if this phone is confirmed: signing out one device works on old homeservers too. The question stays `putOff`.
 
 | The sign-out | Outcome |
 |---|---|

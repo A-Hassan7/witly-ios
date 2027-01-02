@@ -1713,6 +1713,33 @@ extension WitlyBarTests {
         try await waitUntil { app.root.alertInfo != nil }
         #expect(app.clientProxy.witlyUnsentMessageCountCallsCount == 2)
     }
+    
+    @Test("The sign-in before a sign-out opens over Your devices. Closed without one it leads back there, and nobody is logged out")
+    func signInAgainFromDevices() async throws {
+        let app = App()
+        let window = try await app.show()
+        defer { window.isHidden = true }
+        app.tabs.selectedTab = .witlyYou
+        try app.settingsViewModel().context.send(viewAction: .witlyDevices)
+        try await waitUntil { app.you.stackCoordinators.last is WitlyDevicesScreenCoordinator }
+        let page = try #require(app.you.stackCoordinators.last)
+        let viewModel = try #require(Mirror(reflecting: page).descendant("viewModel") as? WitlyDevicesViewModel)
+        #expect(app.you.fullScreenCoverCoordinator == nil)
+        let noLogout = deferFailure(app.flow.actionsPublisher, timeout: .seconds(1)) { action in
+            switch action {
+            case .logout, .forceLogout, .witlySignOut: true
+            default: false
+            }
+        }
+        
+        let isSignedIn = Task { await viewModel.signInAgain(.allOthers) }
+        try await waitUntil { app.you.fullScreenCoverCoordinator != nil }
+        #expect((app.you.fullScreenCoverCoordinator as? NavigationStackCoordinator)?.rootCoordinator is WitlySignInAgainCoordinator)
+        app.you.setFullScreenCoverCoordinator(nil)
+        #expect(await !isSignedIn.value)
+        #expect(app.you.stackCoordinators.last === page)
+        try await noLogout.fulfill()
+    }
 }
 
 // MARK: - Deleting an account that nothing can open any more

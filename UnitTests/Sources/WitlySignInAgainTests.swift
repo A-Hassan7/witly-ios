@@ -37,6 +37,30 @@ struct WitlySignInAgainTests {
         #expect(try await session.validToken() == WitlyMadeUp.account.supabaseToken)
     }
     
+    @Test("The page opens over another one and says whether somebody signed in. If something else closes it, nobody did", arguments: [true, false, nil] as [Bool?])
+    func pageOverAnother(answer: Bool?) async {
+        let stack = NavigationStackCoordinator()
+        var onEnd: ((Bool) -> Void)?
+        #expect(stack.fullScreenCoverCoordinator == nil)
+        let isSignedIn = Task {
+            await stack.witlySignInAgain {
+                onEnd = $0
+                return WitlyBlankCoordinator()
+            }
+        }
+        for _ in 0..<1000 where onEnd == nil {
+            await Task.yield()
+        }
+        #expect(stack.fullScreenCoverCoordinator != nil)
+        if let answer {
+            onEnd?(answer)
+        } else {
+            stack.setFullScreenCoverCoordinator(nil)
+        }
+        #expect(await isSignedIn.value == (answer == true))
+        #expect(stack.fullScreenCoverCoordinator == nil)
+    }
+    
     @Test
     func words() {
         #expect(WitlyOnboardingAuthWords.signInAgain(isPhone: true) == .init(title: "Sign in again", message: "Your Witly sign-in has ended. Your chats are still on this iPhone, and nothing has changed. Sign in so Witly can check your account."))
@@ -61,6 +85,8 @@ final class WitlyChatLoginTests {
     private var canSave = true
     private var saved = [String]()
     private var whileItAsks: () async -> Void = { }
+    private var time = Date(timeIntervalSince1970: 1_800_000_000)
+    private var timesAsked = 0
     
     deinit {
         UserDefaults().removePersistentDomain(forName: suite)
@@ -100,6 +126,36 @@ final class WitlyChatLoginTests {
         #expect(await makeChatLogin().end() == .unclear)
         #expect(await makeChatLogin().end() == .renewed)
         #expect(saved == ["invented-new"])
+    }
+    
+    @Test("A lost answer only counts for an hour. Asking again at the end of the login doesn't make it longer, and after it the end is a sign-out")
+    func lostAnswerRunsOut() async {
+        answers = Array(repeating: .failure(URLError(.timedOut)), count: 4)
+        await #expect(throws: URLError.self) { try await makeChatLogin().renew() }
+        time += 40 * 60
+        #expect(await makeChatLogin().end() == .unclear)
+        time += 19 * 60
+        #expect(await makeChatLogin().end() == .unclear)
+        #expect(timesAsked == 3)
+        time += 2 * 60
+        #expect(await makeChatLogin().end() == .signedOut)
+        #expect(timesAsked == 3, "Nothing is asked for any more")
+        #expect(saved.isEmpty)
+    }
+    
+    @Test("A new request starts the hour again, as it can have ended the login too, but not if it was refused", arguments: [false, true])
+    func anotherRequest(isRefused: Bool) async {
+        answers = Array(repeating: .failure(URLError(.timedOut)), count: 3)
+        if isRefused {
+            answers[1] = .failure(AGChatAPIError(status: 403, detail: ""))
+        }
+        await #expect(throws: URLError.self) { try await makeChatLogin().renew() }
+        time += 50 * 60
+        await #expect(throws: (any Error).self) { try await makeChatLogin().renew() }
+        time += 50 * 60
+        #expect(await makeChatLogin().end() == (isRefused ? .signedOut : .unclear))
+        time += 11 * 60
+        #expect(await makeChatLogin().end() == .signedOut)
     }
     
     @Test("A login that couldn't be kept isn't a sign-out either")
@@ -167,13 +223,14 @@ final class WitlyChatLoginTests {
     /// Each one is like another part of the app.
     private func makeChatLogin() -> WitlyChatLogin {
         WitlyChatLogin(userID: userID, deviceID: "FIRST", actions: .init(logIn: { [unowned self] in
+            timesAsked += 1
             await whileItAsks()
             return try answers.isEmpty ? .invented() : answers.removeFirst().get()
         }, save: { [unowned self] in
             guard canSave else { return false }
             saved.append($0.matrixAccessToken)
             return true
-        }), defaults: UserDefaults(suiteName: suite) ?? .standard)
+        }), defaults: UserDefaults(suiteName: suite) ?? .standard) { [unowned self] in time }
     }
 }
 

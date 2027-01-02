@@ -340,6 +340,31 @@ final class WitlyStartFreshPagesTests {
         #expect(model.problem == nil)
     }
     
+    @Test("If the server can't do it for this account yet, it says that nothing has changed. That isn't said once something has")
+    func notYet() async {
+        let model = makeModel()
+        model.canOpenDevices = { true }
+        model.goOn()
+        signIn.challengeError = .homeserverOutdated
+        model.begin()
+        await model.task?.value
+        #expect(model.problem == .notYet)
+        #expect(model.page == .check)
+        #expect(model.signIn.methods.isEmpty)
+        #expect(!model.offersDevices, "Nobody was asked about another device")
+        #expect(model.canClose && model.canGoBack)
+        #expect(WitlyStartFreshScreen.notYet(offersDevices: false)
+            == "Witly can’t do this for your account yet. That’s on us, and nothing has changed. Try again another day.")
+        model.goBack()
+        #expect(model.problem == nil)
+        
+        start.state = .begun
+        let unfinished = makeModel()
+        unfinished.begin()
+        await unfinished.task?.value
+        #expect(unfinished.problem == .later)
+    }
+    
     @Test("A sign-in that took too long starts over in the same place, without a word")
     func challengeTooOld() async {
         let model = makeModel()
