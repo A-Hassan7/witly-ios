@@ -790,6 +790,7 @@ final class WitlyStartFreshStandIn: WitlyStartingFresh {
     var canStop = true
     var canRemember = true
     var isBackupMissing = false
+    var isStartedElsewhere = false
     private(set) var opens = 0
     private(set) var stops = 0
     private(set) var runs = 0
@@ -811,7 +812,7 @@ final class WitlyStartFreshStandIn: WitlyStartingFresh {
     }
     
     func wasStartedElsewhere() async -> Bool {
-        false
+        isStartedElsewhere
     }
     
     func isWithoutBackup() async -> Bool {

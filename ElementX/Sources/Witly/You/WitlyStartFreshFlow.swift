@@ -23,11 +23,14 @@ final class WitlyStartFreshFlow {
     private let firstPages: NavigationStackCoordinator
     private let retryDelay: Duration
     private let defaults: UserDefaults
+    private let notice: WitlyWayBackNotice
     private let makeModel: (WitlyStartingFresh, @escaping (WitlyStartFreshModel.End) -> Void) -> WitlyStartFreshModel
     private let makeRoom: () async -> Bool
     private let onEnd: (WitlyStartFreshModel.End) -> Void
     
     private var cover: NavigationStackCoordinator?
+    private weak var model: WitlyStartFreshModel?
+    private var isPhoneConfirmed = false
     /// The first pages after a sign-in were done behind these, so they close together.
     private var endsFirstPages = false
     private(set) var looking: Task<Void, Never>?
@@ -36,9 +39,10 @@ final class WitlyStartFreshFlow {
     /// - Parameters:
     ///   - startFresh: nil where there is no real account, as in most tests.
     ///   - firstPages: those after a sign-in. Where they show, the pages open over them.
+    ///   - phoneConfirmed: whether this phone is confirmed. Before a start that closes the pages.
     ///   - makeRoom: closes what is open, and waits until it is gone. False when something has to stay.
     init(startFresh: WitlyStartingFresh?, userID: String, tabs: NavigationTabCoordinator<UserSessionFlowCoordinator.HomeTab>, firstPages: NavigationStackCoordinator,
-         retryDelay: Duration = .seconds(3), defaults: UserDefaults = .standard,
+         phoneConfirmed: AnyPublisher<Bool, Never>, retryDelay: Duration = .seconds(3), defaults: UserDefaults = .standard, notice: WitlyWayBackNotice = .shared,
          makeModel: @escaping (WitlyStartingFresh, @escaping (WitlyStartFreshModel.End) -> Void) -> WitlyStartFreshModel,
          makeRoom: @escaping () async -> Bool, onEnd: @escaping (WitlyStartFreshModel.End) -> Void) {
         self.startFresh = startFresh
@@ -47,10 +51,20 @@ final class WitlyStartFreshFlow {
         self.firstPages = firstPages
         self.retryDelay = retryDelay
         self.defaults = defaults
+        self.notice = notice
         self.makeModel = makeModel
         self.makeRoom = makeRoom
         self.onEnd = onEnd
+        notice.close() // It can be of an account that was here before.
         
+        phoneConfirmed
+            .sink { [weak self] isConfirmed in
+                self?.isPhoneConfirmed = isConfirmed
+                if isConfirmed {
+                    self?.model?.phoneWasConfirmed()
+                }
+            }
+            .store(in: &cancellables)
         Self.requests
             .filter { $0.userID == userID }
             .sink { [weak self] request in
@@ -78,10 +92,14 @@ final class WitlyStartFreshFlow {
         let cover = NavigationStackCoordinator()
         cover.setRootCoordinator(WitlyStartFreshScreenCoordinator(model: model, beginsAtOnce: beginsAtOnce))
         self.cover = cover
+        self.model = model
         if showsFirstPages {
             firstPages.setFullScreenCoverCoordinator(cover)
         } else {
             tabs.setFullScreenCoverCoordinator(cover)
+        }
+        if isPhoneConfirmed { // Since the tap.
+            model.phoneWasConfirmed()
         }
     }
     
@@ -131,7 +149,9 @@ final class WitlyStartFreshFlow {
             Task { [userID, defaults] in await WitlyCodeReminder.codeWasKeptByHand(userID: userID, defaults: defaults) }
         case .done(isCodeKept: false):
             WitlyCodeReminder.codeWasPutOff(userID: userID, defaults: defaults)
-        case .closed:
+        case .wayBack:
+            sayWayBack()
+        case .closed, .startedElsewhere:
             break
         }
         
@@ -147,6 +167,14 @@ final class WitlyStartFreshFlow {
         endsFirstPages = false
         onEnd(end)
     }
+    
+    /// Not if the phone was confirmed for an account that was started fresh elsewhere: the old messages stay locked then.
+    private func sayWayBack() {
+        Task { [startFresh, notice] in
+            guard await startFresh?.wasStartedElsewhere() == false else { return }
+            notice.show()
+        }
+    }
 }
 
 extension WitlyStartFreshFlow {
@@ -161,7 +189,13 @@ extension WitlyStartFreshFlow {
             await SupabaseOAuthPresenter(presentationAnchor: windowManager.mainWindow, prefersEphemeralSession: true).signIn(with: provider)
         }
         self.init(startFresh: startFresh ?? WitlyStartFresh(clientProxy: clientProxy, service: service, apiClient: apiClient),
-                  userID: clientProxy.userID, tabs: tabs, firstPages: firstPages, makeModel: { startFresh, onEnd in
+                  userID: clientProxy.userID, tabs: tabs, firstPages: firstPages,
+                  phoneConfirmed: flowParameters.userSession.sessionSecurityStatePublisher
+                      .receive(on: DispatchQueue.main)
+                      .map { $0.verificationState == .verified }
+                      .removeDuplicates()
+                      .eraseToAnyPublisher(),
+                  makeModel: { startFresh, onEnd in
                       WitlyStartFreshModel(startFresh: startFresh, accountService: WitlyAccountService(session: session), signInService: service.signIn,
                                            actions: .init(loadApps: {
                                                guard let statuses = try? await apiClient.bridgeList().statuses() else { return nil }

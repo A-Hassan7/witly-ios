@@ -100,6 +100,19 @@ final class WitlyStartFreshUITests: XCTestCase {
         }
     }
     
+    func testChatsSaysThatNobodyHasToStartFresh() {
+        for (appearance, size) in [(Appearance.light, "L"), (.dark, "L"), (.light, "AccessibilityXXXL")] {
+            let app = launch("startFreshWayBack", appearance, size: size)
+            let notice = app.descendants(matching: .any)["witly-inbox-way_back"].firstMatch
+            XCTAssertTrue(notice.waitForExistence(timeout: 20))
+            XCTAssertTrue(notice.label.contains("No need to start fresh"))
+            XCTAssertTrue(notice.label.contains("Your old messages can be opened on this phone after all. Nothing was changed."))
+            attach(app, "way-back-\(size)", appearance)
+            app.buttons["Close"].firstMatch.tap()
+            XCTAssertTrue(notice.waitForNonExistence(timeout: 5))
+        }
+    }
+    
     func testTheConnectedAppsAreNamed() {
         var app = launch("startFresh", .light, settings: ["WITLY_APPS": "whatsapp"])
         XCTAssertTrue(app.staticTexts["Everything in WhatsApp itself."].firstMatch.waitForExistence(timeout: 20))

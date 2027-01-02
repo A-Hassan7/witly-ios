@@ -164,6 +164,8 @@
 "screen_witly_start_fresh_failed_message" = "Nothing has changed.";
 "screen_witly_start_fresh_elsewhere_title" = "Already started fresh";
 "screen_witly_start_fresh_elsewhere_message" = "This account was started fresh on another device. Nothing was changed on this phone.";
+"screen_witly_start_fresh_way_back_title" = "No need to start fresh";
+"screen_witly_start_fresh_way_back_message" = "Your old messages can be opened on this phone after all. Nothing was changed.";
 "screen_witly_start_fresh_unfinished_title" = "Starting fresh isn’t finished";
 "screen_witly_start_fresh_unfinished_message" = "Sign in again, and Witly does the rest. Your account, your AI credits and your connected apps stay.";
 "screen_witly_start_fresh_not_now" = "Witly can’t finish this right now. Try again in a few minutes.";

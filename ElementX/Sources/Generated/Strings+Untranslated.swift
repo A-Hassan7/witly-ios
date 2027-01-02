@@ -3974,6 +3974,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyStartFreshWaitingMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_waiting_message") }
     /// Waiting for a connection
     internal static var screenWitlyStartFreshWaitingTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_waiting_title") }
+    /// Your old messages can be opened on this phone after all. Nothing was changed.
+    internal static var screenWitlyStartFreshWayBackMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_way_back_message") }
+    /// No need to start fresh
+    internal static var screenWitlyStartFreshWayBackTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_way_back_title") }
     /// Your account stays. Your old messages don’t.
     internal static var screenWitlyStartFreshWhatChangesHeader: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_what_changes_header") }
 }

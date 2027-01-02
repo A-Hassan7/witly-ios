@@ -772,7 +772,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     // MARK: - Starting fresh (WITLY SEAM, start-fresh)
     
     /// An interrupted one goes on over everything, but not over a verification, a deletion or what is being shared.
-    private func witlyMakeRoomForStartFresh() async -> Bool {
+    func witlyMakeRoomForStartFresh() async -> Bool {
         guard witlyMayStartFreshOpen else { return false }
         guard !witlyShowsFirstPages else { return true }
         clearRoute(animated: false)
@@ -794,9 +794,9 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         case .loggedOut:
             actionsSubject.send(.logout)
             return
-        case .done:
+        case .done, .wayBack: // The notice about the second one is there.
             navigationTabCoordinator.selectedTab = .chats
-        case .closed:
+        case .closed, .startedElsewhere:
             break
         }
         attemptStartingOnboarding()

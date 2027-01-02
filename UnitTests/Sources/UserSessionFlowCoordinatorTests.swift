@@ -285,6 +285,42 @@ struct UserSessionFlowCoordinatorTests {
         #expect(pages()?.rootCoordinator === page)
     }
     
+    /// WITLY SEAM (start-fresh)
+    @Test("An interrupted start never opens over a verification, which would be cancelled, and comes once that is gone", arguments: [false, true])
+    func noRoomOverAVerification(showsBar: Bool) async {
+        let coordinator = UserSessionFlowCoordinator(isNewLogin: false,
+                                                     navigationRootCoordinator: rootCoordinator,
+                                                     appLockService: AppLockServiceMock(),
+                                                     flowParameters: flowParameters,
+                                                     witlyShowsBar: showsBar)
+        coordinator.start()
+        let verification = NavigationStackCoordinator()
+        rootCoordinator.setSheetCoordinator(verification)
+        #expect(await !coordinator.witlyMakeRoomForStartFresh())
+        #expect(rootCoordinator.sheetCoordinator === verification)
+        
+        rootCoordinator.setSheetCoordinator(nil)
+        #expect(await coordinator.witlyMakeRoomForStartFresh())
+    }
+    
+    /// WITLY SEAM (start-fresh)
+    @Test("Nor over an account deletion, which it leaves open", arguments: [false, true])
+    func noRoomOverADeletion(showsBar: Bool) async throws {
+        let accepted = WitlyAcceptedDeletion(userID: "hi@bob", defaults: UserDefaults(suiteName: "deletion-\(UUID().uuidString)"))
+        accepted.remember(.now)
+        let coordinator = UserSessionFlowCoordinator(isNewLogin: false,
+                                                     navigationRootCoordinator: rootCoordinator,
+                                                     appLockService: AppLockServiceMock(),
+                                                     flowParameters: flowParameters,
+                                                     witlyAcceptedDeletion: accepted,
+                                                     witlyShowsBar: showsBar)
+        coordinator.start()
+        let cover = try #require(tabCoordinator?.fullScreenCoverCoordinator as? NavigationStackCoordinator)
+        #expect(cover.rootCoordinator is WitlyAccountDeletionScreenCoordinator)
+        #expect(await !coordinator.witlyMakeRoomForStartFresh())
+        #expect(tabCoordinator?.fullScreenCoverCoordinator === cover)
+    }
+    
     /// WITLY SEAM (account-deletion)
     @Test
     func startingWithoutAnAccountDeletionDoesNotShowOne() {

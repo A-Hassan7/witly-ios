@@ -307,19 +307,30 @@ final class WitlyMadeUpStartFreshUnfinishedScreen: WitlyMadeUpScreen {
 
 /// The page Recovery code while one isn't finished. "Finish" says that Witly can't connect.
 final class WitlyMadeUpRecoveryUnfinishedScreen: WitlyMadeUpScreen {
-    private let answer = WitlyStartFreshFlow.requests.sink { request in
-        Task {
-            try? await Task.sleep(for: .seconds(1))
-            request.onAnswer(.noConnection)
-        }
-    }
-    
     override static var name: String {
         "recoveryUnfinished"
     }
     
     override var view: AnyView {
-        WitlyMadeUp.page(WitlyUnfinishedStartPage(userID: WitlyMadeUp.me.id, isUnfinished: { true }, page: { EmptyView() }), keeping: answer)
+        let answer = WitlyStartFreshFlow.requests.sink { request in
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(1))
+                request.onAnswer(.noConnection)
+            }
+        }
+        return WitlyMadeUp.page(WitlyUnfinishedStartPage(userID: WitlyMadeUp.me.id, isUnfinished: { true }, page: { EmptyView() }), keeping: answer)
+    }
+}
+
+/// Chats after the pages closed by themselves.
+final class WitlyMadeUpStartFreshWayBackScreen: WitlyMadeUpInboxScreen {
+    override static var name: String {
+        "startFreshWayBack"
+    }
+    
+    override func start(in context: Context) -> CoordinatorProtocol? {
+        WitlyWayBackNotice.shared.show()
+        return super.start(in: context)
     }
 }
 

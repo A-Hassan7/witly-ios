@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
+import Combine
 @testable import ElementX
 import Foundation
 import Testing
@@ -17,6 +18,8 @@ final class WitlyStartFreshFlowTests {
     private var model: WitlyStartFreshModel?
     private var hasRoom = true
     private var ends = [WitlyStartFreshModel.End]()
+    private let phoneConfirmed = CurrentValueSubject<Bool, Never>(false)
+    private let notice = WitlyWayBackNotice()
     
     private var defaults: UserDefaults {
         UserDefaults(suiteName: suite) ?? .standard
@@ -44,18 +47,78 @@ final class WitlyStartFreshFlowTests {
         #expect(ends == [.closed])
     }
     
-    @Test("If the phone is confirmed meanwhile, the first pages wait for these and close with them")
-    func firstPagesEndMeanwhile() {
+    @Test("If the phone is confirmed meanwhile, the pages close at once, whether the first pages have noticed it yet or not", arguments: [false, true])
+    func firstPagesEndMeanwhile(firstPagesNoticeFirst: Bool) async {
         tabs.setFullScreenCoverCoordinator(firstPages)
         let flow = makeFlow()
         #expect(!flow.holdsFirstPages())
         flow.open()
+        if firstPagesNoticeFirst {
+            #expect(flow.holdsFirstPages())
+            #expect(firstPages.fullScreenCoverCoordinator != nil)
+        }
+        
+        phoneConfirmed.send(true)
+        #expect(!flow.isOpen)
+        #expect(firstPages.fullScreenCoverCoordinator == nil)
+        #expect((tabs.fullScreenCoverCoordinator == nil) == firstPagesNoticeFirst, "Otherwise they close by themselves")
+        #expect(!flow.holdsFirstPages())
+        #expect(ends == [.wayBack])
+        #expect(start.runs == 0)
+        await waitForNotice()
+        #expect(notice.isShown)
+    }
+    
+    @Test("While a start runs or isn't finished the pages stay, and the first pages wait for them")
+    func firstPagesEndDuringAStart() async {
+        start.state = .begun
+        start.canStop = false
+        tabs.setFullScreenCoverCoordinator(firstPages)
+        let flow = makeFlow()
+        flow.open()
+        phoneConfirmed.send(true)
+        #expect(flow.isOpen)
         #expect(flow.holdsFirstPages())
         #expect(firstPages.fullScreenCoverCoordinator != nil)
-        
-        model?.close()
-        #expect(firstPages.fullScreenCoverCoordinator == nil)
+        #expect(ends.isEmpty)
+        await waitForNotice()
+        #expect(!notice.isShown)
+    }
+    
+    @Test("A phone that was confirmed right before the tap isn't led to the pages")
+    func confirmedBeforeOpening() {
+        phoneConfirmed.send(true)
+        let flow = makeFlow()
+        flow.open()
+        #expect(!flow.isOpen)
         #expect(tabs.fullScreenCoverCoordinator == nil)
+        #expect(ends == [.wayBack])
+    }
+    
+    @Test("Nothing says that the old messages open if another device started fresh and then confirmed this phone")
+    func confirmedAfterAStartElsewhere() async {
+        start.isStartedElsewhere = true
+        let flow = makeFlow()
+        flow.open()
+        phoneConfirmed.send(true)
+        #expect(!flow.isOpen)
+        await waitForNotice()
+        #expect(!notice.isShown)
+    }
+    
+    @Test("The notice stays until it is closed, is said once, and never shows for the next account")
+    func noticeInChats() {
+        #expect(!notice.say())
+        notice.show()
+        #expect(notice.say())
+        #expect(!notice.say())
+        #expect(notice.isShown)
+        notice.close()
+        #expect(!notice.isShown)
+        
+        notice.show()
+        _ = makeFlow()
+        #expect(!notice.isShown)
     }
     
     @Test("A second tap opens nothing more")
@@ -178,10 +241,35 @@ final class WitlyStartFreshFlowTests {
         #expect(ends == [.done(isCodeKept: isCodeKept)])
     }
     
+    @Test("\"Continue\" after a start on another device closes the pages, and Cancel says nothing in Chats either")
+    func startedElsewhere() async throws {
+        let flow = makeFlow()
+        flow.open()
+        let model = try #require(model)
+        model.stand(on: .startedElsewhere)
+        model.goOn()
+        #expect(!flow.isOpen)
+        #expect(ends == [.startedElsewhere])
+        
+        flow.open()
+        self.model?.close()
+        #expect(ends == [.startedElsewhere, .closed])
+        await waitForNotice()
+        #expect(!notice.isShown)
+    }
+    
     // MARK: - Private
     
+    /// Long enough for one that would come.
+    private func waitForNotice() async {
+        for _ in 0..<200 where !notice.isShown {
+            await Task.yield()
+        }
+    }
+    
     private func makeFlow() -> WitlyStartFreshFlow {
-        WitlyStartFreshFlow(startFresh: start, userID: userID, tabs: tabs, firstPages: firstPages, retryDelay: .milliseconds(1), defaults: defaults,
+        WitlyStartFreshFlow(startFresh: start, userID: userID, tabs: tabs, firstPages: firstPages,
+                            phoneConfirmed: phoneConfirmed.eraseToAnyPublisher(), retryDelay: .milliseconds(1), defaults: defaults, notice: notice,
                             makeModel: { [unowned self] startFresh, onEnd in
                                 let model = WitlyStartFreshModel(startFresh: startFresh, accountService: WitlyFreshAccountStandIn(),
                                                                  signInService: WitlyFreshSignInStandIn(),
