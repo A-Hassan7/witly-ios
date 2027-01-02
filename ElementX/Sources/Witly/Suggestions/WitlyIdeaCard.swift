@@ -187,8 +187,19 @@ final class WitlyIdeaCard {
     /// `witlyRoomForCard(_:)`. It doesn't change with what stands in it, even where that doesn't fit.
     var roomHeight: CGFloat? {
         willSet { waitWithoutRoom() }
-        didSet { changed(from: oldValue, to: roomHeight) }
+        didSet {
+            if hasRoom {
+                isRoomTakenByPopular = false
+            } else if isPopularShown {
+                isRoomTakenByPopular = true
+            }
+            changed(from: oldValue, to: roomHeight)
+        }
     }
+    
+    /// The keyboard for the search in the sheet with GIFs and memes took the room, and not one for the message field. The reply stays as it was
+    /// then, also if the sheet goes before the keyboard.
+    @ObservationIgnored private var isRoomTakenByPopular = false
     
     /// Of the message field. Set by `witlyMessageField(_:hasField:isShown:)`. On an iPhone on its side with large text the field
     /// takes what the card leaves, two lines or one. That can't go back and forth: a lower field only allows a higher card, which
@@ -598,6 +609,7 @@ final class WitlyIdeaCard {
                     isFieldFocused = state.bindings.composerFocused
                     if isFieldFocused {
                         keyboardPutAwayAt = nil
+                        isRoomTakenByPopular = false
                         lively.somethingHappened()
                         // For a reply, for example. A hint that has the place of the field gives it back, or the field could never take the cursor.
                         isRowHintFocused = false
@@ -1119,7 +1131,7 @@ final class WitlyIdeaCard {
     /// after the user has typed. Not after a tap on the mascot, which put the keyboard away for the card.
     private func waitWithoutRoom() {
         // The field for a hint opens a keyboard of its own.
-        if isOpen, !isThinking, row != .hint, !hasRoom, !field.isEmpty, keyboardPutAwayAt == nil {
+        if isOpen, !isThinking, row != .hint, !hasRoom, !isPopularShown, !isRoomTakenByPopular, !field.isEmpty, keyboardPutAwayAt == nil {
             waitForTap()
         }
     }

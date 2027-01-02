@@ -2135,6 +2135,57 @@ extension WitlyMoodTests {
         #expect(next.popularSearch.words.isEmpty && next.popularSearch.feed.items.isEmpty, "The next account finds nothing of it")
     }
     
+    @Test("Going somewhere closes the sheet, and so does leaving the chat")
+    func popularClosesForOtherPages() async {
+        let (viewModel, _) = await chatWithPopular([])
+        viewModel.openPopular()
+        #expect(viewModel.isPopularUp)
+        viewModel.assistant.actions.send(.showCredits)
+        #expect(!viewModel.isPopularUp)
+        
+        viewModel.openPopular()
+        #expect(viewModel.isPopularUp)
+        viewModel.stop()
+        #expect(!viewModel.isPopularUp)
+    }
+    
+    @Test("On its side the keyboard for the search takes all the room, and the reply beside a draft is still there after it")
+    func popularSearchKeepsReply() async throws {
+        composer.context.plainComposerText = .init(string: "My own words")
+        let assistant = WitlyAssistant.inert(popular: .init(client: PopularFake()))
+        await assistant.popular.refresh()
+        let viewModel = try await finishedRound(assistant: assistant)
+        let card = try #require(viewModel.ideaCard)
+        card.isOnSide = true
+        card.roomHeight = 300
+        card.fieldHeight = 60
+        if !viewModel.isIdeaShowing {
+            viewModel.fieldMascotTapped()
+        }
+        // Long after a tap that put the keyboard away.
+        composer.context.composerFocused = true
+        composer.context.composerFocused = false
+        #expect(viewModel.isIdeaShowing)
+        let reply = viewModel.idea?.id
+        
+        viewModel.openPopular()
+        card.roomHeight = 115
+        // The × with the keyboard still there, which goes a moment later, in steps.
+        viewModel.closePopular()
+        card.roomHeight = 120
+        card.roomHeight = 300
+        #expect(viewModel.isIdeaShowing)
+        #expect(viewModel.idea?.id == reply)
+        
+        // The user's own keyboard still makes it wait.
+        composer.context.composerFocused = true
+        card.roomHeight = 115
+        composer.context.composerFocused = false
+        card.roomHeight = 300
+        #expect(!viewModel.isIdeaShowing)
+        #expect(viewModel.hasWaitingIdea)
+    }
+    
     @Test("A chat that is built anew keeps its sheet, whether the new view comes before the old one goes or after", arguments: [true, false])
     func popularStaysInNewView(isNewFirst: Bool) async {
         let (viewModel, _) = await chatWithPopular([])
