@@ -275,18 +275,11 @@ private final class HeldChat {
                 Self.sendLast(in: timelineController)
             }
         }
-        // The mock's own is an icon, in the chat as well, and too small to make something from.
+        // The mock's own is an icon, too small to make something from, where the app was built without the files of its pictures.
+        let photo = Self.photo
         let mediaProvider = userSession.mediaProvider as? MediaProviderMock
-        mediaProvider?.imageFromSourceSizeClosure = { source, _ in
-            guard source?.url == .mockMXCImage else { return nil }
-            return Bundle.main.url(forResource: "preview_image", withExtension: "jpg").flatMap { UIImage(contentsOfFile: $0.path()) }
-        }
-        mediaProvider?.loadImageDataFromSourceClosure = { _ in
-            guard let url = Bundle.main.url(forResource: "preview_image", withExtension: "jpg"), let data = try? Data(contentsOf: url) else {
-                return .failure(.failedRetrievingImage)
-            }
-            return .success(data)
-        }
+        mediaProvider?.imageFromSourceSizeClosure = { source, _ in source?.url == .mockMXCImage ? photo : nil }
+        mediaProvider?.loadImageDataFromSourceClosure = { _ in photo.pngData().map { .success($0) } ?? .failure(.failedRetrievingImage) }
         timeline = TimelineViewModel(roomProxy: roomProxy,
                                      timelineController: timelineController,
                                      userSession: userSession,
@@ -331,6 +324,25 @@ private final class HeldChat {
         default: timeline.context.send(viewAction: .displayTimelineItemMenu(itemID: held.id))
         }
     }
+    
+    /// The evening sun over two hills.
+    private static let photo: UIImage = {
+        let size = CGSize(width: 1200, height: 900)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).image { context in
+            let colors = [UIColor.systemIndigo.cgColor, UIColor.systemOrange.cgColor] as CFArray
+            if let sky = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: colors, locations: nil) {
+                context.cgContext.drawLinearGradient(sky, start: .zero, end: .init(x: 0, y: size.height), options: [])
+            }
+            UIColor.systemYellow.setFill()
+            UIBezierPath(ovalIn: .init(x: 700, y: 330, width: 220, height: 220)).fill()
+            UIColor(red: 0.16, green: 0.3, blue: 0.26, alpha: 1).setFill()
+            UIBezierPath(ovalIn: .init(x: -300, y: 560, width: 1100, height: 900)).fill()
+            UIColor(red: 0.1, green: 0.2, blue: 0.2, alpha: 1).setFill()
+            UIBezierPath(ovalIn: .init(x: 450, y: 640, width: 1200, height: 900)).fill()
+        }
+    }()
     
     /// The user's own reaction, which stays in the chat until it is taken away.
     private static func toggle(_ key: String, on id: TimelineItemIdentifier.EventOrTransactionID, in timelineController: TimelineControllerMock) {

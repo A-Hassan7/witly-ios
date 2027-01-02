@@ -207,9 +207,9 @@ struct WitlyHeldMessageLayer: View {
         if let bubble = WitlyBubble(isOutgoing: item.isOutgoing) {
             picture
                 .overlay(alignment: .topLeading) {
-                    // Less than is free above the words.
+                    // As much as is free above the words.
                     if !item.isOutgoing, !fillsBubble {
-                        Color.compound._bgBubbleIncoming.frame(width: 20, height: 9)
+                        Color.compound._bgBubbleIncoming.frame(width: 20, height: 10)
                     }
                 }
                 .clipShape(bubble.shape)
