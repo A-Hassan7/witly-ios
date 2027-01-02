@@ -129,7 +129,7 @@ final class WitlyStartFreshUITests: XCTestCase {
             app.buttons["Continue"].firstMatch.tapWhenThere()
             signIn(in: app)
             goBack(in: app, isSwipe: isSwipe)
-            XCTAssertTrue(app.buttons["Verify identity"].firstMatch.waitForExistence(timeout: 5), "One page back, and to sign in again")
+            XCTAssertTrue(app.buttons["Sign in"].firstMatch.waitForExistence(timeout: 5), "One page back, and to sign in again")
             XCTAssertTrue(app.staticTexts["Step 2 of 2"].firstMatch.waitForNonExistence(timeout: 5))
             goBack(in: app, isSwipe: isSwipe)
             XCTAssertTrue(app.staticTexts["Your account stays. Your old messages don’t."].firstMatch.waitForExistence(timeout: 5))
@@ -172,7 +172,7 @@ final class WitlyStartFreshUITests: XCTestCase {
                                   ("startFreshOffline", "We couldn’t reach Witly. Nothing was changed. Try again.")] {
             let app = launch(screen, .light)
             app.buttons["Continue"].firstMatch.tapWhenThere()
-            app.buttons["Verify identity"].firstMatch.tapWhenThere()
+            app.buttons["Sign in"].firstMatch.tapWhenThere()
             if screen == "startFreshNotSignedIn" {
                 app.buttons["Continue with Google"].firstMatch.tapWhenThere()
             }
@@ -186,8 +186,8 @@ final class WitlyStartFreshUITests: XCTestCase {
     func testWithAnEmailAddressItAsksForThePasswordOrACode() {
         let app = launch("startFreshEmail", .light)
         app.buttons["Continue"].firstMatch.tapWhenThere()
-        app.buttons["Verify identity"].firstMatch.tapWhenThere()
-        XCTAssertTrue(app.buttons["Verify identity"].firstMatch.waitForNonExistence(timeout: 5))
+        app.buttons["Sign in"].firstMatch.tapWhenThere()
+        XCTAssertTrue(app.buttons["Sign in"].firstMatch.waitForNonExistence(timeout: 5))
         attach(app, "email", .light)
     }
     
@@ -355,7 +355,7 @@ final class WitlyStartFreshUITests: XCTestCase {
     // MARK: - Helpers
     
     private func signIn(in app: XCUIApplication) {
-        app.buttons["Verify identity"].firstMatch.tapWhenThere()
+        app.buttons["Sign in"].firstMatch.tapWhenThere()
         app.buttons["Continue with Google"].firstMatch.tapWhenThere()
         XCTAssertTrue(app.staticTexts["Step 2 of 2"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Step 1 of 2"].firstMatch.waitForNonExistence(timeout: 5))

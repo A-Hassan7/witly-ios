@@ -3058,7 +3058,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyAccountDeletionStepTwo: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_deletion_step_two") }
     /// Verify
     internal static var screenWitlyAccountDeletionVerify: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_deletion_verify") }
-    /// Verify identity
+    /// Sign in
     internal static var screenWitlyAccountDeletionVerifyButton: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_deletion_verify_button") }
     /// Check it’s you
     internal static var screenWitlyAccountDeletionVerifyHeader: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_deletion_verify_header") }
@@ -3484,6 +3484,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlySavedCodeFailed: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_saved_code_failed") }
     /// Try the saved code again
     internal static var screenWitlySavedCodeRetry: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_saved_code_retry") }
+    /// It opens your old messages on this phone.
+    internal static var screenWitlySavedCodeSubtitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_saved_code_subtitle") }
+    /// Enter your recovery code
+    internal static var screenWitlySavedCodeTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_saved_code_title") }
     /// Encrypted backup
     internal static var screenWitlySecurityBackup: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_backup") }
     /// With a backup and your recovery code, you can open your old messages on a new phone.

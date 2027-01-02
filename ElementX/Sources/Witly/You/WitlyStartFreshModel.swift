@@ -185,7 +185,7 @@ final class WitlyStartFreshModel {
     
     // MARK: - The new sign-in
     
-    /// "Verify identity", or "Finish" on the page of an interrupted start.
+    /// "Sign in", or "Finish" on the page of an interrupted start.
     func begin() {
         guard !isStarting, page == .check || page == .unfinished else { return }
         if page == .unfinished {
