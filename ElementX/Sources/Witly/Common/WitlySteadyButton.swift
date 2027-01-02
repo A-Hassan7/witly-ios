@@ -12,6 +12,8 @@ extension EnvironmentValues {
     @Entry var witlyTapRest: WitlyTapRest?
     /// Longer in a UI test, which needs more than a second for a tap.
     @Entry var witlyTapRestTime = WitlyTapRest.time
+    /// The same for Send below a popular meme or GIF.
+    @Entry var witlyPopularRestTime = WitlyRestTime.popular
     /// The `WitlySteadyButton`s take no press and keep their look, from `witlyPauses`.
     @Entry fileprivate var witlyIsPaused = false
     /// For the style of a button: how it looks, where that isn't whether it can be pressed.
@@ -129,7 +131,7 @@ struct WitlySteadyButton<Label: View>: View {
             Button(role: role, action: finger.pressing(after: rest, title: redTitle, action)) { placedLabel }
                 // VoiceOver and others need no finger, so what the last one did doesn't matter to them. A rest does.
                 .accessibilityAction(.default) {
-                    if isEnabled, !isPaused, rest?.takesPress() != false {
+                    if isEnabled, !isPaused, rest?.takesPressWithoutFinger() != false {
                         action()
                     }
                 }

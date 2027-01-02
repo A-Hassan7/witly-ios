@@ -203,6 +203,18 @@ final class WitlyDubUITests: XCTestCase {
         XCTAssertFalse(card(in: app).exists)
     }
     
+    /// The row and the card in dark and with the largest text, for pictures.
+    func testGIFsInDarkAndWithTheLargestText() {
+        for (screen, identifier) in [("dubGifs", "witly-dub-gifs"), ("dubGifsCard", "witly-popular-item")] {
+            for (name, isDark, textSize) in [("Dark", true, "UICTContentSizeCategoryL"), ("Largest-Text", false, "UICTContentSizeCategoryAccessibilityXXXL")] {
+                let app = open(screen, isDark: isDark, textSize: textSize)
+                XCTAssertTrue(element(identifier, in: app).waitForExistence(timeout: 20), "\(screen), \(name)")
+                Thread.sleep(forTimeInterval: 1)
+                attach(app, "\(screen)-\(name)-For-UX")
+            }
+        }
+    }
+    
     /// Send comes up where the second row was, so the second of two quick taps on a picture there would send it.
     func testASecondQuickTapOnAPictureSendsNothing() throws {
         let app = open("dubGifsCardSlow")

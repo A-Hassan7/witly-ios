@@ -578,8 +578,9 @@ struct WitlyPopularItemPage: View {
     @State private var attempts = 0
     @State private var task: Task<Void, Never>?
     /// Send comes up where a picture of the list was, so the second of two quick taps on that one would send it.
-    @State private var rest = WitlyTapRest()
-    @Environment(\.witlyTapRestTime) private var restTime
+    /// VoiceOver starts on the title, so it can't get to Send by itself.
+    @State private var rest = WitlyTapRest(stopsVoiceOver: false)
+    @Environment(\.witlyPopularRestTime) private var restTime
     @AccessibilityFocusState private var isTitleFocused: Bool
     
     var body: some View {
