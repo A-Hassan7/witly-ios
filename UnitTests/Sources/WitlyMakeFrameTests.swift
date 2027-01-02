@@ -177,7 +177,10 @@ struct WitlyMakeFrameTests {
         }
         let host = UIHostingController(rootView: sheet(with: nil))
         try await place(host)
-        try await waitUntil { window.accessibleButton("Video") != nil }
+        // Its buttons can be found before it has come up, and an idea that comes before that isn't one that comes late.
+        try await waitUntil { window.accessibleButton("Video") != nil && hasComeUp }
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(window.accessibleButton("JUST ONE SONG") == nil)
         if afterKindChange {
             for name in ["Picture", "Video", "Meme", "Video"] {
                 // As VoiceOver does it, so no finger says that the sheet is in use.
@@ -361,10 +364,15 @@ struct WitlyMakeFrameTests {
         return around as? UIScrollView
     }
     
-    private func waitUntil(_ condition: () -> Bool) async throws {
+    /// Whether the Make sheet has appeared, which is when it begins to listen to the finger.
+    private var hasComeUp: Bool {
+        (window.gestureRecognizers ?? []).contains { ($0 as? WitlyFingerMoveWatch.Recognizer)?.finger?.onTouch != nil }
+    }
+    
+    private func waitUntil(sourceLocation: SourceLocation = #_sourceLocation, _ condition: () -> Bool) async throws {
         for _ in 0..<300 where !condition() {
             try await Task.sleep(for: .milliseconds(10))
         }
-        #expect(condition())
+        #expect(condition(), sourceLocation: sourceLocation)
     }
 }
