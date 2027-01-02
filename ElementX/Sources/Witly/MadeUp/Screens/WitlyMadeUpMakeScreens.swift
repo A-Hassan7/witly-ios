@@ -287,6 +287,17 @@ final class WitlyMadeUpMakeVideoPhotoScreen: WitlyMadeUpMakeScreen {
     }
 }
 
+/// A description that is shorter than what stands below it with the largest text.
+final class WitlyMadeUpMakeBriefScreen: WitlyMadeUpMakeScreen {
+    override class var name: String {
+        "make-brief"
+    }
+    
+    override var draft: WitlyCreationDraft {
+        .init(scope: .room(id: WitlyMadeUp.chats[0].id), kind: .video, prompt: "A cat", photos: [.preview(.systemTeal)])
+    }
+}
+
 final class WitlyMadeUpMakeOptionsScreen: WitlyMadeUpMakeScreen {
     override class var name: String {
         "make-options"

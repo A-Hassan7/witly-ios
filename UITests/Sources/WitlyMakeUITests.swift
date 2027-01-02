@@ -240,6 +240,49 @@ final class WitlyMakeUITests: XCTestCase {
         }
     }
     
+    /// The scene takes the free room of the note, and nothing of what the words need. They can't be scrolled.
+    func testLongWordsOnAMemeAreNeverCut() {
+        let app = open("make-long", textSize: usual)
+        let words = app.textFields["witly-make-lettering"].firstMatch
+        XCTAssertTrue(words.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 1)
+        // On an iPhone SE the foot can lie over their end.
+        for _ in 0..<4 where app.buttons["witly-make-photo"].firstMatch.frame.maxY > app.buttons["witly-make-price"].firstMatch.frame.minY {
+            app.swipeUp(velocity: .slow)
+        }
+        attach(app, "Make-Long-Words")
+        let font = UIFont.preferredFont(forTextStyle: .body, compatibleWith: .init(preferredContentSizeCategory: .large))
+        // iOS can draw the sheet a little smaller, and then the field is wider than it looks.
+        let needed = height(of: words.value as? String ?? "", with: font, width: words.frame.width * 1.06)
+        XCTAssertGreaterThan(needed, font.lineHeight * 2.5, "With so few lines this proves nothing")
+        XCTAssertGreaterThan(words.frame.height, needed - font.lineHeight / 2)
+    }
+    
+    /// Below a short description the photo, the shape and the length need more than half of the note.
+    func testTheRowsBelowAShortDescriptionAreNeverCutWithTheLargestText() {
+        let app = open("make-brief")
+        let scene = app.textFields["witly-make-prompt"].firstMatch
+        let (photo, options) = (app.buttons["witly-make-photo"].firstMatch, app.buttons["witly-make-options"].firstMatch)
+        XCTAssertTrue(options.waitForExistence(timeout: 10))
+        for _ in 0..<6 where options.frame.maxY > app.frame.maxY - 60 {
+            app.swipeUp(velocity: .slow)
+        }
+        Thread.sleep(forTimeInterval: 1)
+        attach(app, "Largest-Brief")
+        let size = UIFont.preferredFont(forTextStyle: .footnote, compatibleWith: .init(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge)).pointSize
+        let font = UIFont.systemFont(ofSize: size, weight: .medium)
+        // Each part has a line of its own.
+        let parts = (options.value as? String ?? "").replacingOccurrences(of: " · ", with: "\n")
+        XCTAssertTrue(parts.contains("\n"), parts)
+        // Beside the words are the photo, or the picture of the slider, and the gap.
+        for (button, title, beside) in [(photo, photo.label, CGFloat(44)), (options, parts, 24)] {
+            let needed = height(of: title, with: font, width: scene.frame.width * 1.06 - beside)
+            XCTAssertGreaterThan(button.frame.height, needed - font.lineHeight / 2, title)
+        }
+        XCTAssertGreaterThanOrEqual(photo.frame.minY, scene.frame.maxY - 0.5)
+        XCTAssertGreaterThanOrEqual(options.frame.minY, photo.frame.maxY - 0.5)
+    }
+    
     /// With the largest text they stand below each other under the ×, each of them whole.
     func testTheKindsStandBelowEachOtherWithTheLargestText() {
         let app = open("make")
@@ -773,6 +816,11 @@ final class WitlyMakeUITests: XCTestCase {
         XCTAssertTrue(mark.exists, line: line)
         XCTAssertGreaterThan((mark.frame.minY - before) * (distance < 0 ? -1 : 1), 50, line: line)
         XCTAssertFalse(app.keyboards.firstMatch.exists, "A drag isn't a tap.", line: line)
+    }
+    
+    private func height(of text: String, with font: UIFont, width: CGFloat) -> CGFloat {
+        (text as NSString).boundingRect(with: .init(width: width, height: .greatestFiniteMagnitude), options: .usesLineFragmentOrigin,
+                                        attributes: [.font: font], context: nil).height
     }
     
     private func assertBecomesTrue(line: UInt = #line, _ condition: () -> Bool) {

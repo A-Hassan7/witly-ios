@@ -734,6 +734,8 @@ private struct WitlyMakeNote: View {
                 }
             }
             .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+            // Only the scene takes free room, and never any that the words or the settings need.
+            .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.top, 16)
         .padding(.horizontal, room.isNarrow ? 12 : 16)
