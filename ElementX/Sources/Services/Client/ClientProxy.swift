@@ -1409,6 +1409,18 @@ class ClientProxy: ClientProxyProtocol {
         await task.value
     }
     
+    /// WITLY SEAM (emoji check): the controller, made now if that failed after the last update.
+    func witlyMakeVerificationController() async -> SessionVerificationControllerProxyProtocol? {
+        guard sessionVerificationController == nil else { return sessionVerificationController }
+        
+        await buildSessionVerificationControllerProxyIfPossible(verificationState: verificationStateSubject.value)
+        if sessionVerificationController != nil {
+            // Whoever waits for requests from other devices looks for the controller only when the state is sent.
+            verificationStateSubject.send(verificationStateSubject.value)
+        }
+        return sessionVerificationController
+    }
+    
     private func loadUserAvatarURLFromCache() {
         loadCachedAvatarURLTask = Task {
             do {

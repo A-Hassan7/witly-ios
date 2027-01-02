@@ -3861,6 +3861,7 @@
                         "NSE/compile-sources",
                       ],
                     },
+                    { "path": "WitlyLateVerificationController.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyLogoutCheck.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyLogOutQuestionOnItsSide.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyLostBackup.swift", "target-membership": [ "ElementX/compile-sources" ] },

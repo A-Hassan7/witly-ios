@@ -74,6 +74,23 @@ struct SessionVerificationControllerProxyTests {
         try await expectToHear(from: #require(clientProxy.sessionVerificationController))
     }
     
+    @Test("After a try that failed, somebody who asks for the controller makes it, and the state is sent again for those who listen for requests")
+    func askingAfterFailure() async throws {
+        let clientProxy = try await makeClientProxy()
+        try update(to: .unverified)
+        try await waitUntil { !held.calls.isEmpty }
+        held.answerAll(with: .failure(URLError(.notConnectedToInternet)))
+        try await waitUntil { clientProxy.verificationStatePublisher.value == .unverified }
+        
+        let sentAgain = deferFulfillment(clientProxy.verificationStatePublisher.dropFirst()) { $0 == .unverified }
+        let asking = Task { _ = await clientProxy.witlyMakeVerificationController() }
+        try await waitUntil { !held.calls.isEmpty }
+        held.answerAll(with: .success(controller))
+        await asking.value
+        try await sentAgain.fulfill()
+        try await expectToHear(from: #require(clientProxy.sessionVerificationController))
+    }
+    
     @Test("The newest state stays when several updates waited for the proxy")
     func newestState() async throws {
         let clientProxy = try await makeClientProxy()
