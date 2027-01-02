@@ -293,6 +293,21 @@ final class WitlyQuestionsUITests: XCTestCase {
         }
     }
     
+    // MARK: - Messages from before a new start
+    
+    func testLockedMessages() {
+        for (isDark, appearance) in [("0", "Light"), ("1", "Dark")] {
+            let app = launch("chat-locked", settings: ["WITLY_LOOK": "1", "WITLY_IDEA_CARD": "1", "WITLY_DARK": isDark])
+            let locked = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "This message is locked")).firstMatch
+            XCTAssertTrue(locked.waitForExistence(timeout: 20))
+            for words in ["See it in WhatsApp.", "Locked message", "Waiting for this message"] {
+                XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch.exists, words)
+            }
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "Locked-Messages-\(appearance)")
+        }
+    }
+    
     func testOurCardClosesWithATapBesideIt() {
         let app = launch("chat-notices-tap-message", settings: ["WITLY_LOOK": "1", "WITLY_IDEA_CARD": "1"])
         let card = ownCard(in: app)

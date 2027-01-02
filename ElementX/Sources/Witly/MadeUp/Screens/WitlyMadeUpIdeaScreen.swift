@@ -208,10 +208,10 @@ private final class WitlyMadeUpSendChat {
             showRecording(isUploading: true)
             Task {
                 try? await Task.sleep(for: .milliseconds(300))
-                chat.composer.process(timelineAction: .setMode(mode: .default))
+                chat.composer.process(timelineAction: .witlyVoiceMessageEnded)
             }
         case .voiceMessage(.deleteRecording):
-            chat.composer.process(timelineAction: .setMode(mode: .default))
+            chat.composer.process(timelineAction: .witlyVoiceMessageEnded)
         default:
             break
         }

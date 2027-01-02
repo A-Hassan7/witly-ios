@@ -20,6 +20,7 @@ struct EncryptionSettingsFlowCoordinatorParameters {
     let userIndicatorController: UserIndicatorControllerProtocol
     let navigationStackCoordinator: NavigationStackCoordinator
     var witlyShowsCode = false // WITLY SEAM (new-code): at once, and "I've saved it" closes the page.
+    var witlyNetwork: CurrentValuePublisher<NetworkMonitorReachability, Never> = .init(.reachable) // WITLY SEAM (lost-backup)
 }
 
 class EncryptionSettingsFlowCoordinator: FlowCoordinatorProtocol {
@@ -28,6 +29,7 @@ class EncryptionSettingsFlowCoordinator: FlowCoordinatorProtocol {
     private let userIndicatorController: UserIndicatorControllerProtocol
     private let navigationStackCoordinator: NavigationStackCoordinator
     private let witlyShowsCode: Bool // WITLY SEAM (new-code)
+    private let witlyNetwork: CurrentValuePublisher<NetworkMonitorReachability, Never> // WITLY SEAM (lost-backup)
     
     enum State: StateType {
         /// The state machine hasn't started.
@@ -71,6 +73,7 @@ class EncryptionSettingsFlowCoordinator: FlowCoordinatorProtocol {
         userIndicatorController = parameters.userIndicatorController
         navigationStackCoordinator = parameters.navigationStackCoordinator
         witlyShowsCode = parameters.witlyShowsCode // WITLY SEAM (new-code)
+        witlyNetwork = parameters.witlyNetwork // WITLY SEAM (lost-backup)
         
         stateMachine = .init(state: .initial)
         configureStateMachine()
@@ -147,7 +150,8 @@ class EncryptionSettingsFlowCoordinator: FlowCoordinatorProtocol {
         let coordinator = SecureBackupScreenCoordinator(parameters: .init(userSettings: userSettings,
                                                                           clientProxy: userSession.clientProxy,
                                                                           userIndicatorController: userIndicatorController,
-                                                                          witlyShowsCode: witlyShowsCode)) // WITLY SEAM (new-code)
+                                                                          witlyShowsCode: witlyShowsCode, // WITLY SEAM (new-code)
+                                                                          witlyNetwork: witlyNetwork)) // WITLY SEAM (lost-backup)
         coordinator.actions.sink { [weak self] action in
             guard let self else { return }
             

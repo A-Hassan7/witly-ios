@@ -62,6 +62,20 @@ final class WitlyMadeUpBotNoticesScreen: WitlyMadeUpScreen {
     }
 }
 
+/// Two messages from before the account started fresh, of a person's and of the user's, a reply that quotes one, and one that is still coming.
+final class WitlyMadeUpLockedMessagesScreen: WitlyMadeUpScreen {
+    override static var name: String {
+        "chat-locked"
+    }
+    
+    override var view: AnyView {
+        // The rows are made at once, so the other screens aren't after a new start too.
+        WitlyNewStart(userID: WitlyMadeUp.me.id).begin(at: WitlyMadeUp.lockedUntil)
+        defer { WitlyNewStart.forget(userID: WitlyMadeUp.me.id, defaults: .standard) }
+        return AnyView(WitlyMadeUpNoticesView(events: WitlyMadeUp.lockedMessages))
+    }
+}
+
 /// What didn't reach the other app: a message, an edit, a deletion, and a removed reaction.
 final class WitlyMadeUpUndeliveredScreen: WitlyMadeUpScreen {
     override class var name: String {
@@ -154,6 +168,21 @@ private extension WitlyMadeUp {
             notice("view_once", id: "$5", from: priya, at: date("18:36")),
             text("booked us in for friday", id: "$6", from: me, at: date("18:40")),
             notice("not_delivered", id: "$7", from: whatsAppBot, field: ["what": "message", "reason": "timeout", "certain": false, "retry": true], about: "$6", at: date("18:41"))
+        ]
+    }
+    
+    static var lockedUntil: Int64 {
+        Int64(date("18:32").timeIntervalSince1970 * 1000)
+    }
+    
+    static var lockedMessages: [TimelineItemProxy] {
+        let priya = priyaOnWhatsApp
+        return [
+            locked(id: "$1", from: priya, at: date("18:30")),
+            locked(id: "$2", from: me, at: date("18:31")),
+            answer("yes, that one", id: "$3", from: priya, toLocked: "$1", of: priya, sentAt: date("18:30"), at: date("18:35")),
+            text("great, see you there", id: "$4", from: me, at: date("18:36")),
+            locked(id: "$5", from: priya, at: date("18:40"))
         ]
     }
     

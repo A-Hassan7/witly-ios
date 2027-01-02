@@ -122,6 +122,8 @@ enum TimelineComposerAction {
     case witlyIdeasPutAway
     /// The user wants to see them again.
     case witlyIdeasBroughtBack
+    /// WITLY SEAM (typed text): the voice message was sent or discarded, or its recording failed. What was written besides it stays.
+    case witlyVoiceMessageEnded
 }
 
 struct TimelineViewState: BindableState {

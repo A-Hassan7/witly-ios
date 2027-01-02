@@ -315,6 +315,11 @@ final class WitlyCodeReminderTests {
         #expect(showing.take())
         #expect(!showing.take() && !showing.isAsked, "Then the button is there as usual.")
         #expect(!WitlyCodeShowing(isAsked: false) { }.take())
+        let waiting = WitlyCodeShowing(isAsked: true) { }
+        waiting.pageCanNotCheck(false)
+        #expect(waiting.isAsked)
+        waiting.pageCanNotCheck(true)
+        #expect(!waiting.take(), "Once the server answers the code waits for its button.")
         
         for code in [LAError.userCancel, .appCancel, .systemCancel] {
             #expect(WitlyRecoveryCodeRevealRow.isCancelled(LAError(code)))

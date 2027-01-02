@@ -259,6 +259,28 @@ final class RoomSummaryProviderTests {
         #expect(after.unreadMessagesCount == 2)
     }
     
+    @Test("After a new start the row of an older message says that it is locked, also if the phone hears of the start later")
+    func lockedLastMessage() async throws {
+        let userID = "@sam-\(UUID().uuidString.lowercased()):example.com"
+        defer { WitlyNewStart.forget(userID: userID, defaults: .standard) }
+        setup(userID: userID)
+        let older = makeRoom(id: "!older:example.com", lastMessage: .unableToDecrypt(msg: .megolmV1AesSha2(sessionId: "invented", cause: .unknown)))
+        let newer = makeRoom(id: "!newer:example.com", lastMessage: .unableToDecrypt(msg: .megolmV1AesSha2(sessionId: "invented", cause: .unknown)))
+        for room in [older, newer] {
+            room.ownUserIdReturnValue = userID
+        }
+        newer.latestEventReturnValue = .remote(timestamp: 3_000_000, sender: "@alice:example.com", isOwn: false, profile: .pending,
+                                               content: .msgLike(content: .init(kind: .unableToDecrypt(msg: .megolmV1AesSha2(sessionId: "invented", cause: .unknown)),
+                                                                                inReplyTo: nil, threadRoot: nil, threadSummary: nil)))
+        try await sendRooms([.append(values: [newer, older])], count: 2)
+        #expect(roomSummaryProvider.roomListPublisher.value.map { $0.lastMessage?.string } == ["Message", "Message"])
+        
+        let changed = deferFulfillment(roomSummaryProvider.roomListPublisher) { $0.last?.lastMessage?.string == "Locked message" }
+        WitlyNewStart(userID: userID).begin(at: 2_000_000)
+        try await changed.fulfill()
+        #expect(roomSummaryProvider.roomListPublisher.value.first?.lastMessage?.string == "Message")
+    }
+    
     @Test("It is a new message only while something is unread, and the row changes with that", arguments: [false, true])
     func newMessageOnlyWhileUnread(isNotice: Bool) async throws {
         setup()
@@ -449,7 +471,8 @@ final class RoomSummaryProviderTests {
         try await published.fulfill()
     }
     
-    private func setup(isLowPriorityFilterEnabled: Bool = false,
+    private func setup(userID: String = "@me:matrix.org",
+                       isLowPriorityFilterEnabled: Bool = false,
                        includesOnlyJoinedRooms: Bool = false,
                        roomListPageSize: UInt32 = 100,
                        setsRoomList: Bool = true,
@@ -458,7 +481,7 @@ final class RoomSummaryProviderTests {
         userSettings = UserSettings.mock()
         userSettings.app.lowPriorityFilterEnabled = isLowPriorityFilterEnabled
         
-        let stateEventStringBuilder = RoomStateEventStringBuilder(userID: "@me:matrix.org")
+        let stateEventStringBuilder = RoomStateEventStringBuilder(userID: userID)
         let attributedStringBuilder = AttributedStringBuilder(mentionBuilder: MentionBuilder(), permalinkBuilder: .mock)
         let eventStringBuilder = RoomEventStringBuilder(stateEventStringBuilder: stateEventStringBuilder,
                                                         messageEventStringBuilder: RoomMessageEventStringBuilder(attributedStringBuilder: attributedStringBuilder,

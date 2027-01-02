@@ -34,7 +34,7 @@ struct SecureBackupScreen: View {
                 // Show recovery options for confirming the recovery key and
                 // getting access to secrets and implicitly the key backup
                 recoveryKeySection
-            } else if context.viewState.witlyShowsBackupSwitch { // WITLY SEAM (lost-backup)
+            } else if context.viewState.witlyShowsBackupSwitch || context.viewState.witlyKeepsShownCode { // WITLY SEAM (lost-backup)
                 keyBackupSection
                 
                 // Don't show recovery options until key backup is enabled
@@ -46,16 +46,17 @@ struct SecureBackupScreen: View {
             } else if context.viewState.witlyCanNotCheckBackup { // WITLY SEAM (lost-backup)
                 WitlyRecoveryNote(title: UntranslatedL10n.screenWitlySecurityBackupUncheckedTitle, message: UntranslatedL10n.screenWitlySecurityBackupUncheckedMessage)
                 Section {
-                    ListRow(label: .action(title: L10n.actionTryAgain, icon: \.restart), details: .isWaiting(context.viewState.witlyIsTryingAgain),
-                            kind: .button { context.send(viewAction: .witlyCheckBackup) })
-                        .disabled(context.viewState.witlyIsTryingAgain)
-                        .accessibilityIdentifier("witlyCheckBackup")
+                    witlyTryAgainRow
                 }
             } else if context.viewState.witlyIsLookingForBackup { // WITLY SEAM (lost-backup)
                 Section {
                     ListRow(label: .plain(title: L10n.commonLoading), details: .isWaiting(true), kind: .label)
                 }
                 WitlyLostBackupButtons(lostBackup: .unsure) { context.send(viewAction: $0.viewAction) }
+            } else if context.viewState.witlyIsProvingBackup { // WITLY SEAM (lost-backup)
+                Section {
+                    ListRow(label: .plain(title: L10n.commonLoading), details: .isWaiting(true), kind: .label)
+                }
             } else if context.viewState.recoveryState == .unknown, !isStillChecking { // WITLY SEAM (lost-backup)
                 recoveryKeySection
             }
@@ -64,35 +65,78 @@ struct SecureBackupScreen: View {
         .navigationTitle(UntranslatedL10n.screenWitlySecurityTitle)
         .navigationBarTitleDisplayMode(.inline)
         .alert(item: $context.alertInfo)
+        .onChange(of: context.viewState.witlyCanNotCheckBackup, initial: true) { _, canNotCheck in
+            witlyShowing?.pageCanNotCheck(canNotCheck) // WITLY SEAM (lost-backup)
+        }
     }
     
     // MARK: - Private
     
     private var keyBackupSection: some View {
         Section {
+            // WITLY SEAM (lost-backup): a code under these rows must not move, so there is room for both texts while it shows.
+            let saysUnchecked = context.viewState.witlyKeepsShownCode && context.viewState.witlyCanNotCheckBackup
             ListRow(kind: .custom {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(L10n.screenChatBackupKeyBackupTitle)
-                        .font(.compound.bodyLGSemibold)
-                        .foregroundColor(.compound.textPrimary)
+                ZStack(alignment: .topLeading) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(L10n.screenChatBackupKeyBackupTitle)
+                            .font(.compound.bodyLGSemibold)
+                            .foregroundColor(.compound.textPrimary)
+                        
+                        Text(keyBackupDescriptionWithLearnMoreLink)
+                            .font(.compound.bodySM)
+                            .foregroundColor(.compound.textSecondary)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .witlyKeepsPlace(when: saysUnchecked)
                     
-                    Text(keyBackupDescriptionWithLearnMoreLink)
-                        .font(.compound.bodySM)
-                        .foregroundColor(.compound.textSecondary)
+                    if context.witlyIsCodeShown {
+                        WitlyRecoveryNoteText(title: UntranslatedL10n.screenWitlySecurityBackupUncheckedTitle,
+                                              message: UntranslatedL10n.screenWitlySecurityBackupUncheckedMessage)
+                            .witlyKeepsPlace(when: !saysUnchecked)
+                    }
                 }
                 .padding(.horizontal, ListRowPadding.horizontal)
                 .padding(.vertical, ListRowPadding.vertical)
-                .accessibilityElement(children: .combine)
             })
             
-            ListRow(label: .plain(title: L10n.screenChatBackupKeyStorageToggleTitle,
-                                  description: context.viewState.keyStorageToggleDescription),
-                    kind: .toggle($context.keyStorageEnabled))
-                .onChange(of: context.keyStorageEnabled) { _, newValue in
-                    context.send(viewAction: .keyStorageToggled(newValue))
-                }
-                .accessibilityIdentifier(A11yIdentifiers.secureBackupScreen.keyStorage)
+            if context.viewState.witlyKeepsShownCode { // WITLY SEAM (lost-backup)
+                ListRow(kind: .custom {
+                    keyStorageToggle
+                        .witlyKeepsPlace()
+                        .overlay { witlyAskingRow }
+                })
+            } else {
+                keyStorageToggle
+                    .onChange(of: context.keyStorageEnabled) { _, newValue in
+                        context.send(viewAction: .keyStorageToggled(newValue))
+                    }
+                    .accessibilityIdentifier(A11yIdentifiers.secureBackupScreen.keyStorage)
+            }
         }
+    }
+    
+    private var keyStorageToggle: some View {
+        ListRow(label: .plain(title: L10n.screenChatBackupKeyStorageToggleTitle,
+                              description: context.viewState.keyStorageToggleDescription),
+                kind: .toggle($context.keyStorageEnabled))
+    }
+    
+    /// WITLY SEAM (lost-backup): in place of the switch, while a code shows.
+    @ViewBuilder
+    private var witlyAskingRow: some View {
+        if context.viewState.witlyCanNotCheckBackup {
+            witlyTryAgainRow
+        } else {
+            ListRow(label: .plain(title: L10n.commonLoading), details: .isWaiting(true), kind: .label)
+        }
+    }
+    
+    private var witlyTryAgainRow: some View {
+        ListRow(label: .action(title: L10n.actionTryAgain, icon: \.restart), details: .isWaiting(context.viewState.witlyIsTryingAgain),
+                kind: .button { context.send(viewAction: .witlyCheckBackup) })
+            .disabled(context.viewState.witlyIsTryingAgain)
+            .accessibilityIdentifier("witlyCheckBackup")
     }
     
     private var keyBackupDescriptionWithLearnMoreLink: AttributedString {
@@ -105,7 +149,8 @@ struct SecureBackupScreen: View {
             switch context.viewState.recoveryState {
             case .enabled:
                 if let recoveryCodeClient, context.viewState.witlyUnclearCode == nil { // WITLY SEAM (new-code)
-                    WitlyRecoveryCodeRevealRow(client: recoveryCodeClient, showing: witlyShowing)
+                    WitlyRecoveryCodeRevealRow(client: recoveryCodeClient, showing: witlyShowing, isShown: $context.witlyIsCodeShown,
+                                               isWaiting: context.viewState.witlyIsBackupUnproven)
                 }
                 ListRow(label: .default(title: L10n.screenChatBackupRecoveryActionChange,
                                         description: L10n.screenChatBackupRecoveryActionChangeDescription,
@@ -184,6 +229,9 @@ struct SecureBackupScreen_Previews: PreviewProvider, TestablePreview {
         let backupController = SecureBackupControllerMock()
         backupController.keyBackupState = CurrentValueSubject<SecureBackupKeyBackupState, Never>(keyBackupState).asCurrentValuePublisher()
         backupController.recoveryState = CurrentValueSubject<SecureBackupRecoveryState, Never>(recoveryState).asCurrentValuePublisher()
+        // WITLY SEAM (lost-backup)
+        backupController.witlyHasBackupOnServer = keyBackupState == .enabled ? true : nil
+        backupController.witlyIsBackupOnServerReturnValue = backupController.witlyHasBackupOnServer
         
         return SecureBackupScreenViewModel(secureBackupController: backupController,
                                            userIndicatorController: UserIndicatorControllerMock(),

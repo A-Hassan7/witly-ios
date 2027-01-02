@@ -55,6 +55,8 @@ enum SecureBackupControllerError: Error {
     case witlyStillChecking
     /// A typed key didn't work, and it may be right.
     case witlyCodeUnclear
+    /// It was the account's, and the server says that there is another one now.
+    case witlyCodeReplaced
     // WITLY SEAM (kept-code)
     /// The key is right, but the backup on the server has another one that this phone doesn't know either. Nothing was changed.
     case witlyBackupStaysClosed
@@ -87,6 +89,10 @@ protocol SecureBackupControllerProtocol {
     /// WITLY SEAM (lost-backup): the homeserver's last clear answer to `witlyIsBackupOnServer()`, for what is shown. Nil without one. `recoveryState`
     /// is sent again when this changes and the pages or the notices go by it. Ask `WitlyLostBackup`.
     var witlyHasBackupOnServer: Bool? { get }
+    
+    /// WITLY SEAM (lost-backup): the connection was gone since that answer, or the server was asked again, and it hasn't given another one. The page
+    /// Recovery code sets it and takes it back. It is kept here, as the next page has to know it too. Nil as `false`.
+    var witlyIsAnswerOld: Bool? { get set }
     
     /// WITLY SEAM (new-code): nil once it is known which key counts. `recoveryState` is sent again then.
     var witlyUnclearCode: WitlyUnclearCode? { get }

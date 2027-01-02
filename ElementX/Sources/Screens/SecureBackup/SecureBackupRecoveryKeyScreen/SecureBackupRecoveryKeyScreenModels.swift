@@ -83,6 +83,8 @@ struct SecureBackupRecoveryKeyScreenViewState: BindableState {
     /// The key is one that turned up by itself, so its button is the one of the page Recovery code.
     var witlyIsCodeFound = false
     var doneButtonEnabled = false
+    /// The typed one was the account's, and the server has another one now. It stays so, whatever is typed next.
+    var witlyIsCodeReplaced = false
     
     var bindings: SecureBackupRecoveryKeyScreenViewBindings
     
@@ -144,6 +146,7 @@ struct SecureBackupRecoveryKeyScreenViewState: BindableState {
         case .unseen: return witlyHadWorkingCode ? UntranslatedL10n.screenWitlySecurityUnseenCode : UntranslatedL10n.screenWitlySecurityKeepCode
         case nil: break
         }
+        guard !witlyIsCodeReplaced else { return UntranslatedL10n.screenWitlyCodeChangedTitle } // WITLY SEAM (new-code)
         
         switch mode {
         case .setupRecovery:
@@ -191,6 +194,7 @@ struct SecureBackupRecoveryKeyScreenViewState: BindableState {
         case nil:
             break
         }
+        guard !witlyIsCodeReplaced else { return UntranslatedL10n.screenWitlyCodeChangedTyped } // WITLY SEAM (new-code)
         
         switch mode {
         case .setupRecovery:

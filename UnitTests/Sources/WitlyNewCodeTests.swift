@@ -374,6 +374,32 @@ final class WitlyNewCodeTests {
         #expect(!page.context.viewState.witlyIsKeyProblemRed)
     }
     
+    @Test("For a code that was replaced both pages say so, ask for the new one and have a free field", arguments: [true, false])
+    func replacedCode(isCheckingKey: Bool) async throws {
+        let controller = SecureBackupControllerMock(.init(recoveryState: .incomplete))
+        controller.checkRecoveryKeyReturnValue = .failure(.witlyCodeReplaced)
+        controller.confirmRecoveryKeyClosure = { _ in .failure(.witlyCodeReplaced) }
+        let page = SecureBackupRecoveryKeyScreenViewModel(secureBackupController: controller, userIndicatorController: UserIndicatorControllerMock(),
+                                                          isModallyPresented: true, isCheckingKey: isCheckingKey)
+        page.context.confirmationRecoveryKey = "typed-code"
+        page.context.send(viewAction: isCheckingKey ? .submitCheckedKey : .confirmKey)
+        try await waitUntil { page.context.viewState.witlyIsCodeReplaced }
+        #expect(page.context.viewState.title == "Your recovery code has changed")
+        #expect(page.context.viewState.subtitle == "A new one was made on another device, so your old one no longer works. Enter the new one.")
+        #expect(page.context.viewState.witlyKeyProblem == nil)
+        #expect(page.context.confirmationRecoveryKey.isEmpty)
+        #expect(page.context.alertInfo == nil)
+        
+        // A mistake in the new one is a mistake.
+        controller.checkRecoveryKeyReturnValue = .failure(.failedConfirmingRecoveryKey)
+        controller.confirmRecoveryKeyClosure = { _ in .failure(.failedConfirmingRecoveryKey) }
+        page.context.confirmationRecoveryKey = "new-cod"
+        page.context.send(viewAction: isCheckingKey ? .submitCheckedKey : .confirmKey)
+        try await waitUntil { page.context.viewState.witlyKeyProblem == "Incorrect recovery code" }
+        #expect(page.context.viewState.title == "Your recovery code has changed")
+        #expect(page.context.confirmationRecoveryKey == "new-cod")
+    }
+    
     // MARK: - Before a log-out
     
     nonisolated enum Answer: CaseIterable {

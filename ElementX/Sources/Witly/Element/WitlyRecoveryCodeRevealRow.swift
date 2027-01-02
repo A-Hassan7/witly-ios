@@ -25,6 +25,13 @@ final class WitlyCodeShowing {
         defer { isAsked = false }
         return isAsked
     }
+    
+    /// The normal page can come much later then, and nobody expects Face ID any more. The code waits for its button.
+    func pageCanNotCheck(_ canNotCheck: Bool) {
+        if canNotCheck {
+            isAsked = false
+        }
+    }
 }
 
 /// A deliberate, device-authenticated reveal. This does not sync, generate, rotate or log a code.
@@ -42,6 +49,10 @@ struct WitlyRecoveryCodeRevealRow: View {
     let look: Look
     private let reminder: WitlyCodeReminder?
     private let showing: WitlyCodeShowing?
+    /// For the page, which leaves a code where it is while it asks the server.
+    @Binding private var isShown: Bool
+    /// The server hasn't answered yet, so nobody says that they have saved the code.
+    private let isWaiting: Bool
     @State private var reveal: WitlyRecoveryCodeReveal
     @Environment(\.scenePhase) private var scenePhase
     @State private var revealedCode: WitlyRecoveryCode?
@@ -61,10 +72,13 @@ struct WitlyRecoveryCodeRevealRow: View {
     #endif
     
     /// - Parameter reminder: nil for the one of `client`.
-    init(client: ClientProxyProtocol, look: Look = .today, reminder: WitlyCodeReminder? = nil, showing: WitlyCodeShowing? = nil) {
+    init(client: ClientProxyProtocol, look: Look = .today, reminder: WitlyCodeReminder? = nil, showing: WitlyCodeShowing? = nil,
+         isShown: Binding<Bool> = .constant(false), isWaiting: Bool = false) {
         self.client = client
         self.look = look
         self.showing = showing
+        _isShown = isShown
+        self.isWaiting = isWaiting
         self.reminder = reminder ?? client.witlyCodeReminder
         reveal = WitlyRecoveryCodeReveal(client: client, savedCode: WitlySavedRecoveryCode(clientProxy: client))
     }
@@ -158,6 +172,7 @@ struct WitlyRecoveryCodeRevealRow: View {
             
             if wasShown, keeping.isKept == false {
                 Button(UntranslatedL10n.screenWitlySecurityCodeKept) { keepCode() }
+                    .disabled(isWaiting)
                     .accessibilityIdentifier("witlyKeptRecoveryCode")
             }
             
@@ -193,13 +208,20 @@ struct WitlyRecoveryCodeRevealRow: View {
         if isOffered {
             VStack(spacing: WitlyTokens.Space.insideRowVertical) {
                 if scenePhase == .active, let revealedCode {
-                    WitlyShownRecoveryCode(code: revealedCode, isCopied: isCopied) { copyCode(revealedCode) } onKept: { keepCode() } onHide: { hideCode() }
+                    WitlyShownRecoveryCode(code: revealedCode, isCopied: isCopied, isWaiting: isWaiting) {
+                        copyCode(revealedCode)
+                    } onKept: {
+                        keepCode()
+                    } onHide: {
+                        hideCode()
+                    }
                 } else {
                     WitlyMainButton(title: UntranslatedL10n.screenWitlySecurityShowCode) { show() }
                         .disabled(authInProgress)
                         .accessibilityIdentifier("witlyShowRecoveryCode")
                     if wasShown {
                         WitlyTextButton(title: UntranslatedL10n.screenWitlySecurityCodeKept) { keepCode() }
+                            .disabled(isWaiting)
                             .accessibilityIdentifier("witlyKeptRecoveryCode")
                     }
                 }
@@ -226,6 +248,7 @@ struct WitlyRecoveryCodeRevealRow: View {
     }
     
     private func show() {
+        guard !isWaiting || revealedCode == nil else { return } // It is there, and hidden it couldn't come back before the answer.
         _ = showing?.take() // After a tap it doesn't show by itself as well.
         request?.cancel()
         request = Task { await authenticateAndReveal() }
@@ -285,6 +308,7 @@ struct WitlyRecoveryCodeRevealRow: View {
     
     private func showCode(_ code: WitlyRecoveryCode) {
         revealedCode = code
+        isShown = true
         wasShown = true
         expiry = Task {
             try? await Task.sleep(for: .seconds(30))
@@ -298,6 +322,9 @@ struct WitlyRecoveryCodeRevealRow: View {
         expiry?.cancel()
         expiry = nil
         revealedCode = nil
+        if isShown {
+            isShown = false
+        }
         isCopied = false
     }
 }

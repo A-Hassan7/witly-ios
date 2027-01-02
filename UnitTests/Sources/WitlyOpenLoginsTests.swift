@@ -5,6 +5,7 @@
 
 @testable import ElementX
 import Foundation
+import os
 import Testing
 
 /// A made-up backend with one login that waits for the user, in Instagram or for a code in WhatsApp.
@@ -508,6 +509,34 @@ struct WitlyFirstAppFlowTests {
         }
     }
     
+    @Test("The server hears once that the choice is open, and a failure changes nothing there", arguments: [false, true])
+    func startsAppsEarly(fails: Bool) async throws {
+        let calls = OSAllocatedUnfairLock(initialState: 0)
+        let startAppsEarly: @Sendable () async throws -> Void = {
+            calls.withLock { $0 += 1 }
+            if fails {
+                throw AGChatAPIError(status: 404, detail: "Not Found")
+            }
+        }
+        let flow = makeFlow(startAppsEarly: startAppsEarly)
+        #expect(calls.withLock { $0 } == 0)
+        
+        flow.start()
+        let choice = try #require(page)
+        #expect(await eventually { calls.withLock { $0 } == 1 })
+        
+        // To an app and back.
+        choice.context.send(viewAction: .choose(.whatsapp))
+        #expect(stack.stackCoordinators.count == 3)
+        stack.pop(animated: false)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(calls.withLock { $0 } == 1)
+        #expect(page === choice)
+        #expect(choice.context.viewState.phase == .picker)
+        #expect(choice.context.viewState.errorMessage == nil)
+        #expect(!choice.context.viewState.isLoading)
+    }
+    
     @Test("A second quick tap opens no second app")
     func quickTaps() throws {
         let flow = makeFlow()
@@ -601,6 +630,7 @@ struct WitlyFirstAppFlowTests {
     private func makeFlow(instagramLogin: WitlyInstagramLogin? = nil,
                           prepare: @escaping @Sendable () async throws -> Void = { try await Task.sleep(for: .seconds(60)) },
                           waitForRecovery: (() async -> Bool)? = nil,
+                          startAppsEarly: (@Sendable () async throws -> Void)? = nil,
                           onEnd: @escaping () -> Void = { }) -> WitlyFirstAppFlow {
         stack.setRootCoordinator(PlaceholderScreenCoordinator(hideBrandChrome: true))
         stack.push(form)
@@ -608,6 +638,7 @@ struct WitlyFirstAppFlowTests {
                                  parameters: .init(witlySession: WitlySession(keychainService: "witly.tests.firstApp"), prepareBridge: prepare,
                                                    prepareInstagramBridge: prepare, prepareSlackBridge: prepare, waitForRecovery: waitForRecovery, instagramLogin: instagramLogin,
                                                    isSlackLoginEnabled: true),
+                                 startAppsEarly: startAppsEarly,
                                  onEnd: onEnd)
     }
     

@@ -11,21 +11,28 @@ import Foundation
 final class WitlyFirstAppFlow {
     private let navigationStackCoordinator: NavigationStackCoordinator
     private let parameters: WitlyOnboardingConnectCoordinatorParameters
+    private let startAppsEarly: (@Sendable () async throws -> Void)?
     private let onEnd: () -> Void
     private var isAppOpen = false
     private var cancellables = Set<AnyCancellable>()
     
     /// - Parameters:
     ///   - parameters: for both pages.
+    ///   - startAppsEarly: sent once when the choice opens, `AGChatAPIClient.prepareBridges()`. Nobody waits for it.
     ///   - onEnd: an app was connected, or the user doesn't want to connect one now.
-    init(navigationStackCoordinator: NavigationStackCoordinator, parameters: WitlyOnboardingConnectCoordinatorParameters, onEnd: @escaping () -> Void) {
+    init(navigationStackCoordinator: NavigationStackCoordinator, parameters: WitlyOnboardingConnectCoordinatorParameters,
+         startAppsEarly: (@Sendable () async throws -> Void)? = nil, onEnd: @escaping () -> Void) {
         self.navigationStackCoordinator = navigationStackCoordinator
         self.parameters = parameters
+        self.startAppsEarly = startAppsEarly
         self.onEnd = onEnd
     }
     
     func start() {
         navigationStackCoordinator.push(makePage(for: nil))
+        if let startAppsEarly {
+            Task { try? await startAppsEarly() }
+        }
     }
     
     /// - Parameter platform: nil for the choice.

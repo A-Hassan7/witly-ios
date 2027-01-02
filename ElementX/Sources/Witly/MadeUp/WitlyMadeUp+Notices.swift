@@ -63,6 +63,23 @@ nonisolated extension WitlyMadeUp {
         return event(.text(content: .init(body: text, formatted: nil)), body: text, id: id, from: sender, json: json, about: nil, at: date)
     }
     
+    /// A message that the phone can't open.
+    static func locked(id: String, from sender: Person, at date: Date = .mock, cause: UtdCause = .unknown) -> TimelineItemProxy {
+        event(.unableToDecrypt(msg: .megolmV1AesSha2(sessionId: "made-up", cause: cause)), id: id, from: sender, json: nil, about: nil, at: date)
+    }
+    
+    /// A reply to such a message.
+    static func answer(_ text: String, id: String, from sender: Person, toLocked lockedID: String, of lockedSender: Person, sentAt lockedDate: Date,
+                       at date: Date = .mock) -> TimelineItemProxy {
+        let content = TimelineItemContent.msgLike(content: .init(kind: .unableToDecrypt(msg: .megolmV1AesSha2(sessionId: "made-up", cause: .unknown)),
+                                                                 inReplyTo: nil, threadRoot: nil, threadSummary: nil))
+        let profile = ProfileDetails.ready(displayName: lockedSender.name, displayNameAmbiguous: false, avatarUrl: nil, status: nil, call: nil)
+        let quoted = EmbeddedEventDetails.ready(content: content, sender: lockedSender.id, senderProfile: profile,
+                                                timestamp: UInt64(lockedDate.timeIntervalSince1970 * 1000), eventOrTransactionId: .eventId(eventId: lockedID))
+        return event(.message(content: .init(msgType: .text(content: .init(body: text, formatted: nil)), body: text, isEdited: false, mentions: nil)),
+                     id: id, from: sender, json: nil, reply: MadeUpReply(lockedID, quoting: quoted), at: date)
+    }
+    
     /// - Parameter deletionID: What deleted it. Nil if the phone doesn't know.
     static func deletedMessage(id: String, from sender: Person, deletedBy deletionID: String? = nil, at date: Date = .mock) -> TimelineItemProxy {
         let json = deletionID.map { #"{"event_id":"\#(id)","content":{},"unsigned":{"redacted_because":{"event_id":"\#($0)"}}}"# }
@@ -95,10 +112,11 @@ nonisolated extension WitlyMadeUp {
               at: date)
     }
     
-    private static func event(_ kind: MsgLikeKind, id: String, from sender: Person, json: String?, originalJSON: String? = nil, about failedID: String?, at date: Date) -> TimelineItemProxy {
+    private static func event(_ kind: MsgLikeKind, id: String, from sender: Person, json: String?, originalJSON: String? = nil, about failedID: String? = nil,
+                              reply: MadeUpReply? = nil, at date: Date) -> TimelineItemProxy {
         let isOwn = sender == me
         let profile = ProfileDetails.ready(displayName: sender.name, displayNameAmbiguous: false, avatarUrl: nil, status: nil, call: nil)
-        let content = TimelineItemContent.msgLike(content: .init(kind: kind, inReplyTo: failedID.map { MadeUpReply($0) }, threadRoot: nil, threadSummary: nil))
+        let content = TimelineItemContent.msgLike(content: .init(kind: kind, inReplyTo: reply ?? failedID.map { MadeUpReply($0) }, threadRoot: nil, threadSummary: nil))
         let item = EventTimelineItem(configuration: .init(eventID: id, sender: sender.id, senderProfile: profile, isOwn: isOwn, isEditable: isOwn,
                                                           canBeRepliedTo: true, latestJSON: json, originalJSON: originalJSON, timestamp: date, content: content))
         return .event(.init(item: item, uniqueID: .init(id)))
@@ -108,9 +126,11 @@ nonisolated extension WitlyMadeUp {
 /// Which event a made-up one answers.
 private final nonisolated class MadeUpReply: InReplyToDetails, @unchecked Sendable {
     private let answeredID: String
+    private let quoted: EmbeddedEventDetails
     
-    init(_ answeredID: String) {
+    init(_ answeredID: String, quoting quoted: EmbeddedEventDetails = .unavailable) {
         self.answeredID = answeredID
+        self.quoted = quoted
         super.init(noHandle: .init())
     }
     
@@ -123,7 +143,7 @@ private final nonisolated class MadeUpReply: InReplyToDetails, @unchecked Sendab
     }
     
     override func event() -> EmbeddedEventDetails {
-        .unavailable
+        quoted
     }
 }
 #endif

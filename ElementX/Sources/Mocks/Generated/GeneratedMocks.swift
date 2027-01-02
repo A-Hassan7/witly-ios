@@ -12258,6 +12258,7 @@ nonisolated class SecureBackupControllerMock: SecureBackupControllerProtocol, @u
     nonisolated(unsafe) var witlyIsBackupSwitchedOff: Bool?
     nonisolated(unsafe) var witlyIsBackupLost: Bool?
     nonisolated(unsafe) var witlyHasBackupOnServer: Bool?
+    nonisolated(unsafe) var witlyIsAnswerOld: Bool?
     nonisolated(unsafe) var witlyUnclearCode: WitlyUnclearCode?
     nonisolated(unsafe) var witlyTakenCode: String?
     nonisolated(unsafe) var witlyUnseenCode: WitlyUnclearCode?

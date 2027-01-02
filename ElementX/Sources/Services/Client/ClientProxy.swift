@@ -68,6 +68,8 @@ class ClientProxy: ClientProxyProtocol {
     
     let platformIndex: WitlyPlatformIndex
     private let serviceRoomQuieter: WitlyServiceRoomQuieter
+    // periphery: ignore - only for retain
+    private var witlyLeftoverChats: WitlyLeftoverChats? // WITLY SEAM (leftover chats)
     
     let notificationSettings: NotificationSettingsProxyProtocol
     
@@ -226,6 +228,10 @@ class ClientProxy: ClientProxyProtocol {
                                            signal: platformIndexSignal)
         serviceRoomQuieter = WitlyServiceRoomQuieter(notificationSettings: notificationSettings,
                                                      allRooms: staticRoomSummaryProvider.roomListPublisher)
+        // WITLY SEAM (leftover chats): before anything can sync.
+        witlyLeftoverChats = WitlyLeftoverChats(actions: .init(client: client),
+                                                userID: userID,
+                                                syncs: actionsPublisher.filter(\.isSyncUpdate).map { _ in }.eraseToAnyPublisher())
         syncServiceStateUpdateTaskHandle = createSyncServiceStateObserver(syncService)
         roomListStateUpdateTaskHandle = createRoomListServiceObserver(roomListService)
         roomListStateLoadingStateUpdateTaskHandle = createRoomListLoadingStateUpdateObserver(roomListService)
@@ -1196,6 +1202,12 @@ class ClientProxy: ClientProxyProtocol {
             .map { _ in }
             .merge(with: SecureBackupController.witlyAppIsActive)
             .sink { [weak self] _ in (self?.secureBackupController as? SecureBackupController)?.witlyConnectionIsBack() }
+            .store(in: &cancellables)
+        
+        // WITLY SEAM (locked-messages): another phone can have started fresh, and its time comes with a sync.
+        SecureBackupController.witlyAppIsActive
+            .merge(with: verificationStatePublisher.removeDuplicates().map { _ in }, actionsSubject.filter(\.isSyncUpdate).first().map { _ in })
+            .sink { [weak self] _ in Task { await self?.witlyLookForNewStart() } }
             .store(in: &cancellables)
         
         if canSubscribeToUserProfile {
