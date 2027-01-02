@@ -5,6 +5,11 @@
 
 import SwiftUI
 
+extension EnvironmentValues {
+    /// For a Make sheet that a chat opened: it goes, and GIFs and memes open in the chat. False if they can't now.
+    @Entry var witlyOpensPopularInChat: (@MainActor () -> Bool)?
+}
+
 extension WitlyRoomSuggestionsViewModel {
     /// Whether the row under the card has "GIFs and memes". It costs no AI credits, so it is there without any too.
     var hasPopularPill: Bool {
@@ -33,6 +38,24 @@ extension WitlyRoomSuggestionsViewModel {
         popularSearch.showPopular(.gif)
         popularSpot.reset()
         movePopular { ideaCard.openPopular() }
+    }
+    
+    /// From a Make sheet of this chat, which goes first.
+    func openPopularFromMake() -> Bool {
+        guard let ideaCard, ideaCard.canTakeIdea, !popularTarget.isSending else { return false }
+        opensPopularAfterMake = true
+        photoToMakeFrom = nil
+        ideaToMake = nil
+        draftToMake = nil
+        isMakePresented = false
+        return true
+    }
+    
+    /// Once it is off the screen.
+    func makeSheetClosed() {
+        guard opensPopularAfterMake else { return }
+        opensPopularAfterMake = false
+        openPopular()
     }
     
     /// Back to the row, with the same reply or note.

@@ -323,7 +323,7 @@ final class WitlyPopularUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Preview On repeat"].firstMatch.waitForExistence(timeout: 10))
     }
     
-    /// Witly thought of a popular GIF as well, which shows nowhere. The page is over the Make sheet, and both have to go for the chat.
+    /// Witly thought of a popular GIF as well, which shows nowhere. The Make sheet goes for GIFs and memes, and those go for the chat.
     func testSendingFromTheMakeSheet() {
         let app = open("stickers-popular", switches: ["WITLY_IDEA_CARD", "WITLY_MAKE"])
         XCTAssertTrue(app.buttons["witly-dub-gifs"].waitForExistence(timeout: 20))

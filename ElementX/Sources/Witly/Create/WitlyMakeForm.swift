@@ -485,6 +485,14 @@ final class WitlyMakeForm {
         return choice.lettering.map { text(of: .lettering) == Self.trimmed($0) } ?? false
     }
     
+    /// Nothing would be lost without the sheet: it is empty, or an idea is filled in as it was.
+    var isUntouched: Bool {
+        guard !isLocked, !isReadingPhoto, content.photos.isEmpty else { return false }
+        if text(of: .prompt).isEmpty, text(of: .lettering).isEmpty { return true }
+        if let idea, isChosen(.witly(idea)) { return true }
+        return isChosen(.cat) || isChosen(.snail)
+    }
+    
     // MARK: - Photos
     
     /// Reads the chosen photos one after the other and puts them in. Until the last one is there, or has failed and that is said,

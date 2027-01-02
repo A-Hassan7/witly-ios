@@ -1185,4 +1185,43 @@ extension WitlyDubUITests {
             XCUIDevice.shared.orientation = .portrait
         }
     }
+    
+    /// "GIFs and memes" in a Make sheet of the chat leads to the sheet that floats there, and that back to the chat. With something written the Make
+    /// sheet stays below, and the page opens over it.
+    func testGIFsFromMake() {
+        for isWritten in [false, true] {
+            let app = open("dubMake")
+            assertIsInPlace(app.buttons["witly-dub-make-meme"])
+            app.buttons["witly-dub-make-meme"].tap()
+            let make = app.descendants(matching: .any)["witly-make-kind"].firstMatch
+            XCTAssertTrue(make.waitForExistence(timeout: 10))
+            let popular = app.buttons["Popular memes and GIFs"].firstMatch
+            XCTAssertTrue(popular.waitForExistence(timeout: 10))
+            // It takes no tap for 0.7 seconds once it opens.
+            Thread.sleep(forTimeInterval: 0.8)
+            let prompt = app.textFields["witly-make-prompt"].firstMatch
+            if isWritten {
+                prompt.tap()
+                prompt.typeText("My own words")
+                // The pictures come back once the keyboard is gone.
+                app.buttons["Done"].firstMatch.tap()
+                XCTAssertTrue(popular.waitForExistence(timeout: 5))
+            }
+            assertIsInPlace(popular)
+            popular.tap()
+            let item = app.buttons["Preview On repeat"].firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: 10))
+            assertIsInPlace(item)
+            XCTAssertEqual(app.buttons["witly-popular-handle"].exists, !isWritten, "Only the floating one can be pulled up")
+            attach(app, "dubMake-GIFs-\(isWritten ? "Page" : "Floating")")
+            app.buttons["witly-popular-close"].tap()
+            XCTAssertTrue(item.waitForNonExistence(timeout: 5))
+            if isWritten {
+                XCTAssertTrue((prompt.value as? String ?? "").contains("My own words"))
+            } else {
+                XCTAssertFalse(make.exists)
+                XCTAssertTrue(messageField(in: app).isHittable)
+            }
+        }
+    }
 }

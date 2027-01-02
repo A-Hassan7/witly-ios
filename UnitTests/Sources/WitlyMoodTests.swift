@@ -2040,7 +2040,14 @@ extension WitlyMoodTests {
                 #expect(!viewModel.isPopularUp, "Not while the menu is still there")
                 viewModel.mascotMenuClosed()
             },
-            { viewModel.openPopular(replyingTo: held) }
+            { viewModel.openPopular(replyingTo: held) },
+            {
+                viewModel.draftToMake = .init(scope: .room(id: viewModel.roomID), kind: .meme)
+                #expect(viewModel.openPopularFromMake())
+                #expect(viewModel.draftToMake == nil)
+                #expect(!viewModel.isPopularUp, "Not while the Make sheet is still there")
+                viewModel.makeSheetClosed()
+            }
         ]
         for (index, open) in ways.enumerated() {
             open()
@@ -2059,6 +2066,21 @@ extension WitlyMoodTests {
             #expect(!viewModel.isPopularUp, "\(index)")
         }
         #expect(MoodURLProtocol.server.asked.isEmpty, "None of it costs credits")
+    }
+    
+    @Test("A Make sheet that closes for anything else opens no GIFs and memes")
+    func makeClosesWithoutPopular() async {
+        let (viewModel, _) = await chatWithPopular([])
+        viewModel.make(.meme)
+        viewModel.draftToMake = nil
+        viewModel.makeSheetClosed()
+        #expect(!viewModel.isPopularUp)
+        
+        viewModel.make(.meme)
+        #expect(viewModel.openPopularFromMake())
+        viewModel.assistant.actions.send(.showCredits)
+        viewModel.makeSheetClosed()
+        #expect(!viewModel.isPopularUp, "The user goes somewhere else")
     }
     
     @Test("An iPhone that is turned on its side keeps the sheet, which is the full page there")

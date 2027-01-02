@@ -93,6 +93,8 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     let popularTarget = WitlyPopularTarget()
     /// Where the sheet stands, and what is open in it.
     private(set) lazy var popularSpot = WitlyPopularSpot(popular: assistant.popular)
+    /// GIFs and memes were tapped in the Make sheet, which is on its way out.
+    var opensPopularAfterMake = false
     
     /// Making something for this chat, from the menu of the mascot.
     @Published var isMakePresented = false {
@@ -351,6 +353,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
                 isPanelPresented = false
                 isMascotMenuPresented = false
                 mascotMenuChoice = nil
+                opensPopularAfterMake = false
                 photoToMakeFrom = nil
                 ideaToMake = nil
                 draftToMake = nil
@@ -380,6 +383,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         isMascotMenuPresented = false
         // The sheet can go away after this, and an idea would cost credits.
         mascotMenuChoice = nil
+        opensPopularAfterMake = false
         photoToMakeFrom = nil
         ideaToMake = nil
         draftToMake = nil
@@ -885,6 +889,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     /// The Make sheet is off the screen, and only now can the user see what changes in the chat. If its idea is still there, the
     /// other one comes to the front.
     func ideaSheetClosed() {
+        defer { makeSheetClosed() }
         guard let closed = ideaInSheet else { return }
         ideaInSheet = nil
         if hasIdeaInSheetGone {
