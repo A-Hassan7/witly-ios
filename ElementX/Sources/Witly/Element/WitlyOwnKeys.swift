@@ -282,6 +282,23 @@ nonisolated struct WitlyOwnKeys: Sendable {
         }
     }
     
+    /// Only for entries of Witly's own.
+    func setAccountData(_ type: String, _ content: some Encodable & Sendable, for session: Session) async -> Bool {
+        guard case .content = await answer(session, "user/\(session.userId)/account_data/\(type)", method: "PUT", body: content) else { return false }
+        return true
+    }
+    
+    /// What the homeserver's clock says, in milliseconds since 1970 and right to the second. Messages have its time and not the phone's.
+    func homeserverTime(for session: Session) async -> Int64? {
+        guard let (_, answer) = await ask(session, "account/whoami"), answer.statusCode == 200,
+              let text = answer.value(forHTTPHeaderField: "Date") else { return nil }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = .gmt
+        formatter.dateFormat = "EEE, dd MMM yyyy HH:mm:ss zzz"
+        return formatter.date(from: text).map { Int64($0.timeIntervalSince1970 * 1000) }
+    }
+    
     private enum Answer {
         case content(Data)
         case notFound
@@ -289,6 +306,15 @@ nonisolated struct WitlyOwnKeys: Sendable {
     
     /// Nil for anything but a clear answer.
     private func answer(_ session: Session, _ path: String, method: String = "GET", body: (any Encodable & Sendable)? = nil) async -> Answer? {
+        guard let (data, answer) = await ask(session, path, method: method, body: body) else { return nil }
+        switch answer.statusCode {
+        case 200: return .content(data)
+        case 404: return (try? JSONDecoder().decode(MatrixError.self, from: data).errcode) == "M_NOT_FOUND" ? .notFound : nil
+        default: return nil
+        }
+    }
+    
+    private func ask(_ session: Session, _ path: String, method: String = "GET", body: (any Encodable & Sendable)? = nil) async -> (Data, HTTPURLResponse)? {
         guard let homeserver = URL(string: session.homeserverUrl), homeserver.scheme == "https" else { return nil }
         
         var request = URLRequest(url: homeserver.appending(path: "_matrix/client/v3/\(path)"))
@@ -300,12 +326,8 @@ nonisolated struct WitlyOwnKeys: Sendable {
             request.httpBody = try? JSONEncoder().encode(body)
         }
         
-        guard let (data, response) = try? await send(request) else { return nil }
-        switch (response as? HTTPURLResponse)?.statusCode {
-        case 200: return .content(data)
-        case 404: return (try? JSONDecoder().decode(MatrixError.self, from: data).errcode) == "M_NOT_FOUND" ? .notFound : nil
-        default: return nil
-        }
+        guard let (data, response) = try? await send(request), let answer = response as? HTTPURLResponse else { return nil }
+        return (data, answer)
     }
     
     private struct AccountKeys: Decodable {

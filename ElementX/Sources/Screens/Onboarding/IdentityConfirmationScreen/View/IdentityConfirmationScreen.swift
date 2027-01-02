@@ -47,8 +47,8 @@ struct IdentityConfirmationScreen: View {
     
     private var screenHeader: some View {
         VStack(spacing: 0) {
-            TitleAndIcon(title: context.viewState.witlyIsLocked ? UntranslatedL10n.screenWitlyLockedAccountTitle : L10n.screenIdentityConfirmationTitle, // WITLY SEAM (account-deletion)
-                         subtitle: context.viewState.witlyIsLocked ? UntranslatedL10n.screenWitlyLockedAccountMessage : L10n.screenIdentityConfirmationSubtitle,
+            TitleAndIcon(title: witlyTitle, // WITLY SEAM (account-deletion, saved-code)
+                         subtitle: witlySubtitle,
                          icon: \.lockSolid,
                          iconStyle: .defaultSolid) // WITLY SEAM (no Element links)
                 .padding(.horizontal, 8)
@@ -69,6 +69,32 @@ struct IdentityConfirmationScreen: View {
                                 mediaProvider: context.mediaProvider)
                 .padding(.top, 24)
         }
+        .onChange(of: context.viewState.witlySaysCodeHasChanged) { _, hasChanged in // WITLY SEAM (saved-code)
+            if hasChanged {
+                AccessibilityNotification.Announcement("\(witlyTitle). \(witlySubtitle)").post()
+            }
+        }
+    }
+    
+    /// WITLY SEAM (account-deletion, saved-code)
+    private var witlyTitle: String {
+        if context.viewState.witlyIsLocked {
+            UntranslatedL10n.screenWitlyLockedAccountTitle
+        } else if context.viewState.witlySaysCodeHasChanged {
+            UntranslatedL10n.screenWitlyCodeChangedTitle
+        } else {
+            L10n.screenIdentityConfirmationTitle
+        }
+    }
+    
+    private var witlySubtitle: String {
+        if context.viewState.witlyIsLocked {
+            UntranslatedL10n.screenWitlyLockedAccountMessage
+        } else if context.viewState.witlySaysCodeHasChanged {
+            UntranslatedL10n.screenWitlyCodeChangedSaved
+        } else {
+            L10n.screenIdentityConfirmationSubtitle
+        }
     }
     
     /// WITLY SEAM (identity-reset)
@@ -84,7 +110,10 @@ struct IdentityConfirmationScreen: View {
     private var actionButtons: some View {
         VStack(spacing: 16) {
             if let availableActions = context.viewState.availableActions, context.viewState.witlySavedCode != .trying { // WITLY SEAM (saved-code)
-                if context.viewState.witlySavedCode == .failed {
+                let hasChanged = context.viewState.witlySaysCodeHasChanged
+                if hasChanged { // The one way that the text speaks of comes first.
+                    witlyRecoveryCodeButton
+                } else if context.viewState.witlySavedCode == .failed {
                     Text(UntranslatedL10n.screenWitlySavedCodeFailed)
                         .font(.compound.bodyMD)
                         .multilineTextAlignment(.center)
@@ -103,14 +132,11 @@ struct IdentityConfirmationScreen: View {
                     } label: {
                         Label(L10n.screenIdentityConfirmationUseAnotherDevice, icon: \.devices)
                     }
-                    .buttonStyle(.compound(.primary))
+                    .buttonStyle(.compound(hasChanged ? .secondary : .primary))
                 }
                 
-                if availableActions.contains(.recovery) {
-                    Button(L10n.screenIdentityConfirmationUseRecoveryKey) {
-                        context.send(viewAction: .recoveryKey)
-                    }
-                    .buttonStyle(.compound(.primary))
+                if availableActions.contains(.recovery), !hasChanged {
+                    witlyRecoveryCodeButton
                 }
                 
                 if context.viewState.witlyOffersReset { // WITLY SEAM (identity-reset)
@@ -158,6 +184,13 @@ struct IdentityConfirmationScreen: View {
                 .buttonStyle(.compound(.tertiary))
             }
         }
+    }
+    
+    private var witlyRecoveryCodeButton: some View {
+        Button(L10n.screenIdentityConfirmationUseRecoveryKey) {
+            context.send(viewAction: .recoveryKey)
+        }
+        .buttonStyle(.compound(.primary))
     }
     
     @ToolbarContentBuilder

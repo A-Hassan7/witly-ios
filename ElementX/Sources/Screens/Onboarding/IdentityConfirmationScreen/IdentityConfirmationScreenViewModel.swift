@@ -93,6 +93,7 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
         case .recoveryKey:
             actionsSubject.send(.recoveryKey)
         case .witlyRetrySavedCode:
+            guard !state.witlySaysCodeHasChanged else { return }
             witlyTrySavedCode()
         case .skip:
             actionsSubject.send(.skip)
@@ -273,6 +274,7 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
         guard let witlySavedCode, state.witlySavedCode != .trying else { return }
         state.witlySavedCode = .trying
         state.witlyIsSavedCodeOutdated = false
+        state.witlyIsSavedCodeReplaced = false
         witlyCouldNotReadCode = false
         
         witlySavedCodeTask = Task { [weak self] in
@@ -282,6 +284,7 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
             guard let self, !Task.isCancelled else { return }
             witlySavedCodeTimer = nil
             state.witlyIsSavedCodeOutdated = isOutdated
+            state.witlyIsSavedCodeReplaced = isOutdated && witlySavedCode.hasAccountCode
             witlyCouldNotReadCode = outcome == .unreadable
             state.witlySavedCode = outcome == .notSaved ? .notSaved : .failed
         }

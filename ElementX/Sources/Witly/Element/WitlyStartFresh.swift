@@ -193,6 +193,7 @@ final class WitlyStartFresh {
             return .overtaken
         }
         guard state == .begun, await isOwn(identity) == true else { return nil }
+        noteNewStart()
         switch await accountRecovery() {
         case nil: return .connection
         case .old: return nil
@@ -218,7 +219,8 @@ final class WitlyStartFresh {
         }
         
         let hadBegun = state != nil
-        mark.begin(before: before, recoveryKeyID: recoveryKeyID)
+        let time = await mark.time == nil ? ownKeys.homeserverTime(for: session) : nil
+        mark.begin(before: before, recoveryKeyID: recoveryKeyID, time: time)
         let result = await upload(with: pass, mayBeTakenWithoutIt: before == .missing)
         // The homeserver can have taken the identity before, and nothing more can be asked.
         guard result != .signedOut else { return .unfinished(.signedOut) }
@@ -230,6 +232,7 @@ final class WitlyStartFresh {
         }
         // The app can have been closed between the homeserver's answer and the SDK's storing of the private keys. Nobody has them then.
         guard await ask({ await self.isOwn(after) }) == true else { return .unfinished(.startOver) }
+        noteNewStart()
         
         // The SDK deletes the old backup and the old recovery only after that. It may have been cut off, and then only a new reset does it.
         switch await ask({ await self.accountRecovery().map { $0 != .old } }) {
@@ -240,6 +243,15 @@ final class WitlyStartFresh {
         guard forgetOldCodes() else { return .unfinished(.keychain) }
         mark.accept()
         return await finish()
+    }
+    
+    /// From when on the account has the identity of this phone, for the messages from before (`WitlyNewStart`). Nothing here waits for it or
+    /// needs it: what the homeserver doesn't get now is sent later. Without the homeserver's time there is none.
+    private func noteNewStart() {
+        guard let time = mark.time else { return }
+        let newStart = WitlyNewStart(userID: session.userId, defaults: mark.defaults)
+        newStart.begin(at: time)
+        Task { [session, ownKeys] in await newStart.send(to: session, with: ownKeys) }
     }
     
     private enum Upload {
@@ -431,13 +443,20 @@ struct WitlyStartFreshMark {
         saved?["recoveryKeyID"]
     }
     
+    /// What the homeserver's clock said just before, in milliseconds since 1970. Nil if it didn't say.
+    var time: Int64? {
+        saved?["time"].flatMap { Int64($0) }
+    }
+    
     /// What the account had counts only the first time. Later it can be of an earlier try.
-    func begin(before: WitlyOwnKeys.AccountIdentity, recoveryKeyID: String) {
+    func begin(before: WitlyOwnKeys.AccountIdentity, recoveryKeyID: String, time: Int64? = nil) {
         let masterKey = switch self.before ?? before {
         case .masterKey(let key): key // The public part.
         case .missing: ""
         }
-        defaults.set(["state": State.begun.rawValue, "before": masterKey, "recoveryKeyID": self.recoveryKeyID ?? recoveryKeyID], forKey: key)
+        var saved = ["state": State.begun.rawValue, "before": masterKey, "recoveryKeyID": self.recoveryKeyID ?? recoveryKeyID]
+        saved["time"] = (self.time ?? time).map { "\($0)" }
+        defaults.set(saved, forKey: key)
     }
     
     func accept() {

@@ -55,6 +55,8 @@ enum SecureBackupControllerError: Error {
     case witlyStillChecking
     /// A typed key didn't work, and it may be right.
     case witlyCodeUnclear
+    /// It was the account's, and the server says that there is another one now.
+    case witlyCodeReplaced
     // WITLY SEAM (kept-code)
     /// The key is right, but the backup on the server has another one that this phone doesn't know either. Nothing was changed.
     case witlyBackupStaysClosed

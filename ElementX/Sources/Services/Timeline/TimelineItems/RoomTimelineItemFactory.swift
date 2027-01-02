@@ -102,7 +102,7 @@ nonisolated struct RoomTimelineItemFactory: RoomTimelineItemFactoryProtocol {
             return .init(details: .notLoaded(eventID: details.eventId()), isThreaded: isThreaded)
         case .pending:
             return .init(details: .loading(eventID: details.eventId()), isThreaded: isThreaded)
-        case let .ready(timelineItem, senderID, senderProfile, _, _):
+        case let .ready(timelineItem, senderID, senderProfile, timestamp, _):
             let sender = TimelineItemSender(senderID: senderID, senderProfile: senderProfile).witlyNamed(in: witlyPlatform) // WITLY SEAM (person names)
                 .witlyMarked(ownUserID: userID) // WITLY SEAM (no bot)
             
@@ -129,6 +129,9 @@ nonisolated struct RoomTimelineItemFactory: RoomTimelineItemFactoryProtocol {
                     replyContent = .redacted
                 case .liveLocation:
                     replyContent = .liveLocation
+                // WITLY SEAM (locked-messages)
+                case .unableToDecrypt(let message) where message.witlyIsLocked(from: Date(timeIntervalSince1970: TimeInterval(timestamp / 1000)), ownUserID: userID):
+                    replyContent = .message(.text(.init(body: UntranslatedL10n.screenWitlyNoticeLockedShort)))
                 default:
                     replyContent = .message(.text(.init(body: L10n.commonUnsupportedEvent)))
                 }
@@ -687,8 +690,15 @@ nonisolated struct RoomTimelineItemFactory: RoomTimelineItemFactoryProtocol {
             break
         }
         
+        // WITLY SEAM (locked-messages)
+        let locked: WitlyNotice? = if encryptedMessage.witlyIsLocked(from: eventItemProxy.timestamp, ownUserID: userID) {
+            .locked(from: eventItemProxy.sender.id, ownUserID: userID, roomPlatform: witlyPlatform)
+        } else {
+            nil
+        }
+        
         return EncryptedRoomTimelineItem(id: eventItemProxy.id,
-                                         body: errorLabel,
+                                         body: locked?.title ?? errorLabel,
                                          encryptionType: encryptionType,
                                          timestamp: eventItemProxy.timestamp,
                                          isOutgoing: isOutgoing,
@@ -697,7 +707,8 @@ nonisolated struct RoomTimelineItemFactory: RoomTimelineItemFactoryProtocol {
                                          sender: eventItemProxy.sender,
                                          properties: .init(replyDetails: buildTimelineItemReplyDetails(messageLikeContent.inReplyTo),
                                                            isThreaded: messageLikeContent.threadRoot != nil,
-                                                           threadSummary: buildTimelineItemThreadSummary(messageLikeContent.threadSummary)))
+                                                           threadSummary: buildTimelineItemThreadSummary(messageLikeContent.threadSummary)),
+                                         witlyLocked: locked)
     }
     
     // MARK: - Message events content

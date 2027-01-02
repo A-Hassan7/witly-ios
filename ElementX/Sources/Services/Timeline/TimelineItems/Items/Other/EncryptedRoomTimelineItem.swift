@@ -37,4 +37,7 @@ nonisolated struct EncryptedRoomTimelineItem: EventBasedTimelineItemProtocol, Eq
     let sender: TimelineItemSender
     
     var properties = RoomTimelineItemProperties()
+    
+    /// WITLY SEAM (locked-messages): what its bubble says in place of `body`. Only for one from before a new start of the account.
+    var witlyLocked: WitlyNotice?
 }

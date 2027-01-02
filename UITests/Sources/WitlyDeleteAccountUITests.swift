@@ -125,6 +125,25 @@ final class WitlyDeleteAccountUITests: XCTestCase {
         }
     }
     
+    /// On the phone that still has the code from before.
+    func testAChangedCodeAsksForTheNewOne() {
+        for (appearance, size) in [(Appearance.light, "L"), (.dark, "L"), (.light, "AccessibilityXXXL")] {
+            let app = launch("changedCode", appearance, size: size)
+            XCTAssertTrue(app.staticTexts["Your recovery code has changed"].firstMatch.waitForExistence(timeout: 20))
+            XCTAssertTrue(text("so the one saved here no longer works. Enter the new one.", in: app).exists)
+            XCTAssertFalse(app.buttons["Try the saved code again"].exists)
+            XCTAssertFalse(text("Check your connection", in: app).exists)
+            attach(app, "changed-code-\(size)", appearance)
+            XCTAssertTrue(scroll(to: app.buttons["Enter recovery code"].firstMatch, in: app).isHittable)
+        }
+        
+        let app = launch("changedCode", .light, settings: ["WITLY_CODE": "offline"])
+        XCTAssertTrue(app.buttons["Try the saved code again"].firstMatch.waitForExistence(timeout: 20), "Nobody knows whether it has changed")
+        XCTAssertTrue(text("Check your connection and try again", in: app).exists)
+        XCTAssertFalse(app.staticTexts["Your recovery code has changed"].exists)
+        attach(app, "changed-code-offline", .light)
+    }
+    
     private func openLostCode(_ question: String, in app: XCUIApplication, size: String, _ appearance: Appearance) {
         let button = app.buttons["witly-lost-code-question"].firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 20))

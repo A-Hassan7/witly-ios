@@ -710,6 +710,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyNoticeKeptUnnamed: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_kept_unnamed") }
     /// Live location
     internal static var screenWitlyNoticeLiveLocation: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_live_location") }
+    /// This message is locked
+    internal static var screenWitlyNoticeLocked: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_locked") }
+    /// Locked message
+    internal static var screenWitlyNoticeLockedShort: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_locked_short") }
     /// New message
     internal static var screenWitlyNoticeNewMessage: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_new_message") }
     /// Your message didn’t reach %1$@
@@ -3108,6 +3112,12 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyAccountTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_account_title") }
     /// Your code is right, but it doesn’t open your message backup. If you’re signed in to Witly on another phone, try entering it there.
     internal static var screenWitlyCodeBackupClosed: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_code_backup_closed") }
+    /// A new one was made on another device, so the one saved here no longer works. Enter the new one.
+    internal static var screenWitlyCodeChangedSaved: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_code_changed_saved") }
+    /// Your recovery code has changed
+    internal static var screenWitlyCodeChangedTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_code_changed_title") }
+    /// A new one was made on another device, so your old one no longer works. Enter the new one.
+    internal static var screenWitlyCodeChangedTyped: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_code_changed_typed") }
     /// Witly can’t connect right now, so we couldn’t check your code. Try again in a moment.
     internal static var screenWitlyCodeNotChecked: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_code_not_checked") }
     /// That didn’t work, but your code may be right. Try again in a moment.

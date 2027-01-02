@@ -46,6 +46,21 @@ final class WitlyTypedCodeTests {
         #expect(server.kept.isEmpty)
     }
     
+    @Test("A wrong code is said to be replaced only if it was the account's. Without a clear answer nobody asks", arguments: Page.allCases, [true, false])
+    func replacedCode(page: Page, wasTheAccounts: Bool) async {
+        server.replaced = wasTheAccounts ? ["old-code"] : []
+        server.comparison = .outdated
+        let controller = server.controller()
+        #expect(await type("old-code", on: page, controller) == (wasTheAccounts ? .witlyCodeReplaced : .failedConfirmingRecoveryKey))
+        #expect(server.calls == ["recover"])
+        #expect(server.kept.isEmpty)
+        
+        for (result, error) in [(WitlyRecoveryCodeCheck.Result.notConnected, SecureBackupControllerError.witlyNotConnected), (.unknown, .witlyCodeUnclear)] {
+            server.comparison = result
+            #expect(await type("old-code", on: page, controller) == error)
+        }
+    }
+    
     // MARK: - The key of the backup is missing under a right code
     
     @Test("When the request for the key of the backup fails once the right code works all the same, and the backup stays", arguments: Page.allCases)
@@ -156,6 +171,8 @@ final class WitlyTypedCodeTests {
 private final class Server {
     /// How the code compares with the server's.
     var comparison = WitlyRecoveryCodeCheck.Result.works
+    /// What was the account's code once.
+    var replaced = [String]()
     /// How often `recover` fails before it works, as when a request gets lost. A code that isn't right always fails.
     var failingRecoveries = 0
     /// What `restoreMissingBackup` finds, one after the other. Nil is an error, and after the last one all is in order.
@@ -193,6 +210,7 @@ private final class Server {
         encryption.enableBackupsClosure = { [unowned self] in calls.append("enableBackups") }
         encryption.disableRecoveryClosure = { [unowned self] in calls.append("disableRecovery") }
         return SecureBackupController(encryption: encryption, witlyKeepCode: { [unowned self] in kept.append($0) },
-                                      witlyCheckCode: { [unowned self] _ in comparison })
+                                      witlyCheckCode: { [unowned self] _ in comparison },
+                                      witlyIsReplaced: { [unowned self] in replaced.contains($0) })
     }
 }
