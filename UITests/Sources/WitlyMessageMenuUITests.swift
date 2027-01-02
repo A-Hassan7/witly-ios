@@ -196,6 +196,38 @@ final class WitlyMessageMenuUITests: XCTestCase {
         }
     }
     
+    // MARK: - Make
+    
+    /// "Use these words" beside the message puts them into the empty description, where they can be changed. A photo has no such button.
+    func testUseTheWordsOfAMessage() {
+        for (name, isDark, textSize) in [("Light", false, "UICTContentSizeCategoryL"), ("Dark", true, "UICTContentSizeCategoryL"),
+                                         ("Largest-Text", false, "UICTContentSizeCategoryAccessibilityXXXL")] {
+            let app = openMake("make", isDark: isDark, textSize: textSize)
+            let use = app.buttons["witly-make-use-words"].firstMatch
+            XCTAssertTrue(use.waitForExistence(timeout: 20), name)
+            // Until the sheet stands.
+            Thread.sleep(forTimeInterval: 1)
+            XCTAssertGreaterThanOrEqual(use.frame.height, 43.5, name)
+            XCTAssertLessThanOrEqual(use.frame.maxX, app.frame.maxX - 19.5, name)
+            attach(app, "Make-Use-Words-\(name)")
+            
+            use.tap()
+            let scene = app.textFields["witly-make-prompt"].firstMatch
+            XCTAssertEqual(scene.value as? String, "ok but who's telling him 😭", name)
+            XCTAssertFalse(use.isEnabled, name)
+            XCTAssertFalse(app.descendants(matching: .any)["witly-make-news"].firstMatch.exists, "\(name): only Make orders")
+            attach(app, "Make-Use-Words-Done-\(name)")
+            guard textSize == "UICTContentSizeCategoryL" else { continue }
+            scene.tap()
+            scene.typeText("!")
+            XCTAssertTrue(use.isEnabled, name)
+        }
+        
+        let app = openMake("makePhoto")
+        XCTAssertTrue(app.textFields["witly-make-prompt"].firstMatch.waitForExistence(timeout: 20))
+        XCTAssertFalse(app.buttons["witly-make-use-words"].exists)
+    }
+    
     // MARK: - Helpers
     
     /// In the whole app, as only that has the menu and the message field of a chat work together.
@@ -317,6 +349,15 @@ final class WitlyMessageMenuUITests: XCTestCase {
         XCTAssertTrue(reply(in: app).waitForExistence(timeout: 20))
         // Until the sheet stands.
         Thread.sleep(forTimeInterval: 1)
+        return app
+    }
+    
+    private func openMake(_ message: String, isDark: Bool = false, textSize: String = "UICTContentSizeCategoryL") -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": "message", "WITLY_MESSAGE": message,
+                                 "WITLY_MESSAGE_MENU": "1", "WITLY_MAKE": "1", "WITLY_DARK": isDark ? "1" : "0"]
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", textSize]
+        app.launch()
         return app
     }
     

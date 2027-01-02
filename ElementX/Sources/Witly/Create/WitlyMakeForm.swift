@@ -451,6 +451,18 @@ final class WitlyMakeForm {
         content.kind = kind
     }
     
+    /// "Use these words" beside the message that the sheet was opened from. They take the place of what is described, as a tapped idea does, and
+    /// count as typed from then on.
+    func use(words: String) {
+        guard !isLocked else { return }
+        content.prompt = words
+    }
+    
+    /// Until something in them is changed.
+    func isUsing(words: String) -> Bool {
+        text(of: .prompt) == Self.trimmed(words)
+    }
+    
     /// For a kind that was tapped in the chat, before the sheet comes up. SwiftUI can make a form that is never shown, so what follows
     /// from it waits for `sheetCameUp()`.
     func fillIn(_ idea: WitlyIdea) {

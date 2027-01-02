@@ -1423,6 +1423,38 @@ struct WitlyMakeMissingPhotosTests {
     }
 }
 
+// MARK: - The words of a message
+
+extension WitlyMakeFormTests {
+    @Test("The words of a message fill only the description, can be changed there, and go to Witly only with Make")
+    func wordsOfAMessage() async {
+        let service = FakeMakeService()
+        let form = await form(.init(scope: .room(id: "!a:b"), kind: .image), service: service)
+        #expect(!form.isUsing(words: "One song"))
+        form.use(words: "One song")
+        #expect(form.content == .init(kind: .image, prompt: "One song", lettering: "", photos: []))
+        #expect(form.isUsing(words: "One song"))
+        #expect(await service.orders.isEmpty)
+        
+        form.content.prompt += " and a cape"
+        #expect(!form.isUsing(words: "One song"), "They can be put there again")
+        #expect(await form.make() != nil)
+        #expect(await service.orders.map(\.prompt) == ["One song and a cape"])
+        form.use(words: "Too late")
+        #expect(form.content.prompt == "One song and a cape")
+    }
+    
+    @Test("Words that are too long are all there, and the sheet says so")
+    func tooManyWordsOfAMessage() async {
+        let form = await form(.init(scope: .inbox, kind: .image))
+        let words = String(repeating: "a", count: 10000)
+        form.use(words: words)
+        #expect(form.content.prompt == words)
+        #expect(!form.canMake)
+        #expect(form.quietLine == UntranslatedL10n.screenWitlyCreateSheetDescriptionTooLong)
+    }
+}
+
 // MARK: - A meme from a photo
 
 extension WitlyMakeFormTests {
