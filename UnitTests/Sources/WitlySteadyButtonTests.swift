@@ -357,8 +357,8 @@ struct WitlySteadyButtonTests {
         await klipy.draw(UIGraphicsImageRenderer(size: .init(width: 40, height: 30)).pngData { $0.fill(.init(x: 0, y: 0, width: 40, height: 30)) })
         let page = WitlyPopularItemPage(popular: .init(client: klipy), item: PopularFake.item("cat", kind: .gif), isFull: true, sendTitle: "Send to Priya",
                                         onBack: { }, onConfirm: { presses.count += 1 })
-        .environment(\.witlyIsPopularCard, isCard)
-        .environment(\.witlyTapRestTime, isResting ? .seconds(60) : .zero)
+            .environment(\.witlyIsPopularCard, isCard)
+            .environment(\.witlyTapRestTime, isResting ? .seconds(60) : .zero)
         try await withWindow(showing: page) { window in
             try await waitUntil { window.accessibleButton("Send to Priya")?.accessibilityTraits.contains(.notEnabled) == false }
             if isResting {
