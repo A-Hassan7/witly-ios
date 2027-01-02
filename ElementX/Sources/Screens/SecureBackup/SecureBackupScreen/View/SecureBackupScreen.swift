@@ -43,6 +43,17 @@ struct SecureBackupScreen: View {
                 } else if context.viewState.witlyOffersBothCodes { // WITLY SEAM (lost-backup)
                     WitlyLostBackupButtons(lostBackup: .unsure) { context.send(viewAction: $0.viewAction) }
                 }
+            } else if context.viewState.witlyCanNotCheckBackup { // WITLY SEAM (lost-backup)
+                WitlyRecoveryNote(title: UntranslatedL10n.screenWitlySecurityBackupUncheckedTitle, message: UntranslatedL10n.screenWitlySecurityBackupUncheckedMessage)
+                Section {
+                    ListRow(label: .action(title: L10n.actionTryAgain, icon: \.restart), details: .isWaiting(context.viewState.witlyIsTryingAgain),
+                            kind: .button { context.send(viewAction: .witlyCheckBackup) })
+                        .disabled(context.viewState.witlyIsTryingAgain)
+                        .accessibilityIdentifier("witlyCheckBackup")
+                    if let recoveryCodeClient {
+                        WitlyRecoveryCodeRevealRow(client: recoveryCodeClient, needsBackup: false)
+                    }
+                }
             } else if context.viewState.witlyIsLookingForBackup { // WITLY SEAM (lost-backup)
                 Section {
                     ListRow(label: .plain(title: L10n.commonLoading), details: .isWaiting(true), kind: .label)

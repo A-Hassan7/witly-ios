@@ -311,17 +311,21 @@ final class WitlyBackupUITests: XCTestCase {
         }
     }
     
-    func testWithoutABackupAndWithoutAnAnswerThePageOffersBothCodes() {
+    func testWithoutABackupAndWithoutAnAnswerThePageSaysThatItCanNotCheck() {
         for look in Look.allCases {
             let app = launch("recoveryBackupGone", look, ["WITLY_CODE": "unknown"])
-            let newCode = app.buttons["Get a new code"].firstMatch
-            let enter = app.buttons["Enter recovery code"].firstMatch
-            XCTAssertTrue(enter.waitForExistence(timeout: 20))
-            Thread.sleep(forTimeInterval: 2)
-            attach(app, "recovery-no-backup-unknown-\(look)")
-            XCTAssertTrue(newCode.isHittable && enter.isHittable)
-            XCTAssertGreaterThan(enter.frame.minY - newCode.frame.minY, 0.5)
-            XCTAssertFalse(text(containing: "Code saved", in: app).exists)
+            XCTAssertTrue(text(containing: "We can’t check your backup right now", in: app).waitForExistence(timeout: 20))
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "recovery-no-answer-\(look)")
+            XCTAssertTrue(text(containing: "Witly can’t connect at the moment. We’ll check again as soon as it can.", in: app).exists)
+            let tryAgain = app.buttons["witlyCheckBackup"].firstMatch
+            let showCode = app.buttons["witlyShowRecoveryCode"].firstMatch
+            XCTAssertTrue(tryAgain.isHittable && showCode.isHittable)
+            XCTAssertGreaterThan(showCode.frame.minY - tryAgain.frame.minY, 0.5)
+            XCTAssertFalse(app.buttons["Get a new code"].exists || app.buttons["Enter recovery code"].exists || app.switches.firstMatch.exists)
+            tryAgain.tap()
+            XCTAssertTrue(tryAgain.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+            XCTAssertTrue(text(containing: "We can’t check your backup right now", in: app).exists)
         }
     }
     

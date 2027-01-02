@@ -254,18 +254,19 @@ struct WitlyYouSafetyPagesTests {
         #expect(WitlyLostBackup(controller, isCodeCertain: true) == nil)
     }
     
-    private func makeRecoveryPage(_ controller: SecureBackupControllerMock) -> SecureBackupScreenViewModel {
+    private func makeRecoveryPage(_ controller: SecureBackupControllerMock, askAgainTime: Duration = .seconds(5)) -> SecureBackupScreenViewModel {
         .init(secureBackupController: controller, userIndicatorController: UserIndicatorControllerMock(),
-              chatBackupDetailsURL: AppSettings.volatile().chatBackupDetailsURL)
+              chatBackupDetailsURL: AppSettings.volatile().chatBackupDetailsURL, witlyAskAgainTime: askAgainTime)
     }
     
-    @Test("With a recovery in order, no backup and nobody who can say that it is lost the page offers both codes", arguments: [nil, false] as [Bool?])
-    func noBackupAndNobodyKnowsWhy(isLost: Bool?) async throws {
-        let page = makeRecoveryPage(.init(.init(recoveryState: .enabled, keyBackupState: .unknown, witlyIsBackupOnServer: nil, witlyIsBackupLost: isLost)))
+    @Test("With a recovery in order and a backup that is surely not lost and not there the page offers both codes")
+    func noBackupAndNotLost() async throws {
+        let controller = SecureBackupControllerMock(.init(recoveryState: .enabled, keyBackupState: .unknown, witlyIsBackupOnServer: false, witlyIsBackupLost: false))
+        let page = makeRecoveryPage(controller)
         try await waitUntil { page.context.viewState.recoveryState == .enabled && !page.context.viewState.witlyIsAskingServer }
-        #expect(!page.context.viewState.witlyIsLookingForBackup && page.context.viewState.witlyShowsBackupSwitch)
         #expect(page.context.viewState.witlyLostBackup == nil)
-        #expect(page.context.viewState.witlyOffersBothCodes)
+        #expect(page.context.viewState.witlyOffersBothCodes && page.context.viewState.witlyShowsBackupSwitch)
+        #expect(!page.context.viewState.witlyIsLookingForBackup && !page.context.viewState.witlyCanNotCheckBackup)
         #expect(WitlyLostBackup.unsure.buttons == [.newCode, .enterCode])
         
         var entersCode = false
@@ -281,9 +282,38 @@ struct WitlyYouSafetyPagesTests {
         page.context.send(viewAction: WitlyLostBackup.Button.enterCode.viewAction)
         #expect(entersCode && page.context.alertInfo == nil)
         
-        let running = makeRecoveryPage(.init(.init(recoveryState: .enabled, keyBackupState: .enabled, witlyIsBackupLost: isLost)))
+        let running = makeRecoveryPage(.init(.init(recoveryState: .enabled, keyBackupState: .enabled, witlyIsBackupLost: false)))
         try await waitUntil { running.context.viewState.recoveryState == .enabled && running.context.viewState.keyBackupState == .enabled }
         #expect(!running.context.viewState.witlyOffersBothCodes)
+    }
+    
+    @Test("Without an answer from the server the page says so, offers no code and no switch, and changes by itself or after a tap once there is one",
+          arguments: [true, false])
+    func noAnswer(isTapped: Bool) async throws {
+        #expect(UntranslatedL10n.screenWitlySecurityBackupUncheckedTitle == "We can’t check your backup right now")
+        #expect(UntranslatedL10n.screenWitlySecurityBackupUncheckedMessage == "Witly can’t connect at the moment. We’ll check again as soon as it can.")
+        let controller = SecureBackupControllerMock(.init(recoveryState: .enabled, keyBackupState: .unknown, witlyIsBackupOnServer: nil))
+        let page = makeRecoveryPage(controller, askAgainTime: isTapped ? .seconds(600) : .milliseconds(20))
+        try await waitUntil { page.context.viewState.witlyCanNotCheckBackup }
+        let state = page.context.viewState
+        #expect(state.witlyLostBackup == nil && !state.witlyOffersBothCodes && !state.witlyShowsBackupSwitch && !state.witlyIsLookingForBackup)
+        
+        if isTapped {
+            page.context.send(viewAction: .witlyCheckBackup)
+            #expect(page.context.viewState.witlyIsTryingAgain && page.context.viewState.witlyCanNotCheckBackup, "The page stays while it tries.")
+            try await waitUntil { !page.context.viewState.witlyIsTryingAgain }
+            #expect(page.context.viewState.witlyCanNotCheckBackup)
+        }
+        controller.witlyIsBackupOnServerClosure = { [weak controller] in
+            controller?.witlyHasBackupOnServer = true
+            return true
+        }
+        if isTapped {
+            page.context.send(viewAction: .witlyCheckBackup)
+        }
+        try await waitUntil { page.context.viewState.witlyLostBackup == .hasCode }
+        #expect(!page.context.viewState.witlyCanNotCheckBackup)
+        #expect(!controller.enableCalled && !controller.generateRecoveryKeyCalled && !controller.activateRecoveryKeyCalled, "It only asks.")
     }
     
     /// As on the second phone, once the first one has started the backup again.

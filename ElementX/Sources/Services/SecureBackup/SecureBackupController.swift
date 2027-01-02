@@ -213,9 +213,19 @@ class SecureBackupController: SecureBackupControllerProtocol {
     /// WITLY SEAM (log-out question): what the homeserver said about the backup that there is now.
     private(set) var witlyHasBackupOnServer: Bool? {
         didSet {
-            // Without a code nobody asks why it is missing, so whoever says that it is looks again here.
-            guard (oldValue == false) != (witlyHasBackupOnServer == false), recoveryStateSubject.value == .disabled else { return }
-            recoveryStateSubject.send(.disabled)
+            guard oldValue != witlyHasBackupOnServer else { return }
+            switch recoveryStateSubject.value {
+            case .disabled where oldValue == false || witlyHasBackupOnServer == false:
+                // It can have been switched off on another device since.
+                if witlyHasBackupOnServer == false {
+                    witlyAskForChoice()
+                }
+                recoveryStateSubject.send(.disabled) // Whoever says that it is missing looks again.
+            case .enabled where keyBackupStateSubject.value == .unknown:
+                recoveryStateSubject.send(.enabled) // So does the page that couldn't say anything.
+            default:
+                break
+            }
         }
     }
     
@@ -224,6 +234,9 @@ class SecureBackupController: SecureBackupControllerProtocol {
     func witlyConnectionIsBack() {
         witlyLookForNewCode() // WITLY SEAM (new-code)
         witlyFinishBackup() // WITLY SEAM (kept-code)
+        if recoveryStateSubject.value == .disabled, witlyHasBackupOnServer == false, !witlyKnowsChoiceFromServer {
+            witlyAskForChoice()
+        }
         guard witlyIsBackupMissing != false, [.enabled, .unknown].contains(keyBackupStateSubject.value),
               !witlyIsBackupLeftOver || witlyHasBackupOnServer == false else { return } // Switched off, which is all there is to know.
         Task { [weak self] in
@@ -301,12 +314,21 @@ class SecureBackupController: SecureBackupControllerProtocol {
     
     private(set) var witlyIsBackupSwitchedOff: Bool?
     private var witlyKnowsChoice = false
+    /// WITLY SEAM (lost-backup): what the phone holds can be older than a switch on another device, so only then a missing backup is called lost.
+    private(set) var witlyKnowsChoiceFromServer = false {
+        didSet {
+            guard oldValue != witlyKnowsChoiceFromServer, recoveryStateSubject.value == .disabled, witlyHasBackupOnServer == false else { return }
+            recoveryStateSubject.send(.disabled)
+        }
+    }
+    
     @CancellableTask private var witlyChoiceTask: Task<Void, Never>?
     
     /// Whenever there is no recovery: that is so after switching the backup off, also on another device, and for an account without a code.
     private func witlyAskForChoice() {
         guard let witlyBackupChoice else { return }
         
+        witlyKnowsChoiceFromServer = false
         witlyChoiceTask = Task { [weak self] in
             // As above. What the phone holds is older than what was done here since, so it only counts at first.
             let isOffOnPhone = await witlyBackupChoice.isOffOnPhone()
@@ -319,6 +341,7 @@ class SecureBackupController: SecureBackupControllerProtocol {
             if isOffOnServer != nil || self?.witlyKnowsChoice == false {
                 self?.witlySetChoice(isOffOnServer.map { $0 && !witlyBackupChoice.isRepairUnfinished() })
             }
+            self?.witlyKnowsChoiceFromServer = isOffOnServer != nil
         }
     }
     
@@ -327,6 +350,7 @@ class SecureBackupController: SecureBackupControllerProtocol {
         guard witlyBackupChoice != nil else { return }
         witlyChoiceTask = nil
         witlySetChoice(isOff)
+        witlyKnowsChoiceFromServer = true
     }
     
     private func witlySetChoice(_ isOff: Bool?) {

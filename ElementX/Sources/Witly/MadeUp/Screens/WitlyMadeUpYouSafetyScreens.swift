@@ -547,7 +547,7 @@ final class WitlyMadeUpRecoveryMissingScreen: WitlyMadeUpScreen {
 
 /// The server has no backup any more, and the phone still has every key. The SDK has noticed it, so it asks for the code from before. With
 /// `WITLY_CODE=unsure` nobody can tell whether there is one that works, and with `none` there never was one. With `unknown`
-/// nobody can say that the backup is lost, and with `unused` the server has one that this phone doesn't use. Also in today's look.
+/// the server doesn't answer, and the phone has the code, and with `unused` the server has one that this phone doesn't use. Also in today's look.
 final class WitlyMadeUpRecoveryBackupGoneScreen: WitlyMadeUpScreen {
     override static var name: String {
         "recoveryBackupGone"
@@ -556,6 +556,9 @@ final class WitlyMadeUpRecoveryBackupGoneScreen: WitlyMadeUpScreen {
     override var view: AnyView {
         let code = ProcessInfo.witlySetting("WITLY_CODE")
         guard code != "unknown", code != "unused" else {
+            if code == "unknown" {
+                WitlyMadeUp.startKeepingCode()
+            }
             return WitlyMadeUp.recovery(.enabled, backup: .unknown, isBackupLost: code == "unused" ? false : nil, isToday: !WitlyRedesign.showsBoard,
                                         isOnServer: code == "unused" ? true : nil)
         }

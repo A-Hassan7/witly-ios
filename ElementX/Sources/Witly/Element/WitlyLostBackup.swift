@@ -33,7 +33,8 @@ nonisolated enum WitlyLostBackup: Equatable {
             self = isCodeCertain && controller.witlyUnclearCode == nil ? .hasCode : .unsure
             // Without a code `witlyIsBackupLost` says nothing about it.
         } else if controller.witlyHasBackupOnServer == false, controller.recoveryState.value == .disabled, controller.keyBackupState.value == .unknown,
-                  controller.witlyIsBackupSwitchedOff == false, (controller as? SecureBackupController)?.witlyIsOnFirstTry != true {
+                  controller.witlyIsBackupSwitchedOff == false, (controller as? SecureBackupController)?.witlyKnowsChoiceFromServer != false,
+                  (controller as? SecureBackupController)?.witlyIsOnFirstTry != true {
             self = .noCode
         } else {
             return nil

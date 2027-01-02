@@ -460,6 +460,9 @@
 "screen_witly_security_hide_code_foot" = "Hides after 30 seconds.";
 "screen_witly_security_backup" = "Encrypted backup";
 "screen_witly_security_backup_toggle" = "Back up my chats";
+/* On the page Recovery code, when no backup runs on this phone and the server doesn't answer. Its button is "Try again". */
+"screen_witly_security_backup_unchecked_title" = "We can’t check your backup right now";
+"screen_witly_security_backup_unchecked_message" = "Witly can’t connect at the moment. We’ll check again as soon as it can.";
 "screen_witly_security_backup_foot" = "With a backup and your recovery code, you can open your old messages on a new phone.";
 "screen_witly_settings_unblock_note" = "Only in Witly";
 /* Localazy: change %x$@ -> %x$s */

@@ -18,6 +18,9 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
     // WITLY SEAM (new-code)
     private let witlyIsCodeCertain: () -> Bool
     private let witlyIsRedesigned: Bool
+    // WITLY SEAM (lost-backup)
+    private let witlyAskAgainTime: Duration
+    @CancellableTask private var witlyChecking: Task<Void, Never>?
     
     private var actionsSubject: PassthroughSubject<SecureBackupScreenViewModelAction, Never> = .init()
     var actions: AnyPublisher<SecureBackupScreenViewModelAction, Never> {
@@ -28,11 +31,13 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
          userIndicatorController: UserIndicatorControllerProtocol,
          chatBackupDetailsURL: URL,
          witlyIsRedesigned: Bool = WitlyRedesign.showsBoard,
+         witlyAskAgainTime: Duration = .seconds(5),
          witlyIsCodeCertain: @escaping () -> Bool = { true }) {
         self.secureBackupController = secureBackupController
         self.userIndicatorController = userIndicatorController
         self.witlyIsCodeCertain = witlyIsCodeCertain
         self.witlyIsRedesigned = witlyIsRedesigned
+        self.witlyAskAgainTime = witlyAskAgainTime
         
         super.init(initialViewState: .init(chatBackupDetailsURL: chatBackupDetailsURL,
                                            bindings: SecureBackupScreenViewStateBindings(keyStorageEnabled: secureBackupController.keyBackupState.value.keyStorageToggleState)))
@@ -60,11 +65,7 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
             }
             .store(in: &cancellables)
         state.witlyIsAskingServer = true // WITLY SEAM (lost-backup)
-        Task { [weak self] in
-            _ = await secureBackupController.witlyIsBackupOnServer()
-            self?.state.witlyIsAskingServer = false
-            self?.witlyFollowBackup()
-        }
+        witlyCheckBackup()
     }
     
     // MARK: - Public
@@ -75,6 +76,10 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
             witlyManageRecoveryKey() // WITLY SEAM (new-code)
         case .witlyEnterCode: // WITLY SEAM (lost-backup)
             actionsSubject.send(.witlyEnterRecoveryKey)
+        case .witlyCheckBackup: // WITLY SEAM (lost-backup)
+            guard !state.witlyIsTryingAgain else { return }
+            state.witlyIsTryingAgain = true
+            witlyCheckBackup()
         case .keyStorageToggled(let enable):
             let keyBackupState = secureBackupController.keyBackupState.value
             switch (keyBackupState, enable) {
@@ -100,6 +105,53 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
     private func witlyFollowBackup() {
         state.witlyLostBackup = .init(secureBackupController, isCodeCertain: witlyIsCodeCertain(), includesUnused: true)
         state.witlyUnclearCode = secureBackupController.witlyUnclearCode
+        state.witlyHasNoAnswer = witlyHasNoAnswer
+        if state.witlyCanNotCheckBackup, witlyChecking == nil {
+            witlyCheckBackup()
+        }
+    }
+    
+    /// WITLY SEAM (lost-backup)
+    private var witlyHasNoAnswer: Bool {
+        switch secureBackupController.witlyHasBackupOnServer {
+        case true: false
+        case false: secureBackupController.witlyIsBackupLost == nil
+        case nil: true
+        }
+    }
+    
+    /// WITLY SEAM (lost-backup): until the server has answered, each time after a longer pause, as the app may not notice that the connection is back.
+    /// It only reads.
+    private func witlyCheckBackup() {
+        witlyChecking = Task { [weak self, witlyAskAgainTime] in
+            var time = witlyAskAgainTime
+            while await self?.witlyAskServer() == false {
+                try? await Task.sleep(for: time)
+                time = min(time * 2, .seconds(60))
+            }
+        }
+    }
+    
+    /// - Returns: false if the page still can't say anything.
+    private func witlyAskServer() async -> Bool {
+        guard !Task.isCancelled else { return true }
+        // Without a connection the answer can come at once, and then nobody would see that the tap did something.
+        let pause = state.witlyIsTryingAgain ? Task { try? await Task.sleep(for: .milliseconds(500)) } : nil
+        _ = await secureBackupController.witlyIsBackupOnServer()
+        // Why there is none is another question to the server.
+        for _ in 0..<50 where secureBackupController.witlyHasBackupOnServer == false && witlyHasNoAnswer
+            && secureBackupController.recoveryState.value == .enabled && !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        await pause?.value
+        guard !Task.isCancelled else { return true } // Another one has begun.
+        (state.witlyIsAskingServer, state.witlyIsTryingAgain) = (false, false)
+        witlyFollowBackup()
+        guard state.witlyCanNotCheckBackup else {
+            witlyChecking = nil
+            return true
+        }
+        return false
     }
     
     /// WITLY SEAM (new-code): the page that follows makes a new code at once.

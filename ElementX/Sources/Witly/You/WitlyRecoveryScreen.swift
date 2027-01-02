@@ -128,6 +128,8 @@ struct WitlyRecoveryScreen: View {
                 hero(lostBackup, title: UntranslatedL10n.screenWitlyNewCodeUnclearTitle, message: unclearCode.stillCheckingMessage)
             } else if state == .incomplete || context.viewState.keyBackupState != .unknown || isStillChecking { // There is no code without a backup.
                 recovery
+            } else if context.viewState.witlyCanNotCheckBackup {
+                unchecked
             } else if context.viewState.witlyOffersBothCodes {
                 // Nobody can tell why no backup runs, so nothing says that the code is saved.
                 if context.viewState.witlyIsLookingForBackup {
@@ -189,6 +191,22 @@ struct WitlyRecoveryScreen: View {
             }
         } else {
             looking
+        }
+    }
+    
+    @ViewBuilder
+    private var unchecked: some View {
+        WitlyPageHero(title: UntranslatedL10n.screenWitlySecurityBackupUncheckedTitle, message: UntranslatedL10n.screenWitlySecurityBackupUncheckedMessage) {
+            WitlyRecoverySeal()
+        } action: {
+            WitlyMainButton(title: L10n.actionTryAgain, isBusy: context.viewState.witlyIsTryingAgain) { context.send(viewAction: .witlyCheckBackup) }
+                .disabled(context.viewState.witlyIsTryingAgain)
+                .accessibilityIdentifier("witlyCheckBackup")
+        }
+        if savedCopy != .missing {
+            WitlyBoardGroup {
+                WitlyRecoveryCodeRevealRow(client: clientProxy, look: .row, reminder: reminder, needsBackup: false)
+            }
         }
     }
     

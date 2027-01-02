@@ -338,12 +338,23 @@ struct WitlyBoardTests {
         #expect(makeModel(clientProxy: clientProxy, recoveryState: .disabled).needs == [.saveCode])
         
         controller.witlyHasBackupOnServer = false
+        controller.witlyIsBackupSwitchedOff = true
+        #expect(makeModel(clientProxy: clientProxy, recoveryState: .disabled).needs.isEmpty, "The user has switched it off")
+        controller.witlyIsBackupSwitchedOff = false
         let model = makeModel(clientProxy: clientProxy, recoveryState: .disabled)
         #expect(model.needs.map(\.title) == ["Start your backup again"])
         #expect(model.needs.map(\.note) == ["Your messages aren’t being backed up."])
         #expect(model.needs.map(\.setting) == [.recovery])
         #expect(model.privacyText == "Lock on · Code needed")
         #expect(model.recoveryCodeText == "Code needed")
+    }
+    
+    @Test("You says nothing when no backup runs and the server doesn't answer")
+    func backupWithoutAnAnswer() {
+        let clientProxy = ClientProxyMock(.init(deviceID: "PHONE"))
+        clientProxy.secureBackupController = SecureBackupControllerMock(.init(recoveryState: .enabled, keyBackupState: .unknown, witlyIsBackupOnServer: nil))
+        let model = makeModel(clientProxy: clientProxy)
+        #expect(model.needs.isEmpty && model.privacyText == "Lock on" && model.recoveryCodeText == nil)
     }
     
     /// A code would switch the backup on again.

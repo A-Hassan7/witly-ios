@@ -3444,6 +3444,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlySecurityBackupFoot: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_backup_foot") }
     /// Back up my chats
     internal static var screenWitlySecurityBackupToggle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_backup_toggle") }
+    /// Witly can’t connect at the moment. We’ll check again as soon as it can.
+    internal static var screenWitlySecurityBackupUncheckedMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_backup_unchecked_message") }
+    /// We can’t check your backup right now
+    internal static var screenWitlySecurityBackupUncheckedTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_backup_unchecked_title") }
     /// I’ve saved it
     internal static var screenWitlySecurityCodeKept: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_code_kept") }
     /// Write it down and keep it somewhere safe. Anyone who has it can open your encrypted chats.

@@ -242,7 +242,7 @@ struct WitlyBackupStaysOffTests {
         
         phone.state.withLock { $0.backup = nil }
         #expect(await app.witlyIsBackupOnServer() == false)
-        #expect(says == .noCode)
+        try await waitUntil { says == .noCode }
         phone.state.withLock { $0.isOffline = true }
         #expect(await app.witlyIsBackupOnServer() == nil)
         #expect(says == .noCode, "No answer changes nothing.")
@@ -252,6 +252,38 @@ struct WitlyBackupStaysOffTests {
         #expect(await app.witlyIsBackupOnServer() == true)
         #expect(says == nil)
         #expect(phone.state.withLock { $0.backup == 30 && $0.madeBackups == 1 })
+    }
+    
+    /// The phone said at its start that it is on.
+    @Test("Without a code a backup that the user has switched off on another device is never called lost, also not for a moment")
+    func switchedOffElsewhereWithoutACode() async throws {
+        _ = try await openApp(ending: [.enabling, .enabled])
+        phone.state.withLock { $0.isSwitchedOffAtLastSync = false }
+        let app = try await openApp(ending: [.enabled])
+        try await reportNoRecovery(look: 2)
+        #expect(app.witlyIsBackupSwitchedOff == false)
+        var said = [WitlyLostBackup?]()
+        let news = app.recoveryState.sink { [weak app] _ in said.append(app.flatMap { WitlyLostBackup($0, isCodeCertain: true) }) }
+        defer { news.cancel() }
+        
+        phone.state.withLock { ($0.backup, $0.isSwitchedOff) = (nil, true) }
+        #expect(await app.witlyIsBackupOnServer() == false)
+        try await waitUntil { app.witlyIsBackupSwitchedOff == true }
+        #expect(said.count > 1 && said.allSatisfy { $0 == nil })
+    }
+    
+    @Test("Without a code and without an answer no backup is called lost, and once the connection is back it is")
+    func goneWithoutACodeAndWithoutAnAnswer() async throws {
+        _ = try await openApp(ending: [.enabling, .enabled])
+        phone.state.withLock { ($0.isSwitchedOffAtLastSync, $0.isOffline, $0.backup) = (false, true, nil) }
+        let app = try await openApp(ending: [.enabled])
+        try await reportNoRecovery(look: 2)
+        #expect(await app.witlyIsBackupOnServer() == nil)
+        #expect(WitlyLostBackup(app, isCodeCertain: true) == nil)
+        
+        phone.state.withLock { $0.isOffline = false }
+        app.witlyConnectionIsBack()
+        try await waitUntil { WitlyLostBackup(app, isCodeCertain: true) == .noCode }
     }
     
     /// Then a code is offered, as before.
