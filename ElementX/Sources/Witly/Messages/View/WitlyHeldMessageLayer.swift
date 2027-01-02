@@ -29,6 +29,7 @@ struct WitlyHeldMessageLayer: View {
     let item: EventBasedTimelineItemProtocol
     let actions: TimelineItemMenuActions
     let held: WitlyHeldMessage
+    let slide: WitlyMenuSlide
     let onChoose: (WitlyHeldMessageChoice) -> Void
     let onClose: () -> Void
     
@@ -101,7 +102,7 @@ struct WitlyHeldMessageLayer: View {
                         .offset(x: reactions.minX, y: reactions.minY)
                 }
                 message(place)
-                WitlyHeldMessageCard(plan: plan, rows: rows, more: plan.more.map { row($0, left: left) }, metrics: metrics,
+                WitlyHeldMessageCard(plan: plan, rows: rows, more: plan.more.map { row($0, left: left) }, metrics: metrics, slide: slide,
                                      maxHeight: { maxHeight(of: $0, at: place) }, height: $cardHeight, onChoose: onChoose)
                     .environment(\.layoutDirection, layoutDirection)
                     .modifier(growing(from: .init(horizontal: side, vertical: .top)))

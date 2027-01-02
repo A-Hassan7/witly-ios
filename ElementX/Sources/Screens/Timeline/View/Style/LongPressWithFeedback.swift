@@ -46,7 +46,7 @@ struct LongPressWithFeedback: ViewModifier {
         
         triggerTask = Task {
             // The wait time needs to be at least 0.5 seconds or the long press gesture will take precedence over long pressing links.
-            try? await Task.sleep(for: .seconds(0.5))
+            try? await Task.sleep(for: .seconds(WitlyRedesign.showsHeldMessage ? 0.25 : 0.5)) // WITLY SEAM (held message): half a second in all.
             
             if Task.isCancelled {
                 return

@@ -55,10 +55,17 @@ private struct WitlyHeldMessagePresenter: ViewModifier {
     
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var shown: TimelineItemActionMenuInfo?
+    @State private var finger = WitlyFinger()
+    @State private var slide = WitlyMenuSlide()
     @State private var chosen: (choice: WitlyHeldMessageChoice, item: EventBasedTimelineItemProtocol)?
     
     func body(content: Content) -> some View {
         content
+            .background {
+                if WitlyRedesign.showsHeldMessage {
+                    WitlyFingerMoveWatch(finger: finger)
+                }
+            }
             .onChange(of: context.actionMenuInfo?.id) {
                 if let info = context.actionMenuInfo, WitlyHeldMessageRoute.opensOverChat(info, in: context, at: dynamicTypeSize) {
                     show(info)
@@ -66,7 +73,7 @@ private struct WitlyHeldMessagePresenter: ViewModifier {
             }
             .fullScreenCover(item: $shown, onDismiss: actOnChosen) { info in
                 if let held = info.witlyHeld, let actions = actions(info.item) {
-                    WitlyHeldMessageLayer(item: info.item, actions: actions, held: held) { choice in
+                    WitlyHeldMessageLayer(item: info.item, actions: actions, held: held, slide: slide) { choice in
                         // Only the first: the menu can still be tapped while it goes.
                         guard chosen == nil, shown != nil else { return }
                         if case .reaction = choice {
@@ -90,6 +97,9 @@ private struct WitlyHeldMessagePresenter: ViewModifier {
         withTransaction(transaction) { shown = info }
         if info == nil {
             context.actionMenuInfo = nil
+        } else if finger.holds() {
+            // The finger that holds the message goes on to the card.
+            finger.follow(slide)
         }
     }
     

@@ -47,6 +47,29 @@ final class WitlyHeldMessageUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Reply"].exists)
     }
     
+    func testOneFingerHoldsSlidesAndChooses() {
+        let app = launch("theirs")
+        let more = app.buttons["More"].frame
+        app.coordinate(withNormalizedOffset: .init(dx: 0.95, dy: 0.97)).tap()
+        XCTAssertTrue(message(in: app).waitForNonExistence(timeout: 5))
+        
+        let held = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "telling him")).firstMatch
+        let start = held.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+        let end = app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: more.midX, dy: more.midY))
+        start.press(forDuration: 1.2, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.3)
+        XCTAssertTrue(app.buttons["Report message"].waitForExistence(timeout: 5), "It lifted over More")
+    }
+    
+    func testAFingerThatOnlyHoldsLeavesTheCardOpen() {
+        let app = launch("theirs")
+        app.coordinate(withNormalizedOffset: .init(dx: 0.95, dy: 0.97)).tap()
+        XCTAssertTrue(message(in: app).waitForNonExistence(timeout: 5))
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "telling him")).firstMatch.press(forDuration: 1.2)
+        XCTAssertTrue(app.buttons["Reply"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertTrue(app.buttons["Reply"].exists)
+    }
+    
     func testDeleteAsksFirst() {
         let app = launch("own")
         app.buttons["Delete for everyone"].tap()

@@ -46,6 +46,8 @@ struct WitlyHeldMessageCard: View {
     let rows: [WitlyHeldMessageRow]
     let more: [WitlyHeldMessageRow]
     let metrics: WitlyHeldMessageCardMetrics
+    /// The finger that holds the message can go on to a tile or a row.
+    let slide: WitlyMenuSlide
     /// The rows scroll where they need more.
     let maxHeight: (Page) -> CGFloat
     /// Of the main page, with all its rows.
@@ -96,11 +98,20 @@ struct WitlyHeldMessageCard: View {
         .background { WitlyMenuSurface() }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(A11yIdentifiers.roomScreen.timelineItemActionMenu)
+        .sensoryFeedback(.selection, trigger: slide.highlighted) { _, place in place != nil }
         .onAppear {
             if opensMore {
                 page = .more
             }
+            slide.onChoose = { place in
+                if let tile = place.base as? WitlyHeldMessagePlan.Tile {
+                    onChoose(choice(of: tile))
+                } else if let row = place.base as? WitlyHeldMessageRow.Kind {
+                    press(row)
+                }
+            }
         }
+        .onDisappear(perform: slide.cancelled)
         .task(id: page) {
             rest.shown()
             // Until the card stands, or VoiceOver stays where it was.
@@ -137,7 +148,7 @@ struct WitlyHeldMessageCard: View {
         if !plan.tiles.isEmpty {
             HStack(spacing: 6) {
                 ForEach(plan.tiles, id: \.self) { tile in
-                    WitlyHeldMessageTile(tile: tile, isAlone: plan.tiles.count == 1, metrics: metrics) { onChoose(choice(of: tile)) }
+                    WitlyHeldMessageTile(tile: tile, isAlone: plan.tiles.count == 1, metrics: metrics, slide: slide) { onChoose(choice(of: tile)) }
                         .accessibilityFocused($focused, equals: .tile(tile))
                 }
             }
@@ -148,7 +159,7 @@ struct WitlyHeldMessageCard: View {
     }
     
     private func row(_ row: WitlyHeldMessageRow) -> some View {
-        WitlyHeldMessageRowView(row: row, height: metrics.measures.rowHeight) { press(row.id) }
+        WitlyHeldMessageRowView(row: row, height: metrics.measures.rowHeight, slide: slide) { press(row.id) }
             .environment(\.witlyTapRest, row.isDanger ? rest : nil)
             .accessibilityFocused($focused, equals: .row(row.id))
     }
@@ -191,6 +202,7 @@ private struct WitlyHeldMessageTile: View {
     let tile: WitlyHeldMessagePlan.Tile
     let isAlone: Bool
     let metrics: WitlyHeldMessageCardMetrics
+    let slide: WitlyMenuSlide
     let action: () -> Void
     
     private var title: String {
@@ -224,8 +236,9 @@ private struct WitlyHeldMessageTile: View {
             .foregroundStyle(accent.text)
             .background(accent.tint, in: .rect(cornerRadius: 16))
             .contentShape(.rect)
+            .background { WitlyMenuPlace(id: tile, places: slide.places).accessibilityHidden(true) }
         }
-        .buttonStyle(WitlyHeldMessageTileStyle())
+        .buttonStyle(WitlyHeldMessageTileStyle(isHighlighted: slide.highlighted == AnyHashable(tile)))
         .accessibilityLabel(tile == .popular ? UntranslatedL10n.screenWitlyDubPopular : title)
     }
     
@@ -247,8 +260,10 @@ private struct WitlyHeldMessageTile: View {
 }
 
 private struct WitlyHeldMessageTileStyle: ButtonStyle {
+    let isHighlighted: Bool
+    
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.opacity(configuration.isPressed ? 0.75 : 1)
+        configuration.label.opacity(isHighlighted || configuration.isPressed ? 0.75 : 1)
     }
 }
 
@@ -258,6 +273,7 @@ private struct WitlyHeldMessageRowView: View {
     
     let row: WitlyHeldMessageRow
     let height: CGFloat
+    let slide: WitlyMenuSlide
     let action: () -> Void
     
     private var isBack: Bool {
@@ -292,8 +308,10 @@ private struct WitlyHeldMessageRowView: View {
             .padding(.horizontal, 13)
             .padding(.vertical, 6)
             .frame(maxWidth: .infinity, minHeight: height)
+            // In the button, where it knows of the title.
+            .background { WitlyMenuPlace(id: row.id, places: slide.places).accessibilityHidden(true) }
         }
-        .buttonStyle(WitlyHeldMessageRowStyle(accent: accent, isDanger: row.isDanger, isQuiet: isBack))
+        .buttonStyle(WitlyHeldMessageRowStyle(accent: accent, isDanger: row.isDanger, isQuiet: isBack, isHighlighted: slide.highlighted == AnyHashable(row.id)))
         .accessibilityHint(row.hint ?? "")
         .accessibilityIdentifier(row.id == .action(.edit) ? A11yIdentifiers.roomScreen.timelineItemActionMenuAction.edit : "")
     }
@@ -303,9 +321,10 @@ private struct WitlyHeldMessageRowStyle: ButtonStyle {
     let accent: WitlyAccent
     let isDanger: Bool
     let isQuiet: Bool
+    let isHighlighted: Bool
     
     func makeBody(configuration: Configuration) -> some View {
-        let isPressed = configuration.isPressed
+        let isPressed = isHighlighted || configuration.isPressed
         configuration.label
             .foregroundStyle(isDanger ? WitlyTokens.danger : isPressed ? accent.text : isQuiet ? WitlyTokens.muted : WitlyTokens.ink)
             .background(isPressed ? (isDanger ? WitlyTokens.soft : accent.tint) : .clear, in: .rect(cornerRadius: 16))

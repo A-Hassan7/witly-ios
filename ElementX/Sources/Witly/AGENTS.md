@@ -522,6 +522,7 @@ Holding a message opens a menu at the bottom: reactions, the message, up to five
 - **What is offered, and until when, is the same in both** (`WitlyMessageMenuPlan`). The sentences about limits and Slack's rules are only in the menu at the bottom.
 - **The message is a picture,** taken of its cell in `WitlyMessageChat.held(_:)` before the keyboard goes. So it doesn't grow while it is pressed.
 - **"GIFs & memes" is built but hidden** (`WitlyRedesign.repliesWithPopular`) until one can be sent as a reply. It opens nothing yet: the place for that is `WitlyHeldMessagePresenter.actOnChosen`.
+- **One finger can hold, slide and choose** (`WitlyMenuSlide`, as for a held chat): lifting over a tile or a row chooses it, and anywhere else the card stays open. It opens after half a second in all, sooner than the menu at the bottom did.
 - **What was chosen is done once the layer is gone,** as it may open a page.
 
 **Copying says so.** After "Copy", "Copy caption" and the copy of a block of code "Copied" stands at the top for 2.2 seconds, where Element's short messages are (`UserIndicator.witlyCopied`, seam #150), in both looks. Marking a message as a favourite says nothing.
