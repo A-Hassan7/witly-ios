@@ -51,10 +51,7 @@ struct WitlyPopularSheet: View {
                                 onOpen: { choice.open($0, at: $1, foundWith: search.searchedWords) },
                                 onReport: { choice.open($0, at: $1, foundWith: search.searchedWords, isReport: true) }, onSearching: { isPulledUp = true },
                                 onClose: { dismiss() })
-                // Kept, so that it is still where the user left it.
-                .opacity(opened == nil ? 1 : 0)
-                .allowsHitTesting(opened == nil)
-                .accessibilityHidden(opened != nil)
+                .witlyIsUnderPicture(opened != nil)
             if let opened {
                 WitlyPopularItemPage(popular: assistant.popular, item: opened.item, isFull: isFull,
                                      sendTitle: opened.isReport ? nil : destination.sendTitle,

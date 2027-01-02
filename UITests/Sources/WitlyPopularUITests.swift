@@ -25,6 +25,9 @@ final class WitlyPopularUITests: XCTestCase {
         assertBecomesTrue { send.isEnabled }
         XCTAssertTrue(app.staticTexts["Meme"].exists)
         XCTAssertTrue(app.images["Just one song"].exists)
+        // Nothing of the list is there for VoiceOver.
+        XCTAssertFalse(item.exists)
+        XCTAssertFalse(app.textFields["witly-popular-field"].exists)
         attach(app, "Popular-Preview")
         
         app.buttons["Back"].tap()

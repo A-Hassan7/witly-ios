@@ -68,6 +68,16 @@ final class WitlyPopularChoice {
 }
 
 extension View {
+    /// For the results while one of them is open. They are kept, so that they are still where the user left them, but can't be seen or tapped, and
+    /// VoiceOver doesn't find them. Hidden from it alone, a test still found the way back of the card, so they are also no elements then, as in
+    /// `witlyKeepsPlace()`. That one can't be switched without losing the place in the list.
+    func witlyIsUnderPicture(_ isUnder: Bool) -> some View {
+        opacity(isUnder ? 0 : 1)
+            .allowsHitTesting(!isUnder)
+            .accessibilityElement(children: isUnder ? .ignore : .contain)
+            .accessibilityHidden(isUnder)
+    }
+    
     /// Takes what came of a report away after a moment.
     func witlyEndsNotice(of choice: WitlyPopularChoice) -> some View {
         task(id: choice.notice) {

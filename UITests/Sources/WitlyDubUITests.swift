@@ -186,6 +186,10 @@ final class WitlyDubUITests: XCTestCase {
         
         let back = app.buttons["witly-popular-back"].firstMatch
         XCTAssertEqual(back.label, "Back")
+        // Nothing of the list is there for VoiceOver.
+        XCTAssertEqual(app.buttons.matching(identifier: "witly-popular-back").count, 1)
+        XCTAssertFalse(item.exists)
+        XCTAssertFalse(app.buttons["witly-popular-card-search"].exists)
         back.tap()
         XCTAssertTrue(send.waitForNonExistence(timeout: 5))
         assertIsInPlace(item)
