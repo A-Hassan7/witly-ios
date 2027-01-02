@@ -172,7 +172,18 @@ struct WitlyBoardTests {
         }
     }
     
-    /// WhatsApp was set up again without signing in, beside chats that stayed. The same chats are there after the removal.
+    /// Removed and set up again, beside chats that stayed. The user began to sign in, or did not, and closed Witly.
+    @Test(arguments: [WitlyMadeUp.Bridge.neverSignedIn, .signingInFirst])
+    func anAppThatWasNeverSignedInToDidNotStopBesideOldChats(bridge: WitlyMadeUp.Bridge) async {
+        let places = makePlaces(.init([.whatsapp: bridge]))
+        await places.ask()
+        
+        #expect(Place.allCases.allSatisfy { places.stopped[$0] == [] })
+        #expect(places.connectedApps.state.rows.first { $0.platform == .whatsapp }?.status == .readyToLink)
+        #expect(places.board.appsText == "None yet")
+    }
+    
+    /// The server doesn't know whether WhatsApp was ever signed in to, and some chats stayed. The same chats are there after the removal.
     @Test(arguments: [BridgeRemovalOutcome.completed, .queued])
     func afterRemoveNothingSaysStopped(outcome: BridgeRemovalOutcome) async {
         let places = makePlaces(.init([.whatsapp: .signedOut], removal: outcome))

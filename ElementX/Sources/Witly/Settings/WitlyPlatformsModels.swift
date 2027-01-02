@@ -133,8 +133,9 @@ nonisolated enum WitlyPlatformStatus: Equatable, Sendable {
         }
         
         switch (row.remote, row.login) {
-        // The bridge reports LOGGED_OUT both before a first login and after a remote logout, so
+        // An older server reports LOGGED_OUT both before a first login and after a remote logout, and still does for older rows, so
         // (.loggedOut, .loggedOut) can't prove a previous link; `WitlyAppsReport.status` adds that from the chats on the phone.
+        // .notProvisioned proves that there was none: `neverLinkedPlatforms()`.
         case (.notProvisioned, .loggedOut), (.notProvisioned, .loggingIn),
              (.loggedOut, .loggedOut), (.loggedOut, .loggingIn):
             self = .readyToLink
