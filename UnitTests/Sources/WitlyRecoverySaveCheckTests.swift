@@ -107,11 +107,13 @@ final class WitlyRecoverySaveCheckTests {
         try await expect(before, in: inbox) { self.send(recoveryState) }
         
         controller.witlyIsBackupLost = true
-        try await expect(.show(.witlyBackupLost), in: inbox) { self.send(recoveryState) }
-        let card = HomeScreenRecoveryKeyConfirmationBanner(state: .witlyBackupLost, context: inbox.context)
+        // With a code that is in doubt the card speaks of a new one.
+        let says: HomeScreenRecoveryKeyConfirmationBanner.State = hasMark ? .witlyBackupLost : .witlyStartBackup
+        try await expect(.show(says), in: inbox) { self.send(recoveryState) }
+        let card = HomeScreenRecoveryKeyConfirmationBanner(state: says, context: inbox.context)
         #expect(card.title == "Your messages aren’t being backed up")
-        #expect(card.message == "Get a new recovery code to start your backup again.")
-        #expect(card.primaryButton?.title == "Get a new code")
+        #expect(card.message == (hasMark ? "Get a new recovery code to start your backup again." : "Use your recovery code to start your backup again."))
+        #expect(card.primaryButton?.title == (hasMark ? "Get a new code" : "Start backup again"))
         #expect(card.secondaryButton == nil && card.dismissAction == nil)
         
         let opensPage = deferFulfillment(inbox.actions) { action in

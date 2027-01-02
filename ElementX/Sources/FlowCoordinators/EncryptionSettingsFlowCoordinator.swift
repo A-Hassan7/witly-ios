@@ -19,6 +19,7 @@ struct EncryptionSettingsFlowCoordinatorParameters {
     let userSession: UserSessionProtocol
     let userIndicatorController: UserIndicatorControllerProtocol
     let navigationStackCoordinator: NavigationStackCoordinator
+    var witlyShowsCode = false // WITLY SEAM (new-code): at once, and "I've saved it" closes the page.
 }
 
 class EncryptionSettingsFlowCoordinator: FlowCoordinatorProtocol {
@@ -26,6 +27,7 @@ class EncryptionSettingsFlowCoordinator: FlowCoordinatorProtocol {
     private let userSettings: UserSettings
     private let userIndicatorController: UserIndicatorControllerProtocol
     private let navigationStackCoordinator: NavigationStackCoordinator
+    private let witlyShowsCode: Bool // WITLY SEAM (new-code)
     
     enum State: StateType {
         /// The state machine hasn't started.
@@ -44,6 +46,8 @@ class EncryptionSettingsFlowCoordinator: FlowCoordinatorProtocol {
         
         /// The user would like to manage their recovery key.
         case manageRecoveryKey
+        /// WITLY SEAM (lost-backup): the user has a recovery key and wants to enter it.
+        case witlyEnterRecoveryKey
         /// The user finished managing their recovery key.
         case finishedManagingRecoveryKey
         
@@ -66,6 +70,7 @@ class EncryptionSettingsFlowCoordinator: FlowCoordinatorProtocol {
         userSettings = parameters.userSession.userSettings
         userIndicatorController = parameters.userIndicatorController
         navigationStackCoordinator = parameters.navigationStackCoordinator
+        witlyShowsCode = parameters.witlyShowsCode // WITLY SEAM (new-code)
         
         stateMachine = .init(state: .initial)
         configureStateMachine()
@@ -122,6 +127,10 @@ class EncryptionSettingsFlowCoordinator: FlowCoordinatorProtocol {
         stateMachine.addRoutes(event: .manageRecoveryKey, transitions: [.secureBackupScreen => .recoveryKeyScreen]) { [weak self] _ in
             self?.presentRecoveryKeyScreen()
         }
+        // WITLY SEAM (lost-backup)
+        stateMachine.addRoutes(event: .witlyEnterRecoveryKey, transitions: [.secureBackupScreen => .recoveryKeyScreen]) { [weak self] _ in
+            self?.presentRecoveryKeyScreen(witlyEntrance: .never)
+        }
         stateMachine.addRoutes(event: .finishedManagingRecoveryKey, transitions: [.recoveryKeyScreen => .secureBackupScreen])
         
         stateMachine.addRoutes(event: .disableKeyBackup, transitions: [.secureBackupScreen => .keyBackupScreen]) { [weak self] _ in
@@ -137,13 +146,19 @@ class EncryptionSettingsFlowCoordinator: FlowCoordinatorProtocol {
     private func presentSecureBackupScreen(animated: Bool = true) {
         let coordinator = SecureBackupScreenCoordinator(parameters: .init(userSettings: userSettings,
                                                                           clientProxy: userSession.clientProxy,
-                                                                          userIndicatorController: userIndicatorController))
+                                                                          userIndicatorController: userIndicatorController,
+                                                                          witlyShowsCode: witlyShowsCode)) // WITLY SEAM (new-code)
         coordinator.actions.sink { [weak self] action in
             guard let self else { return }
             
             switch action {
             case .manageRecoveryKey:
                 stateMachine.tryEvent(.manageRecoveryKey)
+            case .witlyEnterRecoveryKey: // WITLY SEAM (lost-backup)
+                stateMachine.tryEvent(.witlyEnterRecoveryKey)
+            case .witlyCodeWasKept: // WITLY SEAM (new-code): back to where "Log out" was tapped.
+                guard witlyShowsCode else { return }
+                clearRoute(animated: true)
             case .disableKeyBackup:
                 stateMachine.tryEvent(.disableKeyBackup)
             }
@@ -155,11 +170,12 @@ class EncryptionSettingsFlowCoordinator: FlowCoordinatorProtocol {
         }
     }
     
-    private func presentRecoveryKeyScreen() {
+    private func presentRecoveryKeyScreen(witlyEntrance: WitlyNewCodeEntrance = .askedFor) { // WITLY SEAM (lost-backup)
         let sheetNavigationStackCoordinator = NavigationStackCoordinator()
         let parameters = SecureBackupRecoveryKeyScreenCoordinatorParameters(secureBackupController: userSession.clientProxy.secureBackupController,
                                                                             userIndicatorController: userIndicatorController,
-                                                                            isModallyPresented: true)
+                                                                            isModallyPresented: true,
+                                                                            witlyEntrance: witlyEntrance)
         let coordinator = userSession.userHooks.recoveryKeyScreenHook.makeCoordinator(parameters: parameters, isCheckingKey: false)
         
         coordinator.actions.sink { [weak self] action in

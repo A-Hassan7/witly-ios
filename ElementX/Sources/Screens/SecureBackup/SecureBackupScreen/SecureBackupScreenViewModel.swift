@@ -18,6 +18,7 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
     // WITLY SEAM (new-code)
     private let witlyIsCodeCertain: () -> Bool
     private let witlyIsRedesigned: Bool
+    private var witlyIsGoneFromServer = false // WITLY SEAM (lost-backup)
     
     private var actionsSubject: PassthroughSubject<SecureBackupScreenViewModelAction, Never> = .init()
     var actions: AnyPublisher<SecureBackupScreenViewModelAction, Never> {
@@ -56,12 +57,14 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
             .merge(with: secureBackupController.keyBackupState.map { _ in })
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in
-                guard let self else { return }
-                state.witlyIsBackupLost = self.secureBackupController.witlyIsBackupLost == true
-                state.witlyIsCodeUnclear = self.secureBackupController.witlyUnclearCode != nil // WITLY SEAM (new-code)
+                self?.witlyFollowBackup()
             }
             .store(in: &cancellables)
-        Task { _ = await secureBackupController.witlyIsBackupOnServer() }
+        Task { [weak self] in
+            let isOnServer = await secureBackupController.witlyIsBackupOnServer()
+            self?.witlyIsGoneFromServer = isOnServer == false
+            self?.witlyFollowBackup()
+        }
     }
     
     // MARK: - Public
@@ -70,10 +73,12 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
         switch viewAction {
         case .recoveryKey:
             witlyManageRecoveryKey() // WITLY SEAM (new-code)
+        case .witlyEnterCode: // WITLY SEAM (lost-backup)
+            actionsSubject.send(.witlyEnterRecoveryKey)
         case .keyStorageToggled(let enable):
             let keyBackupState = secureBackupController.keyBackupState.value
             switch (keyBackupState, enable) {
-            // WITLY SEAM (log-out question): the code that there is wouldn't open the new backup, so that one is made with a new code.
+            // WITLY SEAM (log-out question): the switch alone would make a backup that the code from before doesn't open.
             case (.unknown, true) where secureBackupController.recoveryState.value == .enabled || secureBackupController.witlyIsBackupLost == true:
                 state.bindings.keyStorageEnabled = keyBackupState.keyStorageToggleState
                 witlyManageRecoveryKey() // WITLY SEAM (new-code)
@@ -90,6 +95,12 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
     }
     
     // MARK: - Private
+    
+    /// WITLY SEAM (lost-backup, new-code)
+    private func witlyFollowBackup() {
+        state.witlyLostBackup = .init(secureBackupController, isCodeCertain: witlyIsCodeCertain(), isGoneFromServer: witlyIsGoneFromServer)
+        state.witlyUnclearCode = secureBackupController.witlyUnclearCode
+    }
     
     /// WITLY SEAM (new-code): the page that follows makes a new code at once.
     private func witlyManageRecoveryKey() {

@@ -201,7 +201,7 @@ class SecureBackupLogoutConfirmationScreenViewModel: SecureBackupLogoutConfirmat
     
     /// WITLY SEAM (new-code): the page that follows makes the code at once.
     private func witlyAskBeforeNewCode() {
-        let isCodeCertain = WitlyRecoverySaveCheck(clientProxy: clientProxy).state != .notConfirmed
+        let isCodeCertain = WitlyRecoverySaveCheck(clientProxy: clientProxy).isCodeCertain
         guard let question = WitlyNewCodeQuestion(secureBackupController, isCodeCertain: isCodeCertain, isMadeWhenIncomplete: witlyHasNoBackup) else {
             return witlyMakeNewCode()
         }

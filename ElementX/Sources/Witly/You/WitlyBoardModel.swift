@@ -20,6 +20,8 @@ final class WitlyBoardModel {
         case checkCode
         /// The server has lost the backup, and a new code starts it again.
         case newCode
+        /// The same, and the code from before does that.
+        case startBackup
         /// Nobody has seen it yet, and the one from before no longer works.
         case saveUnseenCode
         
@@ -41,13 +43,13 @@ final class WitlyBoardModel {
         case blocked
     }
     
-    private enum RecoveryCode {
+    private enum RecoveryCode: Equatable {
         case unknown
         case saved
         case missing
         case notOnThisPhone
         case notConfirmed
-        case backupLost
+        case backupLost(startsWithCode: Bool)
     }
     
     private(set) var profile: UserProfile
@@ -146,7 +148,7 @@ final class WitlyBoardModel {
         // key without meaning to. The Board may: the page is in the settings anyway, Witly's own try is over, and entering or
         // changing the key there is all that the user can do about it. That key is then saved, which ends the doubt.
         case .notConfirmed: [.checkCode]
-        case .backupLost: [.newCode]
+        case .backupLost(let startsWithCode): [startsWithCode ? .startBackup : .newCode]
         // Not for a code that this phone can't show.
         case .saved: codeReminder.showsRow && savedCopy != .missing ? [codeReminder.endsOldCode ? .saveUnseenCode : .saveCode] : []
         case .unknown: []
@@ -278,7 +280,7 @@ final class WitlyBoardModel {
         case .missing: UntranslatedL10n.screenWitlySettingsCodeNotSaved
         case .notOnThisPhone: UntranslatedL10n.screenWitlySettingsCodeNeeded
         case .notConfirmed: UntranslatedL10n.screenWitlySettingsRecoveryNotConfirmed
-        case .backupLost: UntranslatedL10n.screenWitlySettingsNewCodeNeeded
+        case .backupLost(let startsWithCode): startsWithCode ? UntranslatedL10n.screenWitlySettingsCodeNeeded : UntranslatedL10n.screenWitlySettingsNewCodeNeeded
         case .unknown: nil
         }
     }
@@ -395,7 +397,7 @@ final class WitlyBoardModel {
         // The check goes first, as in the inbox: Matrix may call it set up though nobody has the code.
         recoveryCode = switch (recoverySaveCheck.state, security.verificationState, security.recoveryState) {
         case (.notConfirmed, _, _): .notConfirmed
-        case (.backupLost, _, _): .backupLost
+        case (.backupLost, _, _): .backupLost(startsWithCode: recoverySaveCheck.startsBackupWithCode)
         // Nothing is said about a code that the user doesn't want.
         case (.settingUp, _, _), (.switchedOff, _, _): .unknown
         // Without a backup it opens nothing.

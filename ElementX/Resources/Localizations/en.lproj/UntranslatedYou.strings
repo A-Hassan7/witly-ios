@@ -275,6 +275,7 @@
 "screen_witly_settings_needs_unseen_code" = "Save your new recovery code";
 "screen_witly_settings_needs_unseen_code_note" = "Your old one no longer works.";
 "screen_witly_settings_needs_new_code" = "Get a new recovery code";
+"screen_witly_settings_needs_start_backup" = "Start your backup again";
 "screen_witly_settings_needs_new_code_note" = "Your messages aren’t being backed up.";
 "screen_witly_settings_find_try" = "Try a word";
 "screen_witly_settings_find_word_mute" = "Mute";
@@ -417,8 +418,14 @@
 "screen_witly_security_new_code" = "Get a new code";
 /* On the card in Chats, under "Your messages aren’t being backed up", when the server has lost the backup. */
 "screen_witly_security_lost_backup_card" = "Get a new recovery code to start your backup again.";
+/* The same for somebody with a recovery code. */
+"screen_witly_security_lost_backup_code_card" = "Use your recovery code to start your backup again.";
+/* The button of that card. */
+"screen_witly_security_lost_backup_start" = "Start backup again";
 /* Under "Your messages aren’t being backed up", when the server has lost the backup. */
-"screen_witly_security_lost_backup_message" = "The code you saved can’t open your old messages on a new phone any more. Get a new one. That starts your backup again, with every message this phone can still open.";
+"screen_witly_security_lost_backup_message" = "Enter the recovery code you saved to start your backup again. If you can’t find it, get a new one. The old one then stops working.";
+/* The same for somebody who never had a code, or if the app can't tell. */
+"screen_witly_security_lost_backup_no_code_message" = "Get a recovery code to start your backup again.";
 /* Before a new code, on the redesign's page and before a log-out. Its button is "Get a new code". */
 "screen_witly_new_code_question_title" = "Get a new code?";
 /* The same on today's page, where the button is "Change recovery code". */

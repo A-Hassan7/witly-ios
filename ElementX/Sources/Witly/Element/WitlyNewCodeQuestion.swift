@@ -11,19 +11,20 @@ nonisolated enum WitlyNewCodeQuestion {
     /// Nobody can tell whether there is a code that works.
     case mayReplaceCode
     
-    /// Nil when there is no code that works, so nothing is lost: none was made yet, or the server has lost the backup.
+    /// Nil when there is no code, so nothing is lost. After the server has lost the backup the code from before still starts it again.
     /// - Parameters:
     ///   - isCodeCertain: whether somebody is known to have the code that there is.
     ///   - isMadeWhenIncomplete: otherwise an incomplete recovery leads to the field for the code from before.
     @MainActor
     init?(_ controller: SecureBackupControllerProtocol, isCodeCertain: Bool, isMadeWhenIncomplete: Bool = false) {
-        guard controller.witlyIsBackupLost != true else { return nil }
+        let isBackupLost = controller.witlyIsBackupLost
+        let isCertain = isCodeCertain && controller.witlyUnclearCode == nil
         switch controller.recoveryState.value {
         case .disabled:
             return nil
-        case .incomplete where !isMadeWhenIncomplete:
+        case .incomplete where !isMadeWhenIncomplete && isBackupLost != true:
             return nil
-        case .enabled where isCodeCertain && controller.witlyIsBackupLost == false:
+        case .enabled where isCertain && isBackupLost != nil, .incomplete where isCertain && isBackupLost == true:
             self = .replacesCode
         case .enabled, .incomplete, .unknown, .settingUp:
             self = .mayReplaceCode

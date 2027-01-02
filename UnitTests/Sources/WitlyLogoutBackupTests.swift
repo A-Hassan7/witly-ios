@@ -400,7 +400,7 @@ struct WitlyLogoutBackupTests {
         try await noLogout.fulfill()
     }
     
-    @Test("\"Show my code\" on the page of the only device closes it and opens the page Recovery code, without a log-out")
+    @Test("\"Show my code\" on the page of the only device closes it, shows the code on the page Recovery code, and \"I’ve saved it\" leads back, without a log-out")
     func showCodeFromThePage() async throws {
         let flow = Flow(.init())
         flow.backup.witlyUnseenCode = .replacesOld
@@ -412,6 +412,14 @@ struct WitlyLogoutBackupTests {
         try #require(actions).send(.witlyShowCode)
         try await waitUntil { flow.sheet?.stackCoordinators.last is SecureBackupScreenCoordinator }
         #expect(!flow.showsPage)
+        let recovery = try #require(flow.sheet?.stackCoordinators.last as? SecureBackupScreenCoordinator)
+        #expect(Mirror(reflecting: recovery).descendant("witlyShowsCode") as? Bool == true, "The code shows at once.")
+        
+        // "I've saved it" leads back to where "Log out" is.
+        let recoveryActions = Mirror(reflecting: recovery).descendant("actionsSubject") as? PassthroughSubject<SecureBackupScreenCoordinatorAction, Never>
+        try #require(recoveryActions).send(.witlyCodeWasKept)
+        try await waitUntil { flow.sheet?.stackCoordinators.contains { $0 is SecureBackupScreenCoordinator } == false }
+        #expect(flow.sheet != nil)
         try await noLogout.fulfill()
     }
     

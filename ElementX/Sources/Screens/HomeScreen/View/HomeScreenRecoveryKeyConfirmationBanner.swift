@@ -10,7 +10,7 @@ import Combine
 import SwiftUI
 
 struct HomeScreenRecoveryKeyConfirmationBanner: View {
-    enum State { case setUpRecovery, recoveryOutOfSync, witlyStoragePending, witlyBackupLost, witlyKeepCode, witlyUnseenCode }
+    enum State { case setUpRecovery, recoveryOutOfSync, witlyStoragePending, witlyBackupLost, witlyStartBackup, witlyKeepCode, witlyUnseenCode }
     let state: State
     var context: HomeScreenViewModel.Context
     
@@ -19,7 +19,7 @@ struct HomeScreenRecoveryKeyConfirmationBanner: View {
         case .setUpRecovery: L10n.bannerSetUpRecoveryTitle
         case .recoveryOutOfSync: L10n.confirmRecoveryKeyBannerTitle
         case .witlyStoragePending: "Recovery setup isn’t finished"
-        case .witlyBackupLost: UntranslatedL10n.screenWitlyLogoutNoBackupTitle // WITLY SEAM (lost-backup)
+        case .witlyBackupLost, .witlyStartBackup: UntranslatedL10n.screenWitlyLogoutNoBackupTitle // WITLY SEAM (lost-backup)
         // WITLY SEAM (kept-code), also below
         case .witlyKeepCode: UntranslatedL10n.screenWitlyInboxKeepCodeTitle
         case .witlyUnseenCode: UntranslatedL10n.screenWitlyInboxUnseenCodeTitle
@@ -32,6 +32,7 @@ struct HomeScreenRecoveryKeyConfirmationBanner: View {
         case .recoveryOutOfSync: L10n.confirmRecoveryKeyBannerMessage
         case .witlyStoragePending: "Witly hasn’t confirmed that your recovery code is saved. Don’t rely on this device to recover chats yet."
         case .witlyBackupLost: UntranslatedL10n.screenWitlySecurityLostBackupCard
+        case .witlyStartBackup: UntranslatedL10n.screenWitlySecurityLostBackupCodeCard
         case .witlyKeepCode: UntranslatedL10n.screenWitlyInboxKeepCodeMessage
         case .witlyUnseenCode: UntranslatedL10n.screenWitlyInboxUnseenCodeMessage
         }
@@ -43,6 +44,7 @@ struct HomeScreenRecoveryKeyConfirmationBanner: View {
         case .recoveryOutOfSync: L10n.confirmRecoveryKeyBannerPrimaryButtonTitle
         case .witlyStoragePending: nil
         case .witlyBackupLost: UntranslatedL10n.screenWitlySecurityNewCode
+        case .witlyStartBackup: UntranslatedL10n.screenWitlySecurityLostBackupStart
         case .witlyKeepCode, .witlyUnseenCode: UntranslatedL10n.screenWitlySecurityShowCode
         }
     }
@@ -52,7 +54,7 @@ struct HomeScreenRecoveryKeyConfirmationBanner: View {
         case .setUpRecovery: .setupRecovery
         case .recoveryOutOfSync: .confirmRecoveryKey
         case .witlyStoragePending: nil
-        case .witlyBackupLost: .witlyShowRecovery
+        case .witlyBackupLost, .witlyStartBackup: .witlyShowRecovery
         case .witlyKeepCode, .witlyUnseenCode: .witlyShowCode
         }
     }
@@ -74,7 +76,7 @@ struct HomeScreenRecoveryKeyConfirmationBanner: View {
         switch state {
         case .setUpRecovery: { context.send(viewAction: .skipRecoveryKeyConfirmation) }
         case .witlyKeepCode, .witlyUnseenCode: { context.send(viewAction: .witlyCloseCodeReminder) }
-        case .recoveryOutOfSync, .witlyStoragePending, .witlyBackupLost: nil
+        case .recoveryOutOfSync, .witlyStoragePending, .witlyBackupLost, .witlyStartBackup: nil
         }
     }
     
