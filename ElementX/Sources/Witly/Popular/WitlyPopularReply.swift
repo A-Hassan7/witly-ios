@@ -9,7 +9,10 @@ import SwiftUI
 nonisolated struct WitlyPopularReply: Equatable {
     let roomID: String
     let eventID: String
-    /// What its quote shows, as for any reply.
+    /// Who wrote it, and what stands for it in the quote. Nil for a bot, whose name never shows.
+    let name: String?
+    let text: String
+    /// What the chat shows above the answer, as for any reply.
     let details: TimelineItemReplyDetails
     
     /// Nil for a message that can't be answered: not sent yet, or deleted.
@@ -23,11 +26,13 @@ nonisolated struct WitlyPopularReply: Equatable {
         }
         self.roomID = roomID
         self.eventID = eventID
+        name = item.sender.witlyIsBot ? nil : item.sender.disambiguatedDisplayName ?? item.sender.id
+        text = item.witlyQuote
         details = .loaded(sender: item.sender, eventID: eventID, eventContent: content)
     }
 }
 
-/// What is sent from the card and the page replies to: the message in the quote, or none.
+/// What is sent from the sheet replies to: the message in the quote, or none.
 @Observable
 final class WitlyPopularTarget {
     private(set) var reply: WitlyPopularReply?
@@ -91,45 +96,66 @@ extension WitlyRoomSuggestionsViewModel {
     
     /// Never two quotes at once. The message field keeps the reply that it has, and shows it again as soon as the other quote has gone.
     var hidesQuoteInField: Bool {
-        popularReply != nil && (isPopularUp || isPopularPresented)
+        popularReply != nil && isPopularUp
     }
     
     /// Whether the menu of a held message has "GIFs & memes". Not while an edit or a voice message has the field or one is
-    /// being sent, as the card can't open then.
+    /// being sent, as the sheet can't open then.
     func canOpenPopular(replyingTo item: any EventBasedTimelineItemProtocol) -> Bool {
         hasPopularPill && !isOff && !popularTarget.isSending && ideaCard?.canTakeIdea == true && item.witlyWasSent && WitlyPopularReply(to: item, in: roomID) != nil
     }
     
-    /// "GIFs & memes" in the menu of a held message: the card, with the message as the quote above it. What is chosen there goes as a reply to it.
+    /// "GIFs & memes" in the menu of a held message: the sheet, with the message as its quote. What is chosen there goes as a reply to it.
     func openPopular(replyingTo item: any EventBasedTimelineItemProtocol) {
         // As it is now: it can have been deleted or edited while the menu was open.
         let message = item.id.eventID.flatMap(loadedMessage) ?? item
         guard canOpenPopular(replyingTo: message), let reply = WitlyPopularReply(to: message, in: roomID) else { return }
         openPopular(for: reply)
     }
-    
-    /// The × of the quote. The card stays, and what is chosen goes without a reply.
-    func removePopularReply() {
-        movePopular { popularTarget.removeReply() }
-    }
 }
 
-/// The message above the card with popular memes and GIFs, as Element shows the one that the message field replies to.
+/// The held message at the top of the sheet.
 struct WitlyPopularQuote: View {
     let reply: WitlyPopularReply
-    let onRemove: () -> Void
+    let target: WitlyPopularTarget
     
-    @Environment(\.timelineContext) private var timelineContext
+    @ScaledMetric(relativeTo: .body) private var nameSize: CGFloat = 14
+    @ScaledMetric(relativeTo: .body) private var textSize: CGFloat = 15
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
     var body: some View {
-        if let timelineContext {
-            MessageComposerReplyHeader(replyDetails: reply.details, witlyCloseTitle: UntranslatedL10n.screenWitlyPopularRemoveReply, action: onRemove)
-                // That one reaches 4 over its edges, for the message field.
-                .padding(.horizontal, 4)
-                .environmentObject(timelineContext)
-                .environment(\.shouldAutomaticallyLoadImages, !timelineContext.viewState.hideTimelineMedia)
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("witly-popular-quote")
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 1) {
+                if let name = reply.name {
+                    Text(name)
+                        .font(.system(size: nameSize, weight: .semibold))
+                        .foregroundStyle(WitlyTokens.ink)
+                        .accessibilityLabel(L10n.commonInReplyTo(name))
+                }
+                Text(reply.text)
+                    .font(.system(size: textSize))
+                    .foregroundStyle(WitlyTokens.muted)
+            }
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+            WitlySteadyButton {
+                WitlyTokens.Motion.play(reduceMotion ? nil : WitlyTokens.Motion.cardRoom, target.removeReply)
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(WitlyTokens.muted)
+                    .frame(width: WitlyTokens.tapSize, height: WitlyTokens.tapSize)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(WitlyBoardPressedStyle())
+            .disabled(target.isSending)
+            .accessibilityLabel(UntranslatedL10n.screenWitlyPopularRemoveReply)
         }
+        .padding(.leading, 14)
+        .padding(.vertical, 4)
+        .background(WitlyTokens.field, in: .rect(cornerRadius: 16))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("witly-popular-quote")
     }
 }

@@ -235,6 +235,7 @@ private struct NavigationRootCoordinatorView: View {
         }
         .alert(item: $rootCoordinator.alertInfo)
         .animation(.elementDefault, value: rootCoordinator.rootModule)
+        .witlyPopularOverChats(in: window) // WITLY SEAM (gif sheet): over the title line too, and under a call.
         .accessibilityHidden(rootCoordinator.isOverlayFullScreen)
         .introspect(.window, on: .supportedVersions) { window in
             guard self.window !== window else { return }

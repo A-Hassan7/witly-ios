@@ -73,6 +73,9 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         didSet { sheetsChanged() }
     }
     
+    /// Joins the pill over the chat and the small sign in its top bar.
+    let pillPlace = WitlyPillPlace()
+    
     /// A sheet of `WitlyMakingPillContainer`.
     var isCreationPresented = false {
         didSet { sheetsChanged() }
@@ -83,18 +86,13 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         didSet { sheetsChanged() }
     }
     
-    /// The page for popular memes and GIFs, from the menu of the mascot or from their card. Opened by `openPopularPage(_:isTyping:)`.
-    @Published var isPopularPresented = false {
-        didSet { sheetsChanged() }
-    }
-    
-    /// How that page opens.
-    var popularPage = (kind: WitlyKlipyKind.meme, isTyping: false)
-    /// What the card with popular memes and GIFs shows. It opens on the tab of `WitlyPopularTabMemory`.
+    /// What the sheet with GIFs and memes shows.
     private(set) lazy var popularSearch = WitlyPopularSearch(popular: assistant.popular, kind: .gif)
     
-    /// The held message that the card or the page was opened for.
+    /// The held message that the sheet was opened for.
     let popularTarget = WitlyPopularTarget()
+    /// Where the sheet stands, and what is open in it.
+    private(set) lazy var popularSpot = WitlyPopularSpot(popular: assistant.popular)
     
     /// Making something for this chat, from the menu of the mascot.
     @Published var isMakePresented = false {
@@ -356,7 +354,6 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
                 photoToMakeFrom = nil
                 ideaToMake = nil
                 draftToMake = nil
-                isPopularPresented = false
                 isMakePresented = false
                 closeMenus()
                 if case .openMessage(roomID, _) = action {
@@ -386,7 +383,6 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         photoToMakeFrom = nil
         ideaToMake = nil
         draftToMake = nil
-        isPopularPresented = false
         moodsTask?.cancel()
         isMakePresented = false
         closeMenus()
@@ -1672,7 +1668,7 @@ extension WitlyRoomSuggestionsViewModel {
     }
     
     private func sheetsChanged() {
-        assistant.isPanelPresented = isPanelPresented || isMascotMenuPresented || photoToMakeFrom != nil || ideaToMake != nil || draftToMake != nil || isPopularPresented
+        assistant.isPanelPresented = isPanelPresented || isMascotMenuPresented || photoToMakeFrom != nil || ideaToMake != nil || draftToMake != nil
             || isMakePresented || isCreationPresented
         guard assistant.isPanelPresented else { return }
         // Something can be made for this chat from here.

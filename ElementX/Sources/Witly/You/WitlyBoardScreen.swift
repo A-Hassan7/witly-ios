@@ -26,24 +26,20 @@ struct WitlyBoardScreen: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     let model: WitlyBoardModel
-    /// For the pill about what is being made.
+    /// For the sign of what is being made.
     var assistant: WitlyAssistant?
     let onOpen: (WitlySetting) -> Void
     let onOpenNeed: (WitlyBoardModel.Need) -> Void
     let onFind: () -> Void
     
     @State private var areNeedsPresented = false
+    @State private var pillPlace = WitlyPillPlace()
     @State private var refreshes = 0
     
     var body: some View {
         ScrollView {
             VStack(spacing: WitlyTokens.Space.betweenGroups) {
-                VStack(spacing: 0) {
-                    top
-                    if let assistant, WitlyRedesign.showsCreations {
-                        WitlyMakingPillContainer(assistant: assistant)
-                    }
-                }
+                top
                 VStack(spacing: WitlyTokens.Space.betweenTiles) {
                     accountTile
                     rulesTile
@@ -58,6 +54,7 @@ struct WitlyBoardScreen: View {
             .padding(.vertical, 6)
             .witlySteadyButtons()
         }
+        .background { sheetsOfSmall }
         .background { WitlyTokens.paper.ignoresSafeArea() }
         .toolbarVisibility(.hidden, for: .navigationBar)
         .witlyFindsWindowButtons()
@@ -92,18 +89,39 @@ struct WitlyBoardScreen: View {
             HStack(spacing: 12) {
                 title.lineLimit(1).fixedSize()
                 Spacer(minLength: 0)
-                findButton()
+                HStack(spacing: 2) {
+                    small
+                    findButton()
+                }
             }
             .witlyClearsWindowButtons(margin: WitlyTokens.Space.screenEdge + 2)
             VStack(alignment: .leading, spacing: 6) {
-                title
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .witlyClearsWindowButtons(margin: WitlyTokens.Space.screenEdge + 2)
+                HStack(spacing: 2) {
+                    title
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    small
+                }
+                .witlyClearsWindowButtons(margin: WitlyTokens.Space.screenEdge + 2)
                 findButton(isWide: true)
             }
         }
         // Part of the margin above.
         .padding(.horizontal, 2)
+    }
+    
+    @ViewBuilder
+    private var small: some View {
+        if let assistant {
+            WitlyMakingSmall(assistant: assistant, pillPlace: pillPlace, isAlways: true)
+        }
+    }
+    
+    /// What the sign opens. The pill would cover the name on the account, so You has none.
+    @ViewBuilder
+    private var sheetsOfSmall: some View {
+        if let assistant, WitlyRedesign.showsCreations {
+            WitlyMakingPillContainer(assistant: assistant, pillPlace: pillPlace, isSmallOnly: true)
+        }
     }
     
     private var title: some View {

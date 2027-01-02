@@ -10,7 +10,8 @@ import SwiftUI
 /// What the pill under the title of a page says: what is being made, what is ready and wasn't opened yet, and what wasn't made.
 /// One for the session, so it says the same on every page, and its time goes on while the user goes from one to another.
 ///
-/// Only what was asked for on this phone, until the user opens it, sends it or puts it away.
+/// Only what was asked for on this phone, until the user opens or sends it. Once the pill was swiped away a small sign in the title line
+/// says the same.
 @Observable
 final class WitlyMakingStatus {
     /// How long it says in words that something is ready. Then only its picture stays.
@@ -33,6 +34,25 @@ final class WitlyMakingStatus {
             case .words(let creations, _, _), .pictures(let creations): creations
             }
         }
+    }
+    
+    /// The sign in the title line of each page, after the pill was swiped away.
+    struct Small: Equatable {
+        enum Sign: Equatable {
+            /// For as long as anything is being made.
+            case making
+            /// The one that was finished last.
+            case ready(WitlyCreation)
+            /// Goes before the others, as in the pill.
+            case failed(WitlyCreation)
+        }
+        
+        let sign: Sign
+        /// So many are ready. The dot says it from two on.
+        let readyCount: Int
+        let title: String
+        /// Nil for "Your creations".
+        let opens: WitlyCreation?
     }
     
     /// Said in words just now.
@@ -71,14 +91,48 @@ final class WitlyMakingStatus {
         words?.cancel()
     }
     
-    /// Nil if there is nothing to say.
+    /// Nil if there is nothing to say. It is the same while the pill is small.
     var content: Content? {
         content(of: waiting)
     }
     
-    /// What it would say without this one, which is still on its way to the pill.
-    func content(besides id: WitlyCreation.ID) -> Content? {
-        content(of: waiting.filter { $0.id != id })
+    /// What the pill says. Nil also while it is small.
+    var pill: Content? {
+        isSmall ? nil : content
+    }
+    
+    /// What the pill would say without this one, which is still on its way to it.
+    func pill(besides id: WitlyCreation.ID) -> Content? {
+        let others = waiting.filter { $0.id != id }
+        return isSmall(others) ? nil : content(of: others)
+    }
+    
+    /// Whether the user has swiped away all that waits. A new one brings the pill back.
+    var isSmall: Bool {
+        isSmall(waiting)
+    }
+    
+    /// Nil while the pill shows, and without anything to say.
+    var small: Small? {
+        isSmall ? sign : nil
+    }
+    
+    /// The small sign also while the pill shows, for You, which has no pill. Nil without anything to say.
+    var sign: Small? {
+        let waiting = waiting
+        return waiting.isEmpty ? nil : small(of: waiting)
+    }
+    
+    /// - Parameter shown: oldest first, and at least one.
+    func small(of shown: [WitlyCreation]) -> Small {
+        let ready = shown.filter(isReady)
+        if let failed = shown.first(where: isFailed) {
+            return .init(sign: .failed(failed), readyCount: ready.count, title: title(of: failed), opens: failed)
+        }
+        let newest = ready.max { ($0.finishedAt ?? $0.createdAt) < ($1.finishedAt ?? $1.createdAt) }
+        let sign: Small.Sign = if let newest, ready.count == shown.count { .ready(newest) } else { .making }
+        let only = shown.count == 1 ? shown.first : nil
+        return .init(sign: sign, readyCount: ready.count, title: only.map(title) ?? countTitle(of: shown), opens: only)
     }
     
     /// - Parameter shown: oldest first.
@@ -139,14 +193,13 @@ final class WitlyMakingStatus {
         creation.status == .done
     }
     
-    /// Only hides it: what is being made goes on, and is in "Your creations". One that wasn't made goes alone, as the others were behind it.
+    /// Only makes it small, with all that waits: what is being made goes on, and nothing counts as opened.
     func putAway() {
-        guard let content else { return }
-        if case .failed(let creation) = content {
-            store.putAway([creation])
-        } else {
-            store.putAway(waiting.filter { !isFailed($0) })
-        }
+        waiting.forEach { store.memory.setSmall(true, $0.id) }
+    }
+    
+    func showInFull() {
+        waiting.forEach { store.memory.setSmall(false, $0.id) }
     }
     
     /// Its page is on the screen, from wherever it was opened. One that is over doesn't have to be told any more.
@@ -190,14 +243,24 @@ final class WitlyMakingStatus {
     private func several(_ all: [WitlyCreation]) -> Content {
         let making = all.filter { !isReady($0) }
         let ready = all.reversed().filter(isReady).sorted { ($0.finishedAt ?? $0.createdAt) > ($1.finishedAt ?? $1.createdAt) }
-        let title = if making.isEmpty {
-            UntranslatedL10n.screenWitlyCreationsCardSeveralReady(ready.count)
-        } else if ready.isEmpty {
-            UntranslatedL10n.screenWitlyCreationsCardSeveralMaking(making.count)
+        return .words(Array((making + ready).prefix(Self.limit)), title: countTitle(of: all), opens: nil)
+    }
+    
+    /// "3 ready", "Making 2" or "1 ready · 1 making".
+    private func countTitle(of creations: [WitlyCreation]) -> String {
+        let ready = creations.count(where: isReady)
+        let making = creations.count - ready
+        return if making == 0 {
+            UntranslatedL10n.screenWitlyCreationsCardSeveralReady(ready)
+        } else if ready == 0 {
+            UntranslatedL10n.screenWitlyCreationsCardSeveralMaking(making)
         } else {
-            UntranslatedL10n.screenWitlyCreationsCardSeveralBoth(ready.count, making.count)
+            UntranslatedL10n.screenWitlyCreationsCardSeveralBoth(ready, making)
         }
-        return .words(Array((making + ready).prefix(Self.limit)), title: title, opens: nil)
+    }
+    
+    private func isSmall(_ creations: [WitlyCreation]) -> Bool {
+        !creations.isEmpty && creations.allSatisfy { store.memory.isSmall($0.id) }
     }
     
     private func isFailed(_ creation: WitlyCreation) -> Bool {

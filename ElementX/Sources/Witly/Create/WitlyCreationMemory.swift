@@ -21,6 +21,8 @@ final class WitlyCreationMemory {
         var isAwaited = false
         /// Asked for on this phone, also after it was put away. Nil in what was saved before this was.
         var isOwn: Bool?
+        /// The user swiped the pill away, so only the small sign in the title line shows it.
+        var isSmall: Bool?
         var rating: Rating?
         var counted: Set<WitlyIdeaEvent> = []
     }
@@ -76,6 +78,7 @@ final class WitlyCreationMemory {
         change(id) {
             $0.isAwaited = true
             $0.isOwn = true
+            $0.isSmall = nil
         }
     }
     
@@ -83,6 +86,16 @@ final class WitlyCreationMemory {
     func putAway(_ id: WitlyCreation.ID) {
         guard isAwaited(id) else { return }
         change(id) { $0.isAwaited = false }
+    }
+    
+    func isSmall(_ id: WitlyCreation.ID) -> Bool {
+        entries[id]?.isSmall ?? false
+    }
+    
+    /// Changes only how it shows. It is still awaited, also after a restart.
+    func setSmall(_ isSmall: Bool, _ id: WitlyCreation.ID) {
+        guard isAwaited(id), self.isSmall(id) != isSmall else { return }
+        change(id) { $0.isSmall = isSmall }
     }
     
     // MARK: - How it was

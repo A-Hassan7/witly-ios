@@ -171,7 +171,13 @@ struct WitlyMakeKindHead: View {
     let onClose: () -> Void
     let onChoose: (WitlyCreationKind) -> Void
     
+    private static let identifier = "witly-make-kind"
+    
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    
+    private var choices: [WitlyChoice<WitlyCreationKind>] {
+        kinds.map { .init(id: $0.id, name: $0.name) }
+    }
     
     var body: some View {
         Group {
@@ -181,7 +187,8 @@ struct WitlyMakeKindHead: View {
                     VStack(spacing: 0) {
                         wayOut
                             .frame(maxWidth: .infinity, alignment: .trailing)
-                        WitlyMakeKindList(kinds: kinds, selection: selection, onChoose: onChoose)
+                        WitlyChoiceList(choices: choices, selection: selection, label: UntranslatedL10n.screenWitlyCreateKind, identifier: Self.identifier,
+                                        onChoose: onChoose)
                             .disabled(isLocked)
                             // As far from the edge as all that is below it.
                             .padding(.trailing, WitlyTokens.Make.edge - WitlyMakeHeadPlace.trailing)
@@ -196,7 +203,8 @@ struct WitlyMakeKindHead: View {
     
     private var row: some View {
         HStack(spacing: 12) {
-            WitlyMakeKindSlider(kinds: kinds, selection: selection, onChoose: onChoose)
+            WitlyChoiceSlider(choices: choices, selection: selection, label: UntranslatedL10n.screenWitlyCreateKind, identifier: Self.identifier,
+                              onChoose: onChoose)
                 .disabled(isLocked)
             wayOut
         }
@@ -275,14 +283,26 @@ struct WitlyMakeTitle: View {
     }
 }
 
-/// The kinds beside each other in one track, the chosen one on a filled part. That slides to the one that is tapped, and goes along with a finger
-/// that is drawn sideways.
-struct WitlyMakeKindSlider: View {
-    let kinds: [WitlyMakeKind]
-    let selection: WitlyCreationKind
-    let onChoose: (WitlyCreationKind) -> Void
+nonisolated struct WitlyChoice<ID: Hashable>: Identifiable {
+    let id: ID
+    let name: String
+}
+
+/// A few choices beside each other in one track, the chosen one on a filled part. That slides to the one that is tapped, and goes along with a
+/// finger that is drawn sideways. For what to make, and for GIFs or memes.
+struct WitlyChoiceSlider<ID: Hashable>: View {
+    let choices: [WitlyChoice<ID>]
+    let selection: ID
+    /// What VoiceOver says for all of it.
+    let label: String
+    let identifier: String
+    var track = WitlyTokens.Make.note
+    /// Behind the chosen one. Nil for the tint of the accent.
+    var fill: Color?
+    var leastHeight: CGFloat = 0
+    let onChoose: (ID) -> Void
     
-    private static let slide = Animation.easeInOut(duration: 0.25)
+    private let slide = Animation.easeInOut(duration: 0.25)
     
     /// How far the finger has drawn the filled part. Nil while it doesn't.
     @State private var drawn: CGFloat?
@@ -293,11 +313,11 @@ struct WitlyMakeKindSlider: View {
     @Environment(\.isEnabled) private var isEnabled
     
     private var names: [String] {
-        kinds.map(\.name)
+        choices.map(\.name)
     }
     
     private var chosen: Int {
-        kinds.firstIndex { $0.id == selection } ?? 0
+        choices.firstIndex { $0.id == selection } ?? 0
     }
     
     var body: some View {
@@ -306,15 +326,15 @@ struct WitlyMakeKindSlider: View {
             let track = WitlyMakeKindTrack(widths: WitlyMakeKindWords.widths(of: names, in: geometry.size.width, at: size))
             ZStack(alignment: .leading) {
                 Capsule()
-                    .fill(accent.tint)
+                    .fill(fill ?? accent.tint)
                     .opacity(isEnabled ? 1 : 0.5)
                     .padding(3)
                     .frame(width: track.width(of: chosen))
                     .offset(x: track.start(of: chosen, drawnBy: drawn ?? 0))
-                    .animation(reduceMotion ? nil : Self.slide, value: selection)
+                    .animation(reduceMotion ? nil : slide, value: selection)
                 HStack(spacing: 0) {
-                    ForEach(Array(kinds.enumerated()), id: \.element.id) { index, kind in
-                        button(for: kind)
+                    ForEach(Array(choices.enumerated()), id: \.element.id) { index, choice in
+                        button(for: choice)
                             .frame(width: track.width(of: index))
                     }
                 }
@@ -325,17 +345,17 @@ struct WitlyMakeKindSlider: View {
         }
         // What all of the words need, which is what `ViewThatFits` goes by.
         .frame(idealWidth: WitlyMakeKindWords.width(of: names, at: dynamicTypeSize), maxWidth: .infinity)
-        .frame(height: WitlyMakeKindWords.height(at: dynamicTypeSize))
-        .background(WitlyTokens.Make.note, in: .capsule)
+        .frame(height: max(leastHeight, WitlyMakeKindWords.height(at: dynamicTypeSize)))
+        .background(track, in: .capsule)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(UntranslatedL10n.screenWitlyCreateKind)
-        .accessibilityIdentifier("witly-make-kind")
+        .accessibilityLabel(label)
+        .accessibilityIdentifier(identifier)
     }
     
-    private func button(for kind: WitlyMakeKind) -> some View {
-        let isChosen = kind.id == selection
-        return WitlySteadyButton { onChoose(kind.id) } label: {
-            Text(kind.name)
+    private func button(for choice: WitlyChoice<ID>) -> some View {
+        let isChosen = choice.id == selection
+        return WitlySteadyButton { onChoose(choice.id) } label: {
+            Text(choice.name)
                 .font(WitlyTokens.Fonts.bodyStrong)
                 .foregroundStyle(isChosen ? accent.text : WitlyTokens.ink)
                 .lineLimit(1)
@@ -360,8 +380,8 @@ struct WitlyMakeKindSlider: View {
         case .ended:
             let index = track.index(from: chosen, drawnBy: distance)
             letGo()
-            if kinds.indices.contains(index), index != chosen {
-                onChoose(kinds[index].id)
+            if choices.indices.contains(index), index != chosen {
+                onChoose(choices[index].id)
             }
         default:
             letGo()
@@ -369,7 +389,7 @@ struct WitlyMakeKindSlider: View {
     }
     
     private func letGo() {
-        withAnimation(reduceMotion ? nil : Self.slide) { drawn = nil }
+        withAnimation(reduceMotion ? nil : slide) { drawn = nil }
     }
 }
 
@@ -463,34 +483,38 @@ enum WitlyMakeKindWords {
     }
 }
 
-/// The kinds below each other, for the largest text.
-struct WitlyMakeKindList: View {
-    let kinds: [WitlyMakeKind]
-    let selection: WitlyCreationKind
-    let onChoose: (WitlyCreationKind) -> Void
+/// The choices below each other, for the largest text.
+struct WitlyChoiceList<ID: Hashable>: View {
+    let choices: [WitlyChoice<ID>]
+    let selection: ID
+    let label: String
+    let identifier: String
+    var track = WitlyTokens.Make.note
+    var fill: Color?
+    let onChoose: (ID) -> Void
     
     @Environment(\.witlyAccent) private var accent
     
     var body: some View {
         VStack(spacing: 0) {
-            ForEach(kinds) { row($0) }
+            ForEach(choices) { row($0) }
         }
-        .background(WitlyTokens.Make.note, in: .rect(cornerRadius: 24))
+        .background(track, in: .rect(cornerRadius: 24))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(UntranslatedL10n.screenWitlyCreateKind)
-        .accessibilityIdentifier("witly-make-kind")
+        .accessibilityLabel(label)
+        .accessibilityIdentifier(identifier)
     }
     
-    private func row(_ kind: WitlyMakeKind) -> some View {
-        let isSelected = kind.id == selection
-        return WitlySteadyButton { onChoose(kind.id) } label: {
-            Text(kind.name)
+    private func row(_ choice: WitlyChoice<ID>) -> some View {
+        let isSelected = choice.id == selection
+        return WitlySteadyButton { onChoose(choice.id) } label: {
+            Text(choice.name)
                 .font(WitlyTokens.Fonts.bodyStrong)
                 .foregroundStyle(isSelected ? accent.text : WitlyTokens.ink)
                 .padding(.vertical, 6)
                 .padding(.horizontal, 12)
                 .frame(maxWidth: .infinity, minHeight: WitlyTokens.tapSize)
-                .background(isSelected ? accent.tint : .clear, in: .rect(cornerRadius: 24))
+                .background(isSelected ? fill ?? accent.tint : .clear, in: .rect(cornerRadius: 24))
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)

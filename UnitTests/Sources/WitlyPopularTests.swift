@@ -22,43 +22,7 @@ struct WitlyPopularTests {
         popular = .init(client: klipy, files: files)
     }
     
-    // MARK: - Tabs
-    
-    @Test("Where \"Memes\" doesn't fit, \"GIFs\" gets smaller with it, and at the usual sizes nothing does")
-    func tabsAreEquallyLarge() {
-        // What an iPhone SE has beside the button to close.
-        let narrow = tabsHeight(inWidth: 299, textSize: .accessibility5)
-        #expect(narrow < tabsHeight(inWidth: 600, textSize: .accessibility5) - 2)
-        #expect(narrow > tabsHeight(inWidth: 600, textSize: .accessibility1))
-        
-        #expect(tabsHeight(inWidth: 260, textSize: .large) == 44)
-        #expect(tabsHeight(inWidth: 260, textSize: .xxxLarge) == tabsHeight(inWidth: 600, textSize: .xxxLarge))
-    }
-    
-    /// The higher of the two counts.
-    private func tabsHeight(inWidth width: CGFloat, textSize: DynamicTypeSize) -> CGFloat {
-        let tabs = WitlyPopularTabs(chosen: .meme) { _ in }
-        return UIHostingController(rootView: tabs.environment(\.dynamicTypeSize, textSize)).sizeThatFits(in: .init(width: width, height: 1000)).height
-    }
-    
-    @Test("Where \"Search KLIPY\" doesn't fit on the card, the magnifier goes first, and only then do the words get smaller")
-    func magnifierGoesFirst() {
-        let whole = searchWords(inWidth: 2000)
-        #expect(searchWords(inWidth: whole.width.rounded(.up)).width > whole.width - 1)
-        
-        let words = searchWords(inWidth: whole.width - 2)
-        #expect(words.width < whole.width - 19)
-        #expect(words.height > whole.height - 1)
-        
-        let small = searchWords(inWidth: words.width * 0.7)
-        #expect(small.width <= words.width * 0.7 + 1)
-        #expect(small.height < words.height - 2)
-    }
-    
-    private func searchWords(inWidth width: CGFloat) -> CGSize {
-        let words = WitlyPopularSearchWords().environment(\.dynamicTypeSize, .accessibility5)
-        return UIHostingController(rootView: words).sizeThatFits(in: .init(width: width, height: 1000))
-    }
+    // MARK: - The pill
     
     @Test("The pill in the row is as wide as drawn, and only the accessibility text sizes make it wider")
     func pill() {
@@ -71,23 +35,6 @@ struct WitlyPopularTests {
     
     private func pillSize(isNarrow: Bool, isLarge: Bool) -> CGSize {
         UIHostingController(rootView: WitlyPopularPill(isNarrow: isNarrow, isLarge: isLarge) { }).sizeThatFits(in: .init(width: 1000, height: 1000))
-    }
-    
-    @Test("The tab used last is kept by its name for each account, and goes when the account leaves the phone")
-    func tabUsedLast() throws {
-        let suite = "WitlyPopularTests.tabUsedLast"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
-        defer { defaults.removePersistentDomain(forName: suite) }
-        #expect(WitlyPopularTabMemory(userID: "@a:b", defaults: defaults).kind == .gif)
-        
-        WitlyPopularTabMemory(userID: "@a:b", defaults: defaults).kind = .meme
-        #expect(defaults.persistentDomain(forName: suite) as? [String: String] == ["witly.popular_tab.@a:b": "Memes"])
-        #expect(WitlyPopularTabMemory(userID: "@a:b", defaults: defaults).kind == .meme)
-        #expect(WitlyPopularTabMemory(userID: "@other:b", defaults: defaults).kind == .gif)
-        
-        WitlyPopularTabMemory.forget(userID: "@a:b", defaults: defaults)
-        #expect(WitlyPopularTabMemory(userID: "@a:b", defaults: defaults).kind == .gif)
     }
     
     // MARK: - The place in the list
@@ -147,7 +94,7 @@ struct WitlyPopularTests {
     @Test("It opens with what is popular, and typing alone asks for nothing")
     func startsWithPopular() async throws {
         await klipy.answer("", in: .meme, with: ["a", "b"])
-        let search = WitlyPopularSearch(popular: popular)
+        let search = WitlyPopularSearch(popular: popular, kind: .meme)
         #expect(search.feed.phase == .searching)
         search.start()
         search.start()
@@ -165,7 +112,7 @@ struct WitlyPopularTests {
     @Test("Search asks for the words, and a second tap doesn't ask again")
     func searchAsksOnce() async throws {
         await klipy.answer("karaoke", in: .meme, with: ["c"])
-        let search = WitlyPopularSearch(popular: popular)
+        let search = WitlyPopularSearch(popular: popular, kind: .meme)
         search.words = " karaoke "
         search.search()
         search.search()
@@ -181,7 +128,7 @@ struct WitlyPopularTests {
         await klipy.answer("old", in: .meme, with: ["old"])
         await klipy.answer("new", in: .meme, with: ["new"])
         await klipy.hold(true)
-        let search = WitlyPopularSearch(popular: popular, words: "old")
+        let search = WitlyPopularSearch(popular: popular, kind: .meme, words: "old")
         search.start()
         await klipy.waitUntilAsked(times: 1)
         search.words = "new"
@@ -208,7 +155,7 @@ struct WitlyPopularTests {
     func clearField() async throws {
         await klipy.answer("", in: .meme, with: ["a"])
         await klipy.answer("karaoke", in: .meme, with: ["c"])
-        let search = WitlyPopularSearch(popular: popular, words: "karaoke")
+        let search = WitlyPopularSearch(popular: popular, kind: .meme, words: "karaoke")
         search.start()
         try await waitUntil { search.feed.items.map(\.id) == ["c"] }
         search.words = ""
@@ -218,57 +165,11 @@ struct WitlyPopularTests {
         try await waitUntil { search.feed.items.map(\.id) == ["a"] }
     }
     
-    @Test("A quick word shows its results with an empty field, for both kinds, and a second tap brings back what is popular")
-    func quickWord() async throws {
-        await klipy.answer("", in: .gif, with: ["popular"])
-        await klipy.answer("Haha", in: .gif, with: ["gif"])
-        await klipy.answer("Haha", in: .meme, with: ["meme"])
-        let search = WitlyPopularSearch(popular: popular, kind: .gif)
-        search.start()
-        try await waitUntil { search.feed.items.map(\.id) == ["popular"] }
-        // Nothing is asked for a word before its tap.
-        #expect(await klipy.asked == ["gifs  1"])
-        search.tap(.haha)
-        #expect(search.quickWord == .haha)
-        #expect(search.words.isEmpty)
-        try await waitUntil { search.feed.items.map(\.id) == ["gif"] }
-        search.show(.meme)
-        #expect(search.quickWord == .haha)
-        try await waitUntil { search.feed.items.map(\.id) == ["meme"] }
-        search.show(.gif)
-        search.tap(.haha)
-        #expect(search.quickWord == nil)
-        try await waitUntil { search.feed.items.map(\.id) == ["popular"] }
-    }
-    
-    @Test("Typing takes the chosen look from a quick word, and an empty field then brings back what is popular")
-    func quickWordAndTyping() async throws {
-        await klipy.answer("", in: .gif, with: ["popular"])
-        await klipy.answer("Wow", in: .gif, with: ["wow"])
-        let search = WitlyPopularSearch(popular: popular, kind: .gif)
-        search.tap(.wow)
-        try await waitUntil { search.feed.items.map(\.id) == ["wow"] }
-        search.wordsChanged()
-        #expect(search.quickWord == .wow, "The field was empty before too")
-        search.words = "k"
-        search.wordsChanged()
-        #expect(search.quickWord == nil)
-        #expect(search.feed.items.map(\.id) == ["wow"])
-        search.words = ""
-        search.wordsChanged()
-        try await waitUntil { search.feed.items.map(\.id) == ["popular"] }
-    }
-    
-    @Test("The quick words, in their order")
-    func quickWords() {
-        #expect(WitlyPopularQuickWord.allCases.map { $0.title } == ["Haha", "Yes", "No", "Love", "Thanks", "Wow", "Sad", "Hi"])
-    }
-    
     @Test("Memes and GIFs share the words, and each keeps its own results")
     func otherKind() async throws {
         await klipy.answer("karaoke", in: .meme, with: ["meme"])
         await klipy.answer("karaoke", in: .gif, with: ["gif"])
-        let search = WitlyPopularSearch(popular: popular, words: "karaoke")
+        let search = WitlyPopularSearch(popular: popular, kind: .meme, words: "karaoke")
         search.start()
         try await waitUntil { search.feed.phase == .ready }
         search.show(.gif)
@@ -284,7 +185,7 @@ struct WitlyPopularTests {
         await klipy.answer("karaoke", in: .meme, with: ["c"], ["d"])
         await klipy.hold(true)
         await klipy.fail(with: .failed)
-        let search = WitlyPopularSearch(popular: popular, words: "karaoke")
+        let search = WitlyPopularSearch(popular: popular, kind: .meme, words: "karaoke")
         search.start()
         await klipy.waitUntilAsked(times: 1)
         search.stop()
@@ -304,16 +205,27 @@ struct WitlyPopularTests {
         try await waitUntil { search.feed.items.map(\.id) == ["c", "d"] }
     }
     
-    @Test("The page opens with an empty field and what is popular, so no word goes to KLIPY that the user didn't type")
+    @Test("It opens on GIFs with an empty field and what is popular, whatever was searched for before, and asks KLIPY for nothing else")
     func opensWithoutWords() async throws {
-        let search = WitlyPopularSearch(popular: popular)
-        #expect(search.words.isEmpty)
-        #expect(search.kind == .meme)
+        let search = WitlyPopularSearch(popular: popular, kind: .gif)
+        search.showPopular(.gif)
         search.start()
         try await waitUntil { search.feed.phase == .ready }
-        search.show(.gif)
+        search.show(.meme)
         try await waitUntil { search.feed.phase == .ready }
-        #expect(await klipy.asked == ["static-memes  1", "gifs  1"])
+        search.stop()
+        search.showPopular(.gif)
+        #expect(search.kind == .gif)
+        #expect(search.words.isEmpty)
+        #expect(await klipy.asked == ["gifs  1", "static-memes  1"])
+        
+        search.words = "karaoke"
+        search.search()
+        search.showPopular(.gif)
+        #expect(search.words.isEmpty)
+        #expect(search.searchedWords.isEmpty)
+        try await waitUntil { search.feed.phase == .ready }
+        #expect(await klipy.asked.last == "gifs  1")
     }
     
     // MARK: - More
@@ -321,7 +233,7 @@ struct WitlyPopularTests {
     @Test("Scrolling to the end adds the next page in KLIPY's order, also one that came before")
     func nextPage() async throws {
         await klipy.answer("", in: .meme, with: ["b", "a"], ["a", "c"])
-        let search = WitlyPopularSearch(popular: popular)
+        let search = WitlyPopularSearch(popular: popular, kind: .meme)
         search.start()
         try await waitUntil { search.feed.phase == .ready }
         search.showMore()
@@ -339,7 +251,7 @@ struct WitlyPopularTests {
     @Test("When the next page doesn't come, the results stay, and only that page is asked for again", arguments: [WitlyKlipyError.limitReached, .noConnection, .failed])
     func nextPageFails(error: WitlyKlipyError) async throws {
         await klipy.answer("", in: .meme, with: ["a"], ["b"])
-        let search = WitlyPopularSearch(popular: popular)
+        let search = WitlyPopularSearch(popular: popular, kind: .meme)
         search.start()
         try await waitUntil { search.feed.phase == .ready }
         await klipy.fail(with: error)
@@ -359,7 +271,7 @@ struct WitlyPopularTests {
     
     @Test("Nothing found is not a failure")
     func nothingFound() async throws {
-        let search = WitlyPopularSearch(popular: popular, words: "jazz walrus")
+        let search = WitlyPopularSearch(popular: popular, kind: .meme, words: "jazz walrus")
         search.start()
         try await waitUntil { search.feed.phase == .ready }
         #expect(search.feed.items.isEmpty)
@@ -369,7 +281,7 @@ struct WitlyPopularTests {
     func limitReached() async throws {
         await klipy.answer("karaoke", in: .meme, with: ["c"])
         await klipy.fail(with: .limitReached)
-        let search = WitlyPopularSearch(popular: popular, words: "karaoke")
+        let search = WitlyPopularSearch(popular: popular, kind: .meme, words: "karaoke")
         search.start()
         try await waitUntil { search.feed.phase == .failed(.limitReached) }
         await klipy.fail(with: nil)
@@ -379,7 +291,7 @@ struct WitlyPopularTests {
     
     @Test("What it says when nothing is found, and only a search can be cleared", arguments: [true, false])
     func nothingFoundMessage(isSearch: Bool) async throws {
-        let search = WitlyPopularSearch(popular: popular, words: isSearch ? "jazz walrus" : "")
+        let search = WitlyPopularSearch(popular: popular, kind: .meme, words: isSearch ? "jazz walrus" : "")
         #expect(message(of: search)?.title == "Searching…")
         #expect(message(of: search)?.button == nil)
         search.start()
@@ -398,14 +310,13 @@ struct WitlyPopularTests {
     ])
     func failureMessage(error: WitlyKlipyError, title: String, canTryAgain: Bool) async throws {
         await klipy.fail(with: error)
-        let search = WitlyPopularSearch(popular: popular)
+        let search = WitlyPopularSearch(popular: popular, kind: .meme)
         search.start()
         try await waitUntil { search.feed.phase == .failed(error) }
         let shown = message(of: search)
         #expect(shown?.title == title)
         #expect(shown?.message == (error == .limitReached ? "Try KLIPY again later." : nil))
         #expect(shown?.button == (canTryAgain ? .tryAgain : nil))
-        #expect(shown?.mascot == (error == .noConnection ? .off : WitlyMascotState.none))
     }
     
     @Test("When sending fails one line says so, as the button is still the one that sends", arguments: [WitlyKlipyError.failed, .noConnection])
@@ -413,10 +324,10 @@ struct WitlyPopularTests {
         #expect(WitlyPopularMessage.Content(error: error, hasButton: false) == .init(title: "That didn’t work. Try again."))
     }
     
-    @Test("Below results that stay there is no mascot, and results by themselves need no words")
+    @Test("Results by themselves need no words, and below those that stay it says what failed")
     func messageBelowResults() async throws {
         await klipy.answer("", in: .meme, with: ["a"], ["b"])
-        let search = WitlyPopularSearch(popular: popular)
+        let search = WitlyPopularSearch(popular: popular, kind: .meme)
         search.start()
         try await waitUntil { search.feed.phase == .ready }
         #expect(message(of: search) == nil)
@@ -425,7 +336,6 @@ struct WitlyPopularTests {
         #expect(message(of: search) == nil, "Loading more is said in its own way")
         try await waitUntil { search.feed.phase == .failed(.failed) }
         #expect(message(of: search)?.button == .tryAgain)
-        #expect(message(of: search)?.mascot == nil)
     }
     
     // MARK: - Sizes
@@ -476,13 +386,6 @@ struct WitlyPopularTests {
         }
     }
     
-    @Test("The low sheet has room for four usual results and 21 of a fifth. iOS adds 34 for the home indicator", arguments: [(375.0, 812.0, 630.0), (402, 874, 644), (440, 956, 644)])
-    func lowHeight(width: Double, height: Double, whole: Double) {
-        #expect(abs(WitlyPopularLayout.lowHeight(windowSize: .init(width: width, height: height)) + 34 - whole) < 0.01)
-        // While the phone is turned back, its window can still be the wide one.
-        #expect(abs(WitlyPopularLayout.lowHeight(windowSize: .init(width: height, height: width)) + 34 - whole) < 0.01)
-    }
-    
     @Test("Three are beside each other, two with the largest text, and on its side as many as fit with 104 or more each",
           arguments: [(320.0, false, false, 3), (440, false, false, 3), (1024, false, false, 3), (375, false, true, 2), (320, true, false, 3),
                       (659, true, false, 5), (660, true, false, 6), (767, true, false, 6), (768, true, false, 7), (768, true, true, 7)])
@@ -490,16 +393,105 @@ struct WitlyPopularTests {
         #expect(WitlyPopularLayout.columns(inWidth: width, isOnItsSide: isOnItsSide, isLargestText: isLargestText) == count)
     }
     
-    @Test("The sheet is at its full height at once on a short phone, on its side and with large text")
+    @Test("It is the full page at once on an iPhone on its side and with the largest text, and with no other")
     func alwaysFull() {
-        let usual = CGSize(width: 375, height: 812)
-        #expect(!WitlyPopularLayout.isAlwaysFull(windowSize: usual, textSize: .large, isOnItsSide: false))
-        #expect(!WitlyPopularLayout.isAlwaysFull(windowSize: usual, textSize: .xxLarge, isOnItsSide: false))
-        #expect(WitlyPopularLayout.isAlwaysFull(windowSize: usual, textSize: .xxxLarge, isOnItsSide: false))
-        #expect(WitlyPopularLayout.isAlwaysFull(windowSize: .init(width: 812, height: 375), textSize: .large, isOnItsSide: true))
-        #expect(WitlyPopularLayout.isAlwaysFull(windowSize: .init(width: 375, height: 667), textSize: .large, isOnItsSide: false))
-        // While the phone is turned back, its window can still be the wide one.
-        #expect(!WitlyPopularLayout.isAlwaysFull(windowSize: .init(width: 812, height: 375), textSize: .large, isOnItsSide: false))
+        #expect(!WitlyPopularLayout.isAlwaysFull(textSize: .large, isOnItsSide: false))
+        #expect(!WitlyPopularLayout.isAlwaysFull(textSize: .xxxLarge, isOnItsSide: false))
+        #expect(WitlyPopularLayout.isAlwaysFull(textSize: .accessibility1, isOnItsSide: false))
+        #expect(WitlyPopularLayout.isAlwaysFull(textSize: .large, isOnItsSide: true))
+    }
+    
+    // MARK: - Where it stands
+    
+    /// An iPhone 17, with the message field from 760 on.
+    private func placement(isFull: Bool, pulled: CGFloat = 0, floats: Bool = true) -> WitlyPopularPlacement {
+        .init(room: .init(x: 0, y: 229, width: 402, height: 531), height: 523, window: .init(width: 402, height: 874),
+              insets: .init(top: 62, left: 0, bottom: 34, right: 0), floats: floats, isFull: isFull, pulled: pulled)
+    }
+    
+    @Test("Floating it is 8 from the sides and ends where the field begins. The full page goes from the status bar to all edges")
+    func places() {
+        let floating = placement(isFull: false)
+        #expect(floating.frame == .init(x: 8, y: 237, width: 386, height: 523))
+        #expect(floating.lowerCorner == 26)
+        #expect(floating.padding == .init())
+        let full = placement(isFull: true)
+        #expect(full.frame == .init(x: 0, y: 62, width: 402, height: 812))
+        #expect(full.lowerCorner == 0)
+        #expect(full.padding.bottom == 34)
+    }
+    
+    @Test("Under the finger it goes from one to the other, and below the floating place all of it goes down")
+    func pulledPlaces() {
+        // Half of the way of 175.
+        for half in [placement(isFull: false, pulled: -87.5), placement(isFull: true, pulled: 87.5)] {
+            #expect(half.frame == .init(x: 4, y: 149.5, width: 394, height: 667.5))
+            #expect(half.lowerCorner == 13)
+        }
+        #expect(placement(isFull: false, pulled: -400).frame == placement(isFull: true).frame)
+        #expect(placement(isFull: false, pulled: 60).frame == placement(isFull: false).frame.offsetBy(dx: 0, dy: 60))
+        #expect(placement(isFull: true, pulled: 235).frame == placement(isFull: false).frame.offsetBy(dx: 0, dy: 60))
+        #expect(placement(isFull: true, pulled: 60, floats: false).frame == placement(isFull: true).frame.offsetBy(dx: 0, dy: 60), "It has no other height")
+    }
+    
+    @Test("On an iPad the full page leaves the list of chats beside it, and on its side an iPhone keeps the results off the camera")
+    func otherPlaces() {
+        let pad = WitlyPopularPlacement(room: .init(x: 375, y: 400, width: 645, height: 300), height: 292, window: .init(width: 1020, height: 800),
+                                        insets: .init(top: 24, left: 0, bottom: 20, right: 0), isFull: true)
+        #expect(pad.frame == .init(x: 375, y: 24, width: 645, height: 776))
+        let onItsSide = WitlyPopularPlacement(room: .init(x: 62, y: 300, width: 750, height: 0), height: 200, window: .init(width: 874, height: 402),
+                                              insets: .init(top: 0, left: 62, bottom: 21, right: 62), floats: false, isFull: true)
+        #expect(onItsSide.frame == .init(x: 0, y: 0, width: 874, height: 402))
+        #expect(onItsSide.padding == .init(top: 0, leading: 62, bottom: 21, trailing: 62))
+    }
+    
+    @Test("A pull up leads to the full page. Down it goes one step: to the floating sheet, and from there away")
+    func endOfPull() {
+        func end(_ distance: CGFloat, _ velocity: CGFloat = 0, isFull: Bool = false, isAlwaysFull: Bool = false) -> WitlyPopularPlacement.End {
+            WitlyPopularPlacement.end(ofPull: distance, velocity: velocity, isFull: isFull, isAlwaysFull: isAlwaysFull)
+        }
+        #expect(end(-60) == .full)
+        #expect(end(-10, -600) == .full)
+        #expect(end(-20) == .floating)
+        #expect(end(30) == .floating)
+        #expect(end(120) == .closed)
+        #expect(end(30, 800) == .closed)
+        #expect(end(600, 2000, isFull: true) == .floating)
+        #expect(end(30, isFull: true) == .full)
+        #expect(end(200, isFull: true, isAlwaysFull: true) == .closed)
+        #expect(end(30, isFull: true, isAlwaysFull: true) == .full)
+    }
+    
+    @Test("On the results a pull down moves the sheet only once they are at their start, and up only while it floats. Sideways never")
+    func resultsScrollFirst() {
+        let rule = WitlyPopularPullRule()
+        let results = UIScrollView(frame: .init(x: 0, y: 0, width: 300, height: 300))
+        results.contentSize = .init(width: 300, height: 2000)
+        let picture = UIView()
+        results.addSubview(picture)
+        let (up, down) = (CGPoint(x: 10, y: -300), CGPoint(x: 10, y: 300))
+        
+        rule.touched(picture)
+        #expect(rule.scrollView === results)
+        #expect(rule.pulls(velocity: up), "Floating it goes up first")
+        #expect(rule.pulls(velocity: down))
+        #expect(!rule.pulls(velocity: .init(x: 300, y: 10)))
+        results.contentOffset.y = 40
+        #expect(!rule.pulls(velocity: down), "They scroll up to their start")
+        
+        rule.isFull = true
+        #expect(!rule.pulls(velocity: up), "They scroll")
+        #expect(!rule.pulls(velocity: down))
+        results.contentOffset.y = 0
+        #expect(rule.pulls(velocity: down))
+        
+        // Above the results there is nothing that could scroll first, also where a page scrolls around the field.
+        results.contentOffset.y = 40
+        let field = UITextField()
+        results.addSubview(field)
+        rule.touched(field)
+        #expect(rule.scrollView == nil)
+        #expect(rule.pulls(velocity: down))
     }
     
     // MARK: - Whether it is there
