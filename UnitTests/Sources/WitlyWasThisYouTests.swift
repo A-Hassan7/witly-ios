@@ -359,7 +359,9 @@ final class WitlyOtherDevicesTests {
                                    persistence: WitlyMemorySessionPersistence(identifier: "witly.tests.\(UUID().uuidString)", initial: WitlyMadeUp.account))
         let api = AGChatAPIClient(session: session, urlSession: URLSession(configuration: configuration), matrixDeviceID: "FIRST")
         let secrets = WitlyInstallationCredentialStore(keychainService: "tests.\(UUID().uuidString)")
-        let chatLogin = WitlyChatLogin(userID: "@sam:one.example.com", deviceID: "FIRST", session: session, apiClient: api, secrets: secrets, keychain: KeychainControllerMock(),
+        let keychain = KeychainControllerMock()
+        keychain.restorationTokensReturnValue = []
+        let chatLogin = WitlyChatLogin(userID: "@sam:one.example.com", deviceID: "FIRST", session: session, apiClient: api, secrets: secrets, keychain: keychain,
                                        defaults: UserDefaults(suiteName: suite) ?? .standard)
         let devices = WitlyOtherDevices(deviceID: "FIRST", session: session, apiClient: api, chatLogin: chatLogin)
         
@@ -1059,7 +1061,7 @@ final class WitlyWasThisYouServer {
     }
     
     func waitForAnswers(_ count: Int) async {
-        for _ in 0..<1000 where answered.count < count {
+        for _ in 0..<1000 where Set(answered).count < count {
             await Task.yield()
         }
     }
