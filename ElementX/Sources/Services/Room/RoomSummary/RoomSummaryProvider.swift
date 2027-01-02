@@ -407,7 +407,7 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
                 }
                 lastMessageDate = Date(timeIntervalSince1970: TimeInterval(timestamp / 1000))
             case .remoteInvite(let senderID, let profile):
-                if let senderID {
+                if let senderID, !WitlyBridgeIdentity.isOwnBridgeBot(senderID, ownUserID: room.ownUserId()) { // WITLY SEAM (no bot)
                     let sender = TimelineItemSender(senderID: senderID, senderProfile: profile)
                     let senderDisplayName = sender.displayName ?? sender.id
                     let invitedYouString = eventStringBuilder.stateEventStringBuilder.buildInvitedYouString(senderDisplayName)
@@ -474,7 +474,8 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
                                                                   memberIDs: roomInfo.heroes.map(\.userId),
                                                                   canonicalAlias: roomInfo.canonicalAlias,
                                                                   isSpace: roomInfo.isSpace,
-                                                                  ownUserID: room.ownUserId()))
+                                                                  ownUserID: room.ownUserId()),
+                           witlyIsInvitedByBot: roomInfo.inviter.map { WitlyBridgeIdentity.isOwnBridgeBot($0.userId, ownUserID: room.ownUserId()) } ?? false)
     }
     
     private nonisolated static func buildDiff(from diff: RoomListEntriesUpdate, on rooms: [RoomSummary], eventStringBuilder: RoomEventStringBuilder) async -> CollectionDifference<RoomSummary>? {

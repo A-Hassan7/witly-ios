@@ -120,6 +120,13 @@ struct WitlyPersonNameTests {
         #expect(SearchScreenMessage(result, roomSummary: room, isOutgoing: false).senderName == shown)
     }
     
+    @Test("A message of a bridge's bot that a search finds has no name before it")
+    func foundMessageOfTheBot() {
+        let bot = TimelineItemSender(id: WitlyMadeUp.whatsAppBot.id, displayName: WitlyMadeUp.whatsAppBot.name)
+        let result = SearchServiceResult(roomID: "!room:example.com", eventID: "$1", sender: bot, content: .message(.text(.init(body: "hi"))), timestamp: .mock)
+        #expect(SearchScreenMessage(result, roomSummary: nil, isOutgoing: false, isFromBot: true).preview == "hi")
+    }
+    
     @Test("A list has an ID under the name only between people on Matrix, and only if two have the same name", arguments: [
         .init(id: "@whatsapp_447700900142:made.up", name: "Robin", platform: .whatsapp, expected: ["Robin", nil, "+44 7700 900142"]),
         .init(id: "@whatsapp_447700900142:made.up", name: nil, platform: .whatsapp, expected: ["+44 7700 900142", nil, nil]),

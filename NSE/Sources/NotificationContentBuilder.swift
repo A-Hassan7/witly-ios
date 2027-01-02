@@ -116,7 +116,7 @@ nonisolated struct NotificationContentBuilder {
         guard notificationItem.event != nil || !notificationItem.roomDisplayName.isEmpty else { return }
         
         // iOS puts the name of who sent it where the title was, and that of a group below. So a group is who sent it.
-        let isPerson = notificationItem.isDM && !notificationItem.senderID.isEmpty
+        let isPerson = notificationItem.isDM && !notificationItem.senderID.isEmpty && !WitlyAlert.isFromBot(notificationItem)
         await addCommunicationContext(notificationContent: &notificationContent,
                                       senderID: isPerson ? notificationItem.senderID : notificationItem.roomID,
                                       senderAvatarDisplayName: alert.title,
@@ -138,6 +138,7 @@ nonisolated struct NotificationContentBuilder {
         switch content {
         case .roomMessage(let message, _):
             let name = WitlyPersonName.shown(item.senderDisplayName, of: item.senderID)
+            let message = WitlyAlert.isFromBot(item) ? message.witlyWithoutSender : message
             return WitlyAlert.noticeText(of: message, from: item)
                 ?? String(messageEventStringBuilder.buildAttributedString(for: message, senderDisplayName: name, isOutgoing: false).characters)
         case .sticker: return L10n.commonSticker

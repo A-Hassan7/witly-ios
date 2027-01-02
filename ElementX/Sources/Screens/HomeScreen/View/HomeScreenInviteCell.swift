@@ -85,7 +85,7 @@ struct HomeScreenInviteCell: View {
     @ViewBuilder
     private var inviterView: some View {
         if let inviter = room.inviter,
-           !room.isDirect {
+           !room.isDirect, !room.witlyIsInvitedByBot { // WITLY SEAM (no bot)
             RoomInviterLabel(inviter: inviter,
                              shouldHideAvatar: hideInviteAvatars,
                              mediaProvider: context.mediaProvider)

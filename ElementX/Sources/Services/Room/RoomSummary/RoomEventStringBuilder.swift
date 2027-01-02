@@ -30,8 +30,15 @@ nonisolated struct RoomEventStringBuilder {
             return nil
         }
         
+        // WITLY SEAM (no bot): what a bridge's bot writes stands without a name.
+        let isFromBot = WitlyBridgeIdentity.isOwnBridgeBot(sender.id, ownUserID: stateEventStringBuilder.userID)
+        if isFromBot, content.witlyIsAboutTheChat {
+            return nil
+        }
+        let messageBuilder = isFromBot ? messageEventStringBuilder.witlyWithoutSender : messageEventStringBuilder
+        
         let sender = sender.witlyNamed(in: witlyPlatform) // WITLY SEAM (person names)
-        let displayName = sender.disambiguatedDisplayName ?? sender.id
+        let displayName = isFromBot ? "" : sender.disambiguatedDisplayName ?? sender.id
         
         switch content {
         case .msgLike(let messageLikeContent):
@@ -44,7 +51,8 @@ nonisolated struct RoomEventStringBuilder {
                     // A line has the name in it, if it needs one.
                     return notice.line(by: displayName) == nil ? prefix(text, with: displayName, isOutgoing: isOutgoing) : AttributedString(text)
                 }
-                return messageEventStringBuilder.buildAttributedString(for: messageContent.msgType, senderDisplayName: displayName, isOutgoing: isOutgoing)
+                let messageType = isFromBot ? messageContent.msgType.witlyWithoutSender : messageContent.msgType // WITLY SEAM (no bot)
+                return messageBuilder.buildAttributedString(for: messageType, senderDisplayName: displayName, isOutgoing: isOutgoing)
             case .sticker:
                 if messageEventStringBuilder.style == .typeBolded {
                     var string = AttributedString(L10n.commonSticker)
@@ -73,7 +81,7 @@ nonisolated struct RoomEventStringBuilder {
                 }
                 return prefix(errorMessage, with: displayName, isOutgoing: isOutgoing)
             case .liveLocation:
-                return messageEventStringBuilder.buildAttributedStringForLiveLocation(senderDisplayName: displayName, isOutgoing: isOutgoing)
+                return messageBuilder.buildAttributedStringForLiveLocation(senderDisplayName: displayName, isOutgoing: isOutgoing)
             case .other:
                 return nil // We shouldn't receive these without asking for custom event types.
             }
@@ -105,7 +113,7 @@ nonisolated struct RoomEventStringBuilder {
     }
     
     private func prefix(_ eventSummary: String, with senderDisplayName: String, isOutgoing: Bool) -> AttributedString {
-        guard shouldPrefixSenderName else {
+        guard shouldPrefixSenderName, isOutgoing || !senderDisplayName.isEmpty else { // WITLY SEAM (no bot): the bot has no name here.
             return AttributedString(eventSummary)
         }
         let attributedEventSummary = AttributedString(eventSummary.trimmingCharacters(in: .whitespacesAndNewlines))

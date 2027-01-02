@@ -238,7 +238,7 @@ struct WitlyInvitation {
     let room: HomeScreenRoom
     
     private var inviterName: String? {
-        room.inviter.flatMap { WitlyPersonName.known($0.displayName, of: $0.id) }
+        room.witlyIsInvitedByBot ? nil : room.inviter.flatMap { WitlyPersonName.known($0.displayName, of: $0.id) }
     }
     
     var name: String {
@@ -266,7 +266,8 @@ struct WitlyInvitation {
               name: name, isDirect: room.isDirect, isHighlighted: false, isFavourite: room.isFavourite, timestamp: room.timestamp,
               lastMessage: message.map { AttributedString($0) }, lastMessageState: nil,
               avatar: room.witlyInvitationAvatar(isHidden: hidesAvatar), statusEmoji: room.statusEmoji,
-              canonicalAlias: room.canonicalAlias, isTombstoned: room.isTombstoned, platform: room.platform)
+              canonicalAlias: room.canonicalAlias, isTombstoned: room.isTombstoned, platform: room.platform,
+              witlyIsInvitedByBot: room.witlyIsInvitedByBot)
     }
     
     static func heading(count: Int) -> String {

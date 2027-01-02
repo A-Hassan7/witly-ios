@@ -253,6 +253,9 @@ struct HomeScreenRoom: Identifiable, Equatable {
     /// WITLY SEAM (drafts): what was typed and not sent, set by `WitlyDrafts` for Witly's own lists.
     var witlyDraft: String?
     
+    /// WITLY SEAM (no bot): the user's own bridge invited them, which isn't a person to name.
+    var witlyIsInvitedByBot = false
+    
     var displayedLastMessage: AttributedString? {
         if isTombstoned {
             AttributedString(UntranslatedL10n.screenWitlyChatReplacedListDescription)
@@ -331,7 +334,8 @@ extension HomeScreenRoom {
                   statusEmoji: summary.statusEmoji,
                   canonicalAlias: summary.canonicalAlias,
                   isTombstoned: summary.isTombstoned,
-                  platform: summary.platform)
+                  platform: summary.platform,
+                  witlyIsInvitedByBot: summary.witlyIsInvitedByBot)
     }
 }
 

@@ -164,6 +164,28 @@ nonisolated struct NotificationContentBuilderTests {
         #expect(notificationContent.attachments == [])
     }
     
+    @Test("What a bridge's bot writes has no name before it, in a group and in a chat with one person", arguments: [true, false])
+    mutating func messageOfTheBot(isDirect: Bool) async {
+        await setupBuilder()
+        let event = TimelineEventSDKMock()
+        event.eventIdReturnValue = "$1"
+        event.timestampReturnValue = Timestamp(Date.now.timeIntervalSince1970 * 1000)
+        event.contentReturnValue = .messageLike(content: .roomMessage(messageType: .emote(content: .init(body: "waves", formatted: nil)), inReplyToEventId: nil))
+        let notificationItem = NotificationItemProxyMock(.init(event: .timeline(event: event),
+                                                               senderID: "@whatsappbot:matrix.org",
+                                                               roomID: "!test:matrix.org",
+                                                               receiverID: "@bob:matrix.org",
+                                                               senderDisplayName: "WhatsApp bridge bot",
+                                                               roomDisplayName: "Park run",
+                                                               isRoomDirect: isDirect))
+        await notificationContentBuilder.process(notificationContent: &notificationContent,
+                                                 notificationItem: notificationItem,
+                                                 mediaProvider: mediaProvider)
+        
+        #expect(notificationContent.title == "Park run")
+        #expect(notificationContent.body == "waves")
+    }
+    
     @Test("A mention in a room looks like any other message")
     mutating func roomMessageNotificationWithMention() async {
         await setupBuilder()
