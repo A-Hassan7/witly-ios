@@ -73,12 +73,12 @@ struct WitlyDubRow: View {
     private func threePills(haveIcons: Bool) -> some View {
         HStack(spacing: isNarrow ? 5 : 7) {
             if card.offersMaking {
-                pill(UntranslatedL10n.screenWitlyCreateSheetMake, icon: haveIcons ? \CompoundIcons.image : nil) { card.show(.make) }
+                pill(UntranslatedL10n.screenWitlyCreateSheetMake, icon: \.image, hasIcon: haveIcons) { card.show(.make) }
                     .accessibilityFocused($focused, equals: .makeAndSuggestions)
                     .accessibilityIdentifier("witly-dub-make")
             }
             popularPill
-            pill(UntranslatedL10n.screenWitlySuggestionsTitle, icon: haveIcons ? \CompoundIcons.chat : nil, isMain: true, action: viewModel.openMoods)
+            pill(UntranslatedL10n.screenWitlySuggestionsTitle, icon: \.chat, hasIcon: haveIcons, isMain: true, action: viewModel.openMoods)
                 .accessibilityIdentifier("witly-dub-suggestions")
         }
     }
@@ -88,8 +88,9 @@ struct WitlyDubRow: View {
     }
     
     /// A little smaller than `twoPills`, so that three fit.
-    private func pill(_ title: String, icon: KeyPath<CompoundIcons, Image>?, isMain: Bool = false, action: @escaping () -> Void) -> some View {
-        WitlyDubRowButton(title: title, icon: icon, iconSize: isNarrow ? 16 : 18, spacing: isNarrow ? 5 : 6, sides: isNarrow ? 10 : 14,
+    private func pill(_ title: String, icon: KeyPath<CompoundIcons, Image>, hasIcon: Bool, isMain: Bool = false,
+                      action: @escaping () -> Void) -> some View {
+        WitlyDubRowButton(title: title, icon: hasIcon ? icon : nil, iconSize: isNarrow ? 16 : 18, spacing: isNarrow ? 5 : 6, sides: isNarrow ? 10 : 14,
                           textSize: isNarrow ? 14 : 15.5, isMain: isMain, action: action)
     }
     
