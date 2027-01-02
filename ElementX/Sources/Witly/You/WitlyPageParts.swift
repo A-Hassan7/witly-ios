@@ -60,8 +60,7 @@ struct WitlyPageHero<Art: View, Action: View>: View {
                     .font(WitlyTokens.Fonts.message)
                     .foregroundStyle(WitlyTokens.ink)
                     .accessibilityAddTraits(.isHeader)
-                    .opacity(hidesTitle ? 0 : 1)
-                    .accessibilityHidden(hidesTitle)
+                    .witlyKeepsPlace(when: hidesTitle)
                 if let message {
                     Text(message)
                         .font(WitlyTokens.Fonts.body)

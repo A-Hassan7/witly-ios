@@ -143,8 +143,7 @@ struct WitlySignOutQuestion: View {
                     } label: {
                         // The title keeps the height of the button.
                         Text(context.viewState.signOutError == nil ? UntranslatedL10n.screenWitlyDevicesSignOut : L10n.actionTryAgain)
-                            .opacity(context.viewState.isSigningOut ? 0 : 1)
-                            .accessibilityHidden(context.viewState.isSigningOut)
+                            .witlyKeepsPlace(when: context.viewState.isSigningOut)
                             .overlay {
                                 if context.viewState.isSigningOut {
                                     ProgressView()

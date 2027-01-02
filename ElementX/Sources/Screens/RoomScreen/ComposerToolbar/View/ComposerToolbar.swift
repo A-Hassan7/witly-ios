@@ -95,16 +95,19 @@ struct ComposerToolbar: View {
                         .scaledFrame(size: Compound.supportsGlass ? 44 : 36, relativeTo: .compound.headingLG)
                         .scaledPadding(.vertical, trailingButtonVerticalPadding, relativeTo: .compound.headingLG)
                         .witlyRoundButton() // WITLY SEAM (large text)
+                        .witlyGivesWayToVoiceBar() // WITLY SEAM (plus menu)
                 } else if context.viewState.showSendButton {
                     sendButton
                         .scaledPadding(.vertical, trailingButtonVerticalPadding, relativeTo: .compound.headingLG)
                         .witlyRoundButton() // WITLY SEAM (large text)
                         .witlyEndOfFieldPlace() // WITLY SEAM (voice taps)
+                        .witlyGivesWayToVoiceBar() // WITLY SEAM (plus menu)
                 } else {
                     voiceMessageRecordingButton(mode: context.viewState.isVoiceMessageModeActivated ? .recording : .idle)
                         .scaledPadding(.vertical, trailingButtonVerticalPadding, relativeTo: .compound.headingLG)
                         .witlyRoundButton() // WITLY SEAM (large text)
                         .witlyEndOfFieldPlace() // WITLY SEAM (voice taps)
+                        .witlyGivesWayToVoiceBar() // WITLY SEAM (plus menu)
                         // WITLY SEAM (voice taps): two buttons, so a finger that went down on the microphone doesn't press Stop when it lifts.
                         .id(context.viewState.isVoiceMessageModeActivated)
                 }
@@ -152,6 +155,7 @@ struct ComposerToolbar: View {
                     RoomAttachmentPicker(context: context)
                         .scaledPadding(.vertical, buttonVerticalPadding, relativeTo: .compound.headingLG)
                         .witlyButtonRowStart() // WITLY SEAM (large text)
+                        .witlyGivesWayToVoiceBar() // WITLY SEAM (plus menu)
                 }
                 messageComposer
             }
@@ -160,6 +164,7 @@ struct ComposerToolbar: View {
             if context.viewState.isVoiceMessageModeActivated {
                 voiceMessageContent
                     .fixedSize(horizontal: false, vertical: true)
+                    .witlyGivesWayToVoiceBar() // WITLY SEAM (plus menu)
             }
         }
     }

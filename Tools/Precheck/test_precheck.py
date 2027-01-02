@@ -669,6 +669,19 @@ class StyleTests(Case):
         self.assertEqual(names("VStack {\nVStack(spacing: 0) {\nNavigationStack\n// NavigationStack\nElementNavigationStack\n"), [("spacing", 1), ("stack", 3)])
         self.assertEqual(names("NavigationStack\n", "ElementX/Sources/Ours.swift"), [])
         self.assertEqual(names("// swiftlint:disable:next stack\nNavigationStack\nNavigationStack\n"), [("stack", 3)])
+    
+    def test_hidden_is_no_element(self):
+        root = Path(__file__).resolve().parents[2]
+        
+        def lines(text, path=APP):
+            return [finding.line for finding in style.own_lint_rules(root, path, text) if finding.rule == "witly_hidden_is_no_element"]
+        
+        self.assertEqual(lines("title\n    .opacity(isBusy ? 0 : 1)\n    .accessibilityHidden(isBusy)\n"), [2])
+        self.assertEqual(lines("title\n    .opacity(isThere ? 1 : 0)\n    // A note\n    .allowsHitTesting(isThere)\n    .accessibilityHidden(!isThere)\n"), [2])
+        self.assertEqual(lines("title\n    .opacity(isBusy ? 0 : 1)\n    .accessibilityElement(children: isBusy ? .ignore : .contain)\n    .accessibilityHidden(isBusy)\n"), [2])
+        self.assertEqual(lines("title\n    .opacity(isPressed ? 0.6 : 1)\n    .accessibilityHidden(isBusy)\n"), [])
+        self.assertEqual(lines("title\n    .witlyKeepsPlace(when: isBusy)\npicture\n    .opacity(0)\n    .accessibilityHidden(true)\n"), [])
+        self.assertEqual(lines("title\n    .opacity(isBusy ? 0 : 1)\n    .accessibilityHidden(isBusy)\n", "ElementX/Sources/Other/SwiftUI/CollapsedInPlaceModifier.swift"), [])
 
 
 class NumberTests(unittest.TestCase):

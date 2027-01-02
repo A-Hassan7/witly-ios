@@ -5,7 +5,8 @@
 
 import XCTest
 
-/// The x of a message that is edited or answered, in the message field. Its sign is small, and it can be tapped on 44 by 44.
+/// The x of a message that is edited or answered, in the message field. Its sign is small, and it can be tapped on 44 by 44. And what lies under
+/// the bar for a voice message.
 @MainActor
 final class WitlyFieldUITests: XCTestCase {
     override func tearDown() async throws {
@@ -26,6 +27,49 @@ final class WitlyFieldUITests: XCTestCase {
     
     func testTheXOfAReplyCanBeTappedAllOverOnItsSide() {
         checkClose("reply", orientation: .landscapeLeft)
+    }
+    
+    /// Element's field lies under our bar, as it keeps the keyboard. VoiceOver must not find it there, nor the buttons beside it.
+    func testNothingIsFoundUnderTheBarForAVoiceMessage() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        // The recorder needs five seconds, so that there is time to write something.
+        app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": "chat-send",
+                                 "WITLY_RECORDER": "5000", "WITLY_LOOK": "1", "WITLY_IDEA_CARD": "1", "WITLY_PLUS": "1"]
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryL"]
+        app.launch()
+        
+        let field = app.textViews.matching(identifier: A11yIdentifiers.roomScreen.messageComposer).firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 20))
+        field.tap()
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "the simulator needs its own keyboard, without a hardware one")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Record voice message'")).firstMatch.tap()
+        field.typeText("ok")
+        
+        let discard = app.buttons["witly-voice-discard"].firstMatch
+        XCTAssertTrue(discard.waitForExistence(timeout: 15))
+        Thread.sleep(forTimeInterval: 1)
+        attach("voice-bar")
+        XCTAssertTrue(keyboard.exists, "the keyboard stays")
+        XCTAssertFalse(field.exists, "the field")
+        for button in [A11yIdentifiers.roomScreen.composerToolbar.openComposeOptions, A11yIdentifiers.roomScreen.sendButton] {
+            XCTAssertFalse(app.buttons[button].exists, button)
+        }
+        // Ours have other words.
+        let others = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Record voice message' OR label IN {'Stop recording', 'Delete'}"))
+        XCTAssertEqual(others.count, 0, "Element's buttons for a voice message")
+        
+        discard.tap()
+        XCTAssertTrue(discard.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "it is back")
+        XCTAssertEqual((field.value as? String)?.lowercased(), "ok", "what was typed stays")
+        XCTAssertTrue(keyboard.exists, "the keyboard stays after it too")
+        XCTAssertTrue(app.buttons[A11yIdentifiers.roomScreen.composerToolbar.openComposeOptions].exists)
+        // Without a tap, so the cursor is still there.
+        field.typeText("ay")
+        XCTAssertEqual((field.value as? String)?.lowercased(), "okay")
+        attach("voice-bar-discarded")
     }
     
     // MARK: - Helpers

@@ -21,6 +21,7 @@ struct MessageComposerTextField: View {
     // WITLY SEAM (message field): it has the hint itself, which needs more room at large text sizes.
     @Environment(\.witlyMessageField) private var witlyMessageField
     @Environment(\.witlyFieldTextHeight) private var witlyFieldTextHeight // WITLY SEAM (large text)
+    @Environment(\.witlyIsUnderVoiceBar) private var witlyIsUnderVoiceBar // WITLY SEAM (plus menu)
     
     var body: some View {
         UITextViewWrapper(text: $text,
@@ -30,8 +31,9 @@ struct MessageComposerTextField: View {
                           keyHandler: keyHandler,
                           pasteHandler: pasteHandler)
             .accessibilityLabel(placeholder)
+            .accessibilityHidden(witlyIsUnderVoiceBar) // WITLY SEAM (plus menu): together with `witlyIsUnderVoiceBar` of the text view.
             .background(placeholderView, alignment: .topLeading)
-            .background { keyboardShortcuts }
+            .background { keyboardShortcuts.witlyGivesWayToVoiceBar() } // WITLY SEAM (plus menu)
     }
     
     @ViewBuilder
@@ -108,6 +110,7 @@ private struct UITextViewWrapper: UIViewRepresentable {
     
     func updateUIView(_ textView: UITextView, context: UIViewRepresentableContext<UITextViewWrapper>) {
         (textView as? ElementTextView)?.witlyShowsWholeLines = context.environment.witlyShowsWholeLines // WITLY SEAM (large text)
+        (textView as? ElementTextView)?.witlyIsUnderVoiceBar = context.environment.witlyIsUnderVoiceBar // WITLY SEAM (plus menu)
         
         // Prevent the textView from inheriting attributes from mention pills, keeping the current paragraph's direction.
         textView.typingAttributes = [.font: font,
@@ -250,6 +253,15 @@ private class ElementTextView: UITextView, TextAttachmentViewProviderDelegate {
             guard witlyShowsWholeLines, !oldValue else { return }
             // Reading it makes this a TextKit 1 view for good. Better now than while somebody types or scrolls.
             _ = layoutManager
+        }
+    }
+    
+    /// WITLY SEAM (plus menu): this view has to stay there, or the keyboard would go. So it says itself that nobody is to find it.
+    var witlyIsUnderVoiceBar = false {
+        didSet {
+            guard witlyIsUnderVoiceBar != oldValue else { return }
+            isAccessibilityElement = !witlyIsUnderVoiceBar
+            accessibilityElementsHidden = witlyIsUnderVoiceBar
         }
     }
     

@@ -107,6 +107,16 @@ extension View {
             .accessibilityHidden(true)
             .hidden()
     }
+    
+    /// The view itself, or only its place. It is a new one each time it comes back, so what it remembers is lost, and a field loses the keyboard.
+    @ViewBuilder
+    func witlyKeepsPlace(when isHidden: Bool) -> some View {
+        if isHidden {
+            witlyKeepsPlace()
+        } else {
+            self
+        }
+    }
 }
 
 /// Once it can't be seen it still keeps its room, as the height of the top must not change while the list scrolls.

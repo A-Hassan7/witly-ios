@@ -8,10 +8,28 @@ import DSWaveformImage
 import DSWaveformImageViews
 import SwiftUI
 
+extension EnvironmentValues {
+    /// Whether this part of Element's message field lies under our bar for a voice message now.
+    @Entry var witlyIsUnderVoiceBar = false
+}
+
 extension View {
-    /// Puts the new bar for a voice message in place of Element's. Element's stays below, unseen, as it keeps the keyboard open.
+    /// Puts the new bar for a voice message in place of Element's. Element's text stays below, unseen, as it keeps the keyboard open.
     func witlyVoiceBar(_ context: ComposerToolbarViewModel.Context) -> some View {
         modifier(WitlyVoiceBarModifier(context: context))
+    }
+    
+    /// On each part beside Element's text: only its place is left under our bar, or VoiceOver could find it there.
+    func witlyGivesWayToVoiceBar() -> some View {
+        modifier(WitlyGivesWayToVoiceBar())
+    }
+}
+
+private struct WitlyGivesWayToVoiceBar: ViewModifier {
+    @Environment(\.witlyIsUnderVoiceBar) private var isUnderVoiceBar
+    
+    func body(content: Content) -> some View {
+        content.witlyKeepsPlace(when: isUnderVoiceBar)
     }
 }
 
@@ -24,10 +42,11 @@ private struct WitlyVoiceBarModifier: ViewModifier {
         if isNew {
             let isShown = context.viewState.isVoiceMessageModeActivated
             WitlyVoiceBarPlace {
+                // Its parts take themselves from VoiceOver. Only the text can't go, as the keyboard would go with it.
                 content
+                    .environment(\.witlyIsUnderVoiceBar, isShown)
                     .opacity(isShown ? 0 : 1)
                     .allowsHitTesting(!isShown)
-                    .accessibilityHidden(isShown)
                 if isShown {
                     WitlyVoiceBar(context: context)
                 }
