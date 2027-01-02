@@ -101,11 +101,18 @@ extension WitlyStartFresh {
               let controller = clientProxy.secureBackupController as? SecureBackupController,
               let savedCode = WitlySavedRecoveryCode(clientProxy: clientProxy) else { return nil }
         self.init(recovery: recovery, controller: controller,
-                  actions: .init(signOut: { try await apiClient.signOut(deviceID: $0) },
-                                 requestPass: { await service.requestPass(credential: $0, challenge: $1, deviceID: recovery.deviceID) },
-                                 workingCode: {
-                                     guard case .works(let code) = await savedCode.current() else { return nil }
-                                     return code
-                                 }, codeOnPhone: { await savedCode.copyToConfirm() }))
+                  actions: .init(savedCode: savedCode, signOut: { try await apiClient.signOut(deviceID: $0) },
+                                 requestPass: { await service.requestPass(credential: $0, challenge: $1, deviceID: recovery.deviceID) }))
+    }
+}
+
+extension WitlyStartFresh.Actions {
+    /// Looks for the codes on this phone in `savedCode`.
+    init(savedCode: WitlySavedRecoveryCode, signOut: @escaping (_ deviceID: String) async throws -> Void,
+         requestPass: @escaping (WitlyFreshCredential, WitlyDeletionChallenge) async -> Result<WitlyResetPass, WitlyStartFresh.Reason>) {
+        self.init(signOut: signOut, requestPass: requestPass, workingCode: {
+            guard case .works(let code) = await savedCode.current() else { return nil }
+            return code
+        }, codeOnPhone: { await savedCode.copyToConfirm() })
     }
 }

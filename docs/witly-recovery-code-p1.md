@@ -179,7 +179,7 @@ Signing out forgets it.
 |---|---|
 | The identity is the one from when the pages opened | `.startedElsewhere` if it is another one, `.changed` if there was or is none |
 | This phone isn't confirmed, for the SDK and for the homeserver | `.wayBack` |
-| No code on this phone opens the recovery, or what it opens is clearly another identity than the account has now (`isOfAnotherIdentity`), so that it can't confirm the phone | `.wayBack` |
+| No code on this phone opens the recovery, or what it opens is clearly another identity than the account has now (`isOfAnotherIdentity`), so that it can't confirm the phone | `.wayBack`. `.unclear` if nobody can tell whose recovery it is |
 | The recovery has the key from when the pages opened | `.changed` |
 | Anything of this without a clear answer, also without a connection | `.unclear` |
 

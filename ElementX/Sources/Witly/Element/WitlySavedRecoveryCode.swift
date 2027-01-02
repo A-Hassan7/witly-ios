@@ -46,7 +46,7 @@ final class WitlySavedRecoveryCode {
     private let stagedPassphrases: WitlyRecoveryPassphraseStagingStore
     private let confirm: (WitlyRecoveryCode) async -> Bool
     private let check: (WitlyRecoveryCode) async -> WitlyRecoveryCodeCheck.Result
-    private let isOfAnotherIdentity: (WitlyRecoveryCode) async -> Bool
+    private let isOfAnotherIdentity: (WitlyRecoveryCode) async -> Bool?
     /// Only tells a code that wasn't tried yet from the others.
     private var triedHashes = Set<Int>()
     
@@ -55,7 +55,7 @@ final class WitlySavedRecoveryCode {
          stagedPassphrases: WitlyRecoveryPassphraseStagingStore = .init(),
          confirm: @escaping (WitlyRecoveryCode) async -> Bool,
          check: @escaping (WitlyRecoveryCode) async -> WitlyRecoveryCodeCheck.Result = { _ in .unknown },
-         isOfAnotherIdentity: @escaping (WitlyRecoveryCode) async -> Bool = { _ in false }) {
+         isOfAnotherIdentity: @escaping (WitlyRecoveryCode) async -> Bool? = { _ in false }) {
         self.account = account
         self.recoveryCodes = recoveryCodes
         self.stagedPassphrases = stagedPassphrases
@@ -107,11 +107,17 @@ final class WitlySavedRecoveryCode {
     
     /// As `current()`, but also `.outdated` if the code clearly opens the recovery of another identity than the account has now. That is so
     /// from the new identity of a fresh start until its recovery is there. Such a code opens something, and can't confirm this device.
+    /// `.unknown` if nobody can tell whose recovery it is.
     func currentToConfirm() async -> Current {
         let answer = await current()
-        guard case .works(let code) = answer, await isOfAnotherIdentity(code) else { return answer }
-        WitlyLog.warning("The saved recovery code belongs to an identity that the account doesn't have any more")
-        return .outdated
+        guard case .works(let code) = answer else { return answer }
+        switch await isOfAnotherIdentity(code) {
+        case true?:
+            WitlyLog.warning("The saved recovery code belongs to an identity that the account doesn't have any more")
+            return .outdated
+        case false?: return answer
+        case nil: return .unknown
+        }
     }
     
     /// What a page may say about the code on this phone.
@@ -193,10 +199,19 @@ extension WitlySavedRecoveryCode {
     convenience init?(clientProxy: ClientProxyProtocol) {
         guard !clientProxy.userID.isEmpty, !clientProxy.homeserver.isEmpty,
               let controller = clientProxy.secureBackupController as? SecureBackupController else { return nil }
-        let codeCheck = (clientProxy as? ClientProxy)?.witlyRecoveryCodeCheck
         self.init(account: WitlyCanonicalAccount(userID: clientProxy.userID, homeserverURL: clientProxy.homeserver),
                   confirm: { await controller.confirmDevice(withWitlyCode: $0) },
+                  codeCheck: (clientProxy as? ClientProxy)?.witlyRecoveryCodeCheck)
+    }
+    
+    /// Asks the homeserver. Nobody can tell anything without a check.
+    convenience init(account: WitlyCanonicalAccount,
+                     recoveryCodes: WitlyRecoveryCodeStoring = WitlyRecoveryCodeStore(),
+                     stagedPassphrases: WitlyRecoveryPassphraseStagingStore = .init(),
+                     confirm: @escaping (WitlyRecoveryCode) async -> Bool,
+                     codeCheck: WitlyRecoveryCodeCheck?) {
+        self.init(account: account, recoveryCodes: recoveryCodes, stagedPassphrases: stagedPassphrases, confirm: confirm,
                   check: { await codeCheck?.check($0) ?? .unknown },
-                  isOfAnotherIdentity: { await codeCheck?.isOfAnotherIdentity($0) ?? false })
+                  isOfAnotherIdentity: { await codeCheck?.isOfAnotherIdentity($0) })
     }
 }

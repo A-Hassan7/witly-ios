@@ -35,7 +35,8 @@ final class WitlyStartFreshTests {
     private var beforePass: () -> Void = { }
     /// Nil asks the code on this phone.
     private var codeOnPhone: WitlySavedRecoveryCode.Copy?
-    private var isCodeOfAnotherIdentity = false
+    /// Nil when nobody can tell.
+    private var isCodeOfAnotherIdentity: Bool? = false
     
     init() throws {
         codes = WitlyRecoveryCodeStore(service: "tests.\(id)")
@@ -286,17 +287,22 @@ final class WitlyStartFreshTests {
         #expect(server.resetCalls == 0)
     }
     
-    @Test("A code of an identity that the account doesn't have any more is no way back, and one that may still confirm the phone is", arguments: [true, false])
-    func codeOfAnotherIdentity(isOfAnother: Bool) async throws {
+    @Test("A code of an identity that the account doesn't have any more is no way back, one that may still confirm the phone is, and without a clear answer neither is said",
+          arguments: [true, false, nil] as [Bool?])
+    func codeOfAnotherIdentity(isOfAnother: Bool?) async throws {
         turnUp(.codeWorks)
         isCodeOfAnotherIdentity = isOfAnother
-        let outcome = await run(makeStartFresh())
-        if isOfAnother {
-            #expect(try outcome == .done(#require(newCode)))
-        } else {
-            #expect(outcome == .nothingChanged(.wayBack))
+        let startFresh = makeStartFresh()
+        let outcome = await run(startFresh)
+        switch isOfAnother {
+        case true?: #expect(try outcome == .done(#require(newCode)))
+        case false?: #expect(outcome == .nothingChanged(.wayBack))
+        case nil:
+            #expect(outcome == .nothingChanged(.unclear))
+            #expect(calls.isEmpty)
+            try expectOldAccount()
         }
-        #expect(server.resetCalls == (isOfAnother ? 1 : 0))
+        #expect(server.resetCalls == (isOfAnother == true ? 1 : 0))
     }
     
     @Test("If there was only no answer, the next try goes on with the account as it was when the pages opened")
@@ -745,27 +751,28 @@ final class WitlyStartFreshTests {
             beforeFaceID()
             return context
         }
+        var actions = WitlyStartFresh.Actions(savedCode: savedCode, signOut: { [unowned self] in
+            calls.append("sign out \($0)")
+            beforeSignOut()
+            guard canSignOut else { throw URLError(.timedOut) }
+        }, requestPass: { [unowned self] _, _ in
+            calls.append("pass")
+            beforePass()
+            wasInBackgroundForPass = background.isOpen
+            if let passAnswer { return .failure(passAnswer) }
+            return .success(.init(password: "witly-reset-invented", expiresAt: .now.addingTimeInterval(passLasts)))
+        })
+        actions.owner = owner
+        actions.codeOnPhone = { [unowned self, askPhone = actions.codeOnPhone] in
+            if let codeOnPhone { return codeOnPhone }
+            return await askPhone()
+        }
+        actions.background = { [unowned self] in
+            background = (background.begun + 1, true)
+            return { [unowned self] in background.isOpen = false }
+        }
+        actions.retryDelay = .milliseconds(1)
         return WitlyStartFresh(recovery: recovery, controller: controller ?? SecureBackupController(encryption: server.encryption()),
-                               actions: .init(owner: owner, signOut: { [unowned self] in
-                                   calls.append("sign out \($0)")
-                                   beforeSignOut()
-                                   guard canSignOut else { throw URLError(.timedOut) }
-                               }, requestPass: { [unowned self] _, _ in
-                                   calls.append("pass")
-                                   beforePass()
-                                   wasInBackgroundForPass = background.isOpen
-                                   if let passAnswer { return .failure(passAnswer) }
-                                   return .success(.init(password: "witly-reset-invented", expiresAt: .now.addingTimeInterval(passLasts)))
-                               }, workingCode: {
-                                   guard case .works(let code) = await savedCode.current() else { return nil }
-                                   return code
-                               }, codeOnPhone: { [unowned self] in
-                                   if let codeOnPhone { return codeOnPhone }
-                                   return await savedCode.copyToConfirm()
-                               }, background: { [unowned self] in
-                                   background = (background.begun + 1, true)
-                                   return { [unowned self] in background.isOpen = false }
-                               }, retryDelay: .milliseconds(1)),
-                               defaults: defaults)
+                               actions: actions, defaults: defaults)
     }
 }

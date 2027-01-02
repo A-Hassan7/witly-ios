@@ -54,9 +54,9 @@ nonisolated struct WitlyRecoveryCodeCheck: Sendable {
     }
     
     /// Whether the recovery that this code opens clearly holds another identity than the account has now. Then the code can't confirm a
-    /// device any more, as the SDK only takes the keys that fit. Anything that can't be read or compared is `false`.
+    /// device any more, as the SDK only takes the keys that fit. Nil when anything can't be read or compared.
     @concurrent
-    func isOfAnotherIdentity(_ code: WitlyRecoveryCode) async -> Bool {
+    func isOfAnotherIdentity(_ code: WitlyRecoveryCode) async -> Bool? {
         guard let pointer = await accountData(Self.defaultKeyType), let keyID = Self.defaultKeyID(pointer),
               let content = await accountData("m.secret_storage.key.\(keyID)"),
               let description = try? JSONDecoder().decode(KeyDescription.self, from: content),
@@ -65,7 +65,7 @@ nonisolated struct WitlyRecoveryCodeCheck: Sendable {
               let secret = try? JSONDecoder().decode(Secret.self, from: stored).encrypted[keyID],
               let privateKey = secret.decrypted(with: key, name: Self.identityKeyType).flatMap({ String(data: $0, encoding: .utf8) }).flatMap(Self.decodeBase64),
               let publicKey = try? Curve25519.Signing.PrivateKey(rawRepresentation: privateKey).publicKey.rawRepresentation,
-              let accountKey = await accountIdentityKey().flatMap(Self.decodeBase64), accountKey.count == publicKey.count else { return false }
+              let accountKey = await accountIdentityKey().flatMap(Self.decodeBase64), accountKey.count == publicKey.count else { return nil }
         return accountKey != publicKey
     }
     
