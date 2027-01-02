@@ -70,32 +70,57 @@ final class WitlyPopularChoice {
 /// How far the results were scrolled when one of them was opened. They are taken away while it is: hidden with `opacity(0)` and
 /// `accessibilityHidden`, VoiceOver and tests still found them, also with `accessibilityElement(children: .ignore)`.
 final class WitlyPopularPlace {
-    fileprivate var now: CGFloat = 0
-    fileprivate var left: CGFloat = 0
+    /// How far they are scrolled now.
+    var now: CGFloat = 0
     fileprivate var isMoving = false
+    private var left: CGFloat?
     
     /// Right before one is opened.
     func leave() {
         left = now
     }
+    
+    /// Where they were left, once: they also appear again after the chat's info, which moved nothing, and may be scrolled further by then.
+    func take() -> CGFloat? {
+        guard let left else { return nil }
+        self.left = nil
+        now = 0
+        isMoving = false
+        return left > 0 ? left : nil
+    }
 }
 
-extension View {
-    /// For the `ScrollView` of the results, which is gone while one of them is open: it comes back where it was.
-    func witlyComesBack(to place: WitlyPopularPlace, with position: Binding<ScrollPosition>) -> some View {
-        scrollPosition(position)
+private struct WitlyComesBack<Results: Equatable>: ViewModifier {
+    let place: WitlyPopularPlace
+    let results: Results
+    
+    /// It starts anew with the list. Kept beside it, it would still have the place from last time, and the same one again moves nothing.
+    @State private var position = ScrollPosition(edge: .top)
+    
+    func body(content: Content) -> some View {
+        content
+            .scrollPosition($position)
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { [place] in place.now = $1 }
             .onScrollPhaseChange { [place] _, phase in
                 place.isMoving = phase != .idle
             }
+            .onChange(of: results) { position.scrollTo(edge: .top) }
             .task {
-                guard place.left > 0 else { return }
-                position.wrappedValue.scrollTo(y: place.left)
+                guard let left = place.take() else { return }
+                position.scrollTo(y: left)
                 // Again once the results have their height, if it was too early.
                 try? await Task.sleep(for: .milliseconds(50))
-                guard !Task.isCancelled, !place.isMoving, abs(place.now - place.left) > 1 else { return }
-                position.wrappedValue.scrollTo(y: place.left)
+                guard !Task.isCancelled, !place.isMoving, abs(place.now - left) > 1 else { return }
+                // Not exactly the same, which would be no change.
+                position.scrollTo(y: left.nextUp)
             }
+    }
+}
+
+extension View {
+    /// For the `ScrollView` of the results, which is gone while one of them is open: it comes back where it was. Other results start at the top.
+    func witlyComesBack(to place: WitlyPopularPlace, among results: some Equatable) -> some View {
+        modifier(WitlyComesBack(place: place, results: results))
     }
     
     /// The phone answers when one is held to report it. Not on its tile, which is gone by then.

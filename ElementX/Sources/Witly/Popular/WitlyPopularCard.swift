@@ -111,7 +111,6 @@ struct WitlyPopularCard: View {
     let onPutAway: () -> Void
     
     @State private var choice: WitlyPopularChoice
-    @State private var position = ScrollPosition(edge: .top)
     @State private var place = WitlyPopularPlace()
     @State private var finger = WitlyFinger()
     @State private var height: CGFloat = 250
@@ -119,6 +118,7 @@ struct WitlyPopularCard: View {
     @AccessibilityFocusState private var focusedIndex: Int?
     @AccessibilityFocusState private var isBackFocused: Bool
     @Environment(\.witlyAccent) private var accent
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
     init(assistant: WitlyAssistant, roomID: String, roomName: String, search: WitlyPopularSearch, isCovered: Bool,
@@ -149,6 +149,12 @@ struct WitlyPopularCard: View {
         }
         .background(WitlyTokens.paper)
         .clipShape(shape)
+        .overlay {
+            // In dark the shadow can't be seen, and the card is as dark as the chat.
+            if colorScheme == .dark {
+                shape.strokeBorder(WitlyTokens.edge, lineWidth: 1).allowsHitTesting(false)
+            }
+        }
         .background { shape.fill(WitlyTokens.paper).shadow(color: accent.fill.opacity(0.3), radius: 8, y: 5) }
         .background { WitlyFingerMoveWatch(finger: finger).allowsHitTesting(false) }
         .environment(\.witlyFinger, finger)
@@ -163,7 +169,6 @@ struct WitlyPopularCard: View {
             isBackFocused = true
         }
         .onDisappear { search.stop() }
-        .onChange(of: search.kind) { position.scrollTo(edge: .top) }
         .onChange(of: choice.opened) { old, new in
             guard new == nil else { return }
             // VoiceOver can't go to it before it is there again.
@@ -220,7 +225,7 @@ struct WitlyPopularCard: View {
                 // Or a slow scroll also opens the one it starts on: Apple's FB18927179, see `WitlyMessageMenu`.
                 .simultaneousGesture(TapGesture())
             }
-            .witlyComesBack(to: place, with: $position)
+            .witlyComesBack(to: place, among: search.kind)
             .overlay(alignment: .bottom) {
                 if let notice = choice.notice {
                     WitlyUndoNotice(text: notice)
@@ -240,19 +245,12 @@ struct WitlyPopularCard: View {
             WitlyPopularBackButton(title: UntranslatedL10n.screenWitlyDubBack, action: onBack)
                 .accessibilityFocused($isBackFocused)
             WitlySteadyButton(action: onSearch) {
-                HStack(spacing: WitlyPopularLayout.gap) {
-                    CompoundIcon(\.search, size: .custom(19), relativeTo: WitlyTokens.Fonts.body)
-                    // KLIPY's rules ask for these words. They are its only mark here.
-                    Text(UntranslatedL10n.screenWitlyPopularSearch)
-                        .font(WitlyTokens.Fonts.body)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.5)
-                }
-                .foregroundStyle(WitlyTokens.muted)
-                .padding(.horizontal, 13)
-                .frame(maxWidth: .infinity, minHeight: WitlyTokens.tapSize, alignment: .leading)
-                .background(WitlyTokens.field, in: .capsule)
-                .contentShape(.capsule)
+                WitlyPopularSearchWords()
+                    .foregroundStyle(WitlyTokens.muted)
+                    .padding(.horizontal, 13)
+                    .frame(maxWidth: .infinity, minHeight: WitlyTokens.tapSize, alignment: .leading)
+                    .background(WitlyTokens.field, in: .capsule)
+                    .contentShape(.capsule)
             }
             .buttonStyle(WitlyBoardPressedStyle())
             .accessibilityLabel(UntranslatedL10n.screenWitlyPopularSearch)
@@ -301,6 +299,27 @@ struct WitlyPopularCard: View {
         }
         .accessibilityElement()
         .accessibilityLabel(UntranslatedL10n.screenWitlyPopularSearching)
+    }
+}
+
+/// KLIPY's rules ask for these words. They are its only mark on the card, so they are never cut: where they don't fit, the magnifier goes first,
+/// and only then do they get smaller.
+struct WitlyPopularSearchWords: View {
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: WitlyPopularLayout.gap) {
+                CompoundIcon(\.search, size: .custom(19), relativeTo: WitlyTokens.Fonts.body)
+                words
+            }
+            words
+        }
+    }
+    
+    private var words: some View {
+        Text(UntranslatedL10n.screenWitlyPopularSearch)
+            .font(WitlyTokens.Fonts.body)
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
     }
 }
 
