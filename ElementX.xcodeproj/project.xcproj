@@ -4279,6 +4279,7 @@
                     { "path": "WitlyPopular.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyPopularCard.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyPopularChoice.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyPopularGrid.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyPopularPicture.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyPopularSearch.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyPopularSheet.swift", "target-membership": [ "ElementX/compile-sources" ] },
