@@ -967,7 +967,7 @@ struct WitlySignOutFlowTests {
         #expect(isChatPickerShown)
     }
     
-    /// A verification from another device is a sheet of its own, and Element drops what comes while it is open.
+    /// A verification from another device is a sheet over the first pages, which stay as long as it is open. Element drops what comes then.
     @Test
     func aHeldShareWaitsForAVerificationToo() async throws {
         try await loseSession(userSession)
@@ -975,13 +975,19 @@ struct WitlySignOutFlowTests {
         let returning = signIn()
         
         requestVerification(in: returning)
-        #expect(isVerificationShown)
+        let pages = try #require(tabCoordinator?.fullScreenCoverCoordinator as? NavigationStackCoordinator)
+        #expect(isVerificationShown(over: pages))
         
-        try finishFirstPages { #expect(isVerificationShown) }
+        try finishFirstPages(endsThem: false) {
+            #expect(isVerificationShown(over: pages))
+            #expect(navigationRootCoordinator.sheetCoordinator == nil)
+        }
         try await Task.sleep(for: .seconds(1)) // Longer than it takes to open a route after the first pages.
-        #expect(isVerificationShown)
+        #expect(isVerificationShown(over: pages))
+        #expect(navigationRootCoordinator.sheetCoordinator == nil)
         
-        navigationRootCoordinator.setSheetCoordinator(nil)
+        pages.setSheetCoordinator(nil)
+        #expect(tabCoordinator?.fullScreenCoverCoordinator == nil)
         try await waitUntil { isChatPickerShown }
         #expect(isChatPickerShown)
     }
@@ -1180,6 +1186,10 @@ struct WitlySignOutFlowTests {
         (navigationRootCoordinator.sheetCoordinator as? NavigationStackCoordinator)?.rootCoordinator is SessionVerificationScreenCoordinator
     }
     
+    private func isVerificationShown(over pages: NavigationStackCoordinator) -> Bool {
+        (pages.sheetCoordinator as? NavigationStackCoordinator)?.rootCoordinator is SessionVerificationScreenCoordinator
+    }
+    
     /// From another device of the account.
     private func requestVerification(in userSession: UserSessionMock) {
         let clientProxy = userSession.clientProxy as? ClientProxyMock
@@ -1238,7 +1248,8 @@ struct WitlySignOutFlowTests {
     }
     
     /// Goes through "Confirm your digital identity" and the page about notifications, with a check on each.
-    private func finishFirstPages(check: () -> Void) throws {
+    /// - Parameter endsThem: They stay if something is open over them.
+    private func finishFirstPages(endsThem: Bool = true, check: () -> Void) throws {
         let pages = try #require(tabCoordinator?.fullScreenCoverCoordinator as? NavigationStackCoordinator)
         #expect(pages.rootCoordinator is IdentityConfirmationScreenCoordinator)
         check()
@@ -1249,7 +1260,7 @@ struct WitlySignOutFlowTests {
         check()
         
         try send(NotificationPermissionsScreenCoordinatorAction.done, from: pages.stackCoordinators.last)
-        #expect(tabCoordinator?.fullScreenCoverCoordinator == nil)
+        #expect((tabCoordinator?.fullScreenCoverCoordinator == nil) == endsThem)
     }
     
     /// Does what a button on the screen would, which unit tests can't press.
