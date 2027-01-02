@@ -131,8 +131,7 @@ struct TimelineControllerMockConfiguration {
             return .success(())
         }
         
-        sendVoiceMessageUrlAudioInfoWaveformInReplyToEventIDRequestHandleClosure = { [weak self, timelineProxy] url, audioInfo, waveform, inReplyToEventID, requestHandle in
-            self?.callbacks.send(.messageSentOrEdited)
+        sendVoiceMessageUrlAudioInfoWaveformInReplyToEventIDRequestHandleClosure = { [timelineProxy] url, audioInfo, waveform, inReplyToEventID, requestHandle in
             if let timelineProxy {
                 return await timelineProxy.sendVoiceMessage(url: url,
                                                             audioInfo: audioInfo,

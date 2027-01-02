@@ -375,7 +375,7 @@ class TimelineInteractionHandler {
                 actionsSubject.send(.displayAudioRecorderPermissionError)
             default:
                 MXLog.error("failed to start voice message recording. \(error)")
-                actionsSubject.send(.composer(action: .setMode(mode: .default)))
+                actionsSubject.send(.composer(action: .witlyVoiceMessageEnded)) // WITLY SEAM (typed text)
             }
         }
     }
@@ -407,7 +407,7 @@ class TimelineInteractionHandler {
     func cancelRecordingVoiceMessage() async {
         await voiceMessageRecorder.cancelRecording()
         voiceMessageRecorderObserver = nil
-        actionsSubject.send(.composer(action: .setMode(mode: .default)))
+        actionsSubject.send(.composer(action: .witlyVoiceMessageEnded)) // WITLY SEAM (typed text)
     }
     
     func deleteCurrentVoiceMessage() async {
@@ -418,7 +418,7 @@ class TimelineInteractionHandler {
         }
         
         voiceMessageRecorderObserver = nil
-        actionsSubject.send(.composer(action: .setMode(mode: .default)))
+        actionsSubject.send(.composer(action: .witlyVoiceMessageEnded)) // WITLY SEAM (typed text)
     }
     
     func sendCurrentVoiceMessage(inReplyToEventID: String?) async {

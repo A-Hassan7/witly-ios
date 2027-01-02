@@ -312,13 +312,6 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
             // WITLY SEAM (reply stays)
             witlyReplaced = nil
             witlyPutAway = nil
-            // WITLY SEAM (typed text): the voice message is gone, go back to the edit under it without popping the keyboard.
-            if mode == .default, state.isVoiceMessageModeActivated, let edit = witlyEditUnderVoice {
-                state.voiceMessageReply = nil
-                state.composerMode = edit.mode
-                originalEditContent = edit.original
-                return
-            }
             // WITLY SEAM (typed text): also what was typed under a voice message.
             if state.composerMode.isComposingNewMessage || (state.isVoiceMessageModeActivated && witlyEditUnderVoice == nil), mode.isEdit {
                 handleSaveDraft(isVolatile: true)
@@ -358,6 +351,9 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
             // Not once the text has changed: it was written for the message that the field replies to now.
             guard let putAway = witlyPutAway, state.composerMode.replyEventID != nil, currentContent == putAway.content else { return }
             witlyReplyForIdeas(putAway.mode, focuses: false)
+        // WITLY SEAM (typed text)
+        case .witlyVoiceMessageEnded:
+            witlyVoiceMessageEnded()
         }
     }
     
@@ -440,6 +436,19 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
                 set(mode: replyMode)
             }
         }
+    }
+    
+    /// WITLY SEAM (typed text): goes back to what the voice message was recorded over, without popping the keyboard.
+    private func witlyVoiceMessageEnded() {
+        // A second tap on the bin, or an edit that was started while the voice message was sent.
+        guard state.isVoiceMessageModeActivated else { return }
+        guard let edit = witlyEditUnderVoice else {
+            set(mode: .default)
+            return
+        }
+        state.voiceMessageReply = nil
+        state.composerMode = edit.mode
+        originalEditContent = edit.original
     }
     
     // WITLY SEAM (reply stays)

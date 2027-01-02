@@ -279,7 +279,6 @@ final class RoomScreenCoordinator: CoordinatorProtocol {
     
     func shareText(_ string: String) {
         composerViewModel.process(timelineAction: .setMode(mode: .default)) // Make sure we're not e.g. replying.
-        composerViewModel.process(timelineAction: .setMode(mode: .default)) // WITLY SEAM (typed text): the first one may go back to an edit or a reply under a voice message.
         composerViewModel.process(timelineAction: .setText(plainText: string, htmlText: nil))
         composerViewModel.process(timelineAction: .setFocus)
     }
