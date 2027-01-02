@@ -57,16 +57,20 @@ struct WitlyPopularPicture: View {
     /// Runs again whenever it comes back into view.
     private func load() async {
         var pause = Duration.seconds(2)
+        var failures = 0
         while still == nil {
             do {
                 try await loadOnce()
                 onEnd(nil)
+                return
             } catch {
                 guard !Task.isCancelled else { return }
                 let problem = error as? WitlyKlipyError ?? .failed
                 hasFailed = true
                 onEnd(problem)
-                guard triesAgain, file != nil, problem.canTryAgain else { return }
+                failures += problem == .failed ? 1 : 0
+                // One that is broken for good isn't asked for again and again.
+                guard triesAgain, file != nil, problem.canTryAgain, failures < 5 else { return }
                 try? await Task.sleep(for: pause)
                 guard !Task.isCancelled else { return }
                 pause = min(pause * 2, .seconds(30))
