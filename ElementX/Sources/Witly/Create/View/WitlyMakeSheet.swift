@@ -269,7 +269,7 @@ struct WitlyMakeSheet: View {
     }
     
     private func formPage(_ kind: WitlyMakeKind) -> some View {
-        WitlyMakeFrame(isEditing: focus != nil, hasKeyboard: keyboard.isOnScreen, hasSwitch: true) { height = $0 } head: {
+        WitlyMakeFrame(isEditing: focus != nil, hasKeyboard: keyboard.isOnScreen) { height = $0 } head: {
             head(kind)
         } content: {
             VStack(alignment: .leading, spacing: 0) {
@@ -421,10 +421,8 @@ struct WitlyMakeSheet: View {
     
     private func choose(_ kind: WitlyCreationKind) {
         guard !form.isLocked else { return }
-        // VoiceOver and a keyboard need no finger. An idea that comes now was looked for with the kind from before.
-        ideas.settle()
         withAnimation(reduceMotion ? nil : WitlyTokens.Make.kindChange) {
-            form.content.kind = kind
+            form.change(to: kind, beside: ideas)
         }
         if focus == .lettering, form.kind?.boxes.contains(where: { $0.id == .lettering }) != true {
             focus = .prompt

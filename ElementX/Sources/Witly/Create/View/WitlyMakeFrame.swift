@@ -47,8 +47,6 @@ struct WitlyMakeFrame<Head: View, Content: View, Foot: View>: View {
     var hasKeyboard = false
     /// What a tap takes out of the content. Once one goes the rest moves up, and for a moment nothing there takes a tap (`witlyRestsWhenRowsGo`).
     var removable: [String] = []
-    /// A slider such as `WitlyMakeKindSlider` is on the page, which a tap gesture around it could keep from taking taps.
-    var hasSwitch = false
     /// How high the sheet has to be for all of it, or no end of it for a large sheet.
     let onHeight: (CGFloat) -> Void
     @ViewBuilder let head: Head
@@ -84,7 +82,7 @@ struct WitlyMakeFrame<Head: View, Content: View, Foot: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             if !scrollsWhole {
-                head.witlySteadyButtons(hasSwitch: hasSwitch).witlyTakesPulls().onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headHeight = $0 }
+                head.witlySteadyButtons().witlyTakesPulls().onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headHeight = $0 }
             }
             WitlyFormScrollView {
                 VStack(spacing: 0) {
@@ -99,7 +97,7 @@ struct WitlyMakeFrame<Head: View, Content: View, Foot: View>: View {
                         paddedFoot
                     }
                 }
-                .witlySteadyButtons(hasSwitch: hasSwitch)
+                .witlySteadyButtons()
             }
             .witlyRestsWhenRowsGo(removable)
             if !scrollsWhole {
@@ -277,110 +275,155 @@ struct WitlyMakeTitle: View {
     }
 }
 
-/// The kinds beside each other, one of them on a filled part that slides to the one that is tapped or goes along with the finger. It is Apple's own
-/// control, so a drag along it moves neither the sheet nor what scrolls, and VoiceOver knows it.
-struct WitlyMakeKindSlider: UIViewRepresentable {
+/// The kinds beside each other in one track, the chosen one on a filled part. That slides to the one that is tapped, and goes along with a finger
+/// that is drawn sideways.
+struct WitlyMakeKindSlider: View {
     let kinds: [WitlyMakeKind]
     let selection: WitlyCreationKind
     let onChoose: (WitlyCreationKind) -> Void
     
+    private static let slide = Animation.easeInOut(duration: 0.25)
+    
+    /// How far the finger has drawn the filled part. Nil while it doesn't.
+    @State private var drawn: CGFloat?
     @Environment(\.witlyAccent) private var accent
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isEnabled) private var isEnabled
     
-    func makeCoordinator() -> Coordinator {
-        Coordinator(self)
+    private var names: [String] {
+        kinds.map(\.name)
     }
     
-    func makeUIView(context: Context) -> WitlyMakeKindControl {
-        let control = WitlyMakeKindControl()
-        control.accessibilityLabel = UntranslatedL10n.screenWitlyCreateKind
-        control.accessibilityIdentifier = "witly-make-kind"
-        control.addTarget(context.coordinator, action: #selector(Coordinator.choose), for: .valueChanged)
-        return control
+    private var chosen: Int {
+        kinds.firstIndex { $0.id == selection } ?? 0
     }
     
-    func updateUIView(_ control: WitlyMakeKindControl, context: Context) {
-        context.coordinator.slider = self
-        control.names = kinds.map(\.name)
-        control.textSize = dynamicTypeSize
-        control.accent = accent
-        control.isEnabled = isEnabled
-        let index = kinds.firstIndex { $0.id == selection } ?? UISegmentedControl.noSegment
-        if control.selectedSegmentIndex != index {
-            control.selectedSegmentIndex = index
+    var body: some View {
+        GeometryReader { geometry in
+            let size = WitlyMakeKindWords.size(of: names, in: geometry.size.width, upTo: dynamicTypeSize)
+            let track = WitlyMakeKindTrack(widths: WitlyMakeKindWords.widths(of: names, in: geometry.size.width, at: size))
+            ZStack(alignment: .leading) {
+                Capsule()
+                    .fill(accent.tint)
+                    .opacity(isEnabled ? 1 : 0.5)
+                    .padding(3)
+                    .frame(width: track.width(of: chosen))
+                    .offset(x: track.start(of: chosen, drawnBy: drawn ?? 0))
+                    .animation(reduceMotion ? nil : Self.slide, value: selection)
+                HStack(spacing: 0) {
+                    ForEach(Array(kinds.enumerated()), id: \.element.id) { index, kind in
+                        button(for: kind)
+                            .frame(width: track.width(of: index))
+                    }
+                }
+                .dynamicTypeSize(size)
+            }
+            .contentShape(.rect)
+            .gesture(WitlyDrawSideways { draw($0, on: track) })
+        }
+        // What all of the words need, which is what `ViewThatFits` goes by.
+        .frame(idealWidth: WitlyMakeKindWords.width(of: names, at: dynamicTypeSize), maxWidth: .infinity)
+        .frame(height: WitlyMakeKindWords.height(at: dynamicTypeSize))
+        .background(WitlyTokens.Make.note, in: .capsule)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(UntranslatedL10n.screenWitlyCreateKind)
+        .accessibilityIdentifier("witly-make-kind")
+    }
+    
+    private func button(for kind: WitlyMakeKind) -> some View {
+        let isChosen = kind.id == selection
+        return WitlySteadyButton { onChoose(kind.id) } label: {
+            Text(kind.name)
+                .font(WitlyTokens.Fonts.bodyStrong)
+                .foregroundStyle(isChosen ? accent.text : WitlyTokens.ink)
+                .lineLimit(1)
+                // Only for what rounding takes.
+                .minimumScaleFactor(0.9)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isChosen ? .isSelected : [])
+    }
+    
+    private func draw(_ recognizer: UIPanGestureRecognizer, on track: WitlyMakeKindTrack) {
+        guard isEnabled else {
+            drawn = nil
+            return
+        }
+        let distance = recognizer.translation(in: nil).x * (layoutDirection == .rightToLeft ? -1 : 1)
+        switch recognizer.state {
+        case .began, .changed:
+            drawn = distance
+        case .ended:
+            let index = track.index(from: chosen, drawnBy: distance)
+            letGo()
+            if kinds.indices.contains(index), index != chosen {
+                onChoose(kinds[index].id)
+            }
+        default:
+            letGo()
         }
     }
     
-    /// As wide as it may be. Asked for no width it says what all of its words need, which is what `ViewThatFits` goes by.
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView control: WitlyMakeKindControl, context: Context) -> CGSize? {
-        let names = kinds.map(\.name)
-        return .init(width: proposal.width ?? WitlyMakeKindWords.width(of: names, at: dynamicTypeSize),
-                     height: WitlyMakeKindWords.height(at: dynamicTypeSize))
-    }
-    
-    final class Coordinator: NSObject {
-        var slider: WitlyMakeKindSlider
-        
-        init(_ slider: WitlyMakeKindSlider) {
-            self.slider = slider
-        }
-        
-        @objc func choose(_ control: UISegmentedControl) {
-            guard slider.kinds.indices.contains(control.selectedSegmentIndex) else { return }
-            slider.onChoose(slider.kinds[control.selectedSegmentIndex].id)
-        }
+    private func letGo() {
+        withAnimation(reduceMotion ? nil : Self.slide) { drawn = nil }
     }
 }
 
-/// Apple's control, with words that get smaller before one of them would be cut.
-final class WitlyMakeKindControl: UISegmentedControl {
-    var names: [String] = [] {
-        didSet {
-            guard names != oldValue else { return }
-            removeAllSegments()
-            for (index, name) in names.enumerated() {
-                insertSegment(withTitle: name, at: index, animated: false)
-            }
-            setNeedsLayout()
-        }
+/// Where the kinds are on the slider, from its leading edge.
+struct WitlyMakeKindTrack {
+    let widths: [CGFloat]
+    
+    func width(of index: Int) -> CGFloat {
+        widths.indices.contains(index) ? widths[index] : 0
     }
     
-    var textSize = DynamicTypeSize.large {
-        didSet {
-            if textSize != oldValue {
-                setNeedsLayout()
-            }
-        }
+    /// Of the filled part, which never leaves the track.
+    func start(of index: Int, drawnBy distance: CGFloat = 0) -> CGFloat {
+        let start = widths.prefix(index).reduce(0, +) + distance
+        return max(0, min(start, widths.reduce(0, +) - width(of: index)))
     }
     
-    /// Nil before it has one. Set only when it changes, as the filled part may be sliding.
-    var accent: WitlyAccent? {
-        didSet {
-            guard let accent, accent != oldValue else { return }
-            selectedSegmentTintColor = UIColor(accent.tint)
-            shownSize = nil
-            setNeedsLayout()
-        }
+    /// The kind that the middle of the filled part is on.
+    func index(from index: Int, drawnBy distance: CGFloat) -> Int {
+        let middle = start(of: index, drawnBy: distance) + width(of: index) / 2
+        return widths.indices.last { start(of: $0) <= middle } ?? index
+    }
+}
+
+/// A finger that is drawn sideways. One of UIKit's, as a `DragGesture` keeps what is around it from scrolling. What scrolls and the sheet wait for
+/// it, and get every other direction.
+private struct WitlyDrawSideways: UIGestureRecognizerRepresentable {
+    let onChange: (UIPanGestureRecognizer) -> Void
+    
+    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator {
+        .init()
     }
     
-    /// That of the words now. Nil before they have any look.
-    private(set) var shownSize: DynamicTypeSize?
+    func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
+        let recognizer = UIPanGestureRecognizer()
+        recognizer.maximumNumberOfTouches = 1
+        recognizer.delegate = context.coordinator
+        return recognizer
+    }
     
-    override func layoutSubviews() {
-        let size = WitlyMakeKindWords.size(of: names, in: bounds.width, upTo: textSize)
-        if size != shownSize {
-            shownSize = size
-            let font = WitlyMakeKindWords.font(at: size)
-            setTitleTextAttributes([.font: font, .foregroundColor: UIColor(WitlyTokens.ink)], for: .normal)
-            setTitleTextAttributes([.font: font, .foregroundColor: UIColor(accent?.text ?? WitlyTokens.ink)], for: .selected)
-            setTitleTextAttributes([.font: font, .foregroundColor: UIColor(WitlyTokens.Make.quiet)], for: .disabled)
+    func handleUIGestureRecognizerAction(_ recognizer: UIPanGestureRecognizer, context: Context) {
+        onChange(recognizer)
+    }
+    
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard let recognizer = gestureRecognizer as? UIPanGestureRecognizer else { return false }
+            let velocity = recognizer.velocity(in: nil)
+            return abs(velocity.x) > abs(velocity.y)
         }
-        let isEqual = WitlyMakeKindWords.fitsEqually(names, in: bounds.width, at: size)
-        if apportionsSegmentWidthsByContent == isEqual {
-            apportionsSegmentWidthsByContent = !isEqual
+        
+        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+            other is UIPanGestureRecognizer
         }
-        super.layoutSubviews()
     }
 }
 
@@ -389,7 +432,7 @@ enum WitlyMakeKindWords {
     /// At each side of a name.
     static let edge: CGFloat = 10
     
-    /// As `WitlyTokens.Fonts.bodyStrong`, which UIKit can't read.
+    /// As `WitlyTokens.Fonts.bodyStrong`, which can't be measured.
     static func font(at size: DynamicTypeSize) -> UIFont {
         let traits = UITraitCollection(preferredContentSizeCategory: .init(size))
         return UIFontMetrics(forTextStyle: .body).scaledFont(for: .systemFont(ofSize: 17, weight: .semibold), compatibleWith: traits)
@@ -404,8 +447,9 @@ enum WitlyMakeKindWords {
         widths(of: names, at: size).reduce(0, +)
     }
     
-    static func fitsEqually(_ names: [String], in width: CGFloat, at size: DynamicTypeSize) -> Bool {
-        (widths(of: names, at: size).max() ?? 0) * CGFloat(names.count) <= width
+    /// Equally wide if all have room so. If not, a longer name takes some from the others.
+    static func widths(of names: [String], in width: CGFloat, at size: DynamicTypeSize) -> [CGFloat] {
+        WitlyMakeChoicesLayout.widths(needed: widths(of: names, at: size), in: width, spacing: 0)
     }
     
     /// The largest text size with room for all of the names, and never a larger one than the user's.

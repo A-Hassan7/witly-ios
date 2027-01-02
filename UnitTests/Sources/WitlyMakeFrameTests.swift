@@ -172,48 +172,28 @@ struct WitlyMakeFrameTests {
     func kindWidths() {
         let names = ["Meme", "Picture", "Video"]
         #expect(WitlyMakeKindWords.size(of: names, in: 287, upTo: .large) == .large)
-        #expect(WitlyMakeKindWords.fitsEqually(names, in: 287, at: .large))
+        let widths = WitlyMakeKindWords.widths(of: names, in: 287, at: .large)
+        #expect(widths.allSatisfy { abs($0 - widths[0]) < 0.5 })
         #expect(WitlyMakeKindWords.height(at: .large) == 44)
         #expect(WitlyMakeKindWords.width(of: names, at: .accessibility5) > 400)
     }
     
-    #if DEBUG
-    @Test("After quick changes on the slider the sheet is for the kind that it shows, and an idea that was looked for before changes nothing")
-    func quickChangesOnTheSlider() async throws {
-        defer { window.isHidden = true }
-        let assistant = WitlyAssistant(askService: WitlyPreviewAskService(),
-                                       creationService: WitlyPreviewCreationService(creations: [], makeKinds: WitlyMadeUp.kinds),
-                                       historyService: WitlyPreviewAskHistoryService(),
-                                       loadCredits: { .init(tokensRemaining: 50000, tokensAllocated: 2_000_000) },
-                                       sources: WitlyPreviewSourceLoader())
-        await assistant.refresh()
-        let form = WitlyMakeForm(draft: .init(scope: .inbox, kind: .meme), store: assistant.creations, credits: assistant.credits)
-        let idea = WitlyIdea(id: "late", format: .meme, words: "JUST ONE SONG", scene: "A singer takes the stage")
-        func sheet(lateIdea: WitlyIdea?) -> some View {
-            WitlyMakeSheet(assistant: assistant, form: form, lateIdea: lateIdea, isLooking: lateIdea == nil, ideas: lateIdea.map { [$0] } ?? []) { _ in }
-                .dynamicTypeSize(.large)
-        }
-        let host = UIHostingController(rootView: sheet(lateIdea: nil))
-        try await place(host)
-        try await waitUntil { firstSlider(in: host.view)?.numberOfSegments == 3 }
-        let slider = try #require(firstSlider(in: host.view))
-        #expect(slider.selectedSegmentIndex == 0)
-        for index in [1, 2, 0, 2] {
-            slider.selectedSegmentIndex = index
-            slider.sendActions(for: .valueChanged)
-        }
-        #expect(form.kind?.id == .video)
-        #expect(form.price?.credits == form.kind?.price(seconds: form.seconds))
-        
-        host.rootView = sheet(lateIdea: idea)
-        try await Task.sleep(for: .milliseconds(300))
-        #expect(slider.selectedSegmentIndex == 2)
-        #expect(form.kind?.id == .video)
-        #expect(form.content.prompt.isEmpty)
-        #expect(form.content.lettering.isEmpty)
-        #expect(!form.isLocked, "Nothing was ordered")
+    @Test("The filled part goes along with the finger, never leaves the track, and ends on the kind that its middle is on",
+          arguments: [(0, 0, 0), (0, 49, 0), (0, 51, 1), (0, 260, 2), (0, -80, 0), (2, -40, 2), (2, -60, 1), (2, -500, 0), (1, 90, 2)] as [(Int, CGFloat, Int)])
+    func drawnAlongTheKinds(from: Int, distance: CGFloat, to: Int) {
+        let track = WitlyMakeKindTrack(widths: [100, 100, 100])
+        #expect(track.index(from: from, drawnBy: distance) == to)
+        #expect((0...200).contains(track.start(of: from, drawnBy: distance)))
     }
-    #endif
+    
+    @Test("The kinds fill the whole slider, also where a longer name needs more room than the others")
+    func kindsFillTheTrack() {
+        for names in [["Meme", "Picture", "Video"], ["Meme", "Afbeelding", "Video"]] {
+            let widths = WitlyMakeKindWords.widths(of: names, in: 250, at: .large)
+            #expect(abs(widths.reduce(0, +) - 250) < 0.5)
+            #expect(WitlyMakeKindTrack(widths: widths).start(of: 2) == widths[0] + widths[1])
+        }
+    }
     
     @Test("What comes into view a single time doesn't do so again as a new view, and all else does", arguments: [true, false])
     func comesIntoViewOnce(isOnce: Bool) async throws {
@@ -253,10 +233,6 @@ struct WitlyMakeFrameTests {
         private var line: some View {
             Text("A line").modifier(WitlyMakeComesIntoView(value: 1, hasCome: isOnce ? $hasCome : nil))
         }
-    }
-    
-    private func firstSlider(in view: UIView) -> WitlyMakeKindControl? {
-        view as? WitlyMakeKindControl ?? view.subviews.lazy.compactMap { firstSlider(in: $0) }.first
     }
     
     /// The title and the foot have small ones of their own.

@@ -429,6 +429,21 @@ struct WitlyMakeIdeaTests {
         #expect(orders.map(\.lettering) == [nil])
     }
     
+    @Test("An idea that comes after a change of kind fills in nothing, and the kind stays the one that was chosen")
+    func lateIdeaAfterKindChange() async {
+        let ideas = WitlyMakeSheetIdeas([], isLooking: true)
+        let form = await emptyForm(.meme)
+        #expect(ideas.canFillIn)
+        form.change(to: .video, beside: ideas)
+        ideas.take([.meme])
+        #expect(!ideas.canFillIn, "The sheet asks this before it fills in an idea by itself")
+        #expect(form.kind?.id == .video)
+        #expect(form.price == .init(credits: 15000, seconds: 5))
+        #expect(form.content.prompt.isEmpty)
+        #expect(await service.orders.isEmpty)
+        #expect(await service.ideaOrders.isEmpty)
+    }
+    
     // MARK: - The answers
     
     @Test("An idea that has gone closes the sheet, which says nothing itself")

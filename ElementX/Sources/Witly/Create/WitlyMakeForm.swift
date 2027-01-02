@@ -444,6 +444,13 @@ final class WitlyMakeForm {
         content = new
     }
     
+    /// All that is filled in stays, and nothing is ordered. An idea that comes later was looked for with the kind from before, so it fills in nothing:
+    /// VoiceOver and a keyboard change the kind without a finger that says so.
+    func change(to kind: WitlyCreationKind, beside ideas: WitlyMakeSheetIdeas) {
+        ideas.settle()
+        content.kind = kind
+    }
+    
     /// For a kind that was tapped in the chat, before the sheet comes up. SwiftUI can make a form that is never shown, so what follows
     /// from it waits for `sheetCameUp()`.
     func fillIn(_ idea: WitlyIdea) {
