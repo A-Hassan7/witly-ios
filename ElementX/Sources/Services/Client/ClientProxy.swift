@@ -74,6 +74,10 @@ class ClientProxy: ClientProxyProtocol {
     let secureBackupController: SecureBackupControllerProtocol
     
     private(set) var sessionVerificationController: SessionVerificationControllerProxyProtocol?
+    /// WITLY SEAM (emoji check): the try to make the above that is under way.
+    private var witlyVerificationControllerTask: Task<Void, Never>?
+    /// WITLY SEAM (emoji check): counts the updates, as those that waited for the same try can go on in any order.
+    private var witlyVerificationUpdate = 0
     
     private let spaceServiceProxy: SpaceServiceProxy
     var spaceService: SpaceServiceProxyProtocol {
@@ -1347,10 +1351,15 @@ class ClientProxy: ClientProxyProtocol {
             .verified
         }
         
+        witlyVerificationUpdate += 1 // WITLY SEAM (emoji check)
+        let witlyUpdate = witlyVerificationUpdate
+        
         // The session verification controller requires the user's identity which
         // isn't available before a keys query response. Use the verification
         // state updates as an aproximation for when that happens.
         await buildSessionVerificationControllerProxyIfPossible(verificationState: verificationState)
+        
+        guard witlyUpdate == witlyVerificationUpdate else { return } // WITLY SEAM (emoji check): a newer one sends its own.
         
         // Only update the session verification state after creating a session
         // verification proxy to avoid race conditions
@@ -1358,16 +1367,39 @@ class ClientProxy: ClientProxyProtocol {
     }
     
     private func buildSessionVerificationControllerProxyIfPossible(verificationState: SessionVerificationState) async {
-        guard sessionVerificationController == nil, verificationState != .unknown else {
+        guard verificationState != .unknown else {
             return
         }
         
-        do {
-            let sessionVerificationController = try await client.getSessionVerificationController()
-            self.sessionVerificationController = SessionVerificationControllerProxy(sessionVerificationController: sessionVerificationController)
-        } catch {
-            MXLog.error("Failed retrieving session verification controller proxy with error: \(error)")
+        // WITLY SEAM (emoji check): one try at a time. Updates can come at once, and a second proxy would leave the app
+        // listening to the wrong one. If the try of another update fails, this one makes its own.
+        while let witlyVerificationControllerTask {
+            await witlyVerificationControllerTask.value
         }
+        guard sessionVerificationController == nil else {
+            return
+        }
+        
+        let task = Task { [weak self, client] in
+            let result: Result<SessionVerificationController, Error>
+            do {
+                result = try await .success(client.getSessionVerificationController())
+            } catch {
+                result = .failure(error)
+            }
+            
+            guard let self else { return }
+            witlyVerificationControllerTask = nil // Also after a failure, so that the next update tries again.
+            
+            switch result {
+            case .success(let controller):
+                sessionVerificationController = SessionVerificationControllerProxy(sessionVerificationController: controller)
+            case .failure(let error):
+                MXLog.error("Failed retrieving session verification controller proxy with error: \(error)")
+            }
+        }
+        witlyVerificationControllerTask = task
+        await task.value
     }
     
     private func loadUserAvatarURLFromCache() {

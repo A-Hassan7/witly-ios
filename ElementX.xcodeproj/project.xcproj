@@ -5221,6 +5221,7 @@
             { "path": "SecurityAndPrivacyScreenViewModelTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "ServerSelectionScreenViewModelTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "SessionDirectoriesTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "SessionVerificationControllerProxyTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "SessionVerificationManagerTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "SessionVerificationStateMachineTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "SessionVerificationViewModelTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
