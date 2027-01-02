@@ -68,7 +68,8 @@ struct WitlyNoticeTests {
         let notice = try #require(makeNotice(kind, from: priya))
         #expect(notice.title == title)
         #expect(notice.secondLine == line)
-        #expect(notice.shortText(by: "Priya") == inbox)
+        #expect(notice.shortText(by: "Priya", isUnread: true) == inbox)
+        #expect(notice.shortText(by: "Priya") == (inbox == "New message" ? "Message" : inbox), "Nothing is unread, or nobody knows")
         #expect(notice.line(by: "Priya") == nil)
     }
     
@@ -96,6 +97,7 @@ struct WitlyNoticeTests {
         let unsupported = try #require(makeNotice("unsupported", from: me))
         #expect(unsupported.secondLine == nil)
         #expect(unsupported.shortText(by: "Sam") == "Message")
+        #expect(unsupported.shortText(by: "Sam", isUnread: true) == "Message")
         #expect(try #require(makeNotice("view_once", from: me)).secondLine == nil)
     }
     

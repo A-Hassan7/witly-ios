@@ -216,7 +216,8 @@ nonisolated extension WitlyNotice {
     }
     
     /// In the inbox and in a quote: what the person wrote, else what it is, and never a reason.
-    func shortText(by name: String) -> String? {
+    /// - Parameter isUnread: whether something in the chat is unread, as only then it is a "New message". False where that isn't known.
+    func shortText(by name: String, isUnread: Bool = false) -> String? {
         if kind == .album {
             return UntranslatedL10n.screenWitlyNoticeAlbum
         }
@@ -233,7 +234,7 @@ nonisolated extension WitlyNotice {
         return switch kind {
         case .mediaFailed(let medium): shortName(of: medium)
         case .waiting: UntranslatedL10n.screenWitlyNoticeWaitingShort
-        case .unsupported, .restricted, .error: isOwn ? L10n.commonMessage : UntranslatedL10n.screenWitlyNoticeNewMessage
+        case .unsupported, .restricted, .error: WitlyLastMessage.unknownText(isOwn: isOwn, isUnread: isUnread)
         default: title
         }
     }
