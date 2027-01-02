@@ -716,7 +716,8 @@ private struct WitlyMakeNote: View {
             if let box = kind.boxes.first(where: { $0.id == .prompt }) {
                 scene(box)
             }
-            ZStack(alignment: .leading) {
+            // At the bottom, so that "Add photo" stays in its place with every kind.
+            ZStack(alignment: .bottomLeading) {
                 if let box = kind.boxes.first(where: { $0.id == .lettering }) {
                     VStack(alignment: .leading, spacing: 8) {
                         lettering(box)
@@ -733,7 +734,7 @@ private struct WitlyMakeNote: View {
                         .transition(.opacity)
                 }
             }
-            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: 52, alignment: .bottomLeading)
             // Only the scene takes free room, and never any that the words or the settings need.
             .fixedSize(horizontal: false, vertical: true)
         }
