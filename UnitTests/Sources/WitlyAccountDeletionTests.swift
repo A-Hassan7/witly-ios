@@ -529,7 +529,7 @@ struct WitlyAccountDeletionTests {
         #expect(pages.shown(at: .reauthenticate) == .check)
     }
     
-    /// The words for it show there, with "Verify identity" to start again.
+    /// The words for it show there, with "Sign in" to start again.
     @Test(arguments: [(WitlyAccountDeletionStep.explain, true, WitlyDeletionPages.Page.check), (.reauthenticate, true, .check), (.explain, false, .whatChanges)])
     func aDeletionThatFailedLeadsBackToTheCheck(step: WitlyAccountDeletionStep, hasFailed: Bool, page: WitlyDeletionPages.Page) {
         var pages = WitlyDeletionPages(step: .confirm)

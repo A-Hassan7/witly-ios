@@ -177,7 +177,7 @@ final class WitlyIdeaCard {
         case warning
         /// What `WitlyMessageFieldArea` has above the card, such as "Not encrypted".
         case notices
-        /// The pill about what is being made. Above the chat, but it takes room as well.
+        /// The pill about what is being made. It floats over the chat, and the card stays below it.
         case making
         /// What there is to say under the card, or in its place.
         case note

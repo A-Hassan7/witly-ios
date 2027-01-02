@@ -251,6 +251,118 @@ struct UserSessionFlowCoordinatorTests {
         #expect(coordinator.witlyIsDeletingAccountSubject.value)
     }
     
+    /// WITLY SEAM (start-fresh)
+    @Test("An interrupted start opens over everything, and a route doesn't close it", arguments: [false, true])
+    func interruptedStart(showsBar: Bool) async throws {
+        let startFresh = WitlyStartFreshStandIn()
+        startFresh.state = .begun
+        let coordinator = UserSessionFlowCoordinator(isNewLogin: false,
+                                                     navigationRootCoordinator: rootCoordinator,
+                                                     appLockService: AppLockServiceMock(),
+                                                     flowParameters: flowParameters,
+                                                     witlyStartingFresh: startFresh,
+                                                     witlyShowsBar: showsBar)
+        coordinator.start()
+        // Such as the page about the backup before a log-out, which `clearRoute` leaves.
+        let hasFirstPages = tabCoordinator?.fullScreenCoverCoordinator != nil
+        if !hasFirstPages {
+            tabCoordinator?.setSheetCoordinator(NavigationStackCoordinator())
+        }
+        await coordinator.witlyStartFreshFlow.looking?.value
+        #expect(tabCoordinator?.sheetCoordinator == nil)
+        #expect(startFresh.hasLookedAgain)
+        // The onboarding may be there, and then it is over that.
+        let front = try #require(tabCoordinator?.fullScreenCoverCoordinator as? NavigationStackCoordinator)
+        let pages = { (front.fullScreenCoverCoordinator ?? front) as? NavigationStackCoordinator }
+        let page = try #require(pages()?.rootCoordinator as? WitlyStartFreshScreenCoordinator)
+        #expect(page.model.page == .unfinished)
+        #expect(coordinator.witlyHidesVerification)
+        #expect(coordinator.witlyIsCovered)
+        
+        coordinator.handleAppRoute(.roomList, animated: false)
+        coordinator.clearRoute(animated: false)
+        #expect(tabCoordinator?.fullScreenCoverCoordinator === front)
+        #expect(pages()?.rootCoordinator === page)
+    }
+    
+    /// WITLY SEAM (start-fresh)
+    @Test("\"Continue\" after a start elsewhere, and \"Try again\" after a change, lead to the first page, which looks again. Cancel leads back",
+          arguments: [WitlyStartFreshModel.End.startedElsewhere, .changed, .closed])
+    func startedElsewhere(end: WitlyStartFreshModel.End) async throws {
+        let userSession = try #require(flowParameters.userSession as? UserSessionMock)
+        let clientProxy = try #require(userSession.clientProxy as? ClientProxyMock)
+        clientProxy.hasDevicesToVerifyAgainstReturnValue = .success(true)
+        userSession.sessionSecurityStatePublisher = CurrentValuePublisher<SessionSecurityState, Never>(.init(verificationState: .unverified, recoveryState: .disabled))
+        let coordinator = UserSessionFlowCoordinator(isNewLogin: true,
+                                                     navigationRootCoordinator: rootCoordinator,
+                                                     appLockService: AppLockServiceMock(),
+                                                     flowParameters: flowParameters,
+                                                     witlyStartingFresh: WitlyStartFreshStandIn())
+        coordinator.start()
+        let firstPages = try #require(tabCoordinator?.fullScreenCoverCoordinator as? NavigationStackCoordinator)
+        let firstPage = try #require(firstPages.rootCoordinator as? IdentityConfirmationScreenCoordinator)
+        let viewModel = try #require(Mirror(reflecting: firstPage).descendant("viewModel") as? IdentityConfirmationScreenViewModel)
+        let shown = deferFulfillment(viewModel.context.observe(\.viewState.availableActions)) { $0 != nil }
+        try await shown.fulfill()
+        firstPages.push(WitlyLostCodeScreenCoordinator(lost: .device, userSession: userSession))
+        
+        coordinator.witlyStartFreshFlow.open()
+        let pages = try #require(firstPages.fullScreenCoverCoordinator as? NavigationStackCoordinator)
+        let model = try #require(pages.rootCoordinator as? WitlyStartFreshScreenCoordinator).model
+        switch end {
+        case .startedElsewhere:
+            model.stand(on: .startedElsewhere)
+            model.goOn()
+        case .changed:
+            model.standAfterChange()
+            model.tryAgain()
+        default:
+            model.close()
+        }
+        
+        #expect(firstPages.fullScreenCoverCoordinator == nil)
+        #expect(tabCoordinator?.fullScreenCoverCoordinator === firstPages)
+        #expect(firstPages.rootCoordinator === firstPage)
+        #expect(firstPages.stackCoordinators.count == (end == .closed ? 1 : 0))
+        #expect((viewModel.context.viewState.availableActions == nil) == (end != .closed))
+    }
+    
+    /// WITLY SEAM (start-fresh)
+    @Test("An interrupted start never opens over a verification, which would be cancelled, and comes once that is gone", arguments: [false, true])
+    func noRoomOverAVerification(showsBar: Bool) async {
+        let coordinator = UserSessionFlowCoordinator(isNewLogin: false,
+                                                     navigationRootCoordinator: rootCoordinator,
+                                                     appLockService: AppLockServiceMock(),
+                                                     flowParameters: flowParameters,
+                                                     witlyShowsBar: showsBar)
+        coordinator.start()
+        let verification = NavigationStackCoordinator()
+        rootCoordinator.setSheetCoordinator(verification)
+        #expect(await !coordinator.witlyMakeRoomForStartFresh())
+        #expect(rootCoordinator.sheetCoordinator === verification)
+        
+        rootCoordinator.setSheetCoordinator(nil)
+        #expect(await coordinator.witlyMakeRoomForStartFresh())
+    }
+    
+    /// WITLY SEAM (start-fresh)
+    @Test("Nor over an account deletion, which it leaves open", arguments: [false, true])
+    func noRoomOverADeletion(showsBar: Bool) async throws {
+        let accepted = WitlyAcceptedDeletion(userID: "hi@bob", defaults: UserDefaults(suiteName: "deletion-\(UUID().uuidString)"))
+        accepted.remember(.now)
+        let coordinator = UserSessionFlowCoordinator(isNewLogin: false,
+                                                     navigationRootCoordinator: rootCoordinator,
+                                                     appLockService: AppLockServiceMock(),
+                                                     flowParameters: flowParameters,
+                                                     witlyAcceptedDeletion: accepted,
+                                                     witlyShowsBar: showsBar)
+        coordinator.start()
+        let cover = try #require(tabCoordinator?.fullScreenCoverCoordinator as? NavigationStackCoordinator)
+        #expect(cover.rootCoordinator is WitlyAccountDeletionScreenCoordinator)
+        #expect(await !coordinator.witlyMakeRoomForStartFresh())
+        #expect(tabCoordinator?.fullScreenCoverCoordinator === cover)
+    }
+    
     /// WITLY SEAM (account-deletion)
     @Test
     func startingWithoutAnAccountDeletionDoesNotShowOne() {

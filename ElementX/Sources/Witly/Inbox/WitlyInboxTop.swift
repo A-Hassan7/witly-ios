@@ -21,6 +21,8 @@ struct WitlyInboxTop: View {
     let title: String
     let waiting: WitlyWaitingRequests?
     var noSignal = NoSignal.none
+    /// Whether the right end belongs to the small sign for what is being made, which `WitlyInboxBar` draws.
+    var hasSmall = false
     let mediaProvider: MediaProviderProtocol?
     /// From 0 to 1, how far the title has shrunk while the list scrolls.
     var shrunk: CGFloat = 0
@@ -89,7 +91,7 @@ struct WitlyInboxTop: View {
         .accessibilityElement(children: .contain)
         .animation(reduceMotion ? nil : WitlyTokens.Motion.toggle, value: waiting == nil)
         .padding(.leading, Self.marginLeading)
-        .padding(.trailing, WitlyTokens.Space.screenEdge)
+        .padding(.trailing, WitlyTokens.Space.screenEdge + (hasSmall ? WitlyInboxBarRoom.smallOutside : 0))
         .padding(.top, Self.paddingTop)
         .padding(.bottom, Self.paddingBottom)
     }

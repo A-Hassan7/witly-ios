@@ -53,6 +53,7 @@ struct WitlyAskPage: View {
     @State var isAddMenuShown = false
     
     @State private var sheet: Sheet?
+    @State private var pillPlace = WitlyPillPlace()
     /// The message that was tapped in Sources. It opens once that sheet is gone: this page may be a sheet too, and two that
     /// close together take longer than `WitlyAssistantNavigator` waits.
     @State private var tappedSource: WitlyAskSource?
@@ -133,11 +134,15 @@ struct WitlyAskPage: View {
                 // Over a chat Element's message stands below this bar, as on every page there.
                 .witlySaysConnection(room == nil ? WitlyPageSignal.ask : nil)
                 .witlyConnectionLine(WitlyPageSignal.ask, isOverAChat: room != nil)
-            if WitlyRedesign.showsCreations {
-                // Over a chat too: that one is covered, and what was just made here has to be seen here.
-                WitlyMakingPillContainer(assistant: assistant, chat: room.map { .init(roomID: $0.id, name: $0.name) }) { assistant.isPanelPresented = $0 }
-            }
             messages
+                .overlay(alignment: .top) {
+                    if WitlyRedesign.showsCreations {
+                        // Over a chat too: that one is covered, and what was just made here has to be seen here.
+                        WitlyMakingPillContainer(assistant: assistant, pillPlace: pillPlace, chat: room.map { .init(roomID: $0.id, name: $0.name) }) {
+                            assistant.isPanelPresented = $0
+                        }
+                    }
+                }
         }
         // A tap anywhere above the field puts the keyboard away, which covers the bottom bar. Together with what else is tapped there, so
         // buttons, links and holding the text of an answer work as before.
@@ -244,6 +249,7 @@ struct WitlyAskPage: View {
                 .accessibilityAddTraits(.isHeader)
                 .padding(.leading, showsBack ? 0 : 7)
             Spacer(minLength: 10)
+            WitlyMakingSmall(assistant: assistant, pillPlace: pillPlace)
             headerButton(\.history, UntranslatedL10n.screenWitlyAskPastTitle) { isPastShown = true }
                 // The answer that is on its way shows here.
                 .disabled(conversation.isAnswering)

@@ -144,6 +144,10 @@
 "screen_witly_create_sheet_options" = "%1$@ options";
 "screen_witly_create_sheet_from_photo" = "From a photo";
 "screen_witly_create_sheet_choose_photo" = "Choose a photo";
+/* Beside the message that the sheet was opened from. Puts its words into the description */
+"screen_witly_create_sheet_use_words" = "Use these words";
+/* For VoiceOver, after a tap on "Use these words" */
+"screen_witly_create_sheet_words_added" = "Words added";
 /* Between the price and what is left, such as "15,000 credits · Large share · 27,800 left" */
 "screen_witly_create_sheet_large_share" = "Large share";
 "screen_witly_create_sheet_price_hint" = "Show credit details";
@@ -229,6 +233,8 @@
 "screen_witly_making_open_all" = "%1$@, open Your creations";
 /* For VoiceOver. On the screen it is "Nothing was made · Try again". */
 "screen_witly_making_failed_label" = "Nothing was made, try again in Make";
+/* For VoiceOver. An action on the small sign in the title line, after the pill was put away. */
+"screen_witly_making_show_in_full" = "Show in full";
 /* What it cost, such as "Used 1,000 credits". Localazy: change %x$@ -> %x$s */
 "screen_witly_creations_used" = "Used %1$@ credits";
 /* The credits that are left. Localazy: change %x$@ -> %x$s */

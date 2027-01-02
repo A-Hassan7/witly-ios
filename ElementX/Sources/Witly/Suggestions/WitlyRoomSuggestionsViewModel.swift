@@ -73,6 +73,9 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         didSet { sheetsChanged() }
     }
     
+    /// Joins the pill over the chat and the small sign in its top bar.
+    let pillPlace = WitlyPillPlace()
+    
     /// A sheet of `WitlyMakingPillContainer`.
     var isCreationPresented = false {
         didSet { sheetsChanged() }
@@ -1728,6 +1731,8 @@ struct WitlyPhotoInChat: Identifiable {
     var quote: String?
     /// Beside the quote.
     var author: WitlyMakeAuthor?
+    /// All that a text message says, for "Use these words". Nil for anything else.
+    var words: String?
     /// Whether there is a photo to load, not only words.
     var isPhoto = true
 }

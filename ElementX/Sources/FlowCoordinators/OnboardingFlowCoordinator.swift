@@ -16,6 +16,8 @@ enum OnboardingFlowCoordinatorAction {
     case logoutWithoutConfirmation
     /// WITLY SEAM (account-deletion)
     case witlyDeleteAccount
+    /// WITLY SEAM (start-fresh)
+    case witlyStartFresh
 }
 
 class OnboardingFlowCoordinator: FlowCoordinatorProtocol {
@@ -59,6 +61,9 @@ class OnboardingFlowCoordinator: FlowCoordinatorProtocol {
     }
     
     private var verificationStateCancellable: AnyCancellable?
+    
+    /// WITLY SEAM (start-fresh)
+    private weak var witlyIdentityPage: IdentityConfirmationScreenCoordinator?
     
     /// One-shot, in-memory read of `WitlyFirstInstallVerificationSignal` taken at init — see
     /// `persistWitlyFirstInstallVerificationIfConfirmed` for how it's used (and always re-checked
@@ -155,6 +160,14 @@ class OnboardingFlowCoordinator: FlowCoordinatorProtocol {
     
     func clearRoute(animated: Bool) {
         fatalError()
+    }
+    
+    /// WITLY SEAM (start-fresh): another device changed the account, so what the first page offers may be wrong by now. It asks once more, and
+    /// the pages over it close.
+    func witlyLookAgain() {
+        guard stateMachine.state == .identityConfirmation, let witlyIdentityPage else { return }
+        navigationStackCoordinator.pop(to: witlyIdentityPage, animated: false)
+        witlyIdentityPage.witlyLookAgain()
     }
     
     // MARK: - Private
@@ -283,6 +296,7 @@ class OnboardingFlowCoordinator: FlowCoordinatorProtocol {
                                                                          witlyIndicators: userIndicatorController) // WITLY SEAM (log-out question)
         
         let coordinator = IdentityConfirmationScreenCoordinator(parameters: parameters)
+        witlyIdentityPage = coordinator // WITLY SEAM (start-fresh)
         coordinator.actionsPublisher.sink { [weak self] action in
             guard let self else { return }
             
@@ -300,6 +314,8 @@ class OnboardingFlowCoordinator: FlowCoordinatorProtocol {
                 actionsSubject.send(.logoutWithoutConfirmation)
             case .witlyDeleteAccount:
                 actionsSubject.send(.witlyDeleteAccount)
+            case .witlyStartFresh: // WITLY SEAM (start-fresh)
+                actionsSubject.send(.witlyStartFresh)
             case .witlyLostCode(let lost):
                 witlyPresentLostCodeScreen(lost)
             }
@@ -320,6 +336,8 @@ class OnboardingFlowCoordinator: FlowCoordinatorProtocol {
                 presentRecoveryKeyScreen()
             case .otherDevice:
                 presentSessionVerificationScreen()
+            case .startFresh: // WITLY SEAM (start-fresh)
+                actionsSubject.send(.witlyStartFresh)
             case .deleteAccount:
                 actionsSubject.send(.witlyDeleteAccount)
             }
