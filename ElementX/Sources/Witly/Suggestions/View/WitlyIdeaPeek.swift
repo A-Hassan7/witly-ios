@@ -10,7 +10,9 @@ extension WitlyRoomSuggestionsViewModel {
     /// The ideas for pictures that peek out beside the idea card, in the order of the round. They come and go with the card, and
     /// never stand there without it. So once a reply was used and sent, they are over with its card.
     var peekingIdeas: [WitlyIdea] {
-        guard let ideaCard, isIdeaShowing, ideaCard.showsStickers, ideaCard.offersMaking, !ideaCard.hasWarning else { return [] }
+        guard let ideaCard, isIdeaShowing, ideaCard.showsStickers, ideaCard.offersMaking, !ideaCard.hasWarning,
+              // With "GIFs" the row leaves no room beside it.
+              !(hasPopularPill && ideaCard.row == .makeAndSuggestions) else { return [] }
         return state.ideas.filter { canBeMade($0) }
     }
     
