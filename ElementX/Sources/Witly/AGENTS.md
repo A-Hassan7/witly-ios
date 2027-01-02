@@ -941,12 +941,15 @@ question in Chats, as the account isn't taken back by it. On a phone that isn't 
 
 **The chat login is got once more when an account is taken back** (`WitlyChatLogin`), and the phone keeps the new one. Some homeservers end the old one then. `UserSessionManager` asks `end()`
 before it removes an account after an auth error: a login that this phone has replaced opens the chats again, and while that isn't clear nothing is removed.
-A request without a clear answer counts for an hour (`patience`). After that the end of the login is a sign-out like any other.
+A request without a clear answer counts for an hour (`patience`). After that the end of the login is a sign-out like any other. Until then
+`end()` asks for the login again every 30 seconds, as a session reports its end only once.
 
-**If the login ends without this phone's doing, `end()` asks the server once whether "Was this you?" is open for this phone.** Only who still has the
-chats can take the account back from here. With a clear yes the chats stay and the question opens (`questions`). No answer, a refused
-sign-in, or nothing to ask: the phone signs out as always. Never ask at a sign-out that the user chose. The chats wait until the question is answered or put off or
-can't open, or the others are signed out, and **an hour at most**, counted from the first end and across restarts. Without a login nothing new comes in meanwhile.
+**If the login ends without this phone's doing, `end()` asks the server whether "Was this you?" is open for this phone.** Only who still has the
+chats can take the account back from here. With a clear yes the chats stay and the question opens (`questions`). A refused
+sign-in or nothing to ask: the phone signs out as always, and so it does after two minutes without an answer. Never ask at a sign-out that the user chose. The chats wait until the question is answered or put off or
+can't open, or the others are signed out, and **an hour at most**, counted from the first end and across restarts. A lost connection doesn't end
+that, a refused sign-in does. With a login that was asked for at the end of that hour it is **two hours at most**. Only a login that the homeserver accepts starts the
+time anew (`isWorking`). Without a login nothing new comes in meanwhile.
 Once the others are signed out the chat login is got a second time. If the first had ended, the chats open again with it. Then the question
 comes once more, and starting fresh takes another sign-in: the open chats can't change their login.
 

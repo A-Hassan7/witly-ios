@@ -1095,6 +1095,49 @@ final class WitlyWasThisYouFlowTests {
         #expect(await end.value == .signedOut)
     }
     
+    @Test("They stay from one page to the question after it, whether that page was about another start or the user's own", arguments: [true, false])
+    func chatsWaitForTheNextQuestion(isOwn: Bool) async {
+        let flow = makeFlow()
+        if isOwn {
+            flow.open()
+        } else {
+            server.entries.append(.invented("r2", of: "C", at: 2))
+        }
+        let end = endOfLogin()
+        await waitUntil { flow.isOpen && timesAskedForChats == 1 }
+        #expect(model?.freshStart?.deviceID == (isOwn ? nil : "C"))
+        
+        model?.close()
+        await waitUntil { flow.isOpen }
+        #expect(model?.freshStart?.deviceID == "B")
+        #expect(WitlyChatLogin.isWaiting(userID: userID))
+        model?.close()
+        #expect(await end.value == .signedOut)
+    }
+    
+    @Test("A lost connection doesn't end the wait, and the question opens once it is back")
+    func chatsWaitForTheConnection() async {
+        server.loadError = URLError(.notConnectedToInternet)
+        let flow = makeFlow()
+        let end = endOfLogin()
+        await waitUntil { server.looks > 15 }
+        #expect(WitlyChatLogin.isWaiting(userID: userID))
+        
+        server.loadError = nil
+        await waitUntil { flow.isOpen }
+        model?.close()
+        #expect(await end.value == .signedOut)
+    }
+    
+    @Test("A refused sign-in ends the wait at once, and nobody is asked to sign in first")
+    func chatsGoWithTheSignIn() async {
+        server.loadError = AGChatAPIError(status: 403, detail: "", code: "device_signed_out")
+        let flow = makeFlow()
+        #expect(await endOfLogin().value == .signedOut)
+        #expect(signIns.isEmpty)
+        #expect(!flow.isOpen)
+    }
+    
     @Test("If the question can't open or there is none any more, they don't wait for it", arguments: [true, false])
     func chatsDoNotWait(hasRoom: Bool) async {
         self.hasRoom = hasRoom

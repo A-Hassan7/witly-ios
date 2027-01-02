@@ -220,17 +220,24 @@ final class WitlyStartFreshFlow {
         if wasThisYou.takingBack != nil { // Closed before anything had begun.
             wasThisYou.stopTakingBack(isSignedOut: false)
         }
-        asking = Task { [weak self, retryDelay] in
-            for _ in 0..<10 {
+        asking = Task { [weak self, retryDelay, userID] in
+            var tries = 0
+            while tries < 10 {
                 let look = await wasThisYou.look()
                 guard !Task.isCancelled, let self else { return }
                 showQuestion()
+                let chatsWait = WitlyChatLogin.isWaiting(userID: userID)
                 let isDone = switch look {
                 case .known: await openQuestion()
                 case .later: false
+                case .signInNeeded where chatsWait: true // They go now, and the sign-in page with them.
                 case .signInNeeded: await openSignIn()
                 }
                 if isDone { break }
+                // Chats that wait for the question also wait for the connection. `WitlyChatLogin` ends that.
+                if look != .later || !chatsWait {
+                    tries += 1
+                }
                 try? await Task.sleep(for: retryDelay)
             }
             self?.asking = nil
@@ -321,9 +328,9 @@ final class WitlyStartFreshFlow {
     }
     
     private func close(_ end: WitlyStartFreshModel.End) {
-        WitlyChatLogin.questionClosed(userID: userID)
         switch end {
         case .loggedOut:
+            WitlyChatLogin.questionClosed(userID: userID)
             return onEnd(end) // The pages go with the session.
         case .done(isCodeKept: true):
             Task { [userID, defaults] in await WitlyCodeReminder.codeWasKeptByHand(userID: userID, defaults: defaults) }
@@ -335,6 +342,9 @@ final class WitlyStartFreshFlow {
             hasWaited = false // What is asked next comes before the first pages again.
         case .itWasMe, .putOff, .devices:
             hasWaited = next == nil
+            if next == nil {
+                WitlyChatLogin.questionClosed(userID: userID)
+            }
         case .closed:
             break
         }
@@ -352,6 +362,7 @@ final class WitlyStartFreshFlow {
         showQuestion()
         onEnd(end)
         ask()
+        letChatsGo() // Unless it looks for the next question now.
     }
     
     /// Not if the phone was confirmed for an account that was started fresh elsewhere: the old messages stay locked then.
