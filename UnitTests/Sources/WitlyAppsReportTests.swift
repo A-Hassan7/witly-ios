@@ -200,7 +200,18 @@ struct WitlyAppsReportTests {
         #expect(report([.whatsapp: status]).stoppedApps() == nil)
     }
     
-    /// Once an account is gone completely, the server says the same as before a first sign-in.
+    /// Chats that stayed when it was removed prove nothing about the app that was set up since.
+    @Test
+    func chatsDoNotMakeAnAppStoppedThatWasNeverLinked() {
+        var report = report([.whatsapp: .readyToLink, .instagram: .readyToLink, .slack: .disconnected])
+        report.neverLinked = [.whatsapp]
+        #expect(report.stoppedApps(appsWithChats: [.whatsapp, .instagram, .slack])?.apps == [.instagram, .slack])
+        
+        report.statuses = self.report([.whatsapp: .readyToLink]).statuses
+        #expect(report.listEnd(appsWithChats: [.whatsapp]) == .connectApp)
+    }
+    
+    /// Once an account is gone completely, nobody is signed in, as before a first sign-in.
     @Test
     func anAppWithChatsThatIsNoLongerLinkedStopped() {
         let report = report([.whatsapp: .readyToLink, .instagram: .readyToLink])

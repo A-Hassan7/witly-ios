@@ -1362,6 +1362,48 @@ struct WitlyPlatformsTests {
     }
 }
 
+// MARK: - Never linked
+
+extension WitlyPlatformsTests {
+    /// A server that doesn't keep the two apart says `LOGGED_OUT` for both, and then the chats decide as they always did.
+    @Test(arguments: [WitlyPlatform.whatsapp, .instagram, .slack], ["LOGGED_OUT", "LOGGING_IN"])
+    func onlyAServerThatKnowsItWasNeverLinkedOverrulesTheChats(platform: WitlyPlatform, login: String) async {
+        let service = FakePlatformsService(loads: ["NOT_PROVISIONED", "LOGGED_OUT", "NOT_PROVISIONED", "BAD_CREDENTIALS"].map {
+            .init(result: success(bridgeJSON(platform.service.rawValue, login: login, remote: $0)))
+        })
+        let chats = CurrentValueSubject<Set<WitlyPlatformIdentity>, Never>([])
+        let viewModel = WitlyPlatformsViewModel(service: service, appsWithChats: chats.eraseToAnyPublisher())
+        
+        await viewModel.refresh()
+        #expect(status(platform, in: viewModel) == .readyToLink)
+        // Chats that come after the answer.
+        chats.send([platform.identity])
+        #expect(status(platform, in: viewModel) == .readyToLink)
+        
+        await viewModel.refresh()
+        #expect(status(platform, in: viewModel) == .disconnected)
+        await viewModel.refresh()
+        #expect(status(platform, in: viewModel) == .readyToLink)
+        await viewModel.refresh()
+        #expect(status(platform, in: viewModel) == .disconnected)
+    }
+    
+    /// A setup that failed isn't one of them, nor is an answer that is old or that the app doesn't understand.
+    @Test
+    func onlyAnAppThatIsSetUpCountsAsNeverLinked() {
+        func neverLinked(_ row: String) -> Set<WitlyPlatform> {
+            list(row).neverLinkedPlatforms()
+        }
+        
+        #expect(neverLinked(bridgeJSON("whatsapp", login: "LOGGED_OUT", remote: "NOT_PROVISIONED")) == [.whatsapp])
+        #expect(neverLinked(bridgeJSON("whatsapp", login: "LOGGING_IN", remote: "NOT_PROVISIONED")) == [.whatsapp])
+        #expect(neverLinked(bridgeJSON("whatsapp", login: "LOGGED_OUT", remote: "LOGGED_OUT")) == [])
+        #expect(neverLinked(bridgeJSON("whatsapp", login: "LOGGED_OUT", remote: "NOT_PROVISIONED", stale: true)) == [])
+        #expect(neverLinked(bridgeJSON("whatsapp", deploy: "ERROR", login: "LOGGED_OUT", remote: "NOT_PROVISIONED")) == [])
+        #expect(neverLinked(bridgeJSON("whatsapp", login: "CONNECTED", remote: "NOT_PROVISIONED")) == [])
+    }
+}
+
 extension WitlyPlatformsTests {
     /// Without a tap on "Try again".
     @Test

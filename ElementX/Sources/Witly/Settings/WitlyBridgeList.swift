@@ -174,6 +174,17 @@ extension WitlyBridgeList {
         return result
     }
     
+    /// Apps that are set up and that the server knows were never linked, also while a first sign-in is open or after it was left.
+    /// An older server, and a row from before the server kept this, says `LOGGED_OUT` instead, which doesn't tell.
+    func neverLinkedPlatforms() -> Set<WitlyPlatform> {
+        let statuses = statuses()
+        var result: Set<WitlyPlatform> = []
+        for case .platform(let platform, let row?) in entries where statuses[platform] == .readyToLink && row.remote == .notProvisioned {
+            result.insert(platform)
+        }
+        return result
+    }
+    
     /// Apps whose setup failed and that were never linked. Slack is never set up again from the app.
     func retryableSetupPlatforms() -> Set<WitlyPlatform> {
         let statuses = statuses()

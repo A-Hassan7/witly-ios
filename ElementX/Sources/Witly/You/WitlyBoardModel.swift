@@ -55,6 +55,7 @@ final class WitlyBoardModel {
     private(set) var profile: UserProfile
     /// What the server said last.
     private var answeredApps = Apps.checking
+    private var neverLinkedApps: Set<WitlyPlatform> = []
     private var appsWithChats: Set<WitlyPlatformIdentity> = []
     private(set) var notifications = Notifications.on
     private(set) var mutedCount = 0
@@ -161,7 +162,8 @@ final class WitlyBoardModel {
     /// Which of them stopped is decided in the same place as for Chats, Connected apps and Flirting.
     var apps: Apps {
         guard case .known(let statuses) = answeredApps else { return answeredApps }
-        return .known(WitlyAppsReport.statuses(statuses, appsWithChats: appsWithChats, recentConnections: recentConnections))
+        return .known(WitlyAppsReport.statuses(statuses, appsWithChats: appsWithChats, neverLinked: neverLinkedApps,
+                                               recentConnections: recentConnections))
     }
     
     /// The apps that are certainly set up, however they are doing.
@@ -316,6 +318,7 @@ final class WitlyBoardModel {
         // The user opened a page meanwhile. That says nothing about the server, and this runs again when they are back.
         guard !Task.isCancelled else { return }
         answeredApps = list.map { .known(statuses(in: $0)) } ?? .unavailable
+        neverLinkedApps = list?.neverLinkedPlatforms() ?? []
         deviceCount = count
         await copyChecked
     }
@@ -372,6 +375,7 @@ final class WitlyBoardModel {
     private func refreshApps() async {
         guard let list = try? await platformsService.bridgeList(), !Task.isCancelled else { return }
         answeredApps = .known(statuses(in: list))
+        neverLinkedApps = list.neverLinkedPlatforms()
     }
     
     private var isAnAppUnknown: Bool {
