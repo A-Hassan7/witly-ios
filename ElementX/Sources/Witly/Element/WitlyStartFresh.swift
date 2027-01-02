@@ -153,10 +153,11 @@ final class WitlyStartFresh: WitlyStartingFresh {
         return true
     }
     
-    /// Only if that is certain.
+    /// Whether it is another identity than when the pages opened that confirmed this phone. Then the old messages stay locked all the same.
     func wasStartedElsewhere() async -> Bool {
-        guard let opened, let identity = await ownKeys.accountIdentity(for: session) else { return false }
-        return Self.isAnother(identity, than: opened.identity)
+        guard let opened, recovery.encryption.verificationState() == .verified,
+              let masterKey = try? await recovery.encryption.userIdentity(userId: session.userId, fallbackToServer: false)?.masterKey() else { return false }
+        return Self.isAnother(.masterKey(masterKey), than: opened.identity)
     }
     
     /// Only if the homeserver says so. Starting fresh switches it on.

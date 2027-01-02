@@ -276,16 +276,16 @@ final class WitlyStartFreshTests {
         #expect(try await run(makeStartFresh()) == .done(#require(newCode)))
     }
     
-    @Test("The pages hear that another device started fresh only if that is certain")
+    @Test("A phone that the new identity of another device confirmed doesn't open the old messages, and the pages hear that, also offline")
     func wasStartedElsewhere() async {
         let startFresh = makeStartFresh()
-        #expect(await !startFresh.wasStartedElsewhere())
         #expect(await startFresh.rememberAccount())
+        server.state.withLock { ($0.isVerified, $0.phoneKey) = (true, "old") }
         #expect(await !startFresh.wasStartedElsewhere())
-        turnUp(.startedElsewhere)
+        server.state.withLock { ($0.phoneKey, $0.isOffline) = ("made-elsewhere", true) }
         #expect(await startFresh.wasStartedElsewhere())
-        turnUp(.noAnswer)
-        #expect(await !startFresh.wasStartedElsewhere())
+        server.state.withLock { $0.isVerified = false }
+        #expect(await !startFresh.wasStartedElsewhere(), "Nothing has confirmed it")
     }
     
     @Test("The pages hear that no backup is there only if the homeserver says so")
