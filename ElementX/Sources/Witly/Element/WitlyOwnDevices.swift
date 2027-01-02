@@ -34,6 +34,13 @@ nonisolated struct WitlyOwnDevices: Sendable {
         return deviceIDs.allSatisfy { $0 == session.deviceId || Self.isWitlyAIDevice($0) }
     }
     
+    /// `false` unless the homeserver has clearly said so.
+    @MainActor
+    static func isSurelyOnlyDevice(_ clientProxy: ClientProxyProtocol) async -> Bool {
+        guard case .success(true) = await clientProxy.isOnlyDeviceLeft() else { return false }
+        return !isGuess(userID: clientProxy.userID, deviceID: clientProxy.deviceID ?? "")
+    }
+    
     /// The devices of which the homeserver last didn't say whether they are the only one.
     private static let guesses = OSAllocatedUnfairLock(initialState: Set<[String]>())
     

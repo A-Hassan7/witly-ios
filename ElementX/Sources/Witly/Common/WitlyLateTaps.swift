@@ -17,6 +17,8 @@ enum WitlyRestTime {
     nonisolated static let redAnswer: Duration = .milliseconds(1500)
     /// The Make sheet, once it opens: a tap above it would close it again.
     nonisolated static let makeSheet: Duration = .milliseconds(700)
+    /// A page that is about to open, or on its way in: no row of the one below opens another.
+    nonisolated static let page: Duration = .milliseconds(500)
     /// Where a notice with "Undo" stood.
     nonisolated static let undo: Duration = .seconds(1)
     /// Send and the buttons beside it, where "Stop making" was. They wait by themselves (`WitlyTapRest`), as VoiceOver has to wait there too.

@@ -124,12 +124,17 @@ struct WitlyRecoveryScreen: View {
         WitlyPage(title: WitlySetting.recovery.title) {
             if let lostBackup, !isStillChecking {
                 hero(lostBackup, title: lostBackup.title, message: lostBackup.message)
-            } else if let lostBackup, let unclearCode = context.viewState.witlyUnclearCode, state == .incomplete {
+            } else if let lostBackup, let unclearCode = context.viewState.witlyUnclearCode, state == .incomplete || lostBackup == .unused {
                 hero(lostBackup, title: UntranslatedL10n.screenWitlyNewCodeUnclearTitle, message: unclearCode.stillCheckingMessage)
             } else if state == .incomplete || context.viewState.keyBackupState != .unknown || isStillChecking { // There is no code without a backup.
                 recovery
+            } else if context.viewState.witlyCanNotCheckBackup {
+                unchecked
             } else if context.viewState.witlyOffersBothCodes {
                 // Nobody can tell why no backup runs, so nothing says that the code is saved.
+                if context.viewState.witlyIsLookingForBackup {
+                    looking
+                }
                 WitlyBoardGroup {
                     newCode
                     enterCode
@@ -185,10 +190,24 @@ struct WitlyRecoveryScreen: View {
                 }
             }
         } else {
-            ProgressView()
-                .frame(maxWidth: .infinity, minHeight: 120)
-                .accessibilityLabel(L10n.commonLoading)
+            looking
         }
+    }
+    
+    private var unchecked: some View {
+        WitlyPageHero(title: UntranslatedL10n.screenWitlySecurityBackupUncheckedTitle, message: UntranslatedL10n.screenWitlySecurityBackupUncheckedMessage) {
+            WitlyRecoverySeal()
+        } action: {
+            WitlyMainButton(title: L10n.actionTryAgain, isBusy: context.viewState.witlyIsTryingAgain) { context.send(viewAction: .witlyCheckBackup) }
+                .disabled(context.viewState.witlyIsTryingAgain)
+                .accessibilityIdentifier("witlyCheckBackup")
+        }
+    }
+    
+    private var looking: some View {
+        ProgressView()
+            .frame(maxWidth: .infinity, minHeight: 120)
+            .accessibilityLabel(L10n.commonLoading)
     }
     
     private var newCode: some View {
@@ -220,7 +239,7 @@ struct WitlyRecoveryScreen: View {
     }
     
     private func hero(_ lostBackup: WitlyLostBackup, title: String, message: String) -> some View {
-        WitlyPageHero(title: title, message: message) {
+        WitlyPageHero(title: title, message: message, note: context.viewState.witlyFindCodeNote) {
             WitlyRecoverySeal()
         } action: {
             VStack(spacing: WitlyTokens.Space.insideRowVertical) {
@@ -273,6 +292,8 @@ struct WitlyLostBackupButtons: View {
 struct WitlyRecoveryNote: View {
     let title: String
     let message: String
+    /// Smaller, under the message.
+    var note: String?
     
     var body: some View {
         Section {
@@ -284,6 +305,11 @@ struct WitlyRecoveryNote: View {
                     Text(message)
                         .font(.compound.bodySM)
                         .foregroundStyle(.compound.textSecondary)
+                    if let note {
+                        Text(note)
+                            .font(.compound.bodyXS)
+                            .foregroundStyle(.compound.textSecondary)
+                    }
                 }
                 .padding(.horizontal, ListRowPadding.horizontal)
                 .padding(.vertical, ListRowPadding.vertical)

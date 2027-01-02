@@ -128,6 +128,37 @@ final class WitlyRecoverySaveCheckTests {
         try await expect(.none, in: inbox) { self.send(.enabled) }
     }
     
+    @Test("Without a code the card speaks of the lost backup once the server has said that there is none, as the page Recovery code does, but not while a code is in doubt",
+          arguments: [true, false])
+    func lostBackupWithoutACode(hasMark: Bool) async throws {
+        let controller = SecureBackupControllerMock(.init(recoveryState: .disabled, keyBackupState: .unknown, witlyIsBackupSwitchedOff: false))
+        clientProxy.secureBackupController = controller
+        storage.isPending = hasMark
+        let inbox = makeInbox()
+        let before = HomeScreenSecurityBannerMode.show(hasMark ? .witlyStoragePending : .setUpRecovery)
+        try await expect(before, in: inbox) { self.send(.disabled) }
+        
+        controller.witlyHasBackupOnServer = false
+        try await expect(hasMark ? before : .show(.witlyBackupLostWithoutCode), in: inbox) { self.send(.disabled) }
+        let card = HomeScreenRecoveryKeyConfirmationBanner(state: .witlyBackupLostWithoutCode, context: inbox.context)
+        #expect(card.title == WitlyLostBackup.noCode.title && card.title == "Your messages aren’t being backed up")
+        #expect(card.message == WitlyLostBackup.noCode.message && card.message == "Get a recovery code to start your backup again.")
+        #expect(card.primaryButton?.title == "Get a new code")
+        #expect(card.secondaryButton == nil && card.dismissAction == nil)
+        let opensPage = deferFulfillment(inbox.actions) { action in
+            if case .witlyPresentRecovery = action { true } else { false }
+        }
+        card.primaryButton?.action()
+        try await opensPage.fulfill()
+        #expect(!controller.generateRecoveryKeyCalled && !controller.activateRecoveryKeyCalled, "Only the page makes a code.")
+        
+        // Switched off by the user, and then there again.
+        controller.witlyIsBackupSwitchedOff = true
+        try await expect(.none, in: inbox) { self.send(.disabled) }
+        (controller.witlyIsBackupSwitchedOff, controller.witlyHasBackupOnServer) = (false, true)
+        try await expect(before, in: inbox) { self.send(.disabled) }
+    }
+    
     /// Nothing but the start of the try itself tells the inbox to look again.
     @Test
     func aBannerThatIsThereGoesWhenTheFirstTryStarts() async throws {
