@@ -32,7 +32,7 @@ struct MessageComposerTextField: View {
                           pasteHandler: pasteHandler)
             .accessibilityLabel(placeholder)
             .accessibilityHidden(witlyIsUnderVoiceBar) // WITLY SEAM (plus menu): together with `witlyIsUnderVoiceBar` of the text view.
-            .background(placeholderView, alignment: .topLeading)
+            .background(placeholderView.witlyGivesWayToVoiceBar(), alignment: .topLeading) // WITLY SEAM (plus menu)
             .background { keyboardShortcuts.witlyGivesWayToVoiceBar() } // WITLY SEAM (plus menu)
     }
     

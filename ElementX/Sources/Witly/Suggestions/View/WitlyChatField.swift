@@ -187,6 +187,7 @@ private struct WitlyChatField<Header: View, Content: View>: View {
                                 .foregroundStyle(WitlyTokens.muted)
                                 .allowsHitTesting(false)
                                 .accessibilityHidden(true)
+                                .witlyGivesWayToVoiceBar()
                         }
                         text.tint(accent.text)
                     }
@@ -292,6 +293,11 @@ struct WitlyFieldMascotButton: View {
                 if !card.isMenuShown, !card.isFieldFocused {
                     isFocused = true
                 }
+            }
+            .onAppear {
+                guard card.takesMascotToFocus() else { return }
+                // VoiceOver doesn't know it yet.
+                Task { isFocused = true }
             }
     }
     

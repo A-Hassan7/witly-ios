@@ -294,6 +294,44 @@ struct WitlyMenusTests {
         #expect(!card.isHintInPlaceOfField, "until the cursor is in the hint again")
     }
     
+    @Test("A reply takes the cursor from the hint in the row, and the message field is back for it")
+    func replyWhileHintIsInPlaceOfField() {
+        let composer = ComposerToolbarViewModel.mock()
+        composer.context.composerFocused = false
+        let card = WitlyIdeaCard(composer: composer.context)
+        card.fieldHeight = 60
+        card.roomHeight = 400
+        card.roundStarted(isAsked: true, isForNews: false)
+        card.openWithRoom()
+        card.show(.hint)
+        card.isRowHintFocused = true
+        card.roomHeight = 60 + 63
+        #expect(card.isHintInPlaceOfField)
+        
+        composer.process(timelineAction: .setMode(mode: .reply(eventID: "$message", replyDetails: .notLoaded(eventID: "$message"), isThread: false)))
+        #expect(composer.context.composerFocused)
+        #expect(!card.isHintInPlaceOfField)
+    }
+    
+    @Test("VoiceOver goes to the new mascot once, if the menu closed while its hint had the place of the message field")
+    func mascotAfterHint() {
+        let card = WitlyIdeaCard(composer: ComposerToolbarViewModel.mock().context)
+        card.fieldHeight = 60
+        card.roomHeight = 300
+        card.openMenu()
+        card.isHintFocused = true
+        card.closeMenu()
+        #expect(!card.takesMascotToFocus(), "the field was there, and the mascot in it saw the menu close")
+        
+        card.openMenu()
+        card.isHintFocused = true
+        card.roomHeight = 60 + 24 + 57
+        #expect(card.isHintInPlaceOfField)
+        card.closeMenu()
+        #expect(card.takesMascotToFocus())
+        #expect(!card.takesMascotToFocus())
+    }
+    
     @Test("The field for a hint is higher only at the accessibility text sizes, and where the idea and the message field still fit")
     func heightOfTheHintInTheRow() {
         let card = WitlyIdeaCard(composer: ComposerToolbarViewModel.mock().context)
