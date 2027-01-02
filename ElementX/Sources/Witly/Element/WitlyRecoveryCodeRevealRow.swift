@@ -71,6 +71,9 @@ struct WitlyRecoveryCodeRevealRow: View {
     static var madeUpCode: WitlyRecoveryCode?
     #endif
     
+    /// What iOS says while it asks.
+    static let reason = "Show your Witly recovery code"
+    
     /// - Parameter reminder: nil for the one of `client`.
     init(client: ClientProxyProtocol, look: Look = .today, reminder: WitlyCodeReminder? = nil, showing: WitlyCodeShowing? = nil,
          isShown: Binding<Bool> = .constant(false), isWaiting: Bool = false) {
@@ -282,7 +285,7 @@ struct WitlyRecoveryCodeRevealRow: View {
             }
             #endif
             // Fail closed on an offline request, an outdated code, or a changed session.
-            guard try await LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: "Show your Witly recovery code"),
+            guard try await LAContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: Self.reason),
                   !Task.isCancelled, scenePhase == .active,
                   let code = await reveal.codeToShow(),
                   !Task.isCancelled, scenePhase == .active

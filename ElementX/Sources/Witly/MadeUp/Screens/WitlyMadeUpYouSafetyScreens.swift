@@ -203,6 +203,7 @@ private struct WitlyMadeUpLockedAccountView: View {
     let viewModel: IdentityConfirmationScreenViewModel
     
     @State private var isDeleting = false
+    @State private var isStartingFresh = false
     
     var body: some View {
         ElementNavigationStack {
@@ -210,11 +211,11 @@ private struct WitlyMadeUpLockedAccountView: View {
         }
         // As `UserSessionFlowCoordinator` does.
         .onReceive(viewModel.actionsPublisher) { action in
-            if action == .witlyDeleteAccount {
-                isDeleting = true
-            }
+            isDeleting = action == .witlyDeleteAccount
+            isStartingFresh = action == .witlyStartFresh
         }
         .fullScreenCover(isPresented: $isDeleting) { WitlyMadeUp.deletion(.explain) }
+        .fullScreenCover(isPresented: $isStartingFresh) { WitlyMadeUp.startFresh(.init()) }
     }
 }
 
@@ -245,6 +246,7 @@ private struct WitlyMadeUpLostCodeView: View {
     
     @State private var lost: WitlyLostCode?
     @State private var isDeleting = false
+    @State private var isStartingFresh = false
     
     var body: some View {
         ElementNavigationStack {
@@ -253,6 +255,7 @@ private struct WitlyMadeUpLostCodeView: View {
                     WitlyLostCodeScreen(lost: lost, userProfile: viewModel.context.viewState.userProfile,
                                         mediaProvider: viewModel.context.mediaProvider) { action in
                         isDeleting = action == .deleteAccount
+                        isStartingFresh = action == .startFresh
                     }
                 }
         }
@@ -263,6 +266,7 @@ private struct WitlyMadeUpLostCodeView: View {
             }
         }
         .fullScreenCover(isPresented: $isDeleting) { WitlyMadeUp.deletion(.explain) }
+        .fullScreenCover(isPresented: $isStartingFresh) { WitlyMadeUp.startFresh(.init()) }
     }
 }
 

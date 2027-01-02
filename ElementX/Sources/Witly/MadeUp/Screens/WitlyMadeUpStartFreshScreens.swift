@@ -4,11 +4,12 @@
 //
 
 #if DEBUG
+import Combine
 import SwiftUI
 
 // The pages of "Start fresh". None of them can reach a server, an account or the keychain.
 
-private extension WitlyMadeUp {
+extension WitlyMadeUp {
     static func startFresh(_ startFresh: StartFresh, signIn: Deletion = .init(), provider: String = "google",
                            page: WitlyStartFreshModel.Page? = nil, hasNoSignal: Bool = false) -> AnyView {
         let end = StartFreshEnd()
@@ -29,7 +30,7 @@ private extension WitlyMadeUp {
     }
     
     @Observable
-    final class StartFreshEnd {
+    fileprivate final class StartFreshEnd {
         var value: WitlyStartFreshModel.End?
     }
     
@@ -225,6 +226,24 @@ final class WitlyMadeUpStartFreshUnfinishedScreen: WitlyMadeUpScreen {
     
     override var view: AnyView {
         WitlyMadeUp.startFresh(.init(state: .begun))
+    }
+}
+
+/// The page Recovery code while one isn't finished. "Finish" says that Witly can't connect.
+final class WitlyMadeUpRecoveryUnfinishedScreen: WitlyMadeUpScreen {
+    private let answer = WitlyStartFreshFlow.requests.sink { request in
+        Task {
+            try? await Task.sleep(for: .seconds(1))
+            request.onAnswer(.noConnection)
+        }
+    }
+    
+    override static var name: String {
+        "recoveryUnfinished"
+    }
+    
+    override var view: AnyView {
+        WitlyMadeUp.page(WitlyUnfinishedStartPage(userID: WitlyMadeUp.me.id, isUnfinished: { true }, page: { EmptyView() }), keeping: answer)
     }
 }
 

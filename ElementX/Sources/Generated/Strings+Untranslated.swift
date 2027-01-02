@@ -3224,7 +3224,7 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyDevicesUnconfirmed: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_devices_unconfirmed") }
     /// Unnamed device
     internal static var screenWitlyDevicesUnnamed: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_devices_unnamed") }
-    /// This account has no recovery code and no other device to confirm this phone with. That’s why Witly can’t open it here. You can delete the account and start again with a new one.
+    /// This account has no recovery code and no other device to confirm this phone with, so your old messages can’t be opened. You can keep the account and start fresh without them.
     internal static var screenWitlyLockedAccountMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_locked_account_message") }
     /// Witly can’t connect right now. Try again in a moment.
     internal static var screenWitlyLockedAccountNoAnswer: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_locked_account_no_answer") }
@@ -3316,11 +3316,11 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyLookTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_look_title") }
     /// Enter recovery code
     internal static var screenWitlyLostCodeEnter: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_lost_code_enter") }
-    /// Your recovery code opens everything again, so look for it first: in your password manager, your photos, your notes or on paper. If it’s really gone, you can delete this account and start again with a new one.
+    /// Your recovery code opens everything again, so look for it first: in your password manager, your photos, your notes or on paper. If it’s really gone, you can keep this account and start fresh without your old messages.
     internal static var screenWitlyLostCodeMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_lost_code_message") }
-    /// Your recovery code or a device that’s still signed in to Witly opens everything again, so look for them first. The code may be in your password manager, your photos, your notes or on paper. If both are really gone, you can delete this account and start again with a new one.
+    /// Your recovery code or a device that’s still signed in to Witly opens everything again, so look for them first. The code may be in your password manager, your photos, your notes or on paper. If both are really gone, you can keep this account and start fresh without your old messages.
     internal static var screenWitlyLostCodeMessageNeither: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_lost_code_message_neither") }
-    /// A phone or iPad that’s still signed in to Witly can open everything again, so look for an old one first. If there’s really none, you can delete this account and start again with a new one.
+    /// A phone or iPad that’s still signed in to Witly can open everything again, so look for an old one first. If there’s really none, you can keep this account and start fresh without your old messages.
     internal static var screenWitlyLostCodeMessageNoDevice: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_lost_code_message_no_device") }
     /// I don’t have either
     internal static var screenWitlyLostCodeNeither: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_lost_code_neither") }

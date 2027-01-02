@@ -251,6 +251,40 @@ struct UserSessionFlowCoordinatorTests {
         #expect(coordinator.witlyIsDeletingAccountSubject.value)
     }
     
+    /// WITLY SEAM (start-fresh)
+    @Test("An interrupted start opens over everything, and a route doesn't close it", arguments: [false, true])
+    func interruptedStart(showsBar: Bool) async throws {
+        let startFresh = WitlyStartFreshStandIn()
+        startFresh.state = .begun
+        let coordinator = UserSessionFlowCoordinator(isNewLogin: false,
+                                                     navigationRootCoordinator: rootCoordinator,
+                                                     appLockService: AppLockServiceMock(),
+                                                     flowParameters: flowParameters,
+                                                     witlyStartingFresh: startFresh,
+                                                     witlyShowsBar: showsBar)
+        coordinator.start()
+        // Such as the page about the backup before a log-out, which `clearRoute` leaves.
+        let hasFirstPages = tabCoordinator?.fullScreenCoverCoordinator != nil
+        if !hasFirstPages {
+            tabCoordinator?.setSheetCoordinator(NavigationStackCoordinator())
+        }
+        await coordinator.witlyStartFreshFlow.looking?.value
+        #expect(tabCoordinator?.sheetCoordinator == nil)
+        #expect(startFresh.hasLookedAgain)
+        // The onboarding may be there, and then it is over that.
+        let front = try #require(tabCoordinator?.fullScreenCoverCoordinator as? NavigationStackCoordinator)
+        let pages = { (front.fullScreenCoverCoordinator ?? front) as? NavigationStackCoordinator }
+        let page = try #require(pages()?.rootCoordinator as? WitlyStartFreshScreenCoordinator)
+        #expect(page.model.page == .unfinished)
+        #expect(coordinator.witlyHidesVerification)
+        #expect(coordinator.witlyIsCovered)
+        
+        coordinator.handleAppRoute(.roomList, animated: false)
+        coordinator.clearRoute(animated: false)
+        #expect(tabCoordinator?.fullScreenCoverCoordinator === front)
+        #expect(pages()?.rootCoordinator === page)
+    }
+    
     /// WITLY SEAM (account-deletion)
     @Test
     func startingWithoutAnAccountDeletionDoesNotShowOne() {

@@ -101,6 +101,9 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
         case .witlyDeleteAccount:
             guard state.witlyIsLocked else { return }
             actionsSubject.send(.witlyDeleteAccount)
+        case .witlyStartFresh: // WITLY SEAM (start-fresh)
+            guard state.witlyIsLocked else { return }
+            actionsSubject.send(.witlyStartFresh)
         case .witlyLostCode:
             witlyOpenLostCode()
         case .reset:

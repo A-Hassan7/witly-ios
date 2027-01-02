@@ -204,8 +204,22 @@ final class WitlyStartFreshTests {
         server.state.withLock { $0.cutOffAfterNewIdentity = .oldBackup }
         #expect(await run(makeStartFresh()) == .unfinished(.startOver))
         #expect(server.state.withLock { $0.isVerified }, "So \"Confirm your digital identity\" is gone")
-        #expect(WitlyStartFreshTest.isOffered(isOnlyToFinish: true, state: makeStartFresh().state))
-        #expect(!WitlyStartFreshTest.isOffered(isOnlyToFinish: true, state: nil))
+        
+        for isLeft in [true, false] {
+            if !isLeft {
+                mark.clear()
+            }
+            let tabs = NavigationTabCoordinator<UserSessionFlowCoordinator.HomeTab>()
+            let flow = WitlyStartFreshFlow(startFresh: makeStartFresh(), userID: session.userId, tabs: tabs, firstPages: .init(), defaults: defaults,
+                                           makeModel: { .init(startFresh: $0, accountService: WitlyFreshAccountStandIn(),
+                                                              signInService: WitlyFreshSignInStandIn(),
+                                                              actions: .init(loadApps: { nil }, isOwner: { false }, askLogOut: { _, _ in }), onEnd: $1) },
+                                           makeRoom: { true }, onEnd: { _ in })
+            flow.resume()
+            await flow.looking?.value
+            #expect(flow.isOpen == isLeft)
+            #expect((tabs.fullScreenCoverCoordinator != nil) == isLeft)
+        }
     }
     
     @Test("If nothing had changed after all, as the homeserver says later, nothing is left to finish")

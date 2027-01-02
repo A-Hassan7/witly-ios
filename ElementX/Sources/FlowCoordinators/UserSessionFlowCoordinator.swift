@@ -91,6 +91,20 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         witlyDeletionCoordinator != nil && witlyIsDeletingAccountSubject.value
     }
     
+    // WITLY SEAM (start-fresh): its pages, which nothing opens over and nothing else closes.
+    private let witlyStartingFresh: WitlyStartingFresh?
+    private(set) lazy var witlyStartFreshFlow = WitlyStartFreshFlow(flowParameters: flowParameters, startFresh: witlyStartingFresh,
+                                                                    tabs: navigationTabCoordinator, firstPages: onboardingStackCoordinator) { [weak self] in
+        await self?.witlyMakeRoomForStartFresh() ?? false
+    } onEnd: { [weak self] in
+        self?.witlyStartFreshEnded($0)
+    }
+    
+    /// Nothing may open or close a page now.
+    private var witlyStaysOnPage: Bool {
+        witlyStaysOnDeletion || witlyStartFreshFlow.isOpen
+    }
+    
     /// It is over the first pages after a sign-in, which stay behind it. Nothing else may open as long as those are there.
     private var witlyIsDeletionOverOnboarding: Bool {
         witlyDeletionCoordinator != nil && onboardingStackCoordinator.fullScreenCoverCoordinator != nil
@@ -172,6 +186,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         if witlyShowsFirstPages, onboardingStackCoordinator.sheetCoordinator != nil || onboardingStackCoordinator.fullScreenCoverCoordinator != nil {
             return true
         }
+        guard !witlyStartFreshFlow.isOpen else { return true } // WITLY SEAM (start-fresh)
         // With the bar, `clearRoute` closes a deletion that isn't sent yet.
         return witlyDeletionCoordinator != nil && (witlyTabs == nil || witlyStaysOnDeletion)
     }
@@ -211,9 +226,11 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
          appLockService: AppLockServiceProtocol,
          flowParameters: CommonFlowParameters,
          witlyAcceptedDeletion: WitlyAcceptedDeletion? = nil, // WITLY SEAM (account-deletion)
+         witlyStartingFresh: WitlyStartingFresh? = nil, // WITLY SEAM (start-fresh): for the tests
          witlySaidByPages: AnyPublisher<WitlyNoSignal.Said, Never> = WitlyNoSignal.said, // WITLY SEAM (chat-signal)
          witlyShowsBar: Bool = WitlyRedesign.showsBar) { // WITLY SEAM (tabs)
         self.witlySaidByPages = witlySaidByPages // WITLY SEAM (chat-signal)
+        self.witlyStartingFresh = witlyStartingFresh // WITLY SEAM (start-fresh)
         self.navigationRootCoordinator = navigationRootCoordinator
         self.appLockService = appLockService
         self.flowParameters = flowParameters
@@ -306,7 +323,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     func handleAppRoute(_ appRoute: AppRoute, animated: Bool) {
         MXLog.info("Handling app route: \(appRoute)")
         
-        guard witlyTabs == nil || !witlyStaysOnDeletion else { return } // WITLY SEAM (tabs)
+        guard witlyTabs == nil || !witlyStaysOnPage else { return } // WITLY SEAM (tabs)
         
         switch appRoute {
         case .authentication, .accountProvisioningLink, .oAuthCallback:
@@ -355,7 +372,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     }
     
     func clearRoute(animated: Bool) {
-        guard witlyTabs == nil || !witlyStaysOnDeletion else { return } // WITLY SEAM (tabs)
+        guard witlyTabs == nil || !witlyStaysOnPage else { return } // WITLY SEAM (tabs)
         let witlyEndsSearch = witlyTabs?.isFoundChatInFront == true // WITLY SEAM (tabs)
         clearPresentedSheets(animated: animated)
         if witlyEndsSearch { // WITLY SEAM (tabs): last, as what is open in the tab in front is closed too.
@@ -387,7 +404,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     /// WITLY SEAM (assistant): a message behind an answer, in the chat that is open in Chats. Only with the bottom bar.
     /// - Returns: false if that is another chat, or none.
     private func witlyShowInOpenChat(eventID: String, roomID: String) -> Bool {
-        guard witlyTabs != nil, !witlyStaysOnDeletion, chatsTabFlowCoordinator.isDisplayingRoomScreen(withRoomID: roomID) else { return false }
+        guard witlyTabs != nil, !witlyStaysOnPage, chatsTabFlowCoordinator.isDisplayingRoomScreen(withRoomID: roomID) else { return false }
         flowParameters.witlyAssistant.openedSourceInOpenChat(roomID)
         clearPresentedSheets(animated: true)
         chatsTabFlowCoordinator.witlyShowInOpenChat(eventID: eventID, roomID: roomID, animated: true)
@@ -437,6 +454,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             witlyStartTabs() // WITLY SEAM (tabs)
             witlyAssistantNavigator.start() // WITLY SEAM (assistant)
             witlyResumeAccountDeletion() // WITLY SEAM (account-deletion)
+            witlyStartFreshFlow.resume() // WITLY SEAM (start-fresh)
             attemptStartingOnboarding()
         }
         
@@ -552,6 +570,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                         witlyOnboardingEndsWithDeletion = true
                         return
                     }
+                    guard !witlyStartFreshFlow.holdsFirstPages() else { return } // WITLY SEAM (start-fresh)
                     guard !witlyIsVerifyingOverOnboarding else { // WITLY SEAM (emoji check): closing it early would cancel it.
                         witlyOnboardingEndsWithVerification = true
                         return
@@ -563,6 +582,8 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                     actionsSubject.send(.logout)
                 case .witlyDeleteAccount: // WITLY SEAM (account-deletion)
                     witlyShowAccountDeletion(isOverOnboarding: true)
+                case .witlyStartFresh: // WITLY SEAM (start-fresh)
+                    witlyStartFreshFlow.open()
                 }
             }
             .store(in: &cancellables)
@@ -621,7 +642,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     private func attemptStartingOnboarding() {
         MXLog.info("Attempting to start onboarding")
         
-        guard !witlyStaysOnDeletion else { return } // WITLY SEAM (account-deletion)
+        guard !witlyStaysOnPage else { return } // WITLY SEAM (account-deletion, start-fresh)
         guard !witlyOnboardingEndsWithVerification else { return } // WITLY SEAM (emoji check): the pages are still there.
         
         if onboardingFlowCoordinator.shouldStart {
@@ -748,6 +769,40 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         }
     }
     
+    // MARK: - Starting fresh (WITLY SEAM, start-fresh)
+    
+    /// An interrupted one goes on over everything, but not over a verification, a deletion or what is being shared.
+    private func witlyMakeRoomForStartFresh() async -> Bool {
+        guard witlyMayStartFreshOpen else { return false }
+        guard !witlyShowsFirstPages else { return true }
+        clearRoute(animated: false)
+        // `clearRoute` leaves the page about the backup before a log-out.
+        navigationTabCoordinator.setSheetCoordinator(nil, animated: false)
+        // Nothing opens over a page that is still closing, and something else can open meanwhile.
+        try? await Task.sleep(for: .milliseconds(600))
+        return witlyMayStartFreshOpen && navigationTabCoordinator.sheetCoordinator == nil
+            && (witlyShowsFirstPages || navigationTabCoordinator.fullScreenCoverCoordinator == nil)
+    }
+    
+    private var witlyMayStartFreshOpen: Bool {
+        guard witlyDeletionCoordinator == nil, !witlyIsMakingRoom, navigationRootCoordinator.sheetCoordinator == nil else { return false }
+        return !witlyShowsFirstPages || onboardingStackCoordinator.sheetCoordinator == nil && onboardingStackCoordinator.fullScreenCoverCoordinator == nil
+    }
+    
+    private func witlyStartFreshEnded(_ end: WitlyStartFreshModel.End) {
+        switch end {
+        case .loggedOut:
+            actionsSubject.send(.logout)
+            return
+        case .done:
+            navigationTabCoordinator.selectedTab = .chats
+        case .closed:
+            break
+        }
+        attemptStartingOnboarding()
+        actionsSubject.send(.witlyCoverClosed)
+    }
+    
     // MARK: - Settings
     
     /// WITLY SEAM (board): "See credits". With the bar, Back goes to where the user came from.
@@ -757,7 +812,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             settingsFlowCoordinator?.presentWitlyCredits()
             return
         }
-        guard !witlyStaysOnDeletion else { return }
+        guard !witlyStaysOnPage else { return }
         witlyAssistantNavigator.dismissSheet(animated: false)
         witlyCloseAccountDeletion()
         witlyTabs.visitYou { [weak self, weak witlyTabs] in
@@ -768,7 +823,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     /// WITLY SEAM (kept-code): from the card in Chats. Back goes to Chats again, as it does from the credits.
     private func witlyVisitRecovery() {
         guard let witlyTabs else { return handleAppRoute(.chatBackupSettings, animated: true) }
-        guard !witlyStaysOnDeletion else { return }
+        guard !witlyStaysOnPage else { return }
         witlyAssistantNavigator.dismissSheet(animated: false)
         witlyCloseAccountDeletion()
         witlyTabs.visitYou { [weak self, weak witlyTabs] in
@@ -798,7 +853,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             return
         }
         witlyTabs.afterAlert { [weak self, weak witlyTabs] in
-            guard let self, let witlyTabs, !witlyStaysOnDeletion else { return }
+            guard let self, let witlyTabs, !witlyStaysOnPage else { return }
             guard !witlyTabs.isYouInFront else {
                 settingsFlowCoordinator?.presentWitlyRecovery(showsCode: true)
                 return

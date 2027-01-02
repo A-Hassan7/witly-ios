@@ -16,6 +16,8 @@ enum OnboardingFlowCoordinatorAction {
     case logoutWithoutConfirmation
     /// WITLY SEAM (account-deletion)
     case witlyDeleteAccount
+    /// WITLY SEAM (start-fresh)
+    case witlyStartFresh
 }
 
 class OnboardingFlowCoordinator: FlowCoordinatorProtocol {
@@ -300,6 +302,8 @@ class OnboardingFlowCoordinator: FlowCoordinatorProtocol {
                 actionsSubject.send(.logoutWithoutConfirmation)
             case .witlyDeleteAccount:
                 actionsSubject.send(.witlyDeleteAccount)
+            case .witlyStartFresh: // WITLY SEAM (start-fresh)
+                actionsSubject.send(.witlyStartFresh)
             case .witlyLostCode(let lost):
                 witlyPresentLostCodeScreen(lost)
             }
@@ -320,6 +324,8 @@ class OnboardingFlowCoordinator: FlowCoordinatorProtocol {
                 presentRecoveryKeyScreen()
             case .otherDevice:
                 presentSessionVerificationScreen()
+            case .startFresh: // WITLY SEAM (start-fresh)
+                actionsSubject.send(.witlyStartFresh)
             case .deleteAccount:
                 actionsSubject.send(.witlyDeleteAccount)
             }

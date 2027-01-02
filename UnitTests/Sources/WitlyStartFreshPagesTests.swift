@@ -9,9 +9,9 @@ import Testing
 
 /// The pages of "Start fresh": which one comes when, and that nothing begins before the last tap. What a start does is in `WitlyStartFreshTests`.
 final class WitlyStartFreshPagesTests {
-    private let start = Start()
-    private let signIn = SignIn()
-    private let account = Account()
+    private let start = WitlyStartFreshStandIn()
+    private let signIn = WitlyFreshSignInStandIn()
+    private let account = WitlyFreshAccountStandIn()
     private var time = Date(timeIntervalSince1970: 1_800_000_000)
     private var ends = [WitlyStartFreshModel.End]()
     private var isOwner = true
@@ -49,7 +49,7 @@ final class WitlyStartFreshPagesTests {
         }
         await confirm(model)
         #expect(model.page == .done)
-        #expect(model.code == Start.code)
+        #expect(model.code == WitlyStartFreshStandIn.code)
         #expect(start.runs == 1)
         #expect(start.credential?.accessToken == "invented-fresh-token")
         #expect(ends.isEmpty)
@@ -580,7 +580,7 @@ final class WitlyStartFreshPagesTests {
 }
 
 /// Stands in for `WitlyStartFresh`. It ends well, unless it is told otherwise.
-private final class Start: WitlyStartingFresh {
+final class WitlyStartFreshStandIn: WitlyStartingFresh {
     static let code = WitlyRecoveryCode(rawValue: "INVENTED CODE")
     
     var state: WitlyStartFreshMark.State?
@@ -640,7 +640,7 @@ private final class Start: WitlyStartingFresh {
     }
 }
 
-private final class SignIn: WitlyAccountDeletionServiceProtocol {
+final class WitlyFreshSignInStandIn: WitlyAccountDeletionServiceProtocol {
     var now: () -> Date = { .now }
     var challengeError: WitlyAccountDeletionError?
     var signInError: WitlyAccountDeletionError?
@@ -679,7 +679,7 @@ private final class SignIn: WitlyAccountDeletionServiceProtocol {
     }
 }
 
-private final class Account: WitlyAccountServiceProtocol {
+final class WitlyFreshAccountStandIn: WitlyAccountServiceProtocol {
     var provider = "google"
     
     func identity() async throws -> WitlyAccountIdentity {

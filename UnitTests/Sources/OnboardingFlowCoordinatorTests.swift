@@ -87,7 +87,7 @@ struct OnboardingFlowCoordinatorTests {
     }
     
     /// WITLY SEAM (account-deletion)
-    @Test("The page for a lost recovery code opens from the first one, and leads to the code and to deleting the account")
+    @Test("The page for a lost recovery code opens from the first one, and leads to the code, to starting fresh and to deleting the account")
     func lostCode() async throws {
         sessionSecurityStateSubject.send(.init(verificationState: .unverified, recoveryState: .unknown))
         onboardingFlowCoordinator.start()
@@ -108,6 +108,13 @@ struct OnboardingFlowCoordinatorTests {
         actions.send(.deleteAccount)
         try await deferred.fulfill()
         #expect(navigationStackCoordinator.stackCoordinators.last === page, "Closing the deletion leads back here")
+        
+        let startsFresh = deferFulfillment(onboardingFlowCoordinator.actions) { action in
+            if case .witlyStartFresh = action { true } else { false }
+        }
+        actions.send(.startFresh)
+        try await startsFresh.fulfill()
+        #expect(navigationStackCoordinator.stackCoordinators.last === page, "Cancel leads back here")
         
         actions.send(.recoveryKey)
         #expect(navigationStackCoordinator.stackCoordinators.count == 2)

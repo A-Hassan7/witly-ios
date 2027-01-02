@@ -14,6 +14,7 @@ enum WitlyAccountDeletionA11yIdentifiers {
 
 /// On "Confirm your digital identity" once nothing is left to confirm with.
 enum WitlyLockedAccountA11yIdentifiers {
+    static let startFresh = "witly-locked-account-start-fresh"
     static let checkedAgain = "witly-locked-account-checked-again"
     static let delete = "witly-locked-account-delete"
 }

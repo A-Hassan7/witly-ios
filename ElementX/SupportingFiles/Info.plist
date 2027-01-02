@@ -66,7 +66,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Lets you take photos and videos to send, and pictures for your profile and groups.</string>
 	<key>NSFaceIDUsageDescription</key>
-	<string>Lets you unlock Witly, open What Witly knows and show your recovery code.</string>
+	<string>Lets you unlock Witly, open What Witly knows, show your recovery code and start fresh.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Lets Ask Witly use your rough area for local answers, if you turn that on.</string>
 	<key>NSMicrophoneUsageDescription</key>

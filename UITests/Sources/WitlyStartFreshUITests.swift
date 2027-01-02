@@ -54,6 +54,50 @@ final class WitlyStartFreshUITests: XCTestCase {
         }
     }
     
+    /// From both pages that say "Your messages are locked". Where the X leads is in `WitlyStartFreshFlowTests`.
+    func testTheWaysIn() {
+        for size in ["L", "AccessibilityXXXL"] {
+            var app = launch("lockedAccount", .light, size: size)
+            var button = app.buttons["witly-locked-account-start-fresh"].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 20))
+            XCTAssertTrue(text("You can keep the account and start fresh without them.", in: app).exists)
+            XCTAssertTrue(app.buttons["Try again"].exists && app.buttons["Delete account"].exists)
+            XCTAssertTrue(app.scroll(toAllOf: button))
+            button.tap()
+            XCTAssertTrue(app.staticTexts["Your account stays. Your old messages don’t."].firstMatch.waitForExistence(timeout: 10))
+            app.buttons["Close"].firstMatch.tap()
+            XCTAssertTrue(app.staticTexts["Left: closed"].firstMatch.waitForExistence(timeout: 5))
+            
+            for (offer, message) in [("", "If it’s really gone, you can keep this account"), ("both", "If both are really gone, you can keep this account"),
+                                     ("device", "If there’s really none, you can keep this account")] {
+                app = launch("lostCode", .light, size: size, settings: ["WITLY_IDENTITY": offer])
+                let question = app.buttons["witly-lost-code-question"].firstMatch
+                XCTAssertTrue(question.waitForExistence(timeout: 20))
+                XCTAssertTrue(app.scroll(toAllOf: question))
+                question.tap()
+                button = app.buttons["witly-lost-code-start-fresh"].firstMatch
+                XCTAssertTrue(button.waitForExistence(timeout: 10))
+                XCTAssertTrue(text(message, in: app).exists)
+                XCTAssertTrue(app.scroll(toAllOf: button))
+                attach(app, "lost-code-\(offer)-\(size)", .light)
+                button.tap()
+                XCTAssertTrue(app.staticTexts["Your account stays. Your old messages don’t."].firstMatch.waitForExistence(timeout: 10))
+            }
+        }
+    }
+    
+    /// "Use the one you saved" would be wrong there, as no code works until it is finished.
+    func testThePageRecoveryCodeSaysThatItIsNotFinished() {
+        for size in ["L", "AccessibilityXXXL"] {
+            let app = launch("recoveryUnfinished", .light, size: size)
+            XCTAssertTrue(app.staticTexts["Starting fresh isn’t finished"].firstMatch.waitForExistence(timeout: 20))
+            app.buttons["Finish"].firstMatch.tap()
+            XCTAssertTrue(text("Witly can’t connect right now. Try again in a moment.", in: app).waitForExistence(timeout: 5))
+            XCTAssertTrue(app.buttons["Finish"].firstMatch.isEnabled)
+            attach(app, "recovery-code-\(size)", .light)
+        }
+    }
+    
     func testTheConnectedAppsAreNamed() {
         var app = launch("startFresh", .light, settings: ["WITLY_APPS": "whatsapp"])
         XCTAssertTrue(app.staticTexts["Everything in WhatsApp itself."].firstMatch.waitForExistence(timeout: 20))

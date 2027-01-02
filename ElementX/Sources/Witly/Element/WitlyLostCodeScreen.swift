@@ -41,12 +41,14 @@ enum WitlyLostCode: CaseIterable {
 
 enum WitlyLostCodeA11yIdentifiers {
     static let question = "witly-lost-code-question"
+    static let startFresh = "witly-lost-code-start-fresh"
     static let delete = "witly-lost-code-delete"
 }
 
 enum WitlyLostCodeScreenCoordinatorAction {
     case recoveryKey
     case otherDevice
+    case startFresh
     case deleteAccount
 }
 
@@ -101,6 +103,10 @@ struct WitlyLostCodeScreen: View {
                     Button(L10n.screenIdentityConfirmationUseAnotherDevice) { onAction(.otherDevice) }
                         .buttonStyle(.compound(.primary))
                 }
+                
+                Button(UntranslatedL10n.screenWitlyStartFreshTitle) { onAction(.startFresh) }
+                    .buttonStyle(.compound(.secondary))
+                    .accessibilityIdentifier(WitlyLostCodeA11yIdentifiers.startFresh)
                 
                 Button(L10n.actionDeleteAccount, role: .destructive) { onAction(.deleteAccount) }
                     .buttonStyle(.compound(.tertiary))
