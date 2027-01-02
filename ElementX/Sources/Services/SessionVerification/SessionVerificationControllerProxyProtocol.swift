@@ -59,6 +59,9 @@ protocol SessionVerificationControllerProxyProtocol {
     
     func requestDeviceVerification() async -> Result<Void, SessionVerificationControllerProxyError>
     
+    /// WITLY SEAM (emoji check): asks this device of the own account only. ``requestDeviceVerification()`` asks those that are confirmed already.
+    func requestOwnDeviceVerification(_ deviceID: String) async -> Result<Void, SessionVerificationControllerProxyError>
+    
     func requestUserVerification(_ userID: String) async -> Result<Void, SessionVerificationControllerProxyError>
     
     func startSasVerification() async -> Result<Void, SessionVerificationControllerProxyError>

@@ -12779,6 +12779,48 @@ nonisolated class SessionVerificationControllerProxyMock: SessionVerificationCon
             return requestDeviceVerificationReturnValue
         }
     }
+    //MARK: - requestOwnDeviceVerification
+
+    private let requestOwnDeviceVerificationCallsCountLock = NSLock()
+    private nonisolated(unsafe) var requestOwnDeviceVerificationUnderlyingCallsCount = 0
+    var requestOwnDeviceVerificationCallsCount: Int {
+        get { requestOwnDeviceVerificationCallsCountLock.withLock { requestOwnDeviceVerificationUnderlyingCallsCount } }
+        set { requestOwnDeviceVerificationCallsCountLock.withLock { requestOwnDeviceVerificationUnderlyingCallsCount = newValue } }
+    }
+    var requestOwnDeviceVerificationCalled: Bool {
+        return requestOwnDeviceVerificationCallsCount > 0
+    }
+    private let requestOwnDeviceVerificationReceivedDeviceIDLock = NSLock()
+    private nonisolated(unsafe) var requestOwnDeviceVerificationUnderlyingReceivedDeviceID: String?
+    var requestOwnDeviceVerificationReceivedDeviceID: String? {
+        get { requestOwnDeviceVerificationReceivedDeviceIDLock.withLock { requestOwnDeviceVerificationUnderlyingReceivedDeviceID } }
+        set { requestOwnDeviceVerificationReceivedDeviceIDLock.withLock { requestOwnDeviceVerificationUnderlyingReceivedDeviceID = newValue } }
+    }
+    private let requestOwnDeviceVerificationReceivedInvocationsLock = NSLock()
+    private nonisolated(unsafe) var requestOwnDeviceVerificationUnderlyingReceivedInvocations: [String] = []
+    var requestOwnDeviceVerificationReceivedInvocations: [String] {
+        get { requestOwnDeviceVerificationReceivedInvocationsLock.withLock { requestOwnDeviceVerificationUnderlyingReceivedInvocations } }
+        set { requestOwnDeviceVerificationReceivedInvocationsLock.withLock { requestOwnDeviceVerificationUnderlyingReceivedInvocations = newValue } }
+    }
+
+    private let requestOwnDeviceVerificationReturnValueLock = NSLock()
+    private nonisolated(unsafe) var requestOwnDeviceVerificationUnderlyingReturnValue: Result<Void, SessionVerificationControllerProxyError>!
+    var requestOwnDeviceVerificationReturnValue: Result<Void, SessionVerificationControllerProxyError>! {
+        get { requestOwnDeviceVerificationReturnValueLock.withLock { requestOwnDeviceVerificationUnderlyingReturnValue } }
+        set { requestOwnDeviceVerificationReturnValueLock.withLock { requestOwnDeviceVerificationUnderlyingReturnValue = newValue } }
+    }
+    nonisolated(unsafe) var requestOwnDeviceVerificationClosure: ((String) async -> Result<Void, SessionVerificationControllerProxyError>)?
+
+    @concurrent func requestOwnDeviceVerification(_ deviceID: String) async -> Result<Void, SessionVerificationControllerProxyError> {
+        requestOwnDeviceVerificationCallsCountLock.withLock { requestOwnDeviceVerificationUnderlyingCallsCount += 1 }
+        requestOwnDeviceVerificationReceivedDeviceID = deviceID
+        requestOwnDeviceVerificationReceivedInvocationsLock.withLock { requestOwnDeviceVerificationUnderlyingReceivedInvocations.append(deviceID) }
+        if let requestOwnDeviceVerificationClosure = requestOwnDeviceVerificationClosure {
+            return await requestOwnDeviceVerificationClosure(deviceID)
+        } else {
+            return requestOwnDeviceVerificationReturnValue
+        }
+    }
     //MARK: - requestUserVerification
 
     private let requestUserVerificationCallsCountLock = NSLock()
