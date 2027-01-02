@@ -176,7 +176,7 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/A-Hassan7/matrix-rust-components-swift",
       "state" : {
-        "revision" : "0000000000000000000000000000000000000000",
+        "revision" : "c7da098524283dd9bbc60bd8e79b2c358b1f99a6",
         "version" : "26.12.17-witly.8"
       }
     },
