@@ -7,11 +7,12 @@
 import SwiftUI
 
 extension WitlyMadeUp {
-    /// As if these had been asked for on this phone, so that the pill shows them.
+    /// As if these had been asked for on this phone, so that the pill shows them. With `WITLY_SMALL=1` it was swiped away before.
     static var creationMemory: WitlyCreationMemory {
         let memory = WitlyCreationMemory()
         for creation in [readyMeme, readyPicture, tallPicture, runningPicture, runningVideo, failedPicture] {
             memory.asked(for: creation.id)
+            memory.setSmall(WitlyRedesign.isOn("WITLY_SMALL"), creation.id)
         }
         return memory
     }
@@ -315,6 +316,17 @@ class WitlyMadeUpMakingChatsScreen: WitlyMadeUpCreationMakingScreen {
     
     override var route: AppRoute? {
         nil
+    }
+}
+
+/// The same with one that is ready.
+final class WitlyMadeUpMakingChatsReadyScreen: WitlyMadeUpMakingChatsScreen {
+    override class var name: String {
+        "making-chats-ready"
+    }
+    
+    override var creation: WitlyCreation {
+        WitlyMadeUp.readyPicture
     }
 }
 

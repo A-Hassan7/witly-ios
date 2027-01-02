@@ -125,7 +125,7 @@ struct RoomScreen: View {
                     }
                 }
             }
-            .witlyTopOfChat(witlySuggestionsViewModel) // WITLY SEAM (assistant): below the banners, which are overlays as well.
+            .witlyTopOfChat(witlySuggestionsViewModel) // WITLY SEAM (assistant): over the banners, which are overlays as well.
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 0) {
                     RoomScreenFooterView(details: context.viewState.footerDetails,
@@ -407,6 +407,14 @@ struct RoomScreen: View {
                 }
                 .accessibilityLabel(L10n.commonThreads) // WITLY SEAM (icon names)
             }
+        }
+        
+        // WITLY SEAM (assistant): what is being made, once its pill was swiped away.
+        if witlySuggestionsViewModel.assistant.making.isSmall {
+            ToolbarItem(placement: .primaryAction) {
+                WitlyMakingSmall(assistant: witlySuggestionsViewModel.assistant, pillPlace: witlySuggestionsViewModel.pillPlace)
+            }
+            .backportSharedBackgroundVisibility(.hidden)
         }
         
         // WITLY SEAM (in-chat)

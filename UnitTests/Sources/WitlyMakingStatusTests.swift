@@ -61,11 +61,11 @@ struct WitlyMakingStatusTests {
         let store = makeStore(PricedServer())
         let status = makeStatus(store)
         let first = try await make(in: store)
-        #expect(status.content(besides: first.id) == nil)
+        #expect(status.pill(besides: first.id) == nil)
         let alone = status.content
         let second = try await make(in: store)
         #expect(words(status) == "Making 2")
-        #expect(status.content(besides: second.id) == alone)
+        #expect(status.pill(besides: second.id) == alone)
     }
     
     /// The page Make closes when the store doesn't have its creation any more, so this is also what keeps the page open.
@@ -148,9 +148,18 @@ struct WitlyMakingStatusTests {
         try await Task.sleep(for: .milliseconds(300))
         #expect(words(status) == "3 ready")
         
-        // All of them go, as another one would look as if it hadn't worked.
+        // All of them get small together.
         status.putAway()
-        #expect(status.content == nil)
+        #expect(status.pill == nil)
+        let small = try #require(status.small)
+        #expect(small.readyCount == 3)
+        #expect(small.title == "3 ready")
+        #expect(small.opens == nil, "It opens Your creations.")
+        guard case .ready(let shown) = small.sign else {
+            Issue.record("It shows no picture")
+            return
+        }
+        #expect(shown.id == "1", "The one that was finished last.")
         #expect(store.creations.count == 3, "They stay in Your creations.")
     }
     
@@ -202,28 +211,83 @@ struct WitlyMakingStatusTests {
         await store.refresh()
         #expect(status.content == .failed(failed))
         status.putAway()
-        #expect(words(status) == "3 ready")
+        #expect(status.small?.sign == .failed(failed), "In the title line too.")
+        #expect(status.pill == nil)
+        status.pageOpened("failed")
+        #expect(status.small?.title == "3 ready", "The others stay small.")
     }
     
-    @Test
+    @Test("Swiped away it goes on being made, says in the title line that it is ready, and stays small until it is opened")
     func puttingItAwayStopsNothingAndItStaysAway() async throws {
         let server = PricedServer()
         let store = makeStore(server)
         let status = makeStatus(store)
         let id = try await make(in: store).id
         status.putAway()
-        #expect(status.content == nil)
+        #expect(status.pill == nil)
+        #expect(status.small == .init(sign: .making, readyCount: 0, title: "Making your picture", opens: store.creation(id: id)))
         #expect(status.isMaking, "The mascot still thinks.")
+        #expect(await server.orders.count == 1)
         
         await server.finish(id)
         try await waitUntil { store.creation(id: id)?.status == .done }
-        #expect(status.content == nil)
-        #expect(said.texts.isEmpty)
+        let ready = try #require(store.creation(id: id))
+        #expect(status.pill == nil)
+        #expect(status.small == .init(sign: .ready(ready), readyCount: 1, title: "Picture ready", opens: ready))
+        #expect(said.texts == ["Picture ready"])
         #expect(!status.isMaking)
         
-        // The next one shows again.
+        status.pageOpened(id)
+        #expect(status.small == nil)
+        #expect(status.content == nil)
+    }
+    
+    @Test("One that fails while it is small says so there")
+    func failedWhileSmall() async throws {
+        let server = PricedServer()
+        let store = makeStore(server)
+        let status = makeStatus(store)
+        let id = try await make(in: store).id
+        status.putAway()
+        await server.fail(id)
+        try await waitUntil { store.creation(id: id)?.status == .failed }
+        let failed = try #require(store.creation(id: id))
+        #expect(status.small?.sign == .failed(failed))
+        #expect(said.texts == ["Nothing was made, try again in Make"])
+    }
+    
+    @Test("A new one brings the pill back with all that waits, and so does Show in full")
+    func aNewOneAfterASwipe() async throws {
+        let store = makeStore(PricedServer())
+        let status = makeStatus(store)
         try await make(in: store)
-        #expect(words(status) == "Making your picture")
+        status.putAway()
+        #expect(status.isSmall)
+        let second = try await make(in: store)
+        #expect(!status.isSmall && status.small == nil)
+        #expect(words(status) == "Making 2")
+        #expect(status.pill(besides: second.id) == nil, "Until the new one has come the other one doesn't show as a pill.")
+        
+        status.putAway()
+        #expect(status.small?.sign == .making, "One sign for both.")
+        #expect(status.small?.opens == nil)
+        status.showInFull()
+        #expect(status.small == nil)
+        #expect(words(status) == "Making 2")
+    }
+    
+    @Test("After a restart it is still small")
+    func smallAfterARestart() throws {
+        let name = "WitlyMakingStatusTests.small"
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let memory = WitlyCreationMemory(userID: "@me:example.com", defaults: defaults)
+        memory.asked(for: "1")
+        memory.setSmall(true, "1")
+        let next = WitlyCreationMemory(userID: "@me:example.com", defaults: defaults)
+        #expect(next.isSmall("1") && next.isAwaited("1"))
+        next.putAway("1")
+        #expect(!WitlyCreationMemory(userID: "@me:example.com", defaults: defaults).isAwaited("1"), "It was opened, and doesn't come back.")
     }
     
     @Test("Its page tells it, so the pill doesn't")
@@ -304,7 +368,7 @@ struct WitlyMakingStatusTests {
     
     // MARK: - Not made
     
-    @Test("It goes before the others, stays, and is put away by itself")
+    @Test("It goes before the others and stays, and gets small with them")
     func oneThatWasNotMade() async throws {
         let server = PricedServer()
         let store = makeStore(server)
@@ -322,7 +386,9 @@ struct WitlyMakingStatusTests {
         #expect(status.isMaking, "The mascot thinks about the other one.")
         
         status.putAway()
-        #expect(words(status) == "Making your picture")
+        #expect(status.small?.sign == .failed(shown))
+        status.pageOpened(failed)
+        #expect(status.small?.sign == .making)
     }
     
     @Test("With nothing else being made the mascot rests again")

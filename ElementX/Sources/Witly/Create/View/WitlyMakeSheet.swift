@@ -472,7 +472,7 @@ struct WitlyMakeSheet: View {
         guard let creation else { return }
         let making = assistant.making
         let travel = making.travel
-        let pillPlace = travel.expect(from: pillSheet, roomID: form.scope.roomID, held: making.content)
+        let pillPlace = travel.expect(from: pillSheet, roomID: form.scope.roomID, held: making.pill)
         Task {
             guard let creation = await creation.value else {
                 if let pillPlace {
@@ -500,7 +500,7 @@ struct WitlyMakeSheet: View {
             making.travel.giveUp(place)
             return
         }
-        await making.travel.go(from: pillSheet, to: place, held: making.content(besides: creation.id),
+        await making.travel.go(from: pillSheet, to: place, held: making.pill(besides: creation.id),
                                pill: WitlyTravellingPill(content: content, assistant: assistant, accent: accent), reduceMotion: reduceMotion) {
             var announcement = AttributedString(making.title(of: creation))
             // VoiceOver also reads the page that comes back from behind the sheet.

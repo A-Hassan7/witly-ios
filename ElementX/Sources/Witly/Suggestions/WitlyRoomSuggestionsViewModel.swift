@@ -73,6 +73,9 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         didSet { sheetsChanged() }
     }
     
+    /// Joins the pill over the chat and the small sign in its top bar.
+    let pillPlace = WitlyPillPlace()
+    
     /// A sheet of `WitlyMakingPillContainer`.
     var isCreationPresented = false {
         didSet { sheetsChanged() }

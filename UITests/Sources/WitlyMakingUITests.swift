@@ -8,7 +8,8 @@ import XCTest
 /// The pill about what is being made, on made-up data: hiding it, its page, stopping it, several at once, and where it stands.
 @MainActor
 final class WitlyMakingUITests: XCTestCase {
-    func testASwipeUpOnlyHidesIt() {
+    /// It becomes the small sign in the title line, which opens the same. Not Chat info, which is right beside it.
+    func testASwipeUpOnlyMakesItSmall() {
         let app = open("creation-making")
         let pill = pill(app, says: "Making your picture")
         // Down does nothing.
@@ -18,22 +19,69 @@ final class WitlyMakingUITests: XCTestCase {
         XCTAssertTrue(pill.waitForNonExistence(timeout: 5))
         XCTAssertFalse(app.alerts.firstMatch.exists)
         XCTAssertFalse(app.buttons["witly-creation-stop"].exists, "The swipe isn't a tap.")
+        
+        let small = small(app, says: "Making your picture, open in Make")
+        XCTAssertEqual(app.buttons.matching(identifier: "witly-making-small").count, 1)
+        let menu = app.buttons["witly-chat-menu"].firstMatch
+        XCTAssertTrue(menu.exists)
+        XCTAssertLessThanOrEqual(small.frame.maxX, menu.frame.minX + 1)
+        XCTAssertTrue(menu.isHittable)
+        small.tap()
+        XCTAssertTrue(app.buttons["witly-creation-stop"].waitForExistence(timeout: 10), "It is still being made.")
+        app.swipeDown(velocity: .fast)
+        XCTAssertTrue(small.waitForExistence(timeout: 5), "It stays small.")
+        XCTAssertFalse(pill.exists)
     }
     
-    /// It stands where the other one stood, and not where the finger left that.
+    /// It gets ready after 40 seconds.
+    func testItGetsReadyWhileItIsSmall() {
+        let app = open("creation-finishes")
+        swipe(pill(app, says: "Making your picture"), by: -60)
+        let small = small(app, says: "Picture ready, open in Make", timeout: 70)
+        XCTAssertFalse(app.buttons["witly-making-open"].exists)
+        small.tap()
+        XCTAssertTrue(app.buttons["witly-creation-send"].waitForExistence(timeout: 10))
+        app.swipeDown(velocity: .fast)
+        XCTAssertTrue(small.waitForNonExistence(timeout: 5), "It was opened.")
+    }
+    
+    /// Full and small, on each page, for a look at where it stands. In Chats also over the slim bar.
+    func testPicturesOfThePlaces() {
+        let screens: [(name: String, switches: [String])] = [
+            ("creation-making", []), ("creation-ready", []), ("creation-not-made", ["WITLY_MAKE"]), ("making-chats", ["WITLY_INBOX"]),
+            ("making-chats-ready", ["WITLY_INBOX"]), ("making-chats-offline", ["WITLY_INBOX"]), ("making-you", ["WITLY_BAR", "WITLY_BOARD"]),
+            ("making-ask", ["WITLY_BAR", "WITLY_ASK"])
+        ]
+        for (screen, switches) in screens {
+            for size in ["UICTContentSizeCategoryL", "UICTContentSizeCategoryAccessibilityXXXL"] {
+                let isLarge = size != "UICTContentSizeCategoryL"
+                var app = open(screen, switches: switches, textSize: size)
+                XCTAssertTrue(app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'witly-making-'")).firstMatch.waitForExistence(timeout: 20), screen)
+                attach(app, "Full-\(screen)\(isLarge ? "-Large" : "")")
+                app = open(screen, switches: switches + ["WITLY_SMALL"], textSize: size)
+                let small = app.buttons["witly-making-small"].firstMatch
+                XCTAssertTrue(small.waitForExistence(timeout: 20), screen)
+                XCTAssertGreaterThanOrEqual(small.frame.width, 44 - 0.5)
+                XCTAssertGreaterThanOrEqual(small.frame.height, 44 - 0.5)
+                XCTAssertTrue(small.isHittable, screen)
+                attach(app, "Small-\(screen)\(isLarge ? "-Large" : "")")
+            }
+        }
+    }
+    
+    /// Swiped away with the other one. Once that was seen in the Make sheet, the sign is for this one.
     func testWhatWaitsBehindOneThatWasNotMadeTakesItsPlace() {
-        let app = open("making-behind-not-made")
+        let app = open("making-behind-not-made", switches: ["WITLY_MAKE"])
         let failed = app.buttons["witly-making-try-again"]
         XCTAssertTrue(failed.waitForExistence(timeout: 20))
-        let place = failed.frame.minY
         swipe(failed, by: -60)
         XCTAssertTrue(failed.waitForNonExistence(timeout: 5))
-        let pill = pill(app, says: "Making your picture")
-        // Until it stands.
-        Thread.sleep(forTimeInterval: 1)
-        XCTAssertEqual(pill.frame.minY, place, accuracy: 1)
-        XCTAssertTrue(pill.isHittable)
-        pill.tap()
+        small(app, says: "Nothing was made, try again in Make").tap()
+        let close = app.buttons["witly-make-close"]
+        XCTAssertTrue(close.waitForExistence(timeout: 10))
+        close.tap()
+        XCTAssertTrue(close.waitForNonExistence(timeout: 5))
+        small(app, says: "Making your picture, open in Make").tap()
         XCTAssertTrue(app.buttons["witly-creation-stop"].waitForExistence(timeout: 10))
     }
     
@@ -869,6 +917,8 @@ final class WitlyMakingUITests: XCTestCase {
         swipe(words, by: -60)
         XCTAssertTrue(words.waitForNonExistence(timeout: 5))
         XCTAssertEqual(pictures.count, 0)
+        small(app, says: "2 ready · 1 making, open Your creations").tap()
+        XCTAssertTrue(app.navigationBars["Your creations"].waitForExistence(timeout: 10))
     }
     
     /// Deleted on another phone while its page is open. The page says so until it is closed, and doesn't go to the other one, which stays in the
@@ -934,6 +984,7 @@ final class WitlyMakingUITests: XCTestCase {
         // The list doesn't take the swipe.
         swipe(pill, by: -60)
         XCTAssertTrue(pill.waitForNonExistence(timeout: 5))
+        _ = small(app, says: "Making your picture, open in Make")
         attach(app, "Chats-After-Swipe")
     }
     
@@ -1026,6 +1077,13 @@ final class WitlyMakingUITests: XCTestCase {
         XCTAssertTrue(pill.waitForExistence(timeout: 20), title)
         attach(app, "Pill")
         return pill
+    }
+    
+    private func small(_ app: XCUIApplication, says title: String, timeout: TimeInterval = 10) -> XCUIElement {
+        let small = app.buttons.matching(identifier: "witly-making-small").matching(NSPredicate(format: "label == %@", title)).firstMatch
+        XCTAssertTrue(small.waitForExistence(timeout: timeout), title)
+        attach(app, "Small")
+        return small
     }
     
     /// - Returns: the button Make, once its sheet stands.

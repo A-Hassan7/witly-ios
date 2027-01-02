@@ -5,8 +5,9 @@
 
 import SwiftUI
 
-/// The place of the pill under the title of Chats, a chat, You and Ask Witly, with the space around it. Nothing while there is
-/// nothing to say. It owns the sheets that open from there.
+/// The pill under the title of Chats, a chat, You and Ask Witly. It floats: the page runs on underneath and keeps no room for it, so this
+/// belongs in an overlay. Nothing while there is nothing to say, or once it was swiped into the title line (`WitlyMakingSmall`).
+/// It owns the sheets that open from both.
 struct WitlyMakingPillContainer: View {
     private enum Sheet: Identifiable {
         /// The page Make, at this one.
@@ -25,35 +26,33 @@ struct WitlyMakingPillContainer: View {
         }
     }
     
-    /// An iPhone SE, or one on its side.
-    private static var isShort: Bool {
-        UIScreen.main.bounds.height <= 620
-    }
-    
-    static var height: CGFloat {
-        WitlyMakingPill.height + 2 * paddingVertical
-    }
-    
     static let paddingHorizontal: CGFloat = 12
-    
-    private static var paddingVertical: CGFloat {
-        isShort ? 3 : 6
-    }
+    static let paddingVertical: CGFloat = 6
     
     let assistant: WitlyAssistant
+    /// The same as that of the small sign on this page.
+    let pillPlace: WitlyPillPlace
     /// The chat it stands in. What was made for this one opens right here, where it can be sent.
     var chat: WitlyAssistant.Destination?
-    /// On that of the chat itself, and not of a page about it.
-    var isOnWallpaper = false
-    /// Whether it may take the room it needs. Nil if it always can. The list of Chats gives and takes it when nothing moves under a finger.
-    var hasRoom: Bool?
+    /// Above the pill.
+    var paddingTop = WitlyMakingPillContainer.paddingVertical
+    /// At the right, as in Chats, and not in the middle.
+    var isTrailing = false
+    var measuredSize: Binding<CGSize> = .constant(.zero)
     /// One of its sheets came or went.
     var onPresented: (Bool) -> Void = { _ in }
     
     @State private var sheet: Sheet?
     @State private var isOnScreen = false
     @State private var isPreparing = false
-    @State private var travelPlace = WitlyPillPlace()
+    @State private var pillSize = CGSize.zero
+    /// What the pill says on its way into the title line.
+    @State private var leaving: WitlyMakingStatus.Content?
+    @State private var way = CGSize.zero
+    @State private var scale: CGFloat = 1
+    @State private var hasFaded = false
+    /// One that wasn't made, whose sheet was opened from the title line.
+    @State private var seenID: WitlyCreation.ID?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
     private var store: WitlyCreationStore {
@@ -65,48 +64,128 @@ struct WitlyMakingPillContainer: View {
     }
     
     var body: some View {
-        let content = hasRoom == false ? nil : travelPlace.shown(of: assistant.making.content)
+        let isSmall = assistant.making.isSmall
+        let content = leaving ?? (isSmall ? nil : pillPlace.shown(of: assistant.making.content))
         // Always there, so that a sheet stays when the pill goes.
         VStack(spacing: 0) {
             if let content {
-                WitlyMakingPill(content: content, status: assistant.making, store: store, isFull: travelPlace.isFull,
-                                canPutAway: travelPlace.canPutAway, onOpen: open, onOpenAll: { sheet = .everything }, onTryAgain: tryAgain)
-                    .padding(.vertical, Self.paddingVertical)
+                WitlyMakingPill(content: content, status: assistant.making, store: store, isFull: pillPlace.isFull,
+                                canPutAway: pillPlace.canPutAway && leaving == nil, onPutAway: putAway,
+                                onOpen: open, onOpenAll: { sheet = .everything }, onTryAgain: tryAgain)
+                    // What it lies over may have no height to give.
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
+                        pillSize = size
+                        measuredSize.wrappedValue = size
+                    }
+                    .scaleEffect(scale)
+                    .offset(way)
+                    // What travels from Make is a copy until it is here.
+                    .opacity(pillPlace.isHidden || hasFaded ? 0 : 1)
+                    .allowsHitTesting(leaving == nil)
+                    .padding(.top, paddingTop)
+                    .padding(.bottom, Self.paddingVertical)
                     .padding(.horizontal, Self.paddingHorizontal)
-                    // It has its room already, so that nothing moves once it is here.
-                    .opacity(travelPlace.isHidden ? 0 : 1)
                     .transition(reduceMotion ? .opacity : .asymmetric(insertion: .offset(y: -6).combined(with: .opacity),
                                                                       removal: .offset(y: -18).combined(with: .opacity)))
             }
         }
-        .frame(maxWidth: .infinity, minHeight: hasRoom == true ? Self.height : nil)
-        .animation(roomAnimation, value: content == nil)
-        .background { WitlyPillMark { travelPlace.view = $0 }.allowsHitTesting(false) }
-        .onChange(of: hasRoom != false, initial: true) { _, canShow in travelPlace.canShow = canShow }
-        .onChange(of: chat?.roomID, initial: true) { _, roomID in travelPlace.roomID = roomID }
+        .frame(maxWidth: .infinity, alignment: isTrailing ? .trailing : .center)
+        .animation(appearance, value: content == nil)
+        .background { WitlyPillMark { pillPlace.view = $0 }.allowsHitTesting(false) }
+        .onChange(of: isSmall) { _, isSmall in
+            if !isSmall {
+                standStill()
+            }
+        }
+        .onChange(of: chat?.roomID, initial: true) { _, roomID in pillPlace.roomID = roomID }
         .sheet(item: $sheet) { page(of: $0) }
-        .onChange(of: sheet == nil) { _, isGone in onPresented(!isGone) }
+        .onChange(of: sheet == nil) { _, isGone in
+            onPresented(!isGone)
+            if isGone, let seenID {
+                store.memory.putAway(seenID)
+                self.seenID = nil
+            }
+        }
         .onReceive(assistant.actions) { _ in sheet = nil }
         .onAppear {
             isOnScreen = true
-            travelPlace.paddingTop = Self.paddingVertical
-            travelPlace.onOpen = open
-            assistant.making.travel.add(travelPlace)
+            pillPlace.paddingTop = paddingTop
+            pillPlace.isTrailing = isTrailing
+            pillPlace.onOpen = open
+            pillPlace.onOpenSmall = openSmall
+            assistant.making.travel.add(pillPlace)
         }
-        .onDisappear { isOnScreen = false }
+        .onDisappear {
+            isOnScreen = false
+            // They hold this page.
+            pillPlace.onOpen = { _ in }
+            pillPlace.onOpenSmall = { }
+        }
         .task { await store.loadIfNeeded() }
-        .modifier(WitlyPillWallpaper(isInChat: isOnWallpaper, hasShadow: travelPlace.isFull))
     }
     
     // MARK: - Private
     
-    private var roomAnimation: Animation {
-        if travelPlace.isHidden {
-            .easeInOut(duration: WitlyTokens.Pill.roomComes * WitlyPillTravel.slowness)
-        } else if travelPlace.isFull {
+    private var appearance: Animation {
+        if pillPlace.isFull {
             .easeOut(duration: WitlyTokens.Pill.Reduced.appears * WitlyPillTravel.slowness)
         } else {
             .easeOut(duration: reduceMotion ? 0.12 : 0.18)
+        }
+    }
+    
+    /// Into the title line, on every page. With Reduce Motion one fades out and the other in.
+    private func putAway() {
+        guard !reduceMotion, let content = assistant.making.content else {
+            assistant.making.putAway()
+            return
+        }
+        leaving = content
+        pillPlace.isShrinking = true
+        assistant.making.putAway()
+        Task {
+            // The title line makes room for the small one first.
+            // precheck:ignore own-tap-rest: no rest against taps, only until the sign has been laid out
+            try? await Task.sleep(for: .milliseconds(40))
+            if let way = pillPlace.wayToSmall(from: pillSize) {
+                let duration = WitlyTokens.Pill.shrinks
+                let end = WitlyTokens.Pill.smallComes
+                withAnimation(.easeInOut(duration: duration)) {
+                    self.way = way
+                    scale = WitlyMakingSign.inTitleLine / WitlyMakingPill.height
+                }
+                withAnimation(.easeIn(duration: end).delay(duration - end)) { hasFaded = true }
+                try? await Task.sleep(for: .seconds(duration - end))
+                withAnimation(.easeOut(duration: end)) { pillPlace.isShrinking = false }
+                try? await Task.sleep(for: .seconds(end))
+            } else {
+                withAnimation(.easeOut(duration: WitlyTokens.Pill.smallComes)) { pillPlace.isShrinking = false }
+            }
+            leaving = nil
+        }
+    }
+    
+    /// For the next time that it shows.
+    private func standStill() {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            way = .zero
+            scale = 1
+            hasFaded = false
+        }
+    }
+    
+    /// What the pill opens, and with several "Your creations".
+    private func openSmall() {
+        guard let small = assistant.making.small else { return }
+        if case .failed(let creation) = small.sign {
+            tryAgain(creation, isSmall: true)
+        } else if let creation = small.opens {
+            open(creation)
+        } else {
+            sheet = .everything
         }
     }
     
@@ -120,6 +199,11 @@ struct WitlyMakingPillContainer: View {
     }
     
     private func tryAgain(_ creation: WitlyCreation) {
+        tryAgain(creation, isSmall: false)
+    }
+    
+    /// - Parameter isSmall: it was tapped in the title line, where it can't be swiped away any more. So it counts as seen after its sheet.
+    private func tryAgain(_ creation: WitlyCreation, isSmall: Bool) {
         guard !isPreparing else { return }
         isPreparing = true
         Task {
@@ -129,6 +213,7 @@ struct WitlyMakingPillContainer: View {
             // Not over another page.
             guard isOnScreen, sheet == nil else { return }
             if let form {
+                seenID = isSmall ? creation.id : nil
                 sheet = .again(form, from: creation.id)
             } else {
                 open(creation)
@@ -157,53 +242,21 @@ struct WitlyMakingPillContainer: View {
     }
 }
 
-/// The wallpaper of a chat behind the pill, cut off where the room for the pill ends.
-private struct WitlyPillWallpaper: ViewModifier {
-    let isInChat: Bool
-    /// The pill has just come, and its shadow is larger than that room.
-    let hasShadow: Bool
-    
-    func body(content: Content) -> some View {
-        if isInChat {
-            content
-                .background(alignment: .bottom) {
-                    // Its drawings go on in the list below.
-                    WitlyChatWallpaper().frame(height: WitlyWallpaper.tileSize.height)
-                }
-                .clipShape(WitlyPillClip(below: hasShadow ? 30 : 0))
-        } else {
-            content
-        }
-    }
-}
-
-private nonisolated struct WitlyPillClip: Shape {
-    /// How much shows below the room.
-    var below: CGFloat
-    
-    var animatableData: CGFloat {
-        get { below }
-        set { below = newValue }
-    }
-    
-    func path(in rect: CGRect) -> Path {
-        Path(CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height + below))
-    }
-}
-
 extension View {
-    /// What stands at the top of a chat, over its messages: the way back to an answer of Ask Witly, and above that the pill, which has
-    /// a place of its own.
+    /// What floats at the top of a chat, over its messages: the pill, and below it the way back to an answer of Ask Witly.
     func witlyTopOfChat(_ viewModel: WitlyRoomSuggestionsViewModel) -> some View {
-        overlay(alignment: .top) { WitlyBackToAnswerContainer(viewModel: viewModel) }
-            .safeAreaInset(edge: .top, spacing: 0) {
+        overlay(alignment: .top) {
+            VStack(spacing: 0) {
                 if WitlyRedesign.showsCreations {
-                    WitlyMakingPillContainer(assistant: viewModel.assistant, chat: .init(roomID: viewModel.roomID, name: viewModel.room.name),
-                                             isOnWallpaper: true) {
+                    WitlyMakingPillContainer(assistant: viewModel.assistant, pillPlace: viewModel.pillPlace,
+                                             chat: .init(roomID: viewModel.roomID, name: viewModel.room.name)) {
                         viewModel.isCreationPresented = $0
                     }
+                    // So that a high card doesn't come up to it.
                     .witlyRowAboveCard(.making, viewModel.ideaCard)
                 }
+                WitlyBackToAnswerContainer(viewModel: viewModel)
             }
+        }
     }
 }

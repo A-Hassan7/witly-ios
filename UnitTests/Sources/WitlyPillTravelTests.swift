@@ -42,7 +42,7 @@ final class WitlyPillTravelTests {
         addField(y: 560)
         #expect(travel.expect(from: pillSheet, roomID: sam, held: nil) === place)
         #expect(place.isAwaited, "Already before there is one.")
-        #expect(place.shown(of: making) == nil, "The page makes no room yet.")
+        #expect(place.isHidden, "It isn't drawn yet.")
         
         let going = go(to: place)
         for _ in 0..<50 {
@@ -61,8 +61,7 @@ final class WitlyPillTravelTests {
         #expect(layer.hitTest(pill.center, with: nil) === layer, "It can be tapped.")
         #expect(layer.hitTest(.init(x: 160, y: 300), with: nil) == nil, "The chat can be used.")
         
-        try await waitUntil { place.shown(of: making) != nil }
-        #expect(place.isHidden, "There is room for it, and it isn't drawn yet.")
+        #expect(place.isHidden, "Only the copy is drawn.")
         try await waitUntil { !place.isAwaited }
         #expect(place.isFull)
         #expect(abs(pill.center.y - 128) < 0.5, "Where the pill itself stands.")
@@ -141,6 +140,27 @@ final class WitlyPillTravelTests {
         let size = CGSize(width: 120, height: 40)
         #expect(WitlyPillTravel.start(of: size, scale: 1, to: end, above: 500) == .init(x: 160, y: 468))
         #expect(WitlyPillTravel.start(of: size, scale: 1, to: end, above: 90) == end)
+    }
+    
+    @Test("In Chats its end is at the right, 12 from the edge")
+    func endAtTheRight() {
+        let page = CGRect(x: 0, y: 60, width: 393, height: 0)
+        let size = CGSize(width: 200, height: 44)
+        #expect(WitlyPillTravel.end(of: size, in: page, below: 0, isTrailing: true) == .init(x: 281, y: 82))
+        #expect(WitlyPillTravel.end(of: size, in: page, below: 6) == .init(x: 196.5, y: 88))
+    }
+    
+    @Test("Swiped away it goes to the middle of the small sign, if that is on the screen")
+    func intoTheTitleLine() async throws {
+        sheet.dismiss(animated: false)
+        try await waitUntil { sheet.viewIfLoaded?.window == nil }
+        let place = addPlace(roomID: sam, y: 100)
+        let pill = CGSize(width: 200, height: 44)
+        #expect(place.wayToSmall(from: pill) == nil)
+        let small = UIView(frame: .init(x: 220, y: 50, width: 44, height: 44))
+        page.view.addSubview(small)
+        place.smallView = small
+        #expect(place.wayToSmall(from: pill) == .init(width: 242 - 160, height: 72 - 128))
     }
     
     @Test("With a row of buttons above the message field it starts above that row")
@@ -266,7 +286,6 @@ final class WitlyPillTravelTests {
         let place = WitlyPillPlace()
         place.view = view
         place.roomID = roomID
-        place.canShow = true
         place.paddingTop = 6
         travel.add(place)
         return place
