@@ -229,14 +229,6 @@ struct WitlyMakeFrameTests {
         #expect((0...200).contains(track.start(of: from, drawnBy: distance)))
     }
     
-    @Test("The slider gives a finger up that goes up or down, before iOS takes that for a pull, and keeps one that goes sideways",
-          arguments: [(CGPoint(x: 0, y: 5), true), (CGPoint(x: 3, y: -60), true), (CGPoint(x: 0, y: 3), false), (CGPoint(x: -30, y: 12), false)])
-    func sidewaysPan(way: CGPoint, givesUp: Bool) {
-        let start = CGPoint(x: 200, y: 400)
-        #expect(WitlySidewaysPan.isUpOrDown(from: start, to: .init(x: start.x + way.x, y: start.y + way.y)) == givesUp)
-        #expect(WitlySidewaysPan.slack < 10)
-    }
-    
     @Test("The kinds fill the whole slider, also where a longer name needs more room than the others")
     func kindsFillTheTrack() {
         for names in [["Meme", "Picture", "Video"], ["Meme", "Afbeelding", "Video"]] {

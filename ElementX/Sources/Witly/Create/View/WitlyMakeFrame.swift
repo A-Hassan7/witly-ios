@@ -4,7 +4,6 @@
 //
 
 import SwiftUI
-import UIKit.UIGestureRecognizerSubclass
 
 /// How much room the phone has for the Make sheet. It comes from the window alone, so the sheet can't change it.
 nonisolated struct WitlyMakeRoom: Equatable, Sendable {
@@ -407,7 +406,7 @@ private struct WitlyDrawSideways: UIGestureRecognizerRepresentable {
     }
     
     func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
-        let recognizer = WitlySidewaysPan()
+        let recognizer = UIPanGestureRecognizer()
         recognizer.maximumNumberOfTouches = 1
         recognizer.delegate = context.coordinator
         return recognizer
@@ -498,38 +497,6 @@ struct WitlyMakeKindList: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-}
-
-/// Gives up as soon as the finger goes up or down, before anything else takes it for a pull. Otherwise a fast pull could begin for what scrolls and
-/// for the sheet while they still wait for this one.
-final class WitlySidewaysPan: UIPanGestureRecognizer {
-    /// Less than the 10 points after which iOS takes a finger for a pull.
-    static let slack: CGFloat = 4
-    
-    private var start: CGPoint?
-    
-    static func isUpOrDown(from start: CGPoint, to point: CGPoint) -> Bool {
-        let (x, y) = (abs(point.x - start.x), abs(point.y - start.y))
-        return y > slack && y > x
-    }
-    
-    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
-        super.touchesBegan(touches, with: event)
-        start = start ?? touches.first?.location(in: nil)
-    }
-    
-    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
-        if state == .possible, let start, let point = touches.first?.location(in: nil), Self.isUpOrDown(from: start, to: point) {
-            state = .failed
-        } else {
-            super.touchesMoved(touches, with: event)
-        }
-    }
-    
-    override func reset() {
-        super.reset()
-        start = nil
     }
 }
 

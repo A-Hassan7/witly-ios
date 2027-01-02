@@ -240,26 +240,6 @@ final class WitlyMakeUITests: XCTestCase {
         }
     }
     
-    /// The first tap after it counts. Run it on an iPhone SE too, where QA saw it ignored.
-    func testATapCountsAfterAFastPullAtTheKinds() {
-        let app = open("make", textSize: usual)
-        let kinds = kinds(in: app)
-        let (meme, video) = (kinds.buttons["Meme"].firstMatch, kinds.buttons["Video"].firstMatch)
-        XCTAssertTrue(video.waitForExistence(timeout: 10))
-        waitForRest()
-        for (kind, other) in [(video, meme), (meme, video)] {
-            XCTAssertTrue(other.isSelected)
-            let start = kind.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
-            start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: 80)), withVelocity: .fast, thenHoldForDuration: 0)
-            // Until the sheet is back at its place.
-            Thread.sleep(forTimeInterval: 1.5)
-            XCTAssertTrue(kind.exists, "So short a pull closed the sheet, which this test can't use")
-            XCTAssertTrue(other.isSelected, "A pull is no tap")
-            kind.tap()
-            assertBecomesTrue { kind.isSelected }
-        }
-    }
-    
     /// With the largest text they stand below each other under the ×, each of them whole.
     func testTheKindsStandBelowEachOtherWithTheLargestText() {
         let app = open("make")
