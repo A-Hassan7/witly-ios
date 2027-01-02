@@ -275,8 +275,13 @@ private final class HeldChat {
                 Self.sendLast(in: timelineController)
             }
         }
-        // The mock's own is an icon, too small to make something from.
-        (userSession.mediaProvider as? MediaProviderMock)?.loadImageDataFromSourceClosure = { _ in
+        // The mock's own is an icon, in the chat as well, and too small to make something from.
+        let mediaProvider = userSession.mediaProvider as? MediaProviderMock
+        mediaProvider?.imageFromSourceSizeClosure = { source, _ in
+            guard source?.url == .mockMXCImage else { return nil }
+            return Bundle.main.url(forResource: "preview_image", withExtension: "jpg").flatMap { UIImage(contentsOfFile: $0.path()) }
+        }
+        mediaProvider?.loadImageDataFromSourceClosure = { _ in
             guard let url = Bundle.main.url(forResource: "preview_image", withExtension: "jpg"), let data = try? Data(contentsOf: url) else {
                 return .failure(.failedRetrievingImage)
             }

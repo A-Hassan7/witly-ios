@@ -17,12 +17,14 @@ final class WitlyHeldMessageUITests: XCTestCase {
     }
     
     func testDarkAndLargerText() {
-        for message in ["own", "theirs", "photo", "group"] {
+        for message in ["own", "theirs", "photo", "group", "voice"] {
             attach(launch(message, isDark: true), "\(message)-dark")
         }
-        let app = launch("own", textSize: "UICTContentSizeCategoryXXXL")
-        attach(app, "own-XXXL")
-        checkPlaces(in: app, "own-XXXL")
+        for message in ["own", "group", "voice", "long"] {
+            let app = launch(message, textSize: "UICTContentSizeCategoryXXXL")
+            attach(app, "\(message)-XXXL")
+            checkPlaces(in: app, "\(message)-XXXL")
+        }
     }
     
     func testTheLargestTextHasTheMenuAtTheBottom() {
@@ -36,11 +38,29 @@ final class WitlyHeldMessageUITests: XCTestCase {
         XCTAssertTrue(edit.label.contains("min left"), edit.label)
     }
     
+    func testTheLargestTextHasTheSameRowsForAPhoto() {
+        let app = launch("photo", textSize: "UICTContentSizeCategoryAccessibilityXXXL")
+        attach(app, "photo-largest")
+        let heights = ["Suggest", "Make", "Reply", "Save", "Forward"].map { card(in: app).buttons[$0].frame.height }
+        XCTAssertGreaterThan(heights.min() ?? 0, 0, "All are there")
+        XCTAssertEqual(heights.min() ?? 0, heights.max() ?? 0, accuracy: 1)
+        card(in: app).swipeUp()
+        Thread.sleep(forTimeInterval: 1)
+        attach(app, "photo-largest-below")
+    }
+    
     func testAGroupHasThreeTiles() {
         let app = launch("group")
         let tiles = ["Suggest", "Make", "GIFs and memes"].map { card(in: app).buttons[$0] }
         XCTAssertTrue(tiles.allSatisfy(\.isHittable))
         XCTAssertEqual(Set(tiles.map { $0.frame.minY.rounded() }).count, 1, "They stand beside each other")
+    }
+    
+    func testAVoiceMessageHasSuggestAndGIFs() {
+        let app = launch("voice")
+        XCTAssertTrue(card(in: app).buttons["Suggest"].isHittable)
+        XCTAssertTrue(card(in: app).buttons["GIFs and memes"].isHittable)
+        XCTAssertFalse(card(in: app).buttons["Make"].exists)
     }
     
     func testAPhotoHasSaveInPlaceOfCopy() {

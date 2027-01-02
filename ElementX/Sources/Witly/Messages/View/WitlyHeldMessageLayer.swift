@@ -167,7 +167,7 @@ struct WitlyHeldMessageLayer: View {
         let isInPlace = isShown || reduceMotion
         let height = isInPlace ? place.message.height : held.picture.size.height
         let end = isInPlace ? place.message.maxY : held.frame.maxY
-        return Image(uiImage: held.picture)
+        return picture
             .frame(height: height, alignment: .bottom)
             .clipped()
             .mask {
@@ -190,6 +190,25 @@ struct WitlyHeldMessageLayer: View {
             .offset(x: place.message.minX, y: end - height)
             .animation(WitlyTokens.Motion.cardRoom, value: isShown)
             .allowsHitTesting(false)
+    }
+    
+    /// In the shape of its bubble. In a group the picture of who wrote it reaches over a corner.
+    @ViewBuilder
+    private var picture: some View {
+        let picture = Image(uiImage: held.picture)
+        if let bubble = WitlyBubble(isOutgoing: item.isOutgoing) {
+            picture
+                .overlay(alignment: .topLeading) {
+                    // Less than is free above the words. A photo fills its bubble, so there the rest of it stays.
+                    if !item.isOutgoing, !(item is ImageRoomTimelineItem || item is VideoRoomTimelineItem || item is StickerRoomTimelineItem) {
+                        Color.compound._bgBubbleIncoming.frame(width: 20, height: 9)
+                    }
+                }
+                .clipShape(bubble.shape)
+                .environment(\.layoutDirection, layoutDirection)
+        } else {
+            picture
+        }
     }
     
     private func growing(from anchor: Alignment) -> some ViewModifier {

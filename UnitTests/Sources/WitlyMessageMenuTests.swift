@@ -181,9 +181,14 @@ struct WitlyMessageMenuTests {
         let actions = try #require(TimelineItemMenuActions(isReactable: true, actions: [.reply(isThread: false), .suggestReply, .edit, .copy, .pin, .makeSomething],
                                                            secondaryActions: [.redact(isMedia: false)], emojiProvider: EmojiProvider(userSettings: .mock())))
         let plan = WitlyMessageMenuPlan(actions: actions, hasFailedToSend: false, canEdit: true, canDelete: true)
-        let usual: [WitlyMessageMenuPlan.Button] = [.action(.reply(isThread: false)), .action(.edit), .action(.copy)]
+        let usual: [WitlyMessageMenuPlan.Button] = [.action(.reply(isThread: false)), .action(.edit), .action(.copy), .action(.pin), .action(.redact(isMedia: false))]
         #expect(plan.largestTextButtons(hasPopular: true) == [.action(.suggestReply), .action(.makeSomething), .popular] + usual)
         #expect(plan.largestTextButtons(hasPopular: false) == [.action(.suggestReply), .action(.makeSomething)] + usual)
+        
+        let failed = try #require(TimelineItemMenuActions(isReactable: false, actions: [.edit, .copy], secondaryActions: [.redact(isMedia: false)],
+                                                          emojiProvider: EmojiProvider(userSettings: .mock())))
+        let failedPlan = WitlyMessageMenuPlan(actions: failed, hasFailedToSend: true, canEdit: true, canDelete: true)
+        #expect(failedPlan.largestTextButtons(hasPopular: false, canTryAgain: true) == [.tryAgain, .action(.copy), .action(.edit), .action(.redact(isMedia: false))])
     }
     
     @Test("Reply, Suggest, Edit, Copy and Forward are buttons, in that order")

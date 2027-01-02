@@ -258,6 +258,39 @@ struct WitlyHeldMessagePlanTests {
         try await waitUntil { slide.onChoose == nil && picture == nil }
     }
     
+    @Test("Only on a link the menu of a message waits for the one of iOS")
+    func link() throws {
+        let text = MessageTextView(usingTextLayoutManager: false)
+        text.textContainerInset = .zero
+        text.textContainer.lineFragmentPadding = 0
+        text.frame = .init(x: 0, y: 0, width: 350, height: 100)
+        let words = NSMutableAttributedString(string: "the place from before is example.com", attributes: [.font: UIFont.systemFont(ofSize: 17)])
+        let link = (words.string as NSString).range(of: "example.com")
+        try words.addAttribute(.link, value: #require(URL(string: "https://example.com")), range: link)
+        text.attributedText = words
+        text.layoutManager.ensureLayout(for: text.textContainer)
+        
+        let place = text.layoutManager.boundingRect(forGlyphRange: link, in: text.textContainer)
+        #expect(text.witlyHasLink(at: .init(x: place.midX, y: place.midY)))
+        #expect(!text.witlyHasLink(at: .init(x: 5, y: 10)))
+        #expect(!text.witlyHasLink(at: .init(x: place.midX, y: 90)), "Below the text")
+    }
+    
+    @Test("A message that is many screens long has a picture of its end")
+    func veryLongMessage() async throws {
+        let places = WitlyMenuPlaces()
+        let (window, rows) = try list(with: places, rows: 1, rowHeight: 6000)
+        defer { window.isHidden = true }
+        
+        try await waitUntil { places.frame(of: "held")?.height == 6000 }
+        let picture = try #require(places.pictureOfEnd(of: "held", maxHeight: 400))
+        #expect(picture.size == .init(width: 300, height: 400))
+        let middle = CGPoint(x: 150 * picture.scale, y: 200 * picture.scale)
+        let pixel = try #require(picture.cgImage?.cropping(to: .init(origin: middle, size: .init(width: 1, height: 1))))
+        #expect(try isRed(pixel))
+        _ = rows
+    }
+    
     // MARK: - Helpers
     
     /// The menu over an invented chat. Nothing here keeps the picture that it returns.
@@ -299,8 +332,8 @@ struct WitlyHeldMessagePlanTests {
         return CGFloat(pixel)
     }
     
-    /// A green list with red rows of 80 points from 100 down, all with the same message. `rows` has to stay as long as the list does.
-    private func list(with places: WitlyMenuPlaces, rows count: Int) throws -> (window: UIWindow, rows: Rows) {
+    /// A green list with red rows from 100 down, all with the same message. `rows` has to stay as long as the list does.
+    private func list(with places: WitlyMenuPlaces, rows count: Int, rowHeight: CGFloat = 80) throws -> (window: UIWindow, rows: Rows) {
         let window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
         window.frame = .init(x: 0, y: 0, width: 300, height: 400)
         let rows = Rows(count: count, places: places)
@@ -309,7 +342,7 @@ struct WitlyHeldMessagePlanTests {
         list.backgroundColor = .green
         list.contentInsetAdjustmentBehavior = .never
         list.separatorStyle = .none
-        list.rowHeight = 80
+        list.rowHeight = rowHeight
         list.tableHeaderView = UIView(frame: .init(x: 0, y: 0, width: 300, height: 100))
         list.dataSource = rows
         window.rootViewController = UIViewController()
@@ -360,11 +393,21 @@ struct WitlyHeldMessagePlanTests {
     }
     
     private func isGreen(_ image: CGImage) throws -> Bool {
+        let pixel = try pixel(of: image)
+        return pixel[1] > 200 && pixel[0] < 60
+    }
+    
+    private func isRed(_ image: CGImage) throws -> Bool {
+        let pixel = try pixel(of: image)
+        return pixel[0] > 200 && pixel[1] < 90 && pixel[3] == 255
+    }
+    
+    private func pixel(of image: CGImage) throws -> [UInt8] {
         var pixel = [UInt8](repeating: 0, count: 4)
         let context = try #require(CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
                                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         context.draw(image, in: .init(x: 0, y: 0, width: 1, height: 1))
-        return pixel[1] > 200 && pixel[0] < 60
+        return pixel
     }
     
     private func text(id: TimelineItemIdentifier.EventOrTransactionID = .eventID("$1"), isOutgoing: Bool = false) -> TextRoomTimelineItem {

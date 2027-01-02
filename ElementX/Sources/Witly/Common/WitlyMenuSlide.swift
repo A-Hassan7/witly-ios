@@ -149,11 +149,19 @@ final class WitlyMenuPlaces {
         guard size.width > 0, size.height > 0 else { return nil }
         let format = UIGraphicsImageRendererFormat(for: view.traitCollection)
         format.opaque = false
-        return UIGraphicsImageRenderer(size: size, format: format).image { _ in
-            host.drawHierarchy(in: .init(x: -frame.minX, y: size.height - frame.maxY, width: host.bounds.width, height: host.bounds.height),
-                               afterScreenUpdates: false)
+        let origin = CGPoint(x: -frame.minX, y: size.height - frame.maxY)
+        return UIGraphicsImageRenderer(size: size, format: format).image { renderer in
+            if host.bounds.height * format.scale > Self.highestDrawn {
+                renderer.cgContext.translateBy(x: origin.x, y: origin.y)
+                host.layer.render(in: renderer.cgContext)
+            } else {
+                host.drawHierarchy(in: .init(origin: origin, size: host.bounds.size), afterScreenUpdates: false)
+            }
         }
     }
+    
+    /// In pixels. `drawHierarchy` draws nothing at all of a higher view, such as a very long message with larger text. Its layer still draws.
+    private static let highestDrawn: CGFloat = 8192
     
     fileprivate func add(_ view: WitlyMenuPlace.PlaceView) {
         views.add(view)

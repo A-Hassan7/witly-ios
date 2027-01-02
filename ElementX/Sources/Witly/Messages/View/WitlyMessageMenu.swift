@@ -93,11 +93,8 @@ struct WitlyMessageMenu: View {
         let plan = WitlyMessageMenuPlan(actions: actions, hasFailedToSend: item.hasFailedToSend, canEdit: editLimit == nil || left != nil,
                                         canDelete: WitlyDeleteLimit.allowsDeleting(item, on: platform, at: date))
         let hasPopular = chat?.canOpenPopular(replyingTo: item) == true
-        // One that wasn't sent has rows only.
-        let startsWithWitly = isLargeText && !plan.quick.isEmpty
-        let buttons = startsWithWitly ? plan.largestTextButtons(hasPopular: hasPopular) : plan.quick.map(WitlyMessageMenuPlan.Button.action)
-        let rows = startsWithWitly ? plan.rows.filter { $0 != .makeSomething } : plan.rows
-        let hasPopularRow = hasPopular && !startsWithWitly
+        let buttons = isLargeText ? plan.largestTextButtons(hasPopular: hasPopular, canTryAgain: retry != nil) : plan.quick.map(WitlyMessageMenuPlan.Button.action)
+        let rule = Self.rule(for: item, on: platform, isEditOver: plan.isEditOver)
         return VStack(alignment: .leading, spacing: WitlyTokens.Space.betweenGroups) {
             if !actions.reactions.isEmpty {
                 reactionButtons
@@ -112,17 +109,21 @@ struct WitlyMessageMenu: View {
             if !buttons.isEmpty {
                 quickButtons(buttons, left: left)
             }
-            if !rows.isEmpty || hasPopularRow {
-                WitlyBoardGroup(foot: Self.rule(for: item, on: platform, isEditOver: plan.isEditOver)) {
+            if isLargeText {
+                if let rule {
+                    WitlyBoardFoot(text: rule)
+                }
+            } else if !plan.rows.isEmpty || hasPopular {
+                WitlyBoardGroup(foot: rule) {
                     if let retry {
                         let press = { tryAgain(retry) }
                         WitlyBoardRow(icon: .compound(\.restart), title: L10n.actionTryAgain, leads: false, action: press)
                     }
                     let around = plan.rowsAroundPopular
-                    ForEach(hasPopularRow ? around.above : rows) { action in
+                    ForEach(hasPopular ? around.above : plan.rows) { action in
                         row(action, left: left)
                     }
-                    if hasPopularRow {
+                    if hasPopular {
                         popularRow
                         ForEach(around.below) { action in
                             row(action, left: left)
@@ -245,8 +246,9 @@ struct WitlyMessageMenu: View {
         let witlys: [WitlyMessageMenuPlan.Button] = [.popular, .action(.suggestReply), .action(.makeSomething)]
         let isWitlys = witlys.contains(button)
         let isEdit = button == .action(.edit)
-        let act = { press(button) }
-        return Button(action: finger.pressing(act)) {
+        let isDanger = entry(of: button)?.isDanger == true
+        // precheck:ignore red-button-rest: as the red row, it takes no tap before its title can be read.
+        return WitlySteadyButton(role: isDanger ? .destructive : nil) { press(button) } label: {
             layout {
                 quickIcon(button)
                     // The same for all: the words start in one line, and the buttons are equally high.
@@ -256,9 +258,9 @@ struct WitlyMessageMenu: View {
                     if isLargeText {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(title(of: button))
-                                .accessibilityLabel(Text(UntranslatedL10n.screenWitlyDubPopular), isEnabled: button == .popular)
-                            if isEdit, let note = left.flatMap({ Self.editNote($0, for: .edit) }) {
-                                Text(note.witlyParts(at: dynamicTypeSize))
+                                .witlyTitleOfButton()
+                            if let note = note(of: button, left: left) {
+                                Text(note)
                                     .fontWeight(.regular)
                                     .foregroundStyle(WitlyTokens.muted)
                             }
@@ -269,7 +271,7 @@ struct WitlyMessageMenu: View {
                     }
                 }
                 .font(WitlyTokens.Fonts.note.weight(.semibold))
-                .foregroundStyle(isWitlys ? accent.text : WitlyTokens.ink)
+                .foregroundStyle(isDanger ? WitlyTokens.danger : isWitlys ? accent.text : WitlyTokens.ink)
             }
             .padding(.vertical, 9)
             .padding(.horizontal, isLargeText ? WitlyTokens.Space.insideTile : 3)
@@ -278,7 +280,7 @@ struct WitlyMessageMenu: View {
             .contentShape(.rect)
         }
         .buttonStyle(WitlyBoardPressedStyle())
-        .accessibilityAction(.default, act)
+        .accessibilityLabel(Text(UntranslatedL10n.screenWitlyDubPopular), isEnabled: button == .popular)
         .accessibilityIdentifier(isEdit ? A11yIdentifiers.roomScreen.timelineItemActionMenuAction.edit : "")
     }
     
@@ -287,13 +289,29 @@ struct WitlyMessageMenu: View {
         switch button {
         case .action(.suggestReply):
             WitlyMascotView(.idea, size: mascotSize)
-        case .action(let action):
-            CompoundIcon(WitlyMessageMenuEntry(action, item: item).icon, size: .medium, relativeTo: WitlyTokens.Fonts.note)
-                .foregroundStyle(accent.text)
         case .popular:
             // As wide as the other icons.
             WitlyPopularTiles(tileHeight: iconSize / WitlyPopularTiles.width(tileHeight: 1), edge: accent.tint)
+        case .action, .tryAgain:
+            let entry = entry(of: button)
+            CompoundIcon(entry?.icon ?? \.restart, size: .medium, relativeTo: WitlyTokens.Fonts.note)
+                .foregroundStyle(entry?.isDanger == true ? WitlyTokens.danger : accent.text)
         }
+    }
+    
+    /// Nil for what isn't one of Element's actions.
+    private func entry(of button: WitlyMessageMenuPlan.Button) -> WitlyMessageMenuEntry? {
+        if case .action(let action) = button {
+            WitlyMessageMenuEntry(action, item: item)
+        } else {
+            nil
+        }
+    }
+    
+    /// Under the title, with the largest text.
+    private func note(of button: WitlyMessageMenuPlan.Button, left: WitlyEditLimit.Left?) -> String? {
+        guard case .action(let action) = button else { return nil }
+        return entry(of: button)?.note ?? left.flatMap { Self.editNote($0, for: action) }?.witlyParts(at: dynamicTypeSize)
     }
     
     private func title(of button: WitlyMessageMenuPlan.Button) -> String {
@@ -301,6 +319,7 @@ struct WitlyMessageMenu: View {
         case .action(.makeSomething): UntranslatedL10n.screenWitlyCreateSheetMake
         case .action(let action): WitlyMessageMenuEntry(action, item: item).title
         case .popular: UntranslatedL10n.screenWitlyMessagePopular
+        case .tryAgain: L10n.actionTryAgain
         }
     }
     
@@ -308,6 +327,7 @@ struct WitlyMessageMenu: View {
         switch button {
         case .action(let action): choose(action)
         case .popular: openPopular()
+        case .tryAgain: retry.map(tryAgain)
         }
     }
     
