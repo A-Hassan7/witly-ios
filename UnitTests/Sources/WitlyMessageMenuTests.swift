@@ -165,13 +165,13 @@ struct WitlyMessageMenuTests {
     
     @Test("\"GIFs & memes\" stands right below Make, or where that would be, and no row is lost")
     func popularPlace() throws {
-        let rows = try plan(for: text()).rowsAroundPopular
-        #expect(rows.above.last == .makeSomething)
-        #expect(!rows.below.isEmpty)
-        for item in [text(), text(isOutgoing: true), photo(caption: "The stage", isOutgoing: true)] as [EventBasedTimelineItemProtocol] {
-            let plan = try plan(for: item)
-            #expect(plan.rowsAroundPopular.above + plan.rowsAroundPopular.below == plan.rows)
-            #expect(!plan.rowsAroundPopular.below.contains(.makeSomething))
+        for hasMake in [true, false] {
+            let offered: [TimelineItemMenuAction] = [.reply(isThread: false), .suggestReply, .addCaption, .pin, .translate] + (hasMake ? [.makeSomething] : [])
+            let actions = try #require(TimelineItemMenuActions(isReactable: true, actions: offered, secondaryActions: [.report, .redact(isMedia: true)],
+                                                               emojiProvider: EmojiProvider(userSettings: .mock())))
+            let rows = WitlyMessageMenuPlan(actions: actions, hasFailedToSend: false, canEdit: true, canDelete: true).rowsAroundPopular
+            #expect(rows.above == (hasMake ? [.addCaption, .makeSomething] : [.addCaption]))
+            #expect(rows.below == [.translate, .pin, .report, .redact(isMedia: true)])
         }
     }
     
