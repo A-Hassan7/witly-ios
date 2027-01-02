@@ -126,10 +126,10 @@ struct WitlyRecoveryScreen: View {
                 hero(lostBackup, title: lostBackup.title, message: lostBackup.message)
             } else if let lostBackup, let unclearCode = context.viewState.witlyUnclearCode, state == .incomplete || lostBackup == .unused {
                 hero(lostBackup, title: UntranslatedL10n.screenWitlyNewCodeUnclearTitle, message: unclearCode.stillCheckingMessage)
-            } else if state == .incomplete || context.viewState.keyBackupState != .unknown || isStillChecking { // There is no code without a backup.
-                recovery
             } else if context.viewState.witlyCanNotCheckBackup {
                 unchecked
+            } else if [.incomplete, .unknown].contains(state) || context.viewState.keyBackupState != .unknown || isStillChecking {
+                recovery // There is no code without a backup.
             } else if context.viewState.witlyOffersBothCodes {
                 // Nobody can tell why no backup runs, so nothing says that the code is saved.
                 if context.viewState.witlyIsLookingForBackup {

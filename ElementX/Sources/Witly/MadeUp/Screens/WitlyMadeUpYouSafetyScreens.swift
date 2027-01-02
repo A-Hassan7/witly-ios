@@ -550,7 +550,8 @@ final class WitlyMadeUpRecoveryMissingScreen: WitlyMadeUpScreen {
 /// The server has no backup any more, and the phone still has every key. The SDK has noticed it, so it asks for the code from before. With
 /// `WITLY_CODE=unsure` nobody can tell whether there is one that works, and with `none` there never was one. With `unknown`
 /// the server doesn't answer, and with `unused` the server has one that this phone doesn't use.
-/// With `unusedOnly` no other device is signed in then. Also in today's look.
+/// With `unusedOnly` no other device is signed in then. With `offline` the app was started without a connection, so nobody has noticed
+/// anything yet. Also in today's look.
 final class WitlyMadeUpRecoveryBackupGoneScreen: WitlyMadeUpScreen {
     override static var name: String {
         "recoveryBackupGone"
@@ -558,6 +559,9 @@ final class WitlyMadeUpRecoveryBackupGoneScreen: WitlyMadeUpScreen {
     
     override var view: AnyView {
         let code = ProcessInfo.witlySetting("WITLY_CODE")
+        guard code != "offline" else {
+            return WitlyMadeUp.recovery(.unknown, backup: .enabled, isBackupLost: nil, isToday: !WitlyRedesign.showsBoard)
+        }
         let isUnused = code == "unused" || code == "unusedOnly"
         guard code != "unknown", !isUnused else {
             return WitlyMadeUp.recovery(.enabled, backup: .unknown, isBackupLost: isUnused ? false : nil, isToday: !WitlyRedesign.showsBoard,

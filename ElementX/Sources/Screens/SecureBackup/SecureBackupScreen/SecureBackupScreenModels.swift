@@ -44,11 +44,16 @@ struct SecureBackupScreenViewState: BindableState {
     
     /// WITLY SEAM (lost-backup): the server was asked and didn't answer, so the page only says that.
     var witlyCanNotCheckBackup: Bool {
-        witlyHasUnclearBackup && witlyHasNoAnswer && !witlyIsAskingServer
+        (witlyHasUnclearBackup || witlyIsRecoveryUnknown) && witlyHasNoAnswer && !witlyIsAskingServer
     }
     
     private var witlyHasUnclearBackup: Bool {
         recoveryState == .enabled && keyBackupState == .unknown && witlyLostBackup == nil && !witlyIsStillChecking
+    }
+    
+    /// WITLY SEAM (lost-backup): after a start without a connection. The SDK says then that the backup runs, also if the server has lost it.
+    private var witlyIsRecoveryUnknown: Bool {
+        recoveryState == .unknown && !witlyIsStillChecking
     }
     
     /// WITLY SEAM (lost-backup): where to look for the code. Another phone has it, or can get a new one.
@@ -63,9 +68,11 @@ struct SecureBackupScreenViewState: BindableState {
     }
     
     /// WITLY SEAM (lost-backup): nobody switches off a backup that is lost, or that this phone doesn't use. It comes back with a code.
+    /// While the recovery is unknown only the server's own answer says that the backup is on.
     var witlyShowsBackupSwitch: Bool {
         recoveryState != .incomplete && witlyLostBackup == nil && !(witlyIsStillChecking && recoveryState == .unknown)
             && !witlyIsLookingForBackup && !witlyCanNotCheckBackup
+            && !(witlyIsRecoveryUnknown && (witlyHasNoAnswer || keyBackupState == .unknown))
     }
     
     var bindings: SecureBackupScreenViewStateBindings
