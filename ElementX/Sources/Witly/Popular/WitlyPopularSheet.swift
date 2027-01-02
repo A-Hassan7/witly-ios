@@ -171,7 +171,7 @@ nonisolated struct WitlyPopularWell: ShapeStyle {
 
 // MARK: - Tabs
 
-/// "Memes" and "GIFs", always with the same letter size and the same height. When one of them doesn't fit, both get smaller.
+/// "GIFs" and "Memes", in this order everywhere, whichever is chosen at the start. Always with the same letter size and the same height. When one of them doesn't fit, both get smaller.
 struct WitlyPopularTabs: View {
     private struct Tab {
         let kind: WitlyKlipyKind
@@ -180,18 +180,13 @@ struct WitlyPopularTabs: View {
     
     /// Both fit at the last one on every phone.
     private static let largestSizes: [DynamicTypeSize] = [.accessibility5, .accessibility4, .accessibility3, .accessibility2, .accessibility1, .xxxLarge]
-    private static let tabs = [Tab(kind: .meme, title: UntranslatedL10n.screenWitlyPopularMemes), Tab(kind: .gif, title: UntranslatedL10n.screenWitlyPopularGifs)]
+    private static let tabs = [Tab(kind: .gif, title: UntranslatedL10n.screenWitlyPopularGifs), Tab(kind: .meme, title: UntranslatedL10n.screenWitlyPopularMemes)]
     
     let chosen: WitlyKlipyKind
     let onChoose: (WitlyKlipyKind) -> Void
     
     @Environment(\.witlyAccent) private var accent
     @Environment(\.witlyIsPopularCard) private var isCard
-    
-    /// The card has the GIFs first, as its button is called after them.
-    private var tabs: [Tab] {
-        isCard ? Self.tabs.reversed() : Self.tabs
-    }
     
     /// On the card only the chosen one has a ground.
     private var ground: AnyShapeStyle {
@@ -202,7 +197,7 @@ struct WitlyPopularTabs: View {
         ViewThatFits(in: .horizontal) {
             ForEach(Self.largestSizes, id: \.self) { size in
                 HStack(spacing: WitlyPopularLayout.gap) {
-                    ForEach(tabs, id: \.kind, content: button)
+                    ForEach(Self.tabs, id: \.kind, content: button)
                 }
                 .dynamicTypeSize(...size)
             }
@@ -384,8 +379,7 @@ private struct WitlyPopularResults: View {
                 if isSearching, !search.words.isEmpty {
                     fieldButton(\.close, title: L10n.actionClear, color: WitlyTokens.ink) { search.words = "" }
                 }
-                fieldButton(\.chevronRight, title: L10n.actionSearch, color: accent.text, action: startSearch)
-                    .accessibilityIdentifier("witly-popular-search")
+                searchButton
             }
         }
         .padding(.leading, 13)
@@ -393,6 +387,23 @@ private struct WitlyPopularResults: View {
         .background(WitlyPopularWell(), in: .rect(cornerRadius: 24))
         .contentShape(.rect(cornerRadius: 24))
         .onTapGesture { isSearching = true }
+    }
+    
+    /// Typing alone searches nothing. It is filled once there is something to search for, as the key on the keyboard can be overlooked.
+    private var searchButton: some View {
+        let hasWords = !search.words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return WitlySteadyButton(action: startSearch) {
+            CompoundIcon(\.chevronRight, size: .small, relativeTo: WitlyTokens.Fonts.body)
+                .foregroundStyle(hasWords ? accent.onFill : accent.text)
+                // Also without the fill, or the field would grow with the first letter at the largest text.
+                .padding(6)
+                .background(hasWords ? accent.fill : .clear, in: .circle)
+                .frame(minWidth: WitlyTokens.tapSize, minHeight: WitlyTokens.tapSize)
+                .contentShape(.rect)
+        }
+        .buttonStyle(WitlyBoardPressedStyle())
+        .accessibilityLabel(L10n.actionSearch)
+        .accessibilityIdentifier("witly-popular-search")
     }
     
     private func fieldButton(_ icon: KeyPath<CompoundIcons, Image>, title: String, color: Color, action: @escaping () -> Void) -> some View {
