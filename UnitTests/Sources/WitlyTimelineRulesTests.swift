@@ -22,7 +22,6 @@ struct WitlyTimelineRulesTests {
     func botSetsUpChat() {
         #expect(rules.hides(membership(.joined, of: bot), from: bot))
         #expect(rules.hides(membership(.invited, of: bot), from: me))
-        #expect(rules.hides(membership(.invited, of: tess), from: bot))
         #expect(rules.hides(.state(stateKey: "", content: .roomCreate(federate: true)), from: bot))
         #expect(rules.hides(.state(stateKey: "", content: .roomName(name: "Flat 4")), from: bot))
         #expect(rules.hides(.state(stateKey: "", content: .roomAvatar(url: "mxc://a/b")), from: bot))
@@ -95,12 +94,92 @@ struct WitlyTimelineRulesTests {
                                            .knocked, .knockAccepted, .knockRetracted, .knockDenied]
         for change in changes {
             for member in [tess, me] {
-                for sender in [tess, me, bot] {
+                for sender in [tess, me] {
                     #expect(!rules.hides(membership(change, of: member), from: sender), "\(change) of \(member) by \(sender)")
                     #expect(!rules.hides(membership(change, of: member), from: sender, isDM: true), "\(change) of \(member) by \(sender)")
                 }
             }
         }
+    }
+    
+    @Test("What the bridge's bot did to a person shows only if they came or went, and never in a chat with one person")
+    func changesByBot() {
+        for member in [tess, me] {
+            for change in [MembershipChange.invited, .knockAccepted, .kicked, .banned, .kickedAndBanned] {
+                #expect(!rules.hides(membership(change, of: member), from: bot), "\(change) of \(member)")
+                #expect(rules.hides(membership(change, of: member), from: bot, isDM: true), "\(change) of \(member)")
+            }
+            for change in [MembershipChange.unbanned, .invitationRevoked, .knockDenied] {
+                #expect(rules.hides(membership(change, of: member), from: bot), "\(change) of \(member)")
+            }
+        }
+        #expect(rules.hides(membership(.invited, of: "@slackbot:example.com"), from: bot))
+        #expect(WitlyTimelineRules(ownUserID: me, alsoHidden: [.personJoins]).hides(membership(.invited, of: tess), from: bot))
+    }
+    
+    @Test("Somebody that the bot invites and who then joins is one line")
+    func addedAndJoined() {
+        let itemProxies = [created, message, event("$invited", membership(.invited, of: jonah), from: bot), event("$joined", membership(.invitationAccepted, of: jonah), from: jonah)]
+        #expect(rules.hiddenChangesByBot(in: itemProxies) == ["$joined"])
+        #expect(rules.shownEventID(at: "$joined", in: itemProxies, isDM: false, alsoHidden: ["$joined"]) == "$invited")
+        
+        let again = itemProxies + [event("$left", membership(.left, of: jonah), from: jonah), event("$back", membership(.joined, of: jonah), from: jonah)]
+        #expect(rules.hiddenChangesByBot(in: again) == ["$joined"], "Jonah came back alone")
+    }
+    
+    @Test("A person's invitation and the answer to it both stay", arguments: ["@whatsapp_447700900001:example.com", "@whatsappbot:elsewhere.com"])
+    func addedByPerson(sender: String) {
+        let itemProxies = [created, message, event("$invited", membership(.invited, of: jonah), from: sender), event("$joined", membership(.invitationAccepted, of: jonah), from: jonah)]
+        #expect(rules.hiddenChangesByBot(in: itemProxies).isEmpty)
+    }
+    
+    @Test("Nobody was added while the chat was brought into Witly")
+    func broughtIn() {
+        let people = [event("$me", membership(.invited, of: me), from: bot), event("$tess", membership(.invited, of: tess), from: bot),
+                      event("$tess joined", membership(.invitationAccepted, of: tess), from: tess)]
+        let later = event("$jonah", membership(.invited, of: jonah), from: bot)
+        #expect(rules.hiddenChangesByBot(in: [created] + people + [message, later]) == ["$me", "$tess", "$tess joined"])
+        #expect(rules.hiddenChangesByBot(in: people + [message, later]) == ["$me", "$tess", "$tess joined"], "The start of the chat hasn't loaded")
+        #expect(rules.hiddenChangesByBot(in: [message, later]).isEmpty)
+        #expect(rules.hiddenChangesByBot(in: [event("$old", hello), created] + people + [message, later]) == ["$me", "$tess", "$tess joined"],
+                "An import puts old messages before the creation")
+    }
+    
+    @Test("An invitation has a row only if its marks say that somebody was added", arguments: [
+        (#""displayname":"Jonah""#, true),
+        (#""displayname":"Jonah","fi.mau.will_auto_accept":true,"com.beeper.exclude_from_timeline":true"#, true),
+        (#""displayname":"Jonah","fi.mau.will_auto_accept":true,"com.beeper.exclude_from_timeline":false"#, false),
+        (#""fi.mau.will_auto_accept":true"#, false)
+    ])
+    func invitationToWrite(marks: String, isHidden: Bool) {
+        let itemProxies = [created, message, event("$invited", membership(.invited, of: jonah), from: bot, marks: marks),
+                           event("$joined", membership(.invitationAccepted, of: jonah), from: jonah)]
+        #expect(rules.hiddenChangesByBot(in: itemProxies) == (isHidden ? ["$invited", "$joined"] : ["$joined"]))
+    }
+    
+    @Test("The user was only added if the invitation has their name, as the bridge also lets them in to write")
+    func invitationOfUser() {
+        #expect(rules.hiddenChangesByBot(in: [message, event("$me", membership(.invited, of: me), from: bot)]).isEmpty)
+        #expect(rules.hiddenChangesByBot(in: [message, event("$me", membership(.invited, of: me), from: bot, marks: #""fi.mau.will_auto_accept":true"#)]) == ["$me"])
+    }
+    
+    @Test("Nobody is gone when the bridge only puts its list of people in order", arguments: [
+        (#""displayname":"Jonah""#, false),
+        (#""com.beeper.exclude_from_timeline":true"#, true),
+        (#""com.beeper.exclude_from_timeline":false,"reason":"User is not in remote chat""#, true)
+    ])
+    func removalBySync(marks: String, isHidden: Bool) {
+        for change in [MembershipChange.kicked, .banned, .kickedAndBanned] {
+            #expect(rules.hiddenChangesByBot(in: [message, event("$gone", membership(change, of: jonah), from: bot, marks: marks)]) == (isHidden ? ["$gone"] : []))
+            #expect(rules.hiddenChangesByBot(in: [message, event("$gone", membership(change, of: jonah), from: tess, marks: marks)]).isEmpty, "A person did it")
+        }
+    }
+    
+    @Test("In a new group in which nobody has written, somebody can be added later")
+    func addedToSilentGroup() {
+        let soon = event("$soon", membership(.invited, of: tess), from: bot, at: 60)
+        let later = event("$later", membership(.invited, of: jonah), from: bot, at: 24 * 60 * 60)
+        #expect(rules.hiddenChangesByBot(in: [created, soon, later]) == ["$soon"])
     }
     
     @Test("Encryption, and what a person changes about a group, stay visible")
@@ -180,8 +259,23 @@ struct WitlyTimelineRulesTests {
     
     // MARK: - Helpers
     
-    private func event(_ id: String, _ content: TimelineItemContent) -> TimelineItemProxy {
-        .event(EventTimelineItemProxy(item: .init(configuration: .init(eventID: id, sender: tess, content: content)), uniqueID: .init(id)))
+    private func event(_ id: String, _ content: TimelineItemContent, from sender: String? = nil, at seconds: TimeInterval = 0,
+                       marks: String = #""displayname":"Somebody","fi.mau.will_auto_accept":true"#) -> TimelineItemProxy {
+        .event(EventTimelineItemProxy(item: .init(configuration: .init(eventID: id, sender: sender ?? tess, latestJSON: #"{"content":{"membership":"x",\#(marks)}}"#, timestamp: .mock.addingTimeInterval(seconds),
+                                                                       content: content)), uniqueID: .init(id)))
+    }
+    
+    private var created: TimelineItemProxy {
+        event("$created", .state(stateKey: "", content: .roomCreate(federate: true)), from: bot)
+    }
+    
+    private var message: TimelineItemProxy {
+        event("$message", hello)
+    }
+    
+    private var hello: TimelineItemContent {
+        .msgLike(content: .init(kind: .message(content: .init(msgType: .text(content: .init(body: "Hi", formatted: nil)), body: "Hi", isEdited: false, mentions: nil)),
+                                inReplyTo: nil, threadRoot: nil, threadSummary: nil))
     }
     
     private var marker: RoomTimelineItemProtocol {

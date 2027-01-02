@@ -8,7 +8,7 @@ import MatrixRustSDK
 import SwiftUI
 
 /// A group from WhatsApp in which much happened that only Matrix tells of: the chat was set up, people have new names and pictures.
-/// Somebody joins, somebody leaves and somebody is removed, which stays. Start it with `WITLY_LOOK=1` and `WITLY_IDEA_CARD=1` for the new look.
+/// Somebody joins, somebody leaves and somebody is removed, which stays. At the end two of these of which the bridge doesn't know who did it. Start it with `WITLY_LOOK=1` and `WITLY_IDEA_CARD=1` for the new look.
 final class WitlyMadeUpHiddenRowsScreen: WitlyMadeUpScreen {
     override class var name: String {
         "chat-events"
@@ -50,7 +50,7 @@ private extension WitlyMadeUp {
             day("yesterday", .now.addingTimeInterval(-86400)),
             event(1, bot, .state(stateKey: "", content: .roomCreate(federate: true)), "09:00", hidesRows),
             event(2, bot, membership(.joined, of: bot), "09:00", hidesRows),
-            event(3, bot, membership(.invited, of: me), "09:00", hidesRows),
+            hidesRows ? nil : event(3, bot, membership(.invited, of: me), "09:00", hidesRows), // As `hiddenChangesByBot` does it.
             event(4, me, membership(.joined, of: me), "09:00", hidesRows),
             day("today", .now),
             message(5, jonah, "bins are out", "18:02"),
@@ -62,7 +62,11 @@ private extension WitlyMadeUp {
             message(11, leila, "it was kofi", "18:32"),
             event(12, kofi, membership(.left, of: kofi), "18:33", hidesRows),
             message(13, nil, "guilty then", "18:34"),
-            event(14, jonah, membership(.kicked, of: maya), "18:35", hidesRows)
+            event(14, jonah, membership(.kicked, of: maya), "18:35", hidesRows),
+            message(15, tess, "who let the plumber in", "18:36"),
+            event(16, bot, membership(.invited, of: maya), "18:37", hidesRows),
+            message(17, maya, "me", "18:38"),
+            event(18, bot, membership(.kicked, of: leila), "18:39", hidesRows)
         ]
         let chunks = items.compactMap(\.self).groupBy { $0 is StateRoomTimelineItem }
         let folded = chunks.map { chunk -> RoomTimelineItemProtocol in
