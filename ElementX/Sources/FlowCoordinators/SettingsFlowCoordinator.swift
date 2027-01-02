@@ -198,8 +198,9 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
     }
     
     // WITLY SEAM (kept-code): the page "Recovery code", with `onClose` as above.
-    func presentWitlyRecovery(onClose: @escaping () -> Void) {
-        startEncryptionSettingsFlow(witlyOnClose: onClose)
+    /// - Parameter showsCode: at once, after Face ID or the passcode. "I've saved it" closes the page then.
+    func presentWitlyRecovery(showsCode: Bool = false, onClose: @escaping () -> Void = { }) {
+        startEncryptionSettingsFlow(witlyShowsCode: showsCode, witlyOnClose: onClose)
     }
     
     // WITLY SEAM (quick taps): Element's lines from `.bugReport` above, with a guard. See PATCHES.md.
@@ -291,12 +292,13 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
         navigationStackCoordinator.push(coordinator)
     }
     
-    private func startEncryptionSettingsFlow(witlyOnClose: (() -> Void)? = nil) { // WITLY SEAM (kept-code)
+    private func startEncryptionSettingsFlow(witlyShowsCode: Bool = false, witlyOnClose: (() -> Void)? = nil) { // WITLY SEAM (kept-code)
         // WITLY SEAM (quick taps): a second one does nothing, as the page needs its coordinator for its buttons.
         guard encryptionSettingsFlowCoordinator == nil else { return }
         let coordinator = EncryptionSettingsFlowCoordinator(parameters: .init(userSession: flowParameters.userSession,
                                                                               userIndicatorController: flowParameters.userIndicatorController,
-                                                                              navigationStackCoordinator: navigationStackCoordinator))
+                                                                              navigationStackCoordinator: navigationStackCoordinator,
+                                                                              witlyShowsCode: witlyShowsCode)) // WITLY SEAM (new-code)
         coordinator.actionsPublisher.sink { [weak self] action in
             switch action {
             case .complete:

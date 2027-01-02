@@ -71,7 +71,12 @@ extension SecureBackupControllerMock {
             return .success(())
         }
         
-        confirmRecoveryKeyClosure = { _ in
+        confirmRecoveryKeyClosure = { [weak self] _ in
+            // WITLY SEAM (lost-backup): as `SecureBackupController` does.
+            if self?.witlyIsBackupLost == true {
+                self?.witlyIsBackupLost = false
+                keyBackupStateSubject.send(.enabled)
+            }
             recoveryStateSubject.send(.enabled)
             return .success(())
         }

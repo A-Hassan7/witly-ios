@@ -485,7 +485,31 @@ class SecureBackupController: SecureBackupControllerProtocol {
         let settling = Task { await witlyAskAboutNewCode() }
         witlySettling = settling
         defer { witlySettling = nil }
-        return await settling.value
+        let settled = await settling.value
+        if settled == .unclear {
+            witlyAskAgain()
+        }
+        return settled
+    }
+    
+    /// For the tests.
+    var witlyAskAgainTime = Duration.seconds(5)
+    @CancellableTask private var witlyAskingAgain: Task<Void, Never>?
+    
+    /// The app may not notice a connection that was gone only for a moment, and then nothing would say that it is back. Each time it waits longer,
+    /// up to a minute. It only reads, and iOS stops it while the app isn't open.
+    private func witlyAskAgain() {
+        guard witlyAskingAgain == nil else { return }
+        witlyAskingAgain = Task { [weak self, witlyAskAgainTime] in
+            var time = witlyAskAgainTime
+            while !Task.isCancelled {
+                try? await Task.sleep(for: time)
+                guard !Task.isCancelled, self?.witlyUnclearCode != nil else { break }
+                await self?.witlyCompareNewCode()
+                time = min(time * 2, max(time, .seconds(60)))
+            }
+            self?.witlyAskingAgain = nil
+        }
     }
     
     /// The comparison only reads. After a restart the phone still has the code that was sent.
@@ -710,7 +734,7 @@ class SecureBackupController: SecureBackupControllerProtocol {
         let witlyHasFailed = Mutex(false) // WITLY SEAM (log-out question)
         // WITLY SEAM (new-code)
         var witlyHasSent = false
-        let witlyHadCode = recoveryStateSubject.value == .enabled && witlyIsBackupLost != true
+        let witlyHadCode = recoveryStateSubject.value == .enabled || witlyIsBackupLost == true // That one starts a lost backup again.
         // WITLY SEAM (lost-backup)
         witlyIsMakingCode = true
         defer { witlyIsMakingCode = false }
@@ -774,7 +798,11 @@ class SecureBackupController: SecureBackupControllerProtocol {
             }
             
             // WITLY SEAM (new-code)
-            guard !witlyIsUnclear else { return .failure(witlyHasSent ? .witlyAnswerLost : .witlyNotConnected) }
+            guard !witlyIsUnclear else {
+                guard witlyHasSent else { return .failure(.witlyNotConnected) }
+                witlyAskAgain()
+                return .failure(.witlyAnswerLost)
+            }
             // The SDK asks the server once more after the key counts already, and that can be what was refused.
             guard witlyHasSent else { return .failure(.failedGeneratingRecoveryKey) }
             return switch await witlySettleNewCode() {

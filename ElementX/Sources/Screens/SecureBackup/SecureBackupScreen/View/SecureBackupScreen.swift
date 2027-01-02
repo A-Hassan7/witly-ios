@@ -13,22 +13,35 @@ import SwiftUI
 struct SecureBackupScreen: View {
     @Bindable var context: SecureBackupScreenViewModel.Context
     var recoveryCodeClient: ClientProxyProtocol?
+    var witlyShowing: WitlyCodeShowing? // WITLY SEAM (new-code)
     
     var body: some View {
         Form {
             // WITLY SEAM (log-out question)
-            if context.viewState.witlyIsBackupLost {
-                WitlyLostBackupSection { context.send(viewAction: .recoveryKey) }
+            let isStillChecking = context.viewState.witlyIsStillChecking // WITLY SEAM (new-code)
+            if isStillChecking, let unclearCode = context.viewState.witlyUnclearCode {
+                WitlyRecoveryNote(title: UntranslatedL10n.screenWitlyNewCodeUnclearTitle, message: unclearCode.stillCheckingMessage)
+                if [.enabled, .disabled].contains(context.viewState.recoveryState) {
+                    recoveryKeySection
+                }
+            }
+            if let lostBackup = context.viewState.witlyLostBackup, !isStillChecking || context.viewState.recoveryState == .incomplete {
+                if !isStillChecking {
+                    WitlyRecoveryNote(title: lostBackup.title, message: lostBackup.message)
+                }
+                WitlyLostBackupButtons(lostBackup: lostBackup) { context.send(viewAction: $0.viewAction) }
             } else if context.viewState.recoveryState == .incomplete {
                 // Show recovery options for confirming the recovery key and
                 // getting access to secrets and implicitly the key backup
                 recoveryKeySection
-            } else {
+            } else if context.viewState.witlyShowsBackupSwitch { // WITLY SEAM (lost-backup)
                 keyBackupSection
                 
                 // Don't show recovery options until key backup is enabled
-                if context.viewState.keyBackupState != .unknown {
+                if context.viewState.keyBackupState != .unknown, !isStillChecking {
                     recoveryKeySection
+                } else if context.viewState.witlyOffersBothCodes { // WITLY SEAM (lost-backup)
+                    WitlyLostBackupButtons(lostBackup: .unsure) { context.send(viewAction: $0.viewAction) }
                 }
             }
         }
@@ -76,8 +89,8 @@ struct SecureBackupScreen: View {
         Section {
             switch context.viewState.recoveryState {
             case .enabled:
-                if let recoveryCodeClient, !context.viewState.witlyIsCodeUnclear { // WITLY SEAM (new-code)
-                    WitlyRecoveryCodeRevealRow(client: recoveryCodeClient)
+                if let recoveryCodeClient, context.viewState.witlyUnclearCode == nil { // WITLY SEAM (new-code)
+                    WitlyRecoveryCodeRevealRow(client: recoveryCodeClient, showing: witlyShowing)
                 }
                 ListRow(label: .default(title: L10n.screenChatBackupRecoveryActionChange,
                                         description: L10n.screenChatBackupRecoveryActionChangeDescription,

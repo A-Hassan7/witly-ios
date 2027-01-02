@@ -79,8 +79,8 @@ protocol SecureBackupControllerProtocol {
     /// so that no offer comes and goes. `recoveryState` is sent again when this changes. Ask `WitlyRecoverySaveCheck`.
     var witlyIsBackupSwitchedOff: Bool? { get }
     
-    /// WITLY SEAM (log-out question): whether the homeserver has lost the message backup, so that the recovery code from before opens nothing and a
-    /// new one starts the backup again with every key of this phone. Only after a clear answer: nil when the app can't tell, and `false` when the
+    /// WITLY SEAM (log-out question): whether the homeserver has lost the message backup. The recovery code from before starts it again once it
+    /// is typed, and so does a new one, each time with every key of this phone. Only after a clear answer: nil when the app can't tell, and `false` when the
     /// user has switched the backup off. `recoveryState` is sent again when this becomes or stops being `true`.
     var witlyIsBackupLost: Bool? { get }
     

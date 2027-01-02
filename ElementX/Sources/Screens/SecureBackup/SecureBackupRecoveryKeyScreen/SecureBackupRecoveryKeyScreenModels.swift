@@ -56,10 +56,10 @@ nonisolated enum WitlyNewCodeEntrance {
 nonisolated enum WitlyNoNewCode {
     /// The server didn't answer, and nothing was changed.
     case notConnected
-    /// The server may have taken it.
-    case answerLost
-    /// That was so before, and the server still can't be asked.
+    /// The server may have taken it, and can't be asked yet.
     case stillChecking
+    /// The server has said since that it hasn't taken it.
+    case notTaken
     /// It had taken it. Nobody has seen the key yet.
     case unseen
 }
@@ -139,7 +139,7 @@ struct SecureBackupRecoveryKeyScreenViewState: BindableState {
         guard !isCompleted else { return completedTitle }
         // WITLY SEAM (new-code)
         switch witlyNoNewCode {
-        case .notConnected, .answerLost: return UntranslatedL10n.screenWitlyNoNewCodeTitle
+        case .notConnected, .notTaken: return UntranslatedL10n.screenWitlyNoNewCodeTitle
         case .stillChecking: return UntranslatedL10n.screenWitlyNewCodeUnclearTitle
         case .unseen: return witlyHadWorkingCode ? UntranslatedL10n.screenWitlySecurityUnseenCode : UntranslatedL10n.screenWitlySecurityKeepCode
         case nil: break
@@ -182,10 +182,10 @@ struct SecureBackupRecoveryKeyScreenViewState: BindableState {
         switch witlyNoNewCode {
         case .notConnected:
             return witlyHadWorkingCode ? UntranslatedL10n.screenWitlyNoNewCodeMessage : UntranslatedL10n.screenWitlyNoNewCodeFirstMessage
-        case .answerLost:
+        case .notTaken:
             return witlyHadWorkingCode ? UntranslatedL10n.screenWitlyNoNewCodeLostMessage : UntranslatedL10n.screenWitlyNoNewCodeLostFirstMessage
         case .stillChecking:
-            return witlyHadWorkingCode ? UntranslatedL10n.screenWitlyNewCodeUnclearMessage : UntranslatedL10n.screenWitlyNewCodeUnclearFirstMessage
+            return (witlyHadWorkingCode ? WitlyUnclearCode.replacesOld : .first).stillCheckingMessage
         case .unseen:
             return witlyHadWorkingCode ? UntranslatedL10n.screenWitlySecurityUnseenCodeMessage : UntranslatedL10n.screenWitlySecurityKeepCodeMessage
         case nil:
