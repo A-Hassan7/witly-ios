@@ -529,18 +529,19 @@ struct WitlySupportedOAuthProviderTests {
 /// What iOS is told about the fields for an email and a password, which decides whether it offers a saved password.
 @MainActor
 struct WitlyOnboardingAuthFieldTests {
+    /// Neither says that somebody signs in, and the password isn't a new one either: that brings up iOS's own sheet.
     @Test
-    func aNewAccountAsksForANewPassword() async throws {
+    func aNewAccountAsksForNoSavedPassword() async throws {
         let shown = try ShownAuthForm(intent: .signUp)
         defer { shown.close() }
-        try await shown.expect(password: .newPassword)
+        try await shown.expect(email: .emailAddress, password: nil)
     }
     
     @Test
     func somebodyWithAnAccountIsOfferedTheSavedPassword() async throws {
         let shown = try ShownAuthForm(intent: .signIn)
         defer { shown.close() }
-        try await shown.expect(password: .password)
+        try await shown.expect(email: .username, password: .password)
     }
     
     /// The same form goes on for signing in.
@@ -548,9 +549,9 @@ struct WitlyOnboardingAuthFieldTests {
     func signingInInsteadOffersTheSavedPassword() async throws {
         let shown = try ShownAuthForm(intent: .signUp)
         defer { shown.close() }
-        try await shown.expect(password: .newPassword)
+        try await shown.expect(email: .emailAddress, password: nil)
         shown.viewModel.process(viewAction: .signInInstead)
-        try await shown.expect(password: .password)
+        try await shown.expect(email: .username, password: .password)
     }
 }
 
@@ -569,22 +570,23 @@ private final class ShownAuthForm {
         window.makeKeyAndVisible()
     }
     
-    func expect(password: UITextContentType, sourceLocation: SourceLocation = #_sourceLocation) async throws {
-        for _ in 0..<500 where contentTypes != [.username, password] {
+    func expect(email: UITextContentType, password: UITextContentType?, sourceLocation: SourceLocation = #_sourceLocation) async throws {
+        let expected = [email.rawValue, password?.rawValue ?? ""]
+        for _ in 0..<500 where contentTypes != expected {
             window.layoutIfNeeded()
             try await Task.sleep(for: .milliseconds(10))
         }
-        #expect(contentTypes == [.username, password], sourceLocation: sourceLocation)
+        #expect(contentTypes == expected, sourceLocation: sourceLocation)
     }
     
     func close() {
         window.isHidden = true
     }
     
-    /// Of the email, then of the password.
-    private var contentTypes: [UITextContentType?] {
+    /// Of the email, then of the password. Empty where there is none.
+    private var contentTypes: [String] {
         let fields = Self.textFields(in: window)
-        return (fields.filter { !$0.isSecureTextEntry } + fields.filter(\.isSecureTextEntry)).map(\.textContentType)
+        return (fields.filter { !$0.isSecureTextEntry } + fields.filter(\.isSecureTextEntry)).map { $0.textContentType?.rawValue ?? "" }
     }
     
     private static func textFields(in view: UIView) -> [UITextField] {
