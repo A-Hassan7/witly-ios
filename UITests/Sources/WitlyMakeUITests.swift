@@ -212,6 +212,34 @@ final class WitlyMakeUITests: XCTestCase {
         }
     }
     
+    /// The note of a picture and of a video is as high as that of a meme. The free room is below the words and belongs to them.
+    func testATapInTheFreeRoomOfTheNoteStartsTyping() {
+        for name in ["Picture", "Video"] {
+            let app = open("make", textSize: usual)
+            let kinds = kinds(in: app)
+            let photo = app.buttons["witly-make-photo"].firstMatch
+            XCTAssertTrue(photo.waitForExistence(timeout: 10), name)
+            waitForRest()
+            Thread.sleep(forTimeInterval: 1)
+            let lowest = photo.frame.maxY
+            kinds.buttons[name].firstMatch.tap()
+            assertBecomesTrue { kinds.buttons[name].firstMatch.isSelected }
+            Thread.sleep(forTimeInterval: 0.6)
+            attach(app, "Make-Free-Room-\(name)")
+            let scene = app.textFields["witly-make-prompt"].firstMatch
+            // An iPhone SE gives the sheet all of its height, and the note is no higher than its parts there.
+            guard photo.frame.minY - scene.frame.maxY > 30 else {
+                XCTAssertLessThan(app.frame.height, 716, "\(name): the note has to grow")
+                continue
+            }
+            XCTAssertEqual(photo.frame.maxY, lowest, accuracy: 1, "\(name): the row with the photo stays at the bottom of the note")
+            XCTAssertFalse(hasCursor(scene), name)
+            app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(.init(dx: app.frame.midX, dy: (scene.frame.maxY + photo.frame.minY) / 2)).tap()
+            assertBecomesTrue { self.hasCursor(scene) }
+        }
+    }
+    
     /// The first tap after it counts. Run it on an iPhone SE too, where QA saw it ignored.
     func testATapCountsAfterAFastPullAtTheKinds() {
         let app = open("make", textSize: usual)

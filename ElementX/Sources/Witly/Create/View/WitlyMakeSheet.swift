@@ -606,22 +606,26 @@ private extension WitlyMakeKind {
     }
 }
 
-/// The note, what stands right below it, and the unseen `WitlyMakeNoteRoom` if there is one. All of it is as high as with the higher of the two
-/// notes, so that the sheet keeps its height with every kind. What is free is at the end, above the price.
+/// The note, what stands right below it, and the unseen `WitlyMakeNoteRoom` if there is one. The note gets the height of the higher of the two, so
+/// that the sheet keeps its height with every kind.
 private nonisolated struct WitlyMakeNoteLayout: Layout {
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let sizes = subviews.map { $0.sizeThatFits(.init(width: proposal.width, height: nil)) }
         guard sizes.count > 1 else { return sizes.first ?? .zero }
-        let note = max(sizes[0].height, sizes.count > 2 ? sizes[2].height : 0)
-        return .init(width: proposal.width ?? sizes.map(\.width).max() ?? 0, height: note + sizes[1].height)
+        return .init(width: proposal.width ?? sizes.map(\.width).max() ?? 0, height: noteHeight(subviews, width: proposal.width) + sizes[1].height)
     }
     
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let proposal = ProposedViewSize(width: bounds.width, height: nil)
+        let note = noteHeight(subviews, width: bounds.width)
         for (index, subview) in subviews.enumerated() {
-            let y = index == 1 ? subviews[0].sizeThatFits(proposal).height : 0
-            subview.place(at: .init(x: bounds.minX, y: bounds.minY + y), proposal: proposal)
+            subview.place(at: .init(x: bounds.minX, y: bounds.minY + (index == 1 ? note : 0)),
+                          proposal: .init(width: bounds.width, height: index == 0 ? note : nil))
         }
+    }
+    
+    /// All but what stands below it.
+    private func noteHeight(_ subviews: Subviews, width: CGFloat?) -> CGFloat {
+        subviews.enumerated().filter { $0.offset != 1 }.map { $0.element.sizeThatFits(.init(width: width, height: nil)).height }.max() ?? 0
     }
 }
 
@@ -775,7 +779,8 @@ private struct WitlyMakeNote: View {
                 .accessibilityIdentifier("witly-make-prompt")
         }
         .font(WitlyTokens.Fonts.bodyStrong)
-        .frame(maxWidth: .infinity, minHeight: 48, alignment: .topLeading)
+        // It takes the free room of a note that is higher than its parts, so a tap there starts typing too.
+        .frame(maxWidth: .infinity, minHeight: 48, maxHeight: .infinity, alignment: .topLeading)
         .contentShape(.rect)
         .onTapGesture { focus.wrappedValue = .prompt }
         .overlay(alignment: .bottomTrailing) { counter(box) }
