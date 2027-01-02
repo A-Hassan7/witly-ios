@@ -33,6 +33,7 @@ final class WitlyStartFreshTests {
     private var wasInBackgroundForPass = false
     /// What the phone remembered each time that it heard that all is done.
     private var stateWhenDone = [WitlyStartFreshMark.State?]()
+    private var timesWhenDone = [Date?]()
     private var beforeFaceID: () -> Void = { }
     private var beforeSignOut: () -> Void = { }
     private var beforePass: () -> Void = { }
@@ -637,6 +638,7 @@ final class WitlyStartFreshTests {
     @Test("The others are signed out before the pass is asked for, and only once with the same sign-in")
     func signOutFirst() async throws {
         passAnswer = .connection
+        server.state.withLock { $0.time = "Sat, 02 Jan 2027 09:41:07 GMT" }
         let startFresh = makeStartFresh()
         #expect(await run(startFresh, isTakingBack: true) == .nothingChanged(.connection))
         #expect(calls == ["sign out others", "pass"])
@@ -647,6 +649,7 @@ final class WitlyStartFreshTests {
         #expect(try await run(startFresh, isTakingBack: true) == .done(#require(newCode)))
         #expect(calls == ["sign out others", "pass", "pass"])
         #expect(stateWhenDone == [.accepted], "Remembered until the phone knows that the account is taken back")
+        #expect(timesWhenDone == [Date(timeIntervalSince1970: 1_798_882_867)], "By the homeserver's clock")
     }
     
     @Test("A newer sign-in signs them out again, as somebody can have signed in since, and so does a phone that was closed in between", arguments: [false, true])
@@ -679,7 +682,7 @@ final class WitlyStartFreshTests {
         #expect(calls == ["sign out others", "sign out others", "pass"])
     }
     
-    @Test("What would make a start needless doesn't keep anybody from taking the account back", arguments: [WayBack.confirmed, .codeWorks, .newRecovery, .codeUnclear])
+    @Test("What would make a start needless, or yet another one, doesn't keep anybody from taking the account back", arguments: [WayBack.confirmed, .codeWorks, .startedElsewhere, .newRecovery, .codeUnclear])
     func takesBackAnyway(wayBack: WayBack) async {
         let startFresh = makeStartFresh()
         await startFresh.rememberAccount()
@@ -692,8 +695,8 @@ final class WitlyStartFreshTests {
         #expect(server.state.withLock { $0.masterKey } != "old")
     }
     
-    @Test("If yet another device has started fresh, or nobody can say, nobody is signed out", arguments: [WayBack.startedElsewhere, .noAnswer, .notRemembered])
-    func newStartBeforeTheSignOut(wayBack: WayBack) async {
+    @Test("If nobody can say what the account has, nobody is signed out", arguments: [WayBack.noAnswer, .notRemembered])
+    func unclearBeforeTheSignOut(wayBack: WayBack) async {
         let startFresh = makeStartFresh()
         if wayBack != .notRemembered {
             await startFresh.rememberAccount()
@@ -850,6 +853,7 @@ final class WitlyStartFreshTests {
                                    afterCodeOnPhone()
                                    return copy
                                }, onDone: { [unowned self] in
+                                   timesWhenDone.append($0)
                                    stateWhenDone.append(mark.state)
                                }, background: { [unowned self] in
                                    background = (background.begun + 1, true)

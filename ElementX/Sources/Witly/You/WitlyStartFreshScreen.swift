@@ -346,10 +346,11 @@ struct WitlyStartFreshScreen: View {
 }
 
 extension WitlyFreshStart {
-    /// Somebody else can have chosen the name, so it can't go on for lines.
+    /// In quotation marks, so that it can't be read as a part of the sentence. It stays short and on one line.
     var shownName: String {
-        let name = WitlyDeviceName.trimmed((deviceName ?? "").split(whereSeparator: \.isWhitespace).joined(separator: " "))
-        return name.isEmpty ? UntranslatedL10n.screenWitlyDevicesUnnamed : name
+        let words = (deviceName ?? "").filter { !"“”„‟\"«»".contains($0) }.split(whereSeparator: \.isWhitespace)
+        let name = WitlyDeviceName.trimmed(words.joined(separator: " "))
+        return name.isEmpty ? UntranslatedL10n.screenWitlyDevicesUnnamed : "“\(name)”"
     }
     
     var question: String {

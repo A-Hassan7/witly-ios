@@ -1,0 +1,152 @@
+//
+// Copyright 2027 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Foundation
+import MatrixRustSDK
+
+/// Gets the chat login of this phone once more while the chats are open. Homeservers before Tuwunel 1.8 end the login that the chats have
+/// then. That must never count as a sign-out, as everything on this phone would go.
+final class WitlyChatLogin {
+    struct Actions {
+        var logIn: () async throws -> InstallationSessionResponse
+        /// Keeps the new login for the next time that the chats are opened.
+        /// - Returns: Whether the phone has it now.
+        var save: (InstallationSessionResponse) -> Bool
+    }
+    
+    /// Why the homeserver doesn't know the login of the open chats any more.
+    nonisolated enum End: Equatable {
+        /// Not because of this phone.
+        case signedOut
+        /// This phone has a newer one, so the chats only have to be opened again.
+        case renewed
+        /// This phone has asked for a newer one and doesn't have it. Nothing may be removed.
+        case unclear
+    }
+    
+    /// The users whose chats are still open with the login from before.
+    private static var renewed = Set<String>()
+    private static var running = [String: Task<String, any Error>]()
+    
+    private let userID: String
+    private let deviceID: String?
+    private let actions: Actions
+    private let defaults: UserDefaults
+    
+    init(userID: String, deviceID: String?, actions: Actions, defaults: UserDefaults = .standard) {
+        self.userID = userID
+        self.deviceID = deviceID
+        self.actions = actions
+        self.defaults = defaults
+    }
+    
+    static func key(_ userID: String) -> String {
+        "witly.chatLogin.\(userID)"
+    }
+    
+    static func forget(userID: String, defaults: UserDefaults) {
+        defaults.removeObject(forKey: key(userID))
+        renewed.remove(userID)
+    }
+    
+    /// - Returns: The ID of the device that it is for.
+    func renew() async throws -> String {
+        let task = Task { try await logIn() }
+        Self.running[userID] = task
+        defer { Self.running[userID] = nil }
+        return try await task.value
+    }
+    
+    /// Call when the homeserver doesn't know the login of the open chats, before anything is removed.
+    func end() async -> End {
+        _ = try? await Self.running[userID]?.value
+        if Self.renewed.remove(userID) != nil {
+            return .renewed
+        }
+        guard isAskedFor else { return .signedOut }
+        do {
+            _ = try await renew()
+        } catch let error as AGChatAPIError where error.status == 403 && error.code == "device_signed_out" {
+            Self.forget(userID: userID, defaults: defaults)
+            return .signedOut
+        } catch {
+            WitlyLog.warning("The chats have no login for now, and everything stays")
+            return .unclear
+        }
+        return Self.renewed.remove(userID) == nil ? .unclear : .renewed
+    }
+    
+    // MARK: - Private
+    
+    /// A new one was asked for, and this phone doesn't have it.
+    private var isAskedFor: Bool {
+        defaults.bool(forKey: Self.key(userID))
+    }
+    
+    private func logIn() async throws -> String {
+        let wasAskedFor = isAskedFor
+        // Before the request: the answer can get lost, or come after the chats have heard of it.
+        defaults.set(true, forKey: Self.key(userID))
+        let login: InstallationSessionResponse
+        do {
+            login = try await actions.logIn()
+        } catch {
+            if !wasAskedFor, Self.isRefusal(error) {
+                defaults.removeObject(forKey: Self.key(userID))
+            }
+            throw error
+        }
+        guard login.matrixDeviceId == deviceID else {
+            if !wasAskedFor {
+                defaults.removeObject(forKey: Self.key(userID))
+            }
+            return login.matrixDeviceId
+        }
+        if actions.save(login) {
+            Self.renewed.insert(userID)
+            defaults.removeObject(forKey: Self.key(userID))
+        } else {
+            WitlyLog.error("The new chat login couldn't be kept")
+        }
+        return login.matrixDeviceId
+    }
+    
+    /// Certain that the homeserver wasn't asked.
+    private static func isRefusal(_ error: Error) -> Bool {
+        guard let error = error as? AGChatAPIError else { return error is WitlyOtherDevices.MissingSecret || error is SupabaseAuthError }
+        return (400..<500).contains(error.status) && error.status != 408
+    }
+}
+
+extension WitlyChatLogin {
+    convenience init(userID: String, deviceID: String?, session: WitlySession = WitlySession(), apiClient: AGChatAPIClient? = nil,
+                     secrets: WitlyInstallationCredentialStore = WitlyInstallationCredentialStore(),
+                     keychain: KeychainControllerProtocol = KeychainController(service: .sessions, accessGroup: InfoPlistReader.main.keychainAccessGroupIdentifier),
+                     defaults: UserDefaults = .standard) {
+        let apiClient = apiClient ?? AGChatAPIClient(session: session, matrixDeviceID: deviceID)
+        self.init(userID: userID, deviceID: deviceID, actions: .init(logIn: {
+            guard let witlyUserID = await session.userID, let secret = try secrets.savedSecret(forSupabaseUserID: witlyUserID) else {
+                throw WitlyOtherDevices.MissingSecret()
+            }
+            return try await apiClient.createInstallationSession(installationSecret: secret)
+        }, save: { Self.save($0, of: userID, in: keychain) }), defaults: defaults)
+    }
+    
+    static func save(_ login: InstallationSessionResponse, of userID: String, in keychain: KeychainControllerProtocol) -> Bool {
+        guard login.matrixUserId == userID, let old = token(of: userID, in: keychain),
+              old.session.deviceId == login.matrixDeviceId else { return false }
+        let session = Session(accessToken: login.matrixAccessToken, refreshToken: login.matrixRefreshToken, userId: userID,
+                              deviceId: login.matrixDeviceId, homeserverUrl: old.session.homeserverUrl, oauthData: old.session.oauthData,
+                              slidingSyncVersion: old.session.slidingSyncVersion)
+        keychain.setRestorationToken(.init(session: session, sessionDirectories: old.sessionDirectories, passphrase: old.passphrase,
+                                           pusherNotificationClientIdentifier: old.pusherNotificationClientIdentifier), forUsername: userID)
+        // Storing it says nothing when it fails.
+        return token(of: userID, in: keychain)?.session.accessToken == login.matrixAccessToken
+    }
+    
+    private static func token(of userID: String, in keychain: KeychainControllerProtocol) -> RestorationToken? {
+        keychain.restorationTokens().first { $0.userID == userID }?.restorationToken
+    }
+}

@@ -96,7 +96,7 @@ private extension Result<WitlyResetPass, WitlyStartFresh.Reason> {
 
 extension WitlyStartFresh {
     /// Nil for a session that can't do it, as in tests.
-    convenience init?(clientProxy: ClientProxyProtocol, service: WitlyStartFreshService, otherDevices: WitlyOtherDevices, onDone: @escaping () -> Void) {
+    convenience init?(clientProxy: ClientProxyProtocol, service: WitlyStartFreshService, otherDevices: WitlyOtherDevices, onDone: @escaping (Date?) -> Void) {
         guard let recovery = (clientProxy as? ClientProxy)?.witlyFirstDeviceRecovery,
               let controller = clientProxy.secureBackupController as? SecureBackupController,
               let savedCode = WitlySavedRecoveryCode(clientProxy: clientProxy) else { return nil }

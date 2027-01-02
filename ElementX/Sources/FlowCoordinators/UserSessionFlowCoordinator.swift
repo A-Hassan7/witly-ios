@@ -805,11 +805,26 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             navigationTabCoordinator.selectedTab = .chats
         case .startedElsewhere, .changed:
             onboardingFlowCoordinator.witlyLookAgain()
-        case .closed, .itWasMe, .putOff:
+        case .closed, .itWasMe, .putOff, .devices:
             break
         }
         attemptStartingOnboarding()
         actionsSubject.send(.witlyCoverClosed)
+        if end == .devices {
+            witlyShowDevices()
+        }
+    }
+    
+    private func witlyShowDevices() {
+        guard let witlyTabs else {
+            handleAppRoute(.settings, animated: true)
+            settingsFlowCoordinator?.presentWitlyDevices(asksWhatIsUnknown: true)
+            return
+        }
+        guard !witlyStaysOnPage else { return }
+        witlyTabs.visitYou { [weak self, weak witlyTabs] in
+            self?.settingsFlowCoordinator?.presentWitlyDevices(asksWhatIsUnknown: true) { witlyTabs?.visitEnded() }
+        }
     }
     
     // MARK: - Settings

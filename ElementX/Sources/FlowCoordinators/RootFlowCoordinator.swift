@@ -535,6 +535,8 @@ class RootFlowCoordinator: FlowCoordinatorProtocol {
         case .userSessionFlow where pendingUserID == userID:
             // Automatically switch to the restored account when it has a pending route.
             userSessionManager.selectAccount(userID: userID, animated: false)
+        case .userSessionFlow(userID, _): // WITLY SEAM (start-fresh): opened again with a newer login.
+            stateMachine.tryEvent(.startUserSession(userID: userID))
         case .clearingCache(userID, _):
             // Restore the session's flow after clearing the cache.
             stateMachine.tryEvent(.startUserSession(userID: userID))

@@ -7,7 +7,7 @@ import Combine
 import SwiftUI
 
 /// "Start fresh" over everything else: opens its pages, leads back to a start that was interrupted, and keeps the pages there until they end.
-/// It also asks "Was this you?" after one on another device.
+/// It also asks "Was this you?" after one on another device, and for a new sign-in to Witly where that is needed first.
 final class WitlyStartFreshFlow {
     /// "Finish" on the page Recovery code, which is far from here.
     struct Request {
@@ -30,6 +30,8 @@ final class WitlyStartFreshFlow {
     /// How long the page for the new code waits for the question, which would be behind it otherwise.
     private let patience: Duration
     private let makeModel: (WitlyStartingFresh, @escaping (WitlyStartFreshModel.End) -> Void) -> WitlyStartFreshModel
+    /// The page for signing in to Witly again. It says whether somebody did. Nil where nobody can.
+    private let makeSignIn: ((_ onEnd: @escaping (Bool) -> Void) -> CoordinatorProtocol)?
     private let makeRoom: () async -> Bool
     private let onEnd: (WitlyStartFreshModel.End) -> Void
     /// The first pages may open now.
@@ -46,6 +48,8 @@ final class WitlyStartFreshFlow {
     private var waiting: Task<Void, Never>?
     /// The first pages have waited for the question since the phone was confirmed last.
     private var hasWaited = false
+    /// "Not now" on the page for signing in again. It comes once more at the next start of the app.
+    private var hasPutOffSignIn = false
     private var cancellables = Set<AnyCancellable>()
     
     /// - Parameters:
@@ -53,11 +57,13 @@ final class WitlyStartFreshFlow {
     ///   - wasThisYou: nil where nothing can be asked.
     ///   - firstPages: those after a sign-in. Where they show, the pages open over them.
     ///   - phoneConfirmed: whether this phone is confirmed. Before a start that closes the pages.
+    ///   - makeSignIn: the page for signing in to Witly again. It says whether somebody did.
     ///   - makeRoom: closes what is open, and waits until it is gone. False when something has to stay.
     init(startFresh: WitlyStartingFresh?, wasThisYou: WitlyWasThisYou? = nil, userID: String, tabs: NavigationTabCoordinator<UserSessionFlowCoordinator.HomeTab>, firstPages: NavigationStackCoordinator,
          phoneConfirmed: AnyPublisher<Bool, Never>, retryDelay: Duration = .seconds(3), defaults: UserDefaults = .standard, notice: WitlyWayBackNotice = .shared,
          question: WitlyWasThisYouNotice = .shared, patience: Duration = .seconds(4),
          makeModel: @escaping (WitlyStartingFresh, @escaping (WitlyStartFreshModel.End) -> Void) -> WitlyStartFreshModel,
+         makeSignIn: ((_ onEnd: @escaping (Bool) -> Void) -> CoordinatorProtocol)? = nil,
          makeRoom: @escaping () async -> Bool, onEnd: @escaping (WitlyStartFreshModel.End) -> Void, onAsked: @escaping () -> Void = { }) {
         self.startFresh = startFresh
         self.wasThisYou = wasThisYou
@@ -70,6 +76,7 @@ final class WitlyStartFreshFlow {
         self.question = question
         self.patience = patience
         self.makeModel = makeModel
+        self.makeSignIn = makeSignIn
         self.makeRoom = makeRoom
         self.onEnd = onEnd
         self.onAsked = onAsked
@@ -83,6 +90,7 @@ final class WitlyStartFreshFlow {
                 if isConfirmed {
                     self?.hasWaited = false
                     self?.model?.phoneWasConfirmed()
+                    self?.askAboutReplaced()
                 }
             }
             .store(in: &cancellables)
@@ -173,20 +181,25 @@ final class WitlyStartFreshFlow {
     private func open(beginsAtOnce: Bool = false, about freshStart: WitlyFreshStart?, isTakingBack: Bool = false) {
         guard let startFresh, cover == nil else { return }
         let model = makeModel(startFresh) { [weak self] in self?.close($0) }
+        model.signInAgain = { [weak self] in await self?.signInAgain() ?? false }
         if let freshStart, let wasThisYou {
             model.ask(about: freshStart, isTakingBack: isTakingBack, with: wasThisYou)
         }
         let cover = NavigationStackCoordinator()
         cover.setRootCoordinator(WitlyStartFreshScreenCoordinator(model: model, beginsAtOnce: beginsAtOnce))
-        self.cover = cover
         self.model = model
+        show(cover)
+        if isPhoneConfirmed { // Since the tap.
+            model.phoneWasConfirmed()
+        }
+    }
+    
+    private func show(_ cover: NavigationStackCoordinator) {
+        self.cover = cover
         if showsFirstPages {
             firstPages.setFullScreenCoverCoordinator(cover)
         } else {
             tabs.setFullScreenCoverCoordinator(cover)
-        }
-        if isPhoneConfirmed { // Since the tap.
-            model.phoneWasConfirmed()
         }
     }
     
@@ -197,10 +210,15 @@ final class WitlyStartFreshFlow {
         }
         asking = Task { [weak self, retryDelay] in
             for _ in 0..<10 {
-                let isKnown = await wasThisYou.look()
+                let look = await wasThisYou.look()
                 guard !Task.isCancelled, let self else { return }
                 showQuestion()
-                if isKnown, await openQuestion() { break }
+                let isDone = switch look {
+                case .known: await openQuestion()
+                case .later: false
+                case .signInNeeded: await openSignIn()
+                }
+                if isDone { break }
                 try? await Task.sleep(for: retryDelay)
             }
             self?.asking = nil
@@ -210,12 +228,58 @@ final class WitlyStartFreshFlow {
     
     /// - Returns: false if it has to wait, as something is open that has to stay.
     private func openQuestion() async -> Bool {
-        guard let wasThisYou, wasThisYou.next != nil, cover == nil, startFresh?.state == nil else { return true }
+        guard next != nil, cover == nil, startFresh?.state == nil else { return true }
         guard await makeRoom() else { return false }
-        if let next = wasThisYou.next, cover == nil, startFresh?.state == nil {
+        if let next, cover == nil, startFresh?.state == nil {
             open(about: next)
         }
         return true
+    }
+    
+    /// - Returns: false if it has to wait, as above.
+    private func openSignIn() async -> Bool {
+        guard let makeSignIn, !hasPutOffSignIn, cover == nil, startFresh?.state == nil else { return true }
+        guard await makeRoom() else { return false }
+        guard cover == nil, startFresh?.state == nil else { return true }
+        let cover = NavigationStackCoordinator()
+        cover.setRootCoordinator(makeSignIn { [weak self] isSignedIn in
+            guard let self, self.cover != nil else { return }
+            hasPutOffSignIn = !isSignedIn
+            if isSignedIn {
+                hasWaited = false // The question can come now.
+            }
+            close(.closed)
+        })
+        show(cover)
+        return true
+    }
+    
+    /// Over the pages, which go on after it.
+    private func signInAgain() async -> Bool {
+        guard let makeSignIn, let cover else { return false }
+        let (answers, continuation) = AsyncStream.makeStream(of: Bool.self)
+        let pages = NavigationStackCoordinator()
+        pages.setRootCoordinator(makeSignIn { continuation.yield($0) })
+        cover.setFullScreenCoverCoordinator(pages) { continuation.finish() }
+        let isSignedIn = await answers.first { _ in true } ?? false
+        cover.setFullScreenCoverCoordinator(nil)
+        return isSignedIn
+    }
+    
+    /// The next one to ask about. Your devices is behind the page for the new code, so what leads there waits until the phone is confirmed.
+    private var next: WitlyFreshStart? {
+        wasThisYou?.next.flatMap { mayAsk(about: $0) ? $0 : nil }
+    }
+    
+    private func mayAsk(about freshStart: WitlyFreshStart) -> Bool {
+        isPhoneConfirmed || wasThisYou?.isReplaced(freshStart) != true
+    }
+    
+    /// Once the phone is confirmed.
+    private func askAboutReplaced() {
+        if wasThisYou?.next != nil || wasThisYou?.lastPutOff != nil {
+            ask()
+        }
     }
     
     private func letFirstPagesIn() {
@@ -227,12 +291,16 @@ final class WitlyStartFreshFlow {
     
     /// In Chats, and on the page for the new code. Only once it was put off.
     private func showQuestion() {
-        guard let wasThisYou, let freshStart = wasThisYou.lastPutOff else { return question.close() }
+        guard let wasThisYou, let freshStart = wasThisYou.lastPutOff, mayAsk(about: freshStart) else { return question.close() }
         question.show(freshStart) { [weak self] itWasMe in
             guard let self, cover == nil else { return }
             if itWasMe {
                 wasThisYou.itWasMe(freshStart)
                 showQuestion()
+            } else if wasThisYou.isReplaced(freshStart) {
+                wasThisYou.answer(freshStart)
+                showQuestion()
+                onEnd(.devices)
             } else {
                 open(about: freshStart, isTakingBack: true)
             }
@@ -251,8 +319,8 @@ final class WitlyStartFreshFlow {
             sayWayBack()
         case .startedElsewhere, .changed:
             hasWaited = false // What is asked next comes before the first pages again.
-        case .itWasMe, .putOff:
-            hasWaited = wasThisYou?.next == nil
+        case .itWasMe, .putOff, .devices:
+            hasWaited = next == nil
         case .closed:
             break
         }
@@ -298,8 +366,10 @@ extension WitlyStartFreshFlow {
         }
         let ownQuestion = WitlyWasThisYou(userID: clientProxy.userID, session: session, apiClient: apiClient)
         let ownStart = clientProxy.deviceID.flatMap { deviceID in
-            WitlyStartFresh(clientProxy: clientProxy, service: service, otherDevices: .init(deviceID: deviceID, session: session, apiClient: apiClient)) {
-                ownQuestion.finishTakingBack()
+            let chatLogin = WitlyChatLogin(userID: clientProxy.userID, deviceID: deviceID, session: session, apiClient: apiClient)
+            return WitlyStartFresh(clientProxy: clientProxy, service: service,
+                                   otherDevices: .init(deviceID: deviceID, session: session, apiClient: apiClient, chatLogin: chatLogin)) {
+                ownQuestion.startedFresh(at: $0)
             }
         }
         self.init(startFresh: startFresh ?? ownStart, wasThisYou: wasThisYou ?? (ownStart == nil ? nil : ownQuestion),
@@ -325,6 +395,9 @@ extension WitlyStartFreshFlow {
                                            }, askLogOut: { show, logOut in
                                                await WitlyLogoutCheck(clientProxy: clientProxy).ask(id: "logOut", show: show, logOut: logOut)
                                            }), onEnd: onEnd)
+                  }, makeSignIn: { [windowManager = flowParameters.windowManager] onEnd in
+                      WitlySignInAgainCoordinator(signIn: .init(userID: clientProxy.userID, session: session),
+                                                  presentationAnchor: windowManager.mainWindow, onEnd: onEnd)
                   }, makeRoom: makeRoom, onEnd: onEnd, onAsked: onAsked)
     }
 }

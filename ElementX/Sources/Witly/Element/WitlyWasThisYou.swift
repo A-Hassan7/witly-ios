@@ -49,6 +49,17 @@ final class WitlyWasThisYou {
     struct Actions {
         var load: () async throws -> [WitlyIdentityResetEntry]
         var answer: (_ resetID: String) async throws -> Void
+        /// Whether the app has a sign-in to Witly.
+        var isSignedIn: () async -> Bool = { true }
+    }
+    
+    /// What a look has found out.
+    nonisolated enum Look: Equatable {
+        case known
+        /// A later try can tell.
+        case later
+        /// The sign-in to Witly is gone or refused, so nothing can be asked before there is a new one.
+        case signInNeeded
     }
     
     /// What the phone remembers. IDs go once the server doesn't name them any more.
@@ -59,15 +70,20 @@ final class WitlyWasThisYou {
         var answered = Set<String>()
         /// The devices of these were signed out, but the new start didn't begin.
         var signedOut = Set<String>()
-        /// The user is taking the account back from this one. Answered once that is finished.
+        /// The user is taking the account back from this one. It has the IDs of all that the server listed then, which are answered together
+        /// once that is finished.
         var takingBack: WitlyFreshStart?
+        /// When the last one was that the user said was theirs, or that this phone did. One from before has nothing to take back any more.
+        var ownStart: Date?
+        /// When the account was taken back on this phone. Those from before are answered by that.
+        var tookBack: Date?
     }
     
     private let userID: String
     private let actions: Actions
     private let defaults: UserDefaults
     private var starts = [WitlyFreshStart]()
-    /// The server has nothing for this phone, so it isn't asked again before the next start of the app.
+    /// The server doesn't know this phone, so it isn't asked again before the next start of the app.
     private var isOver = false
     /// The same for the answers. A new fresh start is still asked about.
     private var isAnsweringOver = false
@@ -96,34 +112,69 @@ final class WitlyWasThisYou {
         unanswered.first { isPutOff($0) }
     }
     
+    /// The user has started fresh since. Doing it once more would only cost what that one made.
+    func isReplaced(_ start: WitlyFreshStart) -> Bool {
+        memory.ownStart.map { start.date < $0 } ?? false
+    }
+    
     var takingBack: WitlyFreshStart? {
         memory.takingBack
     }
     
-    /// - Returns: Whether it is known now. If not, a later try can tell.
     @discardableResult
-    func look() async -> Bool {
-        guard !isOver else { return true }
+    func look() async -> Look {
+        guard !isOver else { return .known }
         await sendAnswers()
         do {
             let entries = try await actions.load()
             let ids = Set(entries.map(\.id))
             change {
+                if let tookBack = $0.tookBack {
+                    $0.answered.formUnion(entries.filter { $0.date < tookBack }.map(\.id))
+                }
                 $0.putOff.formIntersection(ids)
                 $0.answered.formIntersection(ids)
                 $0.signedOut.formIntersection(ids)
             }
             starts = WitlyFreshStart.all(of: entries)
-            return true
+            return .known
         } catch {
-            let isTemporary = Self.isTemporary(error)
-            WitlyLog.warning("No answer about fresh starts, \(isTemporary ? "for now" : "until the next start of the app")")
-            isOver = !isTemporary
-            return isOver
+            let look = await look(after: error)
+            WitlyLog.warning("No answer about fresh starts: \(look)")
+            return look
         }
     }
     
+    private func look(after error: Error) async -> Look {
+        if await isSignInRefused(error) {
+            return .signInNeeded
+        }
+        if Self.isTemporary(error) {
+            return .later
+        }
+        // Anything else, as a 404 while the server is updated, is asked again when Witly comes back to the front.
+        if let error = error as? AGChatAPIError, error.status == 409 {
+            isOver = true
+        }
+        return .known
+    }
+    
+    /// A refused refresh deletes the sign-in. One that was only overtaken by a newer sign-in looks the same, but that one is there then.
+    private func isSignInRefused(_ error: Error) async -> Bool {
+        if let error = error as? SupabaseAuthError {
+            return await [400, 401].contains(error.status) && !actions.isSignedIn()
+        }
+        guard let error = error as? AGChatAPIError, error.status == 403 else { return false }
+        return error.code == "device_signed_out" || error.code == "sign_in_required"
+    }
+    
     func itWasMe(_ start: WitlyFreshStart) {
+        change { $0.ownStart = max($0.ownStart ?? start.date, start.date) }
+        answer(start)
+    }
+    
+    /// Without saying whose it was.
+    func answer(_ start: WitlyFreshStart) {
         change { $0.answered.formUnion(start.resetIDs) }
         Task { await sendAnswers() }
     }
@@ -138,7 +189,8 @@ final class WitlyWasThisYou {
     
     /// Right before the new start, so that a phone that is closed in the middle still knows what it was for.
     func beginTakingBack(_ start: WitlyFreshStart) {
-        change { $0.takingBack = start }
+        let listed = Set(start.resetIDs + starts.flatMap(\.resetIDs)).sorted()
+        change { $0.takingBack = .init(deviceID: start.deviceID, deviceName: start.deviceName, date: start.date, resetIDs: listed) }
     }
     
     /// Nothing has begun.
@@ -151,11 +203,20 @@ final class WitlyWasThisYou {
         }
     }
     
-    /// The account has started fresh on this phone. Nothing happens if it wasn't to take it back.
-    func finishTakingBack() {
-        guard let start = memory.takingBack else { return }
-        change { $0.takingBack = nil }
-        itWasMe(start)
+    /// The account has started fresh on this phone, maybe to take it back.
+    /// - Parameter date: When, by the server's clock. Nil if it didn't say.
+    func startedFresh(at date: Date?) {
+        let start = memory.takingBack
+        change {
+            $0.ownStart = [$0.ownStart, date, start?.date].compactMap(\.self).max()
+            if start != nil {
+                $0.takingBack = nil
+                $0.tookBack = date
+            }
+        }
+        if let start {
+            answer(start)
+        }
     }
     
     // MARK: - Private
@@ -177,17 +238,13 @@ final class WitlyWasThisYou {
                 try await actions.answer(id)
             } catch {
                 WitlyLog.warning("An answer about a fresh start didn't get through")
-                isAnsweringOver = !Self.isTemporary(error)
+                isAnsweringOver = await !isSignInRefused(error) && !Self.isTemporary(error)
             }
         }
     }
     
-    /// A server from before this answers 404.
     private static func isTemporary(_ error: Error) -> Bool {
-        if let error = error as? SupabaseAuthError {
-            return ![400, 401].contains(error.status)
-        }
-        guard let error = error as? AGChatAPIError else { return error is URLError || error is CancellationError }
+        guard let error = error as? AGChatAPIError else { return error is URLError || error is CancellationError || error is SupabaseAuthError }
         return error.status >= 500 || [-1, 401, 408, 429].contains(error.status)
     }
     
@@ -215,6 +272,6 @@ extension WitlyWasThisYou {
             // Never a new one: it is the proof that this phone answers.
             guard let userID = await session.userID, let secret = try secrets.savedSecret(forSupabaseUserID: userID) else { throw WitlyOtherDevices.MissingSecret() }
             try await apiClient.answerIdentityReset(id: id, installationSecret: secret)
-        }))
+        }, isSignedIn: { await session.isAuthenticated }))
     }
 }

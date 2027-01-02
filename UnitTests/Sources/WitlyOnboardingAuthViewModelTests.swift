@@ -128,6 +128,32 @@ struct WitlySignInFailureTests {
         case password, emailCode, phoneCode
     }
     
+    /// On the page for signing in again.
+    @Test
+    func aDifferentAccountLeadsBackToTheWaysToSignIn() async throws {
+        SignInURLProtocol.outcome.withLock { $0 = .session }
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [SignInURLProtocol.self]
+        let words = WitlyOnboardingAuthWords.otherAccount(isPhone: true)
+        let viewModel = WitlyOnboardingAuthViewModel(presentationAnchor: UIWindow(), intent: .signIn, words: .signInAgain(isPhone: true),
+                                                     authService: SupabaseAuthService(urlSession: URLSession(configuration: configuration))) { _ in .words(words) }
+        #expect(viewModel.state.words?.title == "Sign in again")
+        var actions = 0
+        let cancellable = viewModel.actionsPublisher.sink { _ in actions += 1 }
+        defer { cancellable.cancel() }
+        viewModel.state.mode = .emailPassword
+        viewModel.state.bindings.emailAddress = "user@example.com"
+        viewModel.state.bindings.password = "password"
+        
+        let deferred = deferFulfillment(viewModel.context.observe(\.viewState.words)) { $0 == words }
+        viewModel.process(viewAction: .submitEmailPassword)
+        try await deferred.fulfill()
+        #expect(viewModel.state.mode == .chooser)
+        #expect(viewModel.state.bindings.password.isEmpty)
+        #expect(viewModel.state.errorMessage == nil)
+        #expect(actions == 0)
+    }
+    
     @Test
     func aRefusedPasswordIsCalledWrong() async throws {
         #expect(try await message(.password, after: .answer(400, errorCode: "invalid_credentials")) == Self.wrongPassword)

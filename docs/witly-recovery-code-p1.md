@@ -196,23 +196,30 @@ After a fresh start every other device of the account asks once whether that was
 | The server answers the question | Then |
 |---|---|
 | A list | One question for each device, with its newest time. An answer counts for all entries of that device |
-| `404`, `409`, `403`, or anything else that a repeat doesn't change | Nothing is asked before the next start of the app |
+| `403` with `device_signed_out` or `sign_in_required`, or the phone has no sign-in to Witly any more | "Sign in again", in place. After it the question. "Not now" closes it until the next start of the app |
+| `409`: it doesn't know this phone | Nothing is asked before the next start of the app |
+| `404`, or anything else that can't be read | Nothing now, and again when Witly comes back to the front |
 | `5xx`, `401`, `408`, `429`, or nothing | Again every three seconds, ten times, and then when Witly comes back to the front |
+
+The new sign-in only counts for the account of the chats on this phone. `GET /provision/status`, asked with it before it is installed, says whose it is (`WitlySignInAgain`). A different account or no answer changes nothing.
 
 | The user | The phone remembers (`Memory`) | The server hears |
 |---|---|---|
 | "It was me" | `answered`. Never asked again here | At once, and again at each look until it doesn't list it any more |
+| "It wasn’t me", about a start from before their own last one (`ownStart`) | `answered`. There is nothing to take back, so Your devices opens, where others can be signed out. An unconfirmed phone asks about it once it is confirmed | At once |
 | "Not now", or leaves a page after it | `putOff`. Only the notice and the quiet button are left | Nothing |
-| Takes the account back | `takingBack`, from the last tap on | Once the new code has been checked, right before the mark goes |
+| Takes the account back | `takingBack`, from the last tap on | Once the new code has been checked, right before the mark goes: everything that it had listed, and at later looks what is from before that start (`tookBack`) |
 | Closes the app before the mark `begun` | Nothing | Nothing, and the page comes again |
 | Closes it after that | `takingBack` and the mark. "Starting fresh isn’t finished" comes first | At the end of that |
 
 Taking it back is a start with `isTakingBack`. It differs in this:
 
 1. The challenge comes from the sign-in that the app had, as always. After Face ID the new sign-in takes its place (`WitlySession.establish`), as the old one ends too.
-2. The chat login is got once more with the same installation secret, so that the server knows whose sign-in it is. It has to be for this device. Its token is dropped: the chats go on with theirs.
+2. The chat login is got once more with the same installation secret, so that the server knows whose sign-in it is. It has to be for this device. The phone keeps the new token for the next time the chats are opened (`WitlyChatLogin`). Homeservers before Tuwunel 1.8 end the old one: the chats are opened again with the new one then, and nothing is removed. **Every homeserver has to be on 1.9.1 or newer before this goes to anybody outside the team**, as the start can't get to its end otherwise.
 3. `POST /devices/sign-out-others`, and never a `DELETE` for a single device. Only `204` counts. **Until then no pass is asked for and nothing is replaced.**
-4. Then the pass and the rest as above. Identity and recovery aren't compared again, as what the other device changed until then is to be replaced. A phone that is confirmed, or has a code that works, goes on too. Only if yet another device has started fresh before 2, it stops with `.startedElsewhere`, which leads to the question about that one.
+4. Then the pass and the rest as above. Identity and recovery aren't compared again, as what the other device changed until then is to be replaced. A phone that is confirmed, or has a code that works, goes on too, and so does one while yet another device has started fresh. Only if nobody can say what the account has, it stops before 2.
+
+Without a sign-in to Witly there is no challenge. "Check it’s you" then opens "Sign in again" over the pages and asks for the challenge once more after it. The sign-in of the start itself comes after that, as it has to be newer than the challenge.
 
 | The sign-out | Outcome |
 |---|---|

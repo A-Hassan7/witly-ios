@@ -78,6 +78,14 @@ final class WitlyDevicesUITests: XCTestCase {
         attach("twins-question")
     }
     
+    func testComingFromAStartThatWasntTheUsers() {
+        for screen in ["devicesNotConfirmed", "devicesNotConfirmedToday"] {
+            let app = launch(screen, settings: ["WITLY_FROM": "question"])
+            XCTAssertTrue(app.staticTexts["If you don’t recognise a device here, sign it out."].firstMatch.waitForExistence(timeout: 20))
+            attach("\(screen)-from-question")
+        }
+    }
+    
     /// Look at the pictures: nothing may be cut, and no word may break.
     func testTheMarkWithLargeText() {
         for screen in ["devicesNotConfirmed", "devicesNotConfirmedToday"] {
@@ -136,10 +144,10 @@ final class WitlyDevicesUITests: XCTestCase {
         app.buttons["Sign out iPad Air"].firstMatch
     }
     
-    private func launch(_ screen: String, isDark: Bool = false, size: String = "L") -> XCUIApplication {
+    private func launch(_ screen: String, isDark: Bool = false, size: String = "L", settings: [String: String] = [:]) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen,
-                                 "WITLY_LOOK": "1", "WITLY_BOARD": "1", "WITLY_DARK": isDark ? "1" : "0"]
+                                 "WITLY_LOOK": "1", "WITLY_BOARD": "1", "WITLY_DARK": isDark ? "1" : "0"].merging(settings) { $1 }
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)"]
         app.launch()
         return app

@@ -359,6 +359,42 @@ struct UserSessionFlowCoordinatorTests {
     }
     
     /// WITLY SEAM (start-fresh)
+    @Test("\"It wasn't me\" about a start from before the user's own last one leads to Your devices, which says what to do there")
+    func wasntMeBeforeTheOwnStart() async throws {
+        let userSession = try #require(flowParameters.userSession as? UserSessionMock)
+        userSession.sessionSecurityStatePublisher = CurrentValuePublisher<SessionSecurityState, Never>(.init(verificationState: .verified, recoveryState: .enabled))
+        userSession.userSettings.account.hasRunIdentityConfirmationOnboarding = true
+        userSession.userSettings.app.hasRunNotificationPermissionsOnboarding = true
+        let server = WitlyWasThisYouServer()
+        server.entries = [.invented("r1", of: "B", at: 1)]
+        let suite = "tests.\(UUID().uuidString)"
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
+        let wasThisYou = server.makeWasThisYou(userID: "hi@bob", suite: suite)
+        wasThisYou.startedFresh(at: Date(timeIntervalSince1970: 2))
+        let coordinator = UserSessionFlowCoordinator(isNewLogin: false,
+                                                     navigationRootCoordinator: rootCoordinator,
+                                                     appLockService: AppLockServiceMock(),
+                                                     flowParameters: flowParameters,
+                                                     witlyStartingFresh: WitlyStartFreshStandIn(),
+                                                     witlyWasThisYou: wasThisYou,
+                                                     witlyShowsBar: true)
+        coordinator.start()
+        coordinator.witlyStartFreshFlow.resume()
+        for _ in 0..<500 where !coordinator.witlyStartFreshFlow.isOpen {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let pages = try #require(tabCoordinator?.fullScreenCoverCoordinator as? NavigationStackCoordinator)
+        try #require(pages.rootCoordinator as? WitlyStartFreshScreenCoordinator).model.answer(itWasMe: false)
+        
+        #expect(tabCoordinator?.fullScreenCoverCoordinator == nil)
+        #expect(tabCoordinator?.selectedTab == .witlyYou)
+        let youStack = try #require(tabCoordinator?.tabCoordinators.compactMap { ($0 as? WitlyTabCoordinator)?.content as? NavigationStackCoordinator }.last)
+        let devices = try #require(youStack.stackCoordinators.last as? WitlyDevicesScreenCoordinator)
+        let viewModel = try #require(Mirror(reflecting: devices).descendant("viewModel") as? WitlyDevicesViewModel)
+        #expect(viewModel.context.viewState.asksWhatIsUnknown)
+    }
+    
+    /// WITLY SEAM (start-fresh)
     @Test("An interrupted start never opens over a verification, which would be cancelled, and comes once that is gone", arguments: [false, true])
     func noRoomOverAVerification(showsBar: Bool) async {
         let coordinator = UserSessionFlowCoordinator(isNewLogin: false,

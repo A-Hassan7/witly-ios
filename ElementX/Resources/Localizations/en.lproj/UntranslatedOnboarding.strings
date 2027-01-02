@@ -102,6 +102,14 @@
 /* After two minutes, in place of the line that changes. */
 "screen_witly_setup_slow" = "This is taking longer than usual.";
 "screen_witly_setup_title" = "Setting up your Witly…";
+/* Where the sign-in to Witly has ended on a device that still has its chats. Below it are the ways to sign in, and "Not now". */
+"screen_witly_sign_in_again_title" = "Sign in again";
+"screen_witly_sign_in_again_message_iphone" = "Your Witly sign-in has ended. Your chats are still on this iPhone, and nothing has changed. Sign in so Witly can check your account.";
+"screen_witly_sign_in_again_message_ipad" = "Your Witly sign-in has ended. Your chats are still on this iPad, and nothing has changed. Sign in so Witly can check your account.";
+/* The same page after somebody has signed in with another account. */
+"screen_witly_sign_in_again_other_title" = "That’s a different account";
+"screen_witly_sign_in_again_other_message_iphone" = "The chats on this iPhone belong to another Witly account. Sign in the way you did for that one. Nothing has changed.";
+"screen_witly_sign_in_again_other_message_ipad" = "The chats on this iPad belong to another Witly account. Sign in the way you did for that one. Nothing has changed.";
 "screen_witly_sign_in_code_hint" = "Enter code";
 "screen_witly_sign_in_code_instead" = "Use a code instead";
 /* %1$@ is a phone number or an email. Localazy: change %1$@ -> %1$s */

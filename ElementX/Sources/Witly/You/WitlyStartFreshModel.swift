@@ -52,6 +52,8 @@ final class WitlyStartFreshModel {
         case itWasMe
         /// It wasn't the user, and the account isn't taken back yet.
         case putOff
+        /// It wasn't the user, but they have started fresh since. What is left is to look at the devices.
+        case devices
     }
     
     struct Actions {
@@ -106,6 +108,9 @@ final class WitlyStartFreshModel {
     private var isAccountChanged = false
     var secret = ""
     var alertInfo: AlertInfo<String>?
+    
+    /// Shows the page for signing in to Witly again, and says whether somebody did. The chats stay as they are.
+    @ObservationIgnored var signInAgain: () async -> Bool = { false }
     
     private let startFresh: WitlyStartingFresh
     private let accountService: WitlyAccountServiceProtocol
@@ -200,6 +205,10 @@ final class WitlyStartFreshModel {
     func answer(itWasMe: Bool) {
         guard page == .wasThisYou, let freshStart else { return }
         guard itWasMe else {
+            guard wasThisYou?.isReplaced(freshStart) != true else {
+                wasThisYou?.answer(freshStart)
+                return end(.devices)
+            }
             cameFromQuestion = true
             return show(.takeBack)
         }
@@ -267,7 +276,16 @@ final class WitlyStartFreshModel {
             guard startFresh.hasPasscode else { return show(.passcode) }
             guard !isSignInFresh else { return start() }
         }
-        perform { try await self.prepareSignIn() }
+        perform {
+            do {
+                try await self.prepareSignIn()
+            } catch {
+                guard Self.needsSignIn(error) else { throw error }
+                guard await self.signInAgain() else { throw WitlyAccountDeletionError.reauthCancelled }
+                try Task.checkCancellation()
+                try await self.prepareSignIn()
+            }
+        }
     }
     
     func select(_ method: WitlyReauthMethod) {
@@ -445,6 +463,14 @@ final class WitlyStartFreshModel {
         }
         signIn.methods = methods
         signIn.selectedMethod = methods.count == 1 ? methods[0] : nil
+    }
+    
+    /// The app has no sign-in to Witly any more, or the server refuses it.
+    private static func needsSignIn(_ error: any Error) -> Bool {
+        if let error = error as? SupabaseAuthError {
+            return [400, 401, 403].contains(error.status)
+        }
+        return error as? WitlyAccountDeletionError == .notSignedIn
     }
     
     private func forgetSignIn(stopsTask: Bool = true, keepsChallenge: Bool = false) {

@@ -91,8 +91,8 @@ final class WitlyStartFresh: WitlyStartingFresh {
         var workingCode: () async -> WitlyRecoveryCode?
         /// Whether there is one, or nobody can tell.
         var codeOnPhone: () async -> WitlySavedRecoveryCode.Copy
-        /// The account has started fresh on this phone. Right before the phone forgets that it had begun.
-        var onDone: () -> Void = { }
+        /// The account has started fresh on this phone. Right before the phone forgets that it had begun. With the homeserver's time of it.
+        var onDone: (Date?) -> Void = { _ in }
         /// Asks iOS for time if the phone is locked or the app is left meanwhile. What it returns gives that back.
         var background: () -> () -> Void = {
             let time = WitlyBackgroundTime()
@@ -255,7 +255,7 @@ final class WitlyStartFresh: WitlyStartingFresh {
         if let reason = await compare() {
             // It may have been set up on this phone.
             if reason == .recoveredElsewhere, let code = await actions.workingCode() {
-                actions.onDone()
+                actions.onDone(nil)
                 return .done(code)
             }
             return .unfinished(reason)
@@ -271,13 +271,12 @@ final class WitlyStartFresh: WitlyStartingFresh {
         return await replace(credential: credential, challenge: challenge, isTakingBack: isTakingBack)
     }
     
-    /// Not if yet another device has started fresh since the pages opened. Nothing else keeps somebody from taking their account back.
+    /// Not if nobody can say what the account has. Whatever another device has changed since the pages opened is replaced later.
     /// - Returns: Nil once the server has confirmed it, now or before with the same sign-in.
     private func signOutOthers(with credential: WitlyFreshCredential) async -> Reason? {
         guard credential.accessToken != signedOutWith else { return nil }
         await recovery.encryption.waitForE2eeInitializationTasks()
-        guard let opened, let identity = await ownKeys.accountIdentity(for: session) else { return .unclear }
-        guard !Self.isAnother(identity, than: opened.identity) else { return .startedElsewhere }
+        guard opened != nil, await ownKeys.accountIdentity(for: session) != nil else { return .unclear }
         
         onWaiting?(true)
         let reason = await actions.signOutOthers(credential)
@@ -491,7 +490,7 @@ final class WitlyStartFresh: WitlyStartingFresh {
                 }
             }
             if !recovery.isUnfinished, let code = await actions.workingCode() {
-                actions.onDone()
+                actions.onDone(mark.time.map { Date(timeIntervalSince1970: TimeInterval($0) / 1000) })
                 mark.clear()
                 return .done(code)
             }
@@ -632,7 +631,9 @@ struct WitlyStartFreshMark {
     }
     
     func accept() {
-        defaults.set(["state": State.accepted.rawValue], forKey: key)
+        var accepted = ["state": State.accepted.rawValue]
+        accepted["time"] = saved?["time"]
+        defaults.set(accepted, forKey: key)
     }
     
     func clear() {

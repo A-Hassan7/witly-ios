@@ -19,7 +19,8 @@ typealias WitlyOnboardingAuthViewModelType = StateStoreViewModelV2<WitlyOnboardi
 /// independently of Element's Matrix keychain — see `WitlySession`) and notifies the flow
 /// coordinator via `.authenticated`.
 final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, WitlyOnboardingAuthViewModelProtocol {
-    private let witlySession: WitlySession
+    /// Takes the new sign-in over, or says why it can't.
+    private let onSession: (SupabaseSession) async -> WitlyOnboardingAuthRefusal?
     private let authService: SupabaseAuthService
     private let oauthPresenter: SupabaseOAuthPresenter
     private let diagnostics: WitlyDiagnosticsReporter
@@ -32,14 +33,22 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
         actionsSubject.eraseToAnyPublisher()
     }
     
-    init(witlySession: WitlySession, presentationAnchor: UIWindow, intent: WitlyOnboardingAuthIntent,
-         authService: SupabaseAuthService = SupabaseAuthService(),
-         diagnostics: WitlyDiagnosticsReporter = .unavailable) {
-        self.witlySession = witlySession
+    convenience init(witlySession: WitlySession, presentationAnchor: UIWindow, intent: WitlyOnboardingAuthIntent,
+                     authService: SupabaseAuthService = SupabaseAuthService(),
+                     diagnostics: WitlyDiagnosticsReporter = .unavailable) {
+        self.init(presentationAnchor: presentationAnchor, intent: intent, authService: authService, diagnostics: diagnostics) {
+            await witlySession.establish(from: $0)
+            return nil
+        }
+    }
+    
+    init(presentationAnchor: UIWindow, intent: WitlyOnboardingAuthIntent, words: WitlyOnboardingAuthWords? = nil, authService: SupabaseAuthService = SupabaseAuthService(),
+         diagnostics: WitlyDiagnosticsReporter = .unavailable, onSession: @escaping (SupabaseSession) async -> WitlyOnboardingAuthRefusal?) {
+        self.onSession = onSession
         self.authService = authService
         self.diagnostics = diagnostics
         oauthPresenter = SupabaseOAuthPresenter(presentationAnchor: presentationAnchor)
-        super.init(initialViewState: .init(intent: intent, bindings: .init()))
+        super.init(initialViewState: .init(intent: intent, words: words, bindings: .init()))
     }
     
     override func process(viewAction: WitlyOnboardingAuthViewAction) {
@@ -99,6 +108,21 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
     }
     
     // MARK: - Private
+    
+    private func accept(_ session: SupabaseSession) async {
+        switch await onSession(session) {
+        case nil:
+            actionsSubject.send(.authenticated)
+        case .problem(let text):
+            state.errorMessage = text
+        case .words(let words):
+            state.words = words
+            state.errorMessage = nil
+            state.bindings.code = ""
+            state.bindings.password = ""
+            state.mode = .chooser
+        }
+    }
     
     private var diagnosticsFlow: WitlyDiagnosticsFlow {
         state.intent == .signUp ? .signUp : .signIn
@@ -160,8 +184,7 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
         
         switch await oauthPresenter.signIn(with: provider) {
         case .success(let session):
-            await witlySession.establish(from: session)
-            actionsSubject.send(.authenticated)
+            await accept(session)
         case .failure(let error):
             // A user-initiated cancellation shouldn't surface as an error.
             guard error.message != "cancelled" else { return }
@@ -211,8 +234,7 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
             switch try await authService.signUpWithPassword(email: email, password: password) {
             case .session(let session):
                 WitlyLog.info("Account created after \(String(format: "%.1f", Date().timeIntervalSince(startedAt))) s")
-                await witlySession.establish(from: session)
-                actionsSubject.send(.authenticated)
+                await accept(session)
             case .confirmationRequired:
                 // The server answers the same for an email that has an account already.
                 guard await (try? signInToExistingAccount(email: email, password: password)) != true else { return }
@@ -281,8 +303,7 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
         do {
             let session = try await authService.signInWithPassword(email: email, password: password)
             WitlyLog.info("Signed in to an existing account from the sign-up page")
-            await witlySession.establish(from: session)
-            actionsSubject.send(.authenticated)
+            await accept(session)
             return true
         } catch let error as SupabaseAuthError where error.refusesPasswordOrCode {
             return false
@@ -354,8 +375,7 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
         
         do {
             let session = try await authService.signInWithPassword(email: email, password: password)
-            await witlySession.establish(from: session)
-            actionsSubject.send(.authenticated)
+            await accept(session)
         } catch let error as SupabaseAuthError {
             // Deliberately the same generic message regardless of whether the email doesn't exist
             // or the password is wrong — distinguishing them would leak which emails are registered.
@@ -400,8 +420,7 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
         
         do {
             let session = try await authService.verifyEmailOTP(email: email, token: state.bindings.code)
-            await witlySession.establish(from: session)
-            actionsSubject.send(.authenticated)
+            await accept(session)
         } catch {
             WitlyLog.error("Failed verifying email OTP")
             showSignInFailure(error, ifRefused: "That code didn't work. Please try again.")
@@ -439,8 +458,7 @@ final class WitlyOnboardingAuthViewModel: WitlyOnboardingAuthViewModelType, Witl
         
         do {
             let session = try await authService.verifyPhoneOTP(phone: phone, token: state.bindings.code)
-            await witlySession.establish(from: session)
-            actionsSubject.send(.authenticated)
+            await accept(session)
         } catch {
             WitlyLog.error("Failed verifying phone OTP")
             showSignInFailure(error, ifRefused: "That code didn't work. Please try again.")

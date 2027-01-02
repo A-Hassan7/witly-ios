@@ -1066,7 +1066,8 @@ class WitlyMadeUpDevicesScreen: WitlyMadeUpScreen {
         let confirmedDevices = confirmedDevices
         let viewModel = WitlyDevicesViewModel(ownDeviceID: "MADEUP", service: AGChatAPIClient(session: WitlySession()),
                                               confirmedDevices: { confirmedDevices },
-                                              initialState: .init(list: list, bindings: .init(pendingSignOut: pendingSignOut)))
+                                              initialState: .init(list: list, asksWhatIsUnknown: ProcessInfo.witlySetting("WITLY_FROM") == "question",
+                                                                  bindings: .init(pendingSignOut: pendingSignOut)))
         return WitlyMadeUp.page(page(viewModel), keeping: viewModel)
     }
     

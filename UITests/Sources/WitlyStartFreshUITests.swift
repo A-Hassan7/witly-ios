@@ -342,7 +342,7 @@ final class WitlyStartFreshUITests: XCTestCase {
         for appearance in Appearance.allCases {
             let app = launch("wasThisYou", appearance)
             XCTAssertTrue(app.staticTexts["Was this you?"].firstMatch.waitForExistence(timeout: 20))
-            XCTAssertTrue(text("Somebody started fresh with your account on iPhone 17", in: app).exists)
+            XCTAssertTrue(text("Somebody started fresh with your account on “iPhone 17”", in: app).exists)
             XCTAssertFalse(app.buttons["Back"].exists || app.buttons["Close"].exists || app.buttons["Cancel"].exists)
             swipeBack(in: app)
             attach(app, "was-this-you", appearance)
@@ -362,7 +362,7 @@ final class WitlyStartFreshUITests: XCTestCase {
             openTakeBack(in: app)
             
             app.buttons["Start fresh"].firstMatch.tapWhenThere()
-            XCTAssertTrue(text("iPhone 17 and all your other devices are signed out.", in: app).waitForExistence(timeout: 5))
+            XCTAssertTrue(text("“iPhone 17” and all your other devices are signed out.", in: app).waitForExistence(timeout: 5))
             XCTAssertFalse(text("have to be confirmed again", in: app).exists)
             attach(app, "take-back-what-changes", appearance)
             app.buttons["Continue"].firstMatch.tapWhenThere()
@@ -383,7 +383,7 @@ final class WitlyStartFreshUITests: XCTestCase {
     }
     
     func testTakingBackThatFailed() {
-        for (setting, message) in [("unconfirmed", "We couldn’t confirm that your other devices are signed out"), ("signedOut", "iPhone 17 is signed out, but starting fresh didn’t begin.")] {
+        for (setting, message) in [("unconfirmed", "We couldn’t confirm that your other devices are signed out"), ("signedOut", "“iPhone 17” is signed out, but starting fresh didn’t begin.")] {
             for size in ["L", "AccessibilityXXXL"] {
                 let app = launch("wasThisYou", .light, size: size, settings: ["WITLY_TAKE_BACK": setting])
                 openTakeBack(in: app)

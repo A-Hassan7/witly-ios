@@ -93,15 +93,8 @@ final class WitlyOtherDevices {
 }
 
 extension WitlyOtherDevices {
-    convenience init(deviceID: String, session: WitlySession, apiClient: AGChatAPIClient,
-                     secrets: WitlyInstallationCredentialStore = WitlyInstallationCredentialStore()) {
-        self.init(deviceID: deviceID, actions: .init(install: { await session.establish(from: $0) },
-                                                     logIn: {
-                                                         guard let userID = await session.userID, let secret = try secrets.savedSecret(forSupabaseUserID: userID) else {
-                                                             throw MissingSecret()
-                                                         }
-                                                         // The chats go on with the login they have, which stays valid beside this one.
-                                                         return try await apiClient.createInstallationSession(installationSecret: secret).matrixDeviceId
-                                                     }, signOutOthers: { try await apiClient.signOutOtherDevices() }))
+    convenience init(deviceID: String, session: WitlySession, apiClient: AGChatAPIClient, chatLogin: WitlyChatLogin) {
+        self.init(deviceID: deviceID, actions: .init(install: { await session.establish(from: $0) }, logIn: { try await chatLogin.renew() },
+                                                     signOutOthers: { try await apiClient.signOutOtherDevices() }))
     }
 }

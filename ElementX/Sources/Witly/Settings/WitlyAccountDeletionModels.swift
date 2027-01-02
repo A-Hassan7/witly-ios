@@ -172,7 +172,7 @@ nonisolated enum WitlyAccountDeletionResponses {
         switch status {
         case 200, 201:
             break
-        case 401:
+        case 401, 403 where isSignInRefused(data):
             throw WitlyAccountDeletionError.notSignedIn
         case 503:
             throw errorCode(in: data) == "deletion_pending" ? WitlyAccountDeletionError.deletionPending : .challengeUnavailable
@@ -237,6 +237,11 @@ nonisolated enum WitlyAccountDeletionResponses {
         }
     }
     
+    /// That says nothing about the account.
+    private static func isSignInRefused(_ data: Data) -> Bool {
+        ["device_signed_out", "sign_in_required"].contains(errorCode(in: data))
+    }
+    
     private struct ProgressBody: Decodable {
         let status: String?
         let complete: Bool?
@@ -257,7 +262,7 @@ nonisolated enum WitlyAccountDeletionResponses {
             }
         case 401: return .done
         // Signed out from another device, which leaves the account as it is.
-        case 403: return errorCode(in: data) == "device_signed_out" ? .unknown : .done
+        case 403: return isSignInRefused(data) ? .unknown : .done
         // The API answers in JSON. Anything else comes from the server in front of it, which does this during a restart.
         case 404: return (try? JSONSerialization.jsonObject(with: data)) == nil ? .unknown : .notRequested
         default: return .unknown

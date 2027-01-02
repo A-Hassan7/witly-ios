@@ -47,16 +47,19 @@ final class WitlyMadeUpSignInScreen: WitlyMadeUpScreen {
         let page = ProcessInfo.witlySetting("WITLY_SIGN_IN")
         let viewModel = WitlyOnboardingAuthViewModel(witlySession: WitlySession(keychainService: "witly.madeup.session"),
                                                      presentationAnchor: UIWindow(), intent: page == "back" ? .signIn : .signUp)
+        let isAgain = page == "again" || page == "other"
         switch page {
         case "email": viewModel.state.mode = .emailPassword
         case "phone": viewModel.state.mode = .mobileNumber
         case "code": viewModel.state.mode = .phoneCode(phone: "+15550100")
         case "confirm": viewModel.state.mode = .emailPasswordConfirmationSent(email: "nina@example.com")
+        case "again": (viewModel.state.intent, viewModel.state.words) = (.signIn, .signInAgain())
+        case "other": (viewModel.state.intent, viewModel.state.words) = (.signIn, .otherAccount())
         case "apple": viewModel.state.mode = .unsupportedProvider(.apple)
         default: break
         }
         Self.kept = viewModel
-        return AnyView(ElementNavigationStack { WitlyOnboardingAuthScreen(context: viewModel.context) })
+        return AnyView(ElementNavigationStack { WitlyOnboardingAuthScreen(context: viewModel.context, onNotNow: isAgain ? { } : nil) })
     }
 }
 

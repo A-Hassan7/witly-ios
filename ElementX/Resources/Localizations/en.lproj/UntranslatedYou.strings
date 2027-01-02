@@ -241,6 +241,8 @@
 "screen_witly_credits_field" = "Available again on %1$@";
 "screen_witly_credits_action" = "See credits";
 "screen_witly_devices_title" = "Your devices";
+/* At the top of Your devices, after "It wasn’t me" about a fresh start from before the user's own last one. */
+"screen_witly_devices_unrecognised" = "If you don’t recognise a device here, sign it out.";
 "screen_witly_devices_intro" = "Where you’re signed in to Witly.";
 "screen_witly_devices_this_device" = "This device";
 "screen_witly_devices_other_devices" = "Other devices";

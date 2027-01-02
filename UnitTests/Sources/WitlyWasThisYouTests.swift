@@ -67,12 +67,12 @@ final class WitlyWasThisYouTests {
         #expect(wasThisYou.next?.date == Date(timeIntervalSince1970: 2))
     }
     
-    @Test("What another device chose as its name stays short and on one line, and without one it says so",
-          arguments: [("iPhone 17", "iPhone 17"), (nil, "Unnamed device"), ("  \n", "Unnamed device"), ("a\n\nb", "a b")] as [(String?, String)])
+    @Test("What another device chose as its name stays short, on one line and in quotation marks, and without one it says so",
+          arguments: [("iPhone 17", "“iPhone 17”"), (nil, "Unnamed device"), ("  \n", "Unnamed device"), ("a\n\nb", "“a b”"), ("a”. \"b", "“a. b”")] as [(String?, String)])
     func name(name: String?, shown: String) {
         #expect(WitlyFreshStart(deviceID: "B", deviceName: name, date: .now, resetIDs: ["r"]).shownName == shown)
         let long = WitlyFreshStart(deviceID: "B", deviceName: String(repeating: "a", count: 500), date: .now, resetIDs: ["r"])
-        #expect(long.shownName.count == WitlyDeviceName.maximumLength)
+        #expect(long.shownName.count == WitlyDeviceName.maximumLength + 2)
     }
     
     @Test("Day and time, and the year only if it is another one")
@@ -90,17 +90,19 @@ final class WitlyWasThisYouTests {
     
     // MARK: The answers of the server
     
-    @Test("Without an answer it is asked again, and after one that stays the same only at the next start of the app",
-          arguments: [(AGChatAPIError(status: 404, detail: ""), false), (AGChatAPIError(status: 409, detail: "", code: "caller_device_unknown"), false),
-                      (AGChatAPIError(status: 403, detail: "", code: "device_signed_out"), false), (AGChatAPIError(status: 500, detail: ""), true),
-                      (AGChatAPIError(status: 503, detail: ""), true), (AGChatAPIError(status: 504, detail: ""), true), (AGChatAPIError(status: -1, detail: ""), true),
-                      (URLError(.notConnectedToInternet), true), (SupabaseAuthError(message: "", status: 503), true),
-                      (SupabaseAuthError(message: "", status: 401), false)] as [(any Error, Bool)])
-    func lookFails(error: any Error, asksAgain: Bool) async {
+    @Test("An error that can pass is asked about again, a sign-in that is gone or refused takes a new one, and only a server that doesn't know this phone is left alone until the next start of the app", arguments: [
+        (AGChatAPIError(status: 404, detail: ""), .known, true), (AGChatAPIError(status: 409, detail: "", code: "caller_device_unknown"), .known, false),
+        (AGChatAPIError(status: 403, detail: "", code: "device_signed_out"), .signInNeeded, true), (AGChatAPIError(status: 403, detail: "", code: "sign_in_required"), .signInNeeded, true),
+        (AGChatAPIError(status: 500, detail: ""), .later, true), (AGChatAPIError(status: 503, detail: ""), .later, true), (AGChatAPIError(status: 504, detail: ""), .later, true),
+        (AGChatAPIError(status: -1, detail: ""), .later, true), (URLError(.notConnectedToInternet), .later, true), (SupabaseAuthError(message: "", status: 503), .later, true),
+        (SupabaseAuthError(message: "", status: 401), .signInNeeded, true), (DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "")), .known, true)
+    ] as [(any Error, WitlyWasThisYou.Look, Bool)]) // swiftlint:disable:this large_tuple
+    func lookFails(error: any Error, look: WitlyWasThisYou.Look, asksAgain: Bool) async {
         server.entries = [.invented("r1", of: "B", at: 1)]
         server.loadError = error
+        server.isSignedIn = look != .signInNeeded
         let wasThisYou = makeWasThisYou()
-        #expect(await wasThisYou.look() == !asksAgain)
+        #expect(await wasThisYou.look() == look)
         #expect(wasThisYou.next == nil)
         
         server.loadError = nil
@@ -111,6 +113,12 @@ final class WitlyWasThisYouTests {
         let afterARestart = makeWasThisYou()
         await afterARestart.look()
         #expect(afterARestart.next != nil)
+    }
+    
+    @Test("A refresh that a newer sign-in has overtaken asks nobody to sign in")
+    func overtakenRefresh() async {
+        server.loadError = SupabaseAuthError(message: "", status: 401)
+        #expect(await makeWasThisYou().look() == .later)
     }
     
     @Test("An answer that didn't get through is never asked for again on this phone, and is sent again until the server has it",
@@ -173,10 +181,48 @@ final class WitlyWasThisYouTests {
             wasThisYou = makeWasThisYou()
         }
         #expect(wasThisYou.takingBack?.deviceID == "B")
-        wasThisYou.finishTakingBack()
+        wasThisYou.startedFresh(at: Date(timeIntervalSince1970: 3))
         await server.waitForAnswers(2)
         #expect(Set(server.answered) == ["r1", "r2"])
         #expect(wasThisYou.takingBack == nil)
+    }
+    
+    @Test("Taking the account back answers every start that the server listed, and those from before it that turn up later")
+    func takingBackAnswersAll() async throws {
+        server.entries = [.invented("r3", of: "D", at: 3), .invented("r2", of: "C", at: 2), .invented("r1", of: "B", at: 1)]
+        let wasThisYou = makeWasThisYou()
+        await wasThisYou.look()
+        try wasThisYou.beginTakingBack(#require(wasThisYou.next))
+        wasThisYou.startedFresh(at: Date(timeIntervalSince1970: 5))
+        await server.waitForAnswers(3)
+        #expect(Set(server.answered) == ["r1", "r2", "r3"])
+        
+        server.entries = [.invented("r6", of: "F", at: 6), .invented("r4", of: "E", at: 4)]
+        let later = makeWasThisYou()
+        await later.look()
+        #expect(later.next?.deviceID == "F", "Only what came after it")
+        try later.putOff(#require(later.next))
+        #expect(later.next == nil)
+        await later.look()
+        #expect(Set(server.answered) == ["r1", "r2", "r3", "r4"])
+    }
+    
+    @Test("A start from before one of the user's own is known as such, on the phone that did that too", arguments: [false, true])
+    func replaced(isOfThisPhone: Bool) async throws {
+        server.entries = [.invented("r5", of: "C", at: 5), .invented("r3", of: "B", at: 3), .invented("r1", of: "D", at: 1)]
+        let wasThisYou = makeWasThisYou()
+        await wasThisYou.look()
+        let newest = try #require(wasThisYou.next)
+        #expect(!wasThisYou.isReplaced(newest))
+        if isOfThisPhone {
+            wasThisYou.startedFresh(at: Date(timeIntervalSince1970: 4))
+            #expect(!wasThisYou.isReplaced(newest))
+            #expect(wasThisYou.next == newest, "An ordinary start answers nothing")
+        } else {
+            wasThisYou.itWasMe(newest)
+        }
+        let older = WitlyFreshStart(deviceID: "B", deviceName: nil, date: Date(timeIntervalSince1970: 3), resetIDs: ["r3"])
+        #expect(makeWasThisYou().isReplaced(older))
     }
     
     @Test("One that didn't begin answers nothing, and the phone knows whether the other device is signed out", arguments: [false, true])
@@ -187,7 +233,7 @@ final class WitlyWasThisYouTests {
         let start = try #require(wasThisYou.next)
         wasThisYou.beginTakingBack(start)
         wasThisYou.stopTakingBack(isSignedOut: isSignedOut)
-        wasThisYou.finishTakingBack()
+        wasThisYou.startedFresh(at: nil)
         await wasThisYou.look()
         #expect(server.answered.isEmpty)
         #expect(wasThisYou.next == start)
@@ -305,13 +351,17 @@ final class WitlyOtherDevicesTests {
     
     @Test("What is sent: the secret of this phone and its ID, with the new sign-in, and no device is removed by itself")
     func requests() async throws {
+        let suite = "tests.\(UUID().uuidString)"
+        defer { UserDefaults().removePersistentDomain(forName: suite) }
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [OtherDevicesURLProtocol.self]
         let session = WitlySession(authService: SupabaseAuthService(),
                                    persistence: WitlyMemorySessionPersistence(identifier: "witly.tests.\(UUID().uuidString)", initial: WitlyMadeUp.account))
         let api = AGChatAPIClient(session: session, urlSession: URLSession(configuration: configuration), matrixDeviceID: "FIRST")
         let secrets = WitlyInstallationCredentialStore(keychainService: "tests.\(UUID().uuidString)")
-        let devices = WitlyOtherDevices(deviceID: "FIRST", session: session, apiClient: api, secrets: secrets)
+        let chatLogin = WitlyChatLogin(userID: "@sam:one.example.com", deviceID: "FIRST", session: session, apiClient: api, secrets: secrets, keychain: KeychainControllerMock(),
+                                       defaults: UserDefaults(suiteName: suite) ?? .standard)
+        let devices = WitlyOtherDevices(deviceID: "FIRST", session: session, apiClient: api, chatLogin: chatLogin)
         
         #expect(await devices.signOut(with: .invented()) == .othersStillSignedIn)
         #expect(OtherDevicesURLProtocol.requests.isEmpty, "Without a secret none is made: it would be another device's")
@@ -551,7 +601,7 @@ final class WitlyTakeBackPagesTests {
         hasMoreDevices = hasMore
         let model = try await makeModel(isTakingBack: true)
         await model.loadDevices()
-        #expect(model.freshStart?.goes(withOthers: model.signsMoreOut) == (namesAll ? "iPhone 17 and all your other devices are signed out." : "iPhone 17 is signed out."))
+        #expect(model.freshStart?.goes(withOthers: model.signsMoreOut) == (namesAll ? "“iPhone 17” and all your other devices are signed out." : "“iPhone 17” is signed out."))
     }
     
     // MARK: - Private
@@ -597,6 +647,9 @@ final class WitlyWasThisYouFlowTests {
     private var hasRoom = true
     private var ends = [WitlyStartFreshModel.End]()
     private var timesAsked = 0
+    private let signIn = WitlyFreshSignInStandIn()
+    /// Ends each page for signing in again that was opened.
+    private var signIns = [(Bool) -> Void]()
     private lazy var wasThisYou = server.makeWasThisYou(userID: "@sam:example.com", suite: suite)
     
     init() {
@@ -774,6 +827,130 @@ final class WitlyWasThisYouFlowTests {
         #expect(flow.isOpen)
     }
     
+    @Test("Without a sign-in to Witly it asks for one in place, and the question comes right after it", arguments: [false, true])
+    func signInNeeded(isConfirmed: Bool) async {
+        phoneConfirmed.send(isConfirmed)
+        server.loadError = SupabaseAuthError(message: "", status: 401)
+        server.isSignedIn = false
+        let flow = makeFlow()
+        #expect(flow.asksFirst(isPhoneConfirmed: isConfirmed) == !isConfirmed)
+        flow.resume()
+        await flow.asking?.value
+        #expect(flow.isOpen)
+        #expect(signIns.count == 1)
+        #expect(model == nil)
+        
+        (server.loadError, server.isSignedIn) = (nil, true)
+        signIns.first?(true)
+        #expect(ends == [.closed])
+        await flow.asking?.value
+        #expect(model?.page == .wasThisYou)
+        #expect(signIns.count == 1)
+    }
+    
+    @Test("\"Not now\" on that page answers nothing, and it comes again at the next start of the app")
+    func signInPutOff() async {
+        server.loadError = AGChatAPIError(status: 403, detail: "", code: "device_signed_out")
+        let flow = makeFlow()
+        flow.resume()
+        await flow.asking?.value
+        signIns.first?(false)
+        #expect(!flow.isOpen)
+        await flow.asking?.value
+        flow.resume()
+        await flow.asking?.value
+        #expect(!flow.isOpen)
+        #expect(signIns.count == 1)
+        #expect(server.answered.isEmpty)
+        
+        let afterARestart = makeFlow()
+        afterARestart.resume()
+        await afterARestart.asking?.value
+        #expect(signIns.count == 2)
+    }
+    
+    @Test("Taking the account back asks for a new sign-in the same way and goes on after it. \"Not now\" leads back to the page", arguments: [true, false])
+    func signInNeededWhenTakingBack(isSignedIn: Bool) async throws {
+        let flow = makeFlow()
+        flow.resume()
+        await flow.asking?.value
+        let model = try #require(model)
+        model.answer(itWasMe: false)
+        model.takeBack()
+        model.goOn()
+        signIn.challengeError = .notSignedIn
+        model.begin()
+        for _ in 0..<1000 where signIns.isEmpty {
+            await Task.yield()
+        }
+        #expect(signIns.count == 1)
+        #expect(model.page == .check)
+        
+        signIn.challengeError = nil
+        signIns.first?(isSignedIn)
+        await model.task?.value
+        #expect(signIn.calls == (isSignedIn ? ["challenge", "challenge"] : ["challenge"]))
+        #expect(model.signIn.methods.isEmpty == !isSignedIn)
+        #expect(model.problem == nil)
+        #expect(model.page == .check)
+        #expect(flow.isOpen)
+        #expect(start.runs == 0)
+    }
+    
+    @Test("A start from before one of the user's own waits until the phone is confirmed. \"It wasn't me\" then leads to Your devices, never to a new start")
+    func replacedStart() async {
+        server.entries = [.invented("r5", of: "B", at: 5), .invented("r3", of: "C", at: 3)]
+        let flow = makeFlow()
+        flow.resume()
+        await flow.asking?.value
+        #expect(model?.freshStart?.deviceID == "B")
+        model?.answer(itWasMe: true)
+        await flow.asking?.value
+        #expect(!flow.isOpen)
+        #expect(question.freshStart == nil)
+        
+        phoneConfirmed.send(true)
+        await flow.asking?.value
+        #expect(model?.page == .wasThisYou)
+        #expect(model?.freshStart?.deviceID == "C")
+        model?.answer(itWasMe: false)
+        #expect(ends == [.itWasMe, .devices])
+        #expect(!flow.isOpen)
+        #expect(start.runs == 0)
+        await server.waitForAnswers(2)
+        #expect(Set(server.answered) == ["r5", "r3"])
+    }
+    
+    @Test("One that was put off before leads there from the notice too")
+    func replacedStartFromTheNotice() async throws {
+        phoneConfirmed.send(true)
+        server.entries = [.invented("r3", of: "C", at: 3)]
+        await wasThisYou.look()
+        try wasThisYou.putOff(#require(wasThisYou.next))
+        wasThisYou.startedFresh(at: Date(timeIntervalSince1970: 5))
+        let flow = makeFlow()
+        flow.resume()
+        await flow.asking?.value
+        #expect(question.freshStart?.deviceID == "C")
+        question.answer(itWasMe: false)
+        #expect(ends == [.devices])
+        #expect(!flow.isOpen)
+        #expect(question.freshStart == nil)
+    }
+    
+    @Test("After an answer that only stays for a while, such as during an update of the server, it asks again when Witly comes back")
+    func unknownForAWhile() async {
+        server.loadError = AGChatAPIError(status: 404, detail: "")
+        let flow = makeFlow()
+        flow.resume()
+        await flow.asking?.value
+        #expect(!flow.isOpen)
+        server.loadError = nil
+        flow.resume()
+        await flow.asking?.value
+        #expect(model?.page == .wasThisYou)
+    }
+    
     @Test("The notice is said once for each, and never stays for the next account")
     func notice() {
         let first = WitlyFreshStart(deviceID: "B", deviceName: nil, date: .now, resetIDs: ["r1"])
@@ -794,21 +971,27 @@ final class WitlyWasThisYouFlowTests {
                             notice: .init(), question: question, patience: patience,
                             makeModel: { [unowned self] startFresh, onEnd in
                                 let model = WitlyStartFreshModel(startFresh: startFresh, accountService: WitlyFreshAccountStandIn(),
-                                                                 signInService: WitlyFreshSignInStandIn(),
+                                                                 signInService: signIn,
                                                                  actions: .init(loadApps: { nil }, isOwner: { true }, askLogOut: { _, _ in }), onEnd: onEnd)
                                 self.model = model
                                 return model
+                            }, makeSignIn: { [unowned self] onEnd in
+                                signIns.append(onEnd)
+                                return WitlyBlankCoordinator()
                             }, makeRoom: { [unowned self] in hasRoom }, onEnd: { [unowned self] in ends.append($0) }, onAsked: { [unowned self] in timesAsked += 1 })
     }
 }
 
 // MARK: - Stand-ins
 
+private final class WitlyBlankCoordinator: CoordinatorProtocol { }
+
 /// Witly's server, as far as it asks about fresh starts.
 final class WitlyWasThisYouServer {
     var entries = [WitlyIdentityResetEntry]()
     var loadError: (any Error)?
     var answerError: (any Error)?
+    var isSignedIn = true
     private(set) var looks = 0
     private(set) var answered = [String]()
     
@@ -821,7 +1004,7 @@ final class WitlyWasThisYouServer {
             if let answerError { throw answerError }
             entries.removeAll { $0.id == id }
             answered.append(id)
-        }), defaults: UserDefaults(suiteName: suite) ?? .standard)
+        }, isSignedIn: { [self] in isSignedIn }), defaults: UserDefaults(suiteName: suite) ?? .standard)
     }
     
     func waitForAnswers(_ count: Int) async {
