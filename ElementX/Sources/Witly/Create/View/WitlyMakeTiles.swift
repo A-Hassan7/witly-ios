@@ -178,6 +178,9 @@ struct WitlyMakeAuthor {
 struct WitlyMakeOrigin: View {
     let text: String
     let author: WitlyMakeAuthor?
+    /// "Use these words" beside it. Nil for one without words of its own, such as a photo.
+    var onUse: (() -> Void)?
+    var canUse = true
     
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
@@ -186,6 +189,20 @@ struct WitlyMakeOrigin: View {
     }
     
     var body: some View {
+        // With large text there is no room beside it. Not on its grey, where violet couldn't be read in dark.
+        let layout = dynamicTypeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 12))
+        layout {
+            message
+            if let onUse {
+                WitlyTextButton(title: UntranslatedL10n.screenWitlyCreateSheetUseWords, isSmall: true, action: onUse)
+                    .disabled(!canUse)
+                    .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: true)
+                    .accessibilityIdentifier("witly-make-use-words")
+            }
+        }
+    }
+    
+    private var message: some View {
         HStack(spacing: 8) {
             if let author, let name {
                 WitlyPersonPicture(name: name, userID: author.userID, avatarURL: author.avatarURL, size: 30, mediaProvider: author.mediaProvider)

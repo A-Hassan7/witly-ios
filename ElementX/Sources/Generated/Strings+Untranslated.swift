@@ -2452,8 +2452,12 @@ internal nonisolated enum UntranslatedL10n {
     }
     /// Pictures and videos can’t be made at the moment. Try again later.
     internal static var screenWitlyCreateSheetUnavailableMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_unavailable_message") }
+    /// Use these words
+    internal static var screenWitlyCreateSheetUseWords: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_use_words") }
     /// Who gets my photos?
     internal static var screenWitlyCreateSheetWho: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_who") }
+    /// Words added
+    internal static var screenWitlyCreateSheetWordsAdded: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_words_added") }
     /// Your words go to the provider.
     internal static var screenWitlyCreateSheetWordsShared: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_words_shared") }
     /// This took too long, so Witly stopped. Try again.
