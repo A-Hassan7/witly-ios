@@ -115,10 +115,11 @@ final class WitlyPopularUITests: XCTestCase {
             assertBecomesTrue { field.frame.minY < top }
         }
         let arrow = app.buttons["witly-popular-search"]
-        XCTAssertLessThan(redness(of: arrow), 60)
+        let empty = ground(of: arrow)
+        XCTAssertEqual(empty.count, 3)
         field.typeText("karaoke")
         assertBecomesTrue { app.buttons["Clear"].exists }
-        assertBecomesTrue { self.redness(of: arrow) > 100 }
+        assertBecomesTrue { self.difference(self.ground(of: arrow), empty) > 150 }
         attach(app, "Popular-Typed")
         // Long enough for an answer, if typing did ask.
         Thread.sleep(forTimeInterval: 1)
@@ -139,7 +140,7 @@ final class WitlyPopularUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Clear"].waitForExistence(timeout: 5))
         app.buttons["Clear"].tap()
         XCTAssertTrue(app.buttons["Preview Good morning"].firstMatch.waitForExistence(timeout: 5))
-        XCTAssertLessThan(redness(of: arrow), 60)
+        assertBecomesTrue { self.difference(self.ground(of: arrow), empty) < 30 }
     }
     
     func testTheKeyOnTheKeyboardSearches() {
@@ -510,17 +511,22 @@ final class WitlyPopularUITests: XCTestCase {
         return app
     }
     
-    /// How much more red than green is beside the icon of a round button, up to 255. Coral has about 150 and the field none.
-    private func redness(of button: XCUIElement) -> Int {
+    /// Red, green and blue beside the icon of a round button, each up to 255.
+    private func ground(of button: XCUIElement) -> [Int] {
         guard let image = button.screenshot().image.cgImage,
-              let point = image.cropping(to: CGRect(x: image.width * 9 / 44, y: image.height / 2, width: 1, height: 1)) else { return 0 }
+              let point = image.cropping(to: CGRect(x: image.width * 9 / 44, y: image.height / 2, width: 1, height: 1)) else { return [] }
         var pixel = [UInt8](repeating: 0, count: 4)
         pixel.withUnsafeMutableBytes { bytes in
             CGContext(data: bytes.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
                 .draw(point, in: CGRect(x: 0, y: 0, width: 1, height: 1))
         }
-        return Int(pixel[0]) - Int(pixel[1])
+        return pixel.prefix(3).map(Int.init)
+    }
+    
+    /// Of all three together, so that it works with any accent.
+    private func difference(_ one: [Int], _ other: [Int]) -> Int {
+        zip(one, other).reduce(0) { $0 + abs($1.0 - $1.1) }
     }
     
     private func assertBecomesTrue(line: UInt = #line, _ condition: () -> Bool) {
