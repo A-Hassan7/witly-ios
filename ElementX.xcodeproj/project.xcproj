@@ -3812,6 +3812,7 @@
                         { "path": "WitlyMakeTiles.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyMakingPill.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyMakingPillContainer.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                        { "path": "WitlyMakingSmall.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyPhotoPicker.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyPhotoUseView.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyPillTravel.swift", "target-membership": [ "ElementX/compile-sources" ] },
