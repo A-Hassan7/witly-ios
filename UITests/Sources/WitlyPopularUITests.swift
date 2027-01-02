@@ -16,7 +16,7 @@ final class WitlyPopularUITests: XCTestCase {
         let app = open("popular")
         let item = app.buttons["Preview Just one song"].firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: 10))
-        // The GIFs stand first, and the page still starts with the memes.
+        // The GIFs stand first. This made-up page starts with the memes.
         XCTAssertLessThan(app.buttons["GIFs"].frame.maxX, app.buttons["Memes"].frame.minX)
         XCTAssertTrue(app.buttons["Memes"].isSelected)
         XCTAssertFalse(app.buttons["GIFs"].isSelected)
@@ -108,20 +108,11 @@ final class WitlyPopularUITests: XCTestCase {
         let onlyPopular = app.buttons["Preview Nailed it"].firstMatch
         XCTAssertTrue(app.buttons["Preview Just one song"].firstMatch.waitForExistence(timeout: 10))
         let field = app.textFields["witly-popular-field"]
-        let top = field.frame.minY
         field.tap()
-        // A short phone has the sheet at its full height from the start.
-        if app.frame.height >= 716 {
-            assertBecomesTrue { field.frame.minY < top }
-        }
         let arrow = app.buttons["witly-popular-search"]
-        // While the sheet still goes up, the picture shows what is beside the arrow.
-        assertRests(arrow)
-        let empty = ground(of: arrow)
-        XCTAssertEqual(empty.count, 3)
+        XCTAssertFalse(arrow.exists, "There is nothing to search for yet")
         field.typeText("karaoke")
-        assertBecomesTrue { app.buttons["Clear"].exists }
-        assertBecomesTrue { self.difference(self.ground(of: arrow), empty) > 150 }
+        assertBecomesTrue { app.buttons["Clear"].exists && arrow.exists }
         attach(app, "Popular-Typed")
         // Long enough for an answer, if typing did ask.
         Thread.sleep(forTimeInterval: 1)
@@ -145,7 +136,7 @@ final class WitlyPopularUITests: XCTestCase {
         XCTAssertNotEqual(field.value as? String, "karaoke")
         XCTAssertFalse(app.buttons["Clear"].exists)
         attach(app, "Popular-Cleared")
-        assertBecomesTrue { self.difference(self.ground(of: arrow), empty) < 30 }
+        XCTAssertFalse(arrow.exists)
     }
     
     func testTheKeyOnTheKeyboardSearches() {
@@ -180,7 +171,9 @@ final class WitlyPopularUITests: XCTestCase {
         for (screen, title) in [("popular-searching", "Searching…"), ("popular-nothing", "Nothing found"), ("popular-limit", "Limit reached"),
                                 ("popular-failed", "That didn’t work"), ("popular-offline", "No signal")] {
             let app = open(screen)
-            XCTAssertTrue(app.staticTexts[title].waitForExistence(timeout: 10), title)
+            // Tiles stand in place of the results that are still on their way.
+            let words = screen == "popular-searching" ? app.otherElements[title] : app.staticTexts[title]
+            XCTAssertTrue(words.waitForExistence(timeout: 10), title)
             XCTAssertTrue(app.textFields["witly-popular-field"].exists)
             let tryAgain = app.buttons["Try again"]
             XCTAssertEqual(tryAgain.exists, ["popular-failed", "popular-offline"].contains(screen))
@@ -219,8 +212,7 @@ final class WitlyPopularUITests: XCTestCase {
             XCTAssertEqual(frame.width, frames[0].width, accuracy: 1)
             XCTAssertEqual(frame.height, frame.width / ratio, accuracy: 1)
         }
-        // A low sheet doesn't reach the edges of the screen on iOS 27.
-        let sheet = app.otherElements["Popular memes and GIFs"].firstMatch.frame
+        let sheet = app.descendants(matching: .any)["witly-popular-sheet"].firstMatch.frame
         XCTAssertGreaterThan(sheet.width, app.frame.width - 24)
         XCTAssertEqual(frames[0].minX, sheet.minX + 8, accuracy: 1)
         XCTAssertEqual(frames[2].maxX, sheet.maxX - 8, accuracy: 1)
@@ -280,49 +272,13 @@ final class WitlyPopularUITests: XCTestCase {
         }
     }
     
-    /// Not on a short phone, where the sheet has only one height.
-    func testTheHandle() throws {
-        let app = open("popular")
-        let item = app.buttons["Preview Just one song"].firstMatch
-        XCTAssertTrue(item.waitForExistence(timeout: 10))
-        let handle = app.buttons["witly-popular-handle"]
-        try XCTSkipUnless(app.frame.height >= 716, "A short phone")
-        XCTAssertEqual(handle.label, "Expand")
-        let low = item.frame.minY
-        // Its upper end, as the field covers the lower one.
-        let bar = handle.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.25))
-        bar.tap()
-        assertBecomesTrue { handle.label == "Collapse" && item.frame.minY < low - 40 }
-        attach(app, "Popular-Expanded")
-        bar.tap()
-        assertBecomesTrue { handle.label == "Expand" && abs(item.frame.minY - low) < 2 }
-    }
-    
-    /// Up by the field and down by the handle. At its full height what is around the field takes a pull, and the sheet still has to come down.
-    func testPullingTheSheetUpAndDown() throws {
-        let app = open("popular")
-        let item = app.buttons["Preview Just one song"].firstMatch
-        XCTAssertTrue(item.waitForExistence(timeout: 10))
-        try XCTSkipUnless(app.frame.height >= 716, "A short phone")
-        let handle = app.buttons["witly-popular-handle"]
-        let field = app.textFields["witly-popular-field"]
-        let low = item.frame.minY
-        let start = field.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
-        start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: -200)))
-        assertBecomesTrue { handle.label == "Collapse" && item.frame.minY < low - 40 }
-        // Its upper end, as the field covers the lower one. As far as the sheet went up.
-        let bar = handle.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.25))
-        bar.press(forDuration: 0.05, thenDragTo: bar.withOffset(.init(dx: 0, dy: low - item.frame.minY)), withVelocity: .init(150), thenHoldForDuration: 0.2)
-        assertBecomesTrue { handle.label == "Expand" && abs(item.frame.minY - low) < 2 }
-    }
-    
-    /// The field has a row of its own then, for the whole of "Search KLIPY", and "Memes" and "GIFs" are equally large.
+    /// The field has a row of its own then, for the whole of "Search KLIPY", and no word is cut in "GIFs" and "Memes", which can stand below each other.
     func testTheLargestText() {
         let app = open("popular", textSize: "UICTContentSizeCategoryAccessibilityXXXL")
         let item = app.buttons["Preview Just one song"].firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: 10))
         attach(app, "Popular-Largest-Text")
-        XCTAssertFalse(app.buttons["witly-popular-handle"].exists, "It is at its full height at once")
+        XCTAssertFalse(app.buttons["witly-popular-handle"].exists, "It has no other height")
         XCTAssertLessThanOrEqual(app.textFields["witly-popular-field"].frame.maxY, app.buttons["Memes"].frame.minY + 0.5)
         // Each is as high as its letters, so the same height is the same size.
         XCTAssertEqual(app.buttons["Memes"].frame.height, app.buttons["GIFs"].frame.height, accuracy: 0.5)
@@ -346,7 +302,7 @@ final class WitlyPopularUITests: XCTestCase {
         // The sheet takes no tap for 0.7 seconds once it opens.
         Thread.sleep(forTimeInterval: 0.8)
         link.tap()
-        let item = app.buttons["Preview Just one song"].firstMatch
+        let item = app.buttons["Preview On repeat"].firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: 10))
         app.buttons["witly-popular-close"].tap()
         XCTAssertTrue(item.waitForNonExistence(timeout: 5))
@@ -364,7 +320,7 @@ final class WitlyPopularUITests: XCTestCase {
         // The sheet takes no tap for 0.7 seconds once it opens.
         Thread.sleep(forTimeInterval: 0.8)
         link.tap()
-        XCTAssertTrue(app.buttons["Preview Just one song"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Preview On repeat"].firstMatch.waitForExistence(timeout: 10))
     }
     
     /// Witly thought of a popular GIF as well, which shows nowhere. The page is over the Make sheet, and both have to go for the chat.
@@ -378,8 +334,8 @@ final class WitlyPopularUITests: XCTestCase {
         attach(app, "Popular-Sent-From-Make")
     }
     
-    /// From "GIFs and memes" in the row under the reply: only Send sends, and then the card goes.
-    func testSendingFromTheCard() {
+    /// From "GIFs and memes" in the row under the reply: only Send sends, and then the sheet goes.
+    func testSendingFromTheSheet() {
         let app = open("stickers-popular", switches: ["WITLY_IDEA_CARD", "WITLY_MAKE"])
         let pill = app.buttons["witly-dub-gifs"]
         XCTAssertTrue(pill.waitForExistence(timeout: 20))
@@ -399,8 +355,8 @@ final class WitlyPopularUITests: XCTestCase {
         send.doubleTap()
         XCTAssertTrue(send.waitForNonExistence(timeout: 10))
         WitlySendAtOnceUITests.assertIsSentOnce(in: app)
-        XCTAssertFalse(app.buttons["witly-popular-card-search"].exists)
-        attach(app, "Popular-Sent-From-Card")
+        XCTAssertFalse(app.textFields["witly-popular-field"].exists)
+        attach(app, "Popular-Sent-From-Sheet")
     }
     
     /// The finger starts on Send, moves for a second and lifts while it is still over it. The tap at the end shows that Send worked all
@@ -414,7 +370,7 @@ final class WitlyPopularUITests: XCTestCase {
             // Sending closes the page, which can come a moment later.
             Thread.sleep(forTimeInterval: 1.5)
             XCTAssertTrue(send.exists && send.isHittable && send.isEnabled, "Moving by \(way) pressed Send")
-            XCTAssertTrue(app.images["Just one song"].exists)
+            XCTAssertTrue(app.images["On repeat"].exists)
         }
         attach(app, "Popular-After-Slow-Drags")
         send.tap()
@@ -499,7 +455,7 @@ final class WitlyPopularUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 0.8)
         
         app.buttons["Popular memes and GIFs"].tap()
-        let item = app.buttons["Preview Just one song"].firstMatch
+        let item = app.buttons["Preview On repeat"].firstMatch
         XCTAssertTrue(item.waitForExistence(timeout: 10))
         item.tap()
         let send = app.buttons["witly-popular-send"]
@@ -519,34 +475,6 @@ final class WitlyPopularUITests: XCTestCase {
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", textSize]
         app.launch()
         return app
-    }
-    
-    /// Red, green and blue beside the icon of a round button, each up to 255.
-    private func ground(of button: XCUIElement) -> [Int] {
-        guard let image = button.screenshot().image.cgImage,
-              let point = image.cropping(to: CGRect(x: image.width * 9 / 44, y: image.height / 2, width: 1, height: 1)) else { return [] }
-        var pixel = [UInt8](repeating: 0, count: 4)
-        pixel.withUnsafeMutableBytes { bytes in
-            CGContext(data: bytes.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
-                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?
-                .draw(point, in: CGRect(x: 0, y: 0, width: 1, height: 1))
-        }
-        return pixel.prefix(3).map(Int.init)
-    }
-    
-    /// Of all three together, so that it works with any accent.
-    private func difference(_ one: [Int], _ other: [Int]) -> Int {
-        zip(one, other).reduce(0) { $0 + abs($1.0 - $1.1) }
-    }
-    
-    /// Waits until it has been at the same place for a moment.
-    private func assertRests(_ element: XCUIElement, line: UInt = #line) {
-        var last = CGRect.null
-        for _ in 0..<20 where element.frame != last {
-            last = element.frame
-            Thread.sleep(forTimeInterval: 0.3)
-        }
-        XCTAssertEqual(element.frame, last, line: line)
     }
     
     private func assertBecomesTrue(line: UInt = #line, _ condition: () -> Bool) {

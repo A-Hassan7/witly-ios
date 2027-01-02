@@ -80,9 +80,9 @@ struct WitlyPopularSheet: View {
     }
 }
 
-extension EnvironmentValues {
+private extension EnvironmentValues {
     /// Of what can be tapped in the sheet. iOS draws a sheet of its own a little smaller, and 44 would be less than 44 there.
-    @Entry fileprivate var witlyPopularTapSize = WitlyTokens.tapSize
+    @Entry var witlyPopularTapSize = WitlyTokens.tapSize
 }
 
 /// The same as a page, where there is no message field to float over.
