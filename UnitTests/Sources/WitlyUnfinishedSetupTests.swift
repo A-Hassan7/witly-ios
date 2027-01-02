@@ -159,6 +159,26 @@ final class WitlyUnfinishedSetupTests {
         #expect(recovery.tries == 1)
     }
     
+    @Test("An app that is tapped before the code is saved gets its sign-in only after that", arguments: [WitlyConnectPlatform.whatsapp, .instagram])
+    func appWaitsForRecovery(platform: WitlyConnectPlatform) async throws {
+        let steps = Steps(keychain: keychain)
+        let recovery = Recovery()
+        try await startUntilConnect(steps: steps, recovery: recovery)
+        let choice = try #require(stack?.stackCoordinators.last as? WitlyOnboardingConnectCoordinator)
+        choice.context.send(viewAction: .choose(platform))
+        let app = try #require(stack?.stackCoordinators.last as? WitlyOnboardingConnectCoordinator)
+        #expect(app !== choice)
+        
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(app.context.viewState.phase == .preparing)
+        #expect(app.context.viewState.errorMessage == nil)
+        
+        recovery.hasBackup = true
+        try await wait { app.context.viewState.phase == (platform == .whatsapp ? .ready : .instagramLogin) }
+        #expect(recovery.isDone)
+        #expect(recovery.tries == 1)
+    }
+    
     @Test("The chats go on with the same try")
     func chatsTakeRecoveryOver() async throws {
         unfinishedSetup.begin(userID: WitlyMadeUp.account.userId)
@@ -349,7 +369,7 @@ final class WitlyUnfinishedSetupTests {
             }, readiness: { [self] _ in
                 readinessChecks += 1
                 return .success(())
-            })
+            }, prepareApp: { })
         }
     }
     

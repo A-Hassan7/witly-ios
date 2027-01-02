@@ -1034,8 +1034,9 @@ struct WitlySlackLoginTests {
 @MainActor
 struct WitlySlackConnectViewModelTests {
     private func makeViewModel(_ api: FakeLoginAPI, enabled: Bool = true, deviceID: String? = "DEV",
+                               waitForRecovery: (() async -> Bool)? = nil,
                                now: @escaping @Sendable () -> Date = { Date() }) -> WitlyOnboardingConnectViewModel {
-        WitlyOnboardingConnectViewModel(witlySession: WitlySession(), prepareSlackBridge: { },
+        WitlyOnboardingConnectViewModel(witlySession: WitlySession(), prepareSlackBridge: { }, waitForRecovery: waitForRecovery,
                                         slackLogin: WitlySlackLogin(api: api, matrixDeviceID: deviceID),
                                         slackAccountID: { "test-account" },
                                         isSlackLoginEnabled: enabled, now: now, slackCooldown: .milliseconds(30),
@@ -1072,6 +1073,25 @@ struct WitlySlackConnectViewModelTests {
         
         #expect(viewModel.state.phase == .slackUnavailable)
         #expect(await api.startedFlows.isEmpty)
+    }
+    
+    /// Its sign-in starts by itself.
+    @Test
+    func theSignInStartsOnlyOnceTheRecoveryCodeIsSaved() async {
+        let api = FakeLoginAPI(flows: ["email"], starts: ["email": slackEmailStep])
+        var isSaved = false
+        let waitForRecovery: () async -> Bool = { isSaved }
+        let viewModel = makeViewModel(api, waitForRecovery: waitForRecovery)
+        await waitFor(viewModel) { viewModel.state.errorMessage != nil }
+        #expect(viewModel.state.errorMessage == UntranslatedL10n.screenWitlySlackErrorSetup)
+        #expect(viewModel.state.phase == .preparing)
+        #expect(await api.startedFlows.isEmpty)
+        
+        isSaved = true
+        viewModel.process(viewAction: .retryPrepare)
+        await waitFor(viewModel) { viewModel.state.phase == .slackEmail }
+        #expect(viewModel.state.phase == .slackEmail)
+        #expect(await api.startedFlows == ["email"])
     }
     
     @Test

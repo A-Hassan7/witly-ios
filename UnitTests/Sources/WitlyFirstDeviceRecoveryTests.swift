@@ -82,10 +82,20 @@ final class WitlyFirstDeviceRecoveryTests {
         withExtendedLifetime(next) { }
     }
     
-    @Test
-    func aDeviceThatIsVerifiedInTimeIsSetUpAtTheSignUp() async throws {
+    /// Nobody waits for the code on "Setting up". The app may also be closed right after it.
+    @Test(arguments: [true, false])
+    func aDeviceThatIsVerifiedInTimeIsSetUpRightAfterTheSignUp(isClosed: Bool) async throws {
         becomeVerified()
         await signUp()
+        #expect(server.enableCalls == 0)
+        #expect(recovery().isUnfinished, "The mark is there for the next start")
+        if isClosed {
+            await signUp(isFirstInstall: false)
+            #expect(server.enableCalls == 0)
+        }
+        
+        let setup = openApp()
+        #expect(await setup.finish())
         #expect(try savedCode() == server.passphrase)
         #expect(server.enableCalls == 1)
         #expect(!recovery().isUnfinished)
@@ -97,7 +107,7 @@ final class WitlyFirstDeviceRecoveryTests {
     func aBackupThatTheUserSwitchedOffIsNotMadeAgain(isFinished: Bool, reported: BackupState) async throws {
         becomeVerified()
         server.state.withLock { $0.isBackupLocked = !isFinished }
-        await signUp()
+        await signUpAndTryOnce()
         #expect(recovery().isUnfinished == !isFinished)
         server.state.withLock {
             // What the SDK's switch leaves on the homeserver.
@@ -240,7 +250,7 @@ final class WitlyFirstDeviceRecoveryTests {
     @Test
     func aFinishedSetUpNeverDeletesIt() async {
         becomeVerified()
-        await signUp()
+        await signUpAndTryOnce()
         #expect(!recovery().isUnfinished)
         server.state.withLock {
             $0.remote = .absent
@@ -307,7 +317,7 @@ final class WitlyFirstDeviceRecoveryTests {
     func aSetUpThatWasCutOffBeforeItsLastRequestGoesOnWithTheSameCode() async throws {
         becomeVerified()
         server.state.withLock { $0.isCutOff = true }
-        await signUp()
+        await signUpAndTryOnce()
         #expect(server.enableCalls == 1)
         #expect(recovery().isUnfinished)
         
@@ -329,7 +339,7 @@ final class WitlyFirstDeviceRecoveryTests {
     func aCutOffSetUpNeverReplacesRecoveryThatWasMadeMeanwhile() async throws {
         becomeVerified()
         server.state.withLock { $0.isCutOff = true }
-        await signUp()
+        await signUpAndTryOnce()
         
         server.state.withLock {
             $0.isCutOff = false
@@ -349,7 +359,7 @@ final class WitlyFirstDeviceRecoveryTests {
             becomeVerified()
             server.state.withLock { $0.isCutOff = true }
         }
-        await signUp()
+        await signUpAndTryOnce()
         #expect(recovery().isUnfinished)
         let enableCalls = server.enableCalls
         
@@ -921,7 +931,7 @@ final class WitlyFirstDeviceRecoveryTests {
     @Test
     func aFinishedSetUpNeverLooksForAMissingIdentity() async {
         becomeVerified()
-        await signUp()
+        await signUpAndTryOnce()
         server.state.withLock { $0.hasIdentity = false }
         _ = await recovery().attempt()
         #expect(server.resetCalls == 0)
@@ -940,7 +950,7 @@ final class WitlyFirstDeviceRecoveryTests {
     func aSetUpThatWasCutOffIsFinishedWithTheSameCode() async throws {
         becomeVerified()
         server.state.withLock { $0.isBackupSlow = true }
-        await signUp()
+        await signUpAndTryOnce()
         #expect(server.enableCalls == 1)
         #expect(try savedCode() == nil)
         #expect(recovery().isUnfinished)
@@ -1137,6 +1147,12 @@ final class WitlyFirstDeviceRecoveryTests {
         }
     }
     
+    /// With the first try, which comes behind "Connect your first app".
+    private func signUpAndTryOnce() async {
+        await signUp()
+        _ = await recovery().goOn()
+    }
+    
     /// Everything that a new start of the app reads again.
     private func recovery() -> WitlyFirstDeviceRecovery {
         WitlyFirstDeviceRecovery(encryption: server.encryption(), session: session, stores: stores)
@@ -1227,5 +1243,115 @@ extension WitlyFirstDeviceRecoveryTests {
         #expect(WitlyRecoverySetup.forChats(of: userSession) === setup)
         try await waitUntil { tries == 10 }
         #expect(WitlyRecoverySetup.forChats(of: userSession) !== setup, "Only once")
+    }
+    
+    // MARK: Before the sign-in to an app
+    
+    /// By a log-out, or by signing in again. What has begun to be written is waited for anyway.
+    @Test
+    func leavingWhileTheCodeIsWrittenStillSavesIt() async throws {
+        becomeVerified()
+        await signUp()
+        server.state.withLock { $0.isAnswerHeld = true }
+        let setup = openApp()
+        try await waitUntil { self.server.enableCalls == 1 }
+        
+        let running = setup.stop()
+        #expect(try savedCode() == nil)
+        server.state.withLock { $0.isAnswerHeld = false }
+        await running?.value
+        #expect(try savedCode() == server.passphrase)
+        #expect(!recovery().isUnfinished)
+        #expect(server.enableCalls == 1)
+        #expect(server.recoverCalls == 0)
+    }
+    
+    @Test
+    func anAppWaitsUntilTheCodeIsSaved() async throws {
+        becomeVerified()
+        await signUp()
+        server.state.withLock { $0.isAnswerHeld = true }
+        let setup = openApp()
+        #expect(await !setup.finish(within: .milliseconds(200)))
+        #expect(try savedCode() == nil)
+        #expect(server.enableCalls == 1, "The try that runs goes on")
+        
+        server.state.withLock { $0.isAnswerHeld = false }
+        #expect(await setup.finish())
+        #expect(try savedCode() == server.passphrase)
+        #expect(server.enableCalls == 1)
+    }
+    
+    /// The pause between two tries is a minute here, and nobody waits for it.
+    @Test
+    func aConnectionThatIsLostMeanwhileGoesOnWithTheSameCodeAtTheNextTap() async throws {
+        becomeVerified()
+        await signUp()
+        server.state.withLock { $0.isCutOff = true }
+        let setup = openApp(delay: .seconds(60))
+        try await waitUntil { self.server.enableCalls == 1 && !setup.isRunning }
+        reachability.send(.unreachable)
+        #expect(await !setup.finish(within: .milliseconds(100)))
+        #expect(server.enableCalls == 1, "Nothing is tried without a connection")
+        
+        server.state.withLock { $0.isCutOff = false }
+        reachability.send(.reachable)
+        #expect(await setup.finish())
+        #expect(try savedCode() == server.passphrase)
+        #expect(Set(server.triedPassphrases).count == 1)
+        #expect(server.enableCalls == 2)
+    }
+    
+    @Test
+    func afterTheLastTryATapBeginsAgain() async throws {
+        server.state.withLock { $0.remote = .indeterminate }
+        becomeVerified()
+        await signUp()
+        let setup = openApp(delay: .milliseconds(1))
+        try await waitUntil { self.server.probeCalls == 5 && !setup.isRunning }
+        
+        server.state.withLock { $0.remote = .absent }
+        #expect(await setup.finish())
+        #expect(try savedCode() == server.passphrase)
+    }
+    
+    @Test
+    func aSetUpThatIsStoppedIsNotBegunAgainByAnApp() async {
+        await signUp()
+        let setup = openApp()
+        _ = setup.stop()
+        becomeVerified()
+        #expect(await !setup.finish())
+        #expect(server.enableCalls == 0)
+    }
+    
+    @Test
+    func anAccountWithNothingToDoDoesNotWait() async {
+        reachability.send(.unreachable)
+        await signUp(isFirstInstall: false)
+        #expect(await openApp().finish(within: .zero))
+    }
+    
+    /// The second one takes the place of a try that hasn't begun yet.
+    @Test
+    func twoThatBeginAtOnceMakeOneTry() async throws {
+        var tries = 0
+        var isDone = false
+        let verified = CurrentValueSubject<SessionSecurityState, Never>(.init(verificationState: .verified, recoveryState: .disabled))
+        let setup = WitlyRecoverySetup(isUnfinished: { !isDone }, attempt: {
+            tries += 1
+            guard tries > 5 else { return false }
+            try? await Task.sleep(for: .milliseconds(50))
+            isDone = true
+            return true
+        }, securityState: verified.asCurrentValuePublisher(), reachability: reachability.asCurrentValuePublisher(),
+        notificationCenter: NotificationCenter(), delay: .zero)
+        try await waitUntil { tries == 5 && !setup.isRunning }
+        
+        let first = Task { await setup.finish() }
+        let second = Task { await setup.finish() }
+        #expect(await first.value)
+        #expect(await second.value)
+        #expect(tries == 6)
     }
 }

@@ -268,6 +268,7 @@ final class WitlyRecoverySetup {
     private static let maxTries = 5
     private var triesLeft = WitlyRecoverySetup.maxTries
     private var cancellable: AnyCancellable?
+    private var isStopped = false
     @CancellableTask private var task: Task<Void, Never>?
     
     private struct HandedOver {
@@ -340,11 +341,30 @@ final class WitlyRecoverySetup {
         goOn()
     }
     
+    /// For whoever is about to sign in to a chat app: its messages could only be opened on this phone until the code is saved.
+    /// A pause ends at once, and after the last try they all begin again.
+    /// - Returns: Whether nothing is left to do. `false` after the limit, or once it is stopped.
+    func finish(within limit: Duration = .seconds(30)) async -> Bool {
+        guard isUnfinished() else { return true }
+        let start = ContinuousClock.now
+        if !isStopped {
+            startAgain()
+        }
+        while isUnfinished(), !isStopped, !Task.isCancelled, ContinuousClock.now - start < limit {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        let isDone = !isUnfinished()
+        let seconds = String(format: "%.1f", (ContinuousClock.now - start) / .seconds(1))
+        WitlyLog.info("An app's sign-in waited \(seconds) s for the recovery set-up, which is \(isDone ? "done" : "not done")")
+        return isDone
+    }
+    
     /// For a log-out.
     /// - Returns: What has begun and can't be broken off. Nobody else should go on with the account before it has ended.
     func stop() -> Task<Void, Never>? {
         let running = task
         cancellable = nil
+        isStopped = true
         triesLeft = 0
         task = nil
         return running
@@ -356,11 +376,12 @@ final class WitlyRecoverySetup {
         guard task == nil, triesLeft > 0, isPossible(), isUnfinished() || isRepairUnfinished() else { return }
         task = Task { [weak self, delay] in
             var delay = delay
-            while await self?.tryOnce() == false {
+            // Another one may have taken its place before it began.
+            while !Task.isCancelled, await self?.tryOnce() == false {
                 try? await Task.sleep(for: delay)
                 delay *= 3
-                guard !Task.isCancelled else { return }
             }
+            guard !Task.isCancelled else { return }
             self?.task = nil
         }
     }
