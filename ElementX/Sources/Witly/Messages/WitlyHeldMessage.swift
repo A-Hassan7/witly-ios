@@ -12,9 +12,6 @@ extension WitlyRedesign {
     /// A held message stays in the chat, with its reactions above it and a card below, in place of that menu where there is room.
     static let showsHeldMessage = showsMessageMenu && isOn("WITLY_HELD_MESSAGE")
     
-    /// Whether the card has "GIFs & memes". Not before one can be sent as a reply to the message.
-    static let repliesWithPopular = false
-    
     /// Whether "Make something" opens the Make sheet with the message above it, also for words. Otherwise it is only for a photo,
     /// and opens today's page.
     static let makesFromMessages = showsMessageMenu && showsMakeSheet

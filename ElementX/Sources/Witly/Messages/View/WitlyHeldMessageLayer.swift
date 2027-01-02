@@ -36,6 +36,7 @@ struct WitlyHeldMessageLayer: View {
     let item: EventBasedTimelineItemProtocol
     let actions: TimelineItemMenuActions
     let held: WitlyHeldMessage
+    let hasPopular: Bool
     let slide: WitlyMenuSlide
     let onChoose: (WitlyHeldMessageChoice) -> Void
     let onClose: () -> Void
@@ -93,7 +94,7 @@ struct WitlyHeldMessageLayer: View {
         let limit: WitlyEditLimit? = item.isOutgoing && item.isRemoteMessage ? .init(platform: platform) : nil
         let left = limit?.left(sentAt: item.timestamp, now: date, editCount: item.properties.isEdited ? editCount : 0)
         let plan = WitlyHeldMessagePlan(actions: actions, item: item, canEdit: limit == nil || left != nil,
-                                        canDelete: WitlyDeleteLimit.allowsDeleting(item, on: platform, at: date))
+                                        canDelete: WitlyDeleteLimit.allowsDeleting(item, on: platform, at: date), hasPopular: hasPopular)
         let rows = cardRows(of: plan, left: left)
         let place = held.place(cardHeight: cardHeight ?? metrics.height(tiles: plan.tiles.count, rows: rows.count), hasReactions: !actions.reactions.isEmpty,
                                isOutgoing: item.isOutgoing, isRightToLeft: layoutDirection == .rightToLeft, isLargestText: false)

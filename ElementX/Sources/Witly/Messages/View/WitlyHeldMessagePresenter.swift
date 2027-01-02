@@ -5,6 +5,11 @@
 
 import SwiftUI
 
+extension EnvironmentValues {
+    /// Of the chat whose messages can be answered with a GIF or meme. Nil everywhere else, such as in threads.
+    @Entry var witlyHeldMessageChat: WitlyRoomSuggestionsViewModel?
+}
+
 extension View {
     /// Shows a held message over the chat. Where that has no room, `WitlyHeldMessageRoute.sheet(in:)` has it.
     /// - Parameter actions: what Element offers for a message.
@@ -61,6 +66,7 @@ private struct WitlyHeldMessagePresenter: ViewModifier {
     @ObservedObject var context: TimelineViewModel.Context
     let actions: (EventBasedTimelineItemProtocol) -> TimelineItemMenuActions?
     
+    @Environment(\.witlyHeldMessageChat) private var chat
     @State private var shown: TimelineItemActionMenuInfo?
     @State private var finger = WitlyFinger()
     @State private var slide = WitlyMenuSlide()
@@ -80,7 +86,8 @@ private struct WitlyHeldMessagePresenter: ViewModifier {
             }
             .fullScreenCover(item: $shown, onDismiss: actOnChosen) { info in
                 if let held = info.witlyHeld, let actions = actions(info.item) {
-                    WitlyHeldMessageLayer(item: info.item, actions: actions, held: held, slide: slide) { choice in
+                    WitlyHeldMessageLayer(item: info.item, actions: actions, held: held, hasPopular: chat?.canOpenPopular(replyingTo: info.item) == true,
+                                          slide: slide) { choice in
                         // Only the first: the menu can still be tapped while it goes.
                         guard chosen == nil, shown != nil else { return }
                         if case .reaction = choice {
@@ -128,8 +135,7 @@ private struct WitlyHeldMessagePresenter: ViewModifier {
         case .moreReactions: context.send(viewAction: .displayExpressionPicker(itemID: id))
         case .sendInfo: context.send(viewAction: .itemSendInfoTapped(itemID: id))
         case .tryAgain: context.viewState.witlyMessageChat?.retry(id)?()
-        // The one place to open the card with GIFs and memes for this message. `WitlyRedesign.repliesWithPopular` shows its tile.
-        case .popular: break
+        case .popular: chat?.openPopular(replyingTo: chosen.item)
         }
     }
 }

@@ -17,14 +17,14 @@ struct WitlyHeldMessagePlan: Equatable {
     /// Behind "More". Without any there is no such row.
     let more: [TimelineItemMenuAction]
     
-    /// - Parameter hasPopular: whether a GIF or meme can be sent as a reply to the message.
-    init(actions: TimelineItemMenuActions, item: EventBasedTimelineItemProtocol, canEdit: Bool, canDelete: Bool, hasPopular: Bool = WitlyRedesign.repliesWithPopular) {
+    /// - Parameter hasPopular: whether a GIF or meme can be sent as a reply to the message (`canOpenPopular(replyingTo:)`).
+    init(actions: TimelineItemMenuActions, item: EventBasedTimelineItemProtocol, canEdit: Bool, canDelete: Bool, hasPopular: Bool) {
         let wasSent = item.isRemoteMessage && !item.hasFailedToSend
         let plan = WitlyMessageMenuPlan(actions: actions, hasFailedToSend: !wasSent, canEdit: canEdit, canDelete: canDelete)
         let offered = plan.quick + plan.rows
         tiles = [offered.contains(.suggestReply) ? .suggest : nil,
                  offered.contains(.makeSomething) ? .make : nil,
-                 hasPopular && offered.contains(.suggestReply) ? .popular : nil].compactMap(\.self)
+                 hasPopular ? .popular : nil].compactMap(\.self)
         
         let others = offered.filter { $0 != .suggestReply && $0 != .makeSomething }
         let first = others.filter { Self.isFirst($0, isOutgoing: item.isOutgoing) }

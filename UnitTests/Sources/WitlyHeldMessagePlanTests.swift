@@ -63,10 +63,11 @@ struct WitlyHeldMessagePlanTests {
         #expect(plan.more.isEmpty)
     }
     
-    @Test("GIFs & memes comes third, and only where Witly is on")
+    @Test("GIFs & memes comes third, for every message that can be answered with one, also where Suggest is missing")
     func popular() throws {
         #expect(try plan(for: text(), [.suggestReply, .makeSomething, Self.reply], hasPopular: true).tiles == [.suggest, .make, .popular])
-        #expect(try plan(for: text(), [Self.reply], hasPopular: true).tiles.isEmpty)
+        #expect(try plan(for: text(), [Self.reply], hasPopular: true).tiles == [.popular])
+        #expect(try plan(for: text(), [.suggestReply, .makeSomething, Self.reply], hasPopular: false).tiles == [.suggest, .make])
     }
     
     @Test("Beside Edit stand the minutes, or that it is the last edit, never both")
@@ -240,7 +241,7 @@ struct WitlyHeldMessagePlanTests {
                                     window: .init(size: .init(width: 393, height: 852)))
         let actions = try #require(TimelineItemMenuActions(isReactable: true, actions: [Self.reply, .copy], secondaryActions: [],
                                                            emojiProvider: EmojiProvider(userSettings: .mock())))
-        let layer = WitlyHeldMessageLayer(item: text(), actions: actions, held: held, slide: slide) { _ in } onClose: { }
+        let layer = WitlyHeldMessageLayer(item: text(), actions: actions, held: held, hasPopular: true, slide: slide) { _ in } onClose: { }
         window.rootViewController = UIHostingController(rootView: layer.environmentObject(TimelineViewModel.mock(timelineKind: .live).context))
         window.isHidden = false
         return picture

@@ -257,6 +257,27 @@ final class WitlyDubUITests: XCTestCase {
         }
     }
     
+    /// In the real chat: hold a message, "GIFs & memes" in its menu, and the card comes up with that message as its quote.
+    func testAHeldMessageOpensGIFs() {
+        let app = open("dubGifs", others: ["WITLY_MESSAGE_MENU": "1", "WITLY_HELD_MESSAGE": "1"])
+        assertIsInPlace(app.buttons["witly-dub-gifs"])
+        let message = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "the WHOLE thing")).firstMatch
+        XCTAssertTrue(message.waitForExistence(timeout: 5))
+        message.press(forDuration: 1.2)
+        
+        let menu = element(A11yIdentifiers.roomScreen.timelineItemActionMenu, in: app)
+        XCTAssertTrue(menu.waitForExistence(timeout: 5))
+        let tile = menu.buttons["GIFs and memes"]
+        assertIsInPlace(tile)
+        attach(app, "Held-GIFs-And-Memes")
+        tile.tap()
+        
+        XCTAssertTrue(element("witly-popular-quote", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(element("witly-popular-card", in: app).exists)
+        XCTAssertFalse(menu.exists)
+        attach(app, "Held-GIFs-And-Memes-Opened")
+    }
+    
     /// One pill for both: it opens on the tab used last. Make and Suggestions still lead to their own rows, and Back from each to the same three.
     func testThePillOpensTheTabUsedLast() {
         let app = open("dubGifs")
@@ -968,11 +989,13 @@ final class WitlyDubUITests: XCTestCase {
             .matching(NSPredicate(format: "identifier BEGINSWITH 'witly-idea-' AND identifier != 'witly-idea-peek'")).firstMatch
     }
     
-    private func open(_ screen: String, isDark: Bool = false, textSize: String = "UICTContentSizeCategoryL", mascot: String = "dubB") -> XCUIApplication {
+    private func open(_ screen: String, isDark: Bool = false, textSize: String = "UICTContentSizeCategoryL", mascot: String = "dubB",
+                      others: [String: String] = [:]) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen,
                                  "WITLY_LOOK": "1", "WITLY_IDEA_CARD": "1", "WITLY_MAKE": "1", "WITLY_MASCOT": mascot, "WITLY_DARK": isDark ? "1" : "0"]
+            .merging(others) { $1 }
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", textSize]
         app.launch()
         return app

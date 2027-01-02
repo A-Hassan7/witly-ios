@@ -257,8 +257,9 @@ private struct WitlyHeldMessageTile: View {
     private var icon: some View {
         switch tile {
         case .suggest: WitlyMascotView(.idea, size: 28 * textScale)
-        // The two little pictures of the button "GIFs and memes" belong here, once the tile shows.
-        case .make, .popular: CompoundIcon(\.image, size: .custom(25), relativeTo: WitlyTokens.Fonts.body)
+        case .make: CompoundIcon(\.image, size: .custom(25), relativeTo: WitlyTokens.Fonts.body)
+        // 44 wide.
+        case .popular: WitlyPopularTiles(tileHeight: 19.8 * textScale, edge: accent.tint)
         }
     }
 }
