@@ -6,9 +6,18 @@
 import Combine
 import SwiftUI
 
-/// What the bridge says about bringing in chats from WhatsApp, in the user's account data. What is missing or can't be read counts as not said.
+/// What a bridge says about bringing in chats, in the user's account data. What is missing or can't be read counts as not said.
 nonisolated struct WitlyHistoryImport: Decodable, Equatable {
     static let whatsAppEventType = "com.witly.history_import.whatsapp"
+    
+    /// Nil for an app whose bridge never says it.
+    static func eventType(of platform: WitlyPlatformIdentity) -> String? {
+        switch platform {
+        case .whatsapp: whatsAppEventType
+        case .instagram: "com.witly.history_import.instagram"
+        case .slack, .unknown: nil
+        }
+    }
     
     let isImporting: Bool
     /// Everything that came is in, and the phone has more to send but doesn't.

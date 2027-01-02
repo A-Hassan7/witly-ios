@@ -16,6 +16,13 @@ struct TimelineView: View {
     var body: some View {
         TimelineViewRepresentable()
             .id(timelineContext.viewState.roomID)
+            // WITLY SEAM (older wheel)
+            .overlay {
+                if let olderMessages = timelineContext.viewState.witlyOlderMessages {
+                    WitlyOlderMessagesView(olderMessages: olderMessages, isInEmptyChat: true)
+                        .allowsHitTesting(false)
+                }
+            }
             // It is tempting to inject these environment values last to avoid also injecting them into the sheets,
             // and that approach works great on iOS. But it doesn't work on macOS (as of 15.5) where the app goes 💥
             .environmentObject(timelineContext)

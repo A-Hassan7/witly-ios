@@ -161,6 +161,12 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
         
         state.witlyMessageChat = .init(roomID: roomProxy.id, clientProxy: userSession.clientProxy, timelineController: timelineController) // WITLY SEAM (message-menu)
         
+        // WITLY SEAM (older wheel)
+        if state.witlyHasNewLook {
+            state.witlyOlderMessages = .init(roomProxy: roomProxy, clientProxy: userSession.clientProxy, timelineKind: timelineController.timelineKind)
+            state.witlyOlderMessages?.update(hasMore: timelineController.paginationState.backward != .endReached)
+        }
+        
         state.timelineState.paginationState = timelineController.paginationState
         state.timelineState.fullyReadEventID = timelineController.fullyReadEventID
         buildTimelineViews(timelineItems: timelineController.timelineItems)
@@ -550,6 +556,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                         analyticsService.signpost.finishTransaction(.openRoom)
                     }
                 case .paginationState(let paginationState):
+                    state.witlyOlderMessages?.update(hasMore: paginationState.backward != .endReached) // WITLY SEAM (older wheel)
                     if state.timelineState.paginationState != paginationState {
                         state.timelineState.paginationState = paginationState
                     }
@@ -736,6 +743,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
             case .success:
                 state.timelineState.witlyPageLoadedPublisher.send(()) // WITLY SEAM (hidden rows)
             case .failure:
+                state.witlyOlderMessages?.loadingFailed() // WITLY SEAM (older wheel)
                 displayErrorToast(L10n.errorFailedLoadingMessages)
             }
         }
@@ -1090,6 +1098,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
         
         state.timelineState.itemsDictionary = timelineItemsDictionary
         state.timelineState.recomputeReadMarkerUniqueID()
+        state.witlyOlderMessages?.update(items: timelineItems) // WITLY SEAM (older wheel)
         
         // WITLY SEAM (waiting-messages): only when it changes, as every bubble observes the state.
         let witlyWaitingItemIDs = WitlyWaitingMessages.ids(in: timelineItems)

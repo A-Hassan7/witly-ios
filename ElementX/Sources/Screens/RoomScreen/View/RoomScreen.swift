@@ -97,8 +97,6 @@ struct RoomScreen: View {
             .background(Color.compound.bgCanvasDefault.ignoresSafeArea())
             .topBanners([
                 TopBannerLayer(verticalBanners: [
-                    // WITLY SEAM (I2-1): restrained "still catching up" notice, distinct from errors.
-                    TopBannerItem(witlySyncingBanner, isVisible: isCatchingUpOnHistory && !isVoiceOverEnabled),
                     TopBannerItem(pinnedItemsBanner, isVisible: isPinnedItemsBannerVisible && !isVoiceOverEnabled),
                     TopBannerItem(liveLocationBanner
                         // WITLY SEAM (stays there): so that a jump puts nothing under it.
@@ -190,15 +188,6 @@ struct RoomScreen: View {
         } onStop: {
             context.send(viewAction: .tappedStopLiveLocation)
         }
-    }
-    
-    // WITLY SEAM (I2-1)
-    private var isCatchingUpOnHistory: Bool {
-        timelineContext.viewState.timelineState.paginationState.backward == .paginating
-    }
-    
-    private var witlySyncingBanner: some View {
-        WitlySyncingBanner(text: "Catching up on older messages…")
     }
     
     private var pinnedItemsBanner: some View {

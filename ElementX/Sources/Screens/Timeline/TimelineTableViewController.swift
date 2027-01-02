@@ -306,7 +306,10 @@ class TimelineTableViewController: UIViewController {
         tableView.publisher(for: \.contentSize)
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.witlyKeepHeldEventInPlace() }
+            .sink { [weak self] _ in
+                self?.witlyKeepHeldEventInPlace()
+                self?.witlySayWhetherAtTop() // WITLY SEAM (older wheel)
+            }
             .store(in: &cancellables)
         
         configureDataSource()
@@ -488,6 +491,7 @@ class TimelineTableViewController: UIViewController {
         DispatchQueue.main.async { [weak self] in
             self?.updateReadMarkerVisibility()
             self?.witlySayNewestInView() // WITLY SEAM (new below)
+            self?.witlySayWhetherAtTop() // WITLY SEAM (older wheel)
             
             // Make sure we paginate with the final timeline geometry
             self?.paginatePublisher.send(())
@@ -676,6 +680,21 @@ class TimelineTableViewController: UIViewController {
         } else if paginationState.forward == .endReached, !timelineItemsIDs.isEmpty, tableView.contentOffset.y <= 0 {
             // WITLY SEAM (stays there): the live timeline starts at its newest message, so only from there.
             coordinator.send(viewAction: .focusLive)
+        }
+    }
+    
+    /// WITLY SEAM (older wheel)
+    private func witlySayWhetherAtTop() {
+        guard let olderMessages = coordinator.context.viewState.witlyOlderMessages else { return }
+        let oldest = timelineItemsDictionary.keys.first { !Self.paginationIndicatorIDs.contains($0) }
+        let indexPath = oldest.flatMap { dataSource?.indexPath(for: $0) }
+        olderMessages.update(isAtTop: indexPath.map { tableView.indexPathsForVisibleRows?.contains($0) == true } ?? false)
+        
+        // The list is flipped, so its top is where it ends.
+        let insets = tableView.adjustedContentInset
+        let highest = max(tableView.contentSize.height + insets.bottom - tableView.bounds.height, -insets.top)
+        if isDraggingScrollView, tableView.contentOffset.y > highest + 8 {
+            olderMessages.pulled()
         }
     }
     
@@ -962,6 +981,7 @@ extension TimelineTableViewController: UITableViewDelegate {
             
             updateReadMarkerVisibility()
             witlySayNewestInView() // WITLY SEAM (new below)
+            witlySayWhetherAtTop() // WITLY SEAM (older wheel)
         }
         
         // We never want the table view to be fully at the bottom to allow the status bar tap to work properly

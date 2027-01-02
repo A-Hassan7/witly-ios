@@ -182,6 +182,8 @@ struct TimelineViewState: BindableState {
     /// WITLY SEAM (person names): the app that the chat is from.
     var witlyPlatform = WitlyPlatformIdentity.unknown
     var witlyHasNewLook = WitlyRedesign.chatAccent() != nil
+    /// WITLY SEAM (older wheel): nil without the new look, where Element's own wheel shows.
+    var witlyOlderMessages: WitlyOlderMessages?
     /// Whether everybody in the chat has an entry in `members`.
     var witlyKnowsEverybody = false
     

@@ -38,6 +38,61 @@ private struct WitlyMadeUpEarlierMessagesView: View {
     }
 }
 
+/// A chat that is still being brought in from WhatsApp, with its newest message. After `WITLY_LATER` seconds the older ones are there.
+final class WitlyMadeUpImportedChatScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "chat-importing"
+    }
+    
+    override var view: AnyView {
+        AnyView(WitlyMadeUpOlderMessagesView(texts: WitlyMadeUpHistory.texts, count: 1, isImporting: true))
+    }
+}
+
+/// The same, before its first message.
+final class WitlyMadeUpImportedEmptyChatScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "chat-importing-empty"
+    }
+    
+    override var view: AnyView {
+        AnyView(WitlyMadeUpOlderMessagesView(texts: WitlyMadeUpHistory.texts, count: 0, isImporting: true))
+    }
+}
+
+/// A chat with more messages than fit on the page, which loads older ones.
+final class WitlyMadeUpLoadingChatScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "chat-loading-older"
+    }
+    
+    override var view: AnyView {
+        AnyView(WitlyMadeUpOlderMessagesView(texts: (1...40).map { "Song \($0) for Friday" }, count: 30, isImporting: false))
+    }
+}
+
+private struct WitlyMadeUpOlderMessagesView: View {
+    @State private var chat: WitlyMadeUpOpenChat
+    @State private var history: WitlyMadeUpHistory
+    
+    /// - Parameter count: How many of the texts are there at first.
+    init(texts: [String], count: Int, isImporting: Bool) {
+        let chat = WitlyMadeUp.chats[0]
+        let history = WitlyMadeUpHistory(steps: [.messages], texts: texts, count: count, isLoading: true)
+        _history = State(initialValue: history)
+        _chat = State(initialValue: WitlyMadeUpOpenChat(chat, isImporting: isImporting, ownTimelineController: history.makeController(roomProxy: chat.roomProxy)))
+    }
+    
+    var body: some View {
+        chat.screen
+            .task {
+                guard let delay = ProcessInfo.witlySetting("WITLY_LATER").flatMap(Double.init) else { return }
+                try? await Task.sleep(for: .seconds(delay))
+                history.load()
+            }
+    }
+}
+
 /// Eight messages of which only the newest is there at first. The rest comes in steps right after each other, as `TimelineItemProvider`
 /// publishes them: the messages and whether there are more, each by itself.
 final class WitlyMadeUpHistory {
@@ -55,13 +110,19 @@ final class WitlyMadeUpHistory {
     
     let provider = TimelineItemProviderMock()
     private let steps: [Step]
+    private let messages: [TimelineItemProxy]
     private let items: CurrentValueSubject<[TimelineItemProxy], Never>
-    private let paginationState = CurrentValueSubject<TimelinePaginationState, Never>(.init(backward: .idle, forward: .endReached))
+    private let paginationState: CurrentValueSubject<TimelinePaginationState, Never>
     private var cancellable: AnyCancellable?
     
-    init(steps: [Step]) {
+    /// - Parameters:
+    ///   - count: How many messages are there at first.
+    ///   - isLoading: Whether older ones are on their way from the start, so that the chat doesn't ask for them.
+    init(steps: [Step], texts: [String] = WitlyMadeUpHistory.texts, count: Int = 1, isLoading: Bool = false) {
         self.steps = steps
-        items = CurrentValueSubject(Array(Self.messages.suffix(1)))
+        messages = Self.messages(texts)
+        items = CurrentValueSubject(Array(messages.suffix(count)))
+        paginationState = CurrentValueSubject(.init(backward: isLoading ? .paginating : .idle, forward: .endReached))
         provider.kind = .live
         provider.itemProxies = items.value
         provider.paginationState = paginationState.value
@@ -93,14 +154,14 @@ final class WitlyMadeUpHistory {
             .sink { [weak self] _ in self?.load() }
     }
     
-    private func load() {
+    func load() {
         for step in steps {
             switch step {
             case .asks:
                 show(.paginating)
             case .messages:
-                provider.itemProxies = Self.messages
-                items.send(Self.messages)
+                provider.itemProxies = messages
+                items.send(messages)
             case .start:
                 show(.endReached)
             }
@@ -113,7 +174,7 @@ final class WitlyMadeUpHistory {
         paginationState.send(state)
     }
     
-    private static var messages: [TimelineItemProxy] {
+    private static func messages(_ texts: [String]) -> [TimelineItemProxy] {
         texts.enumerated().map { index, text in
             WitlyMadeUp.text(text, id: "$earlier-\(index)", from: index.isMultiple(of: 2) ? WitlyMadeUp.priyaOnWhatsApp : WitlyMadeUp.me)
         }

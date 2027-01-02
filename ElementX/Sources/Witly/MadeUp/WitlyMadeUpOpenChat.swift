@@ -22,13 +22,14 @@ final class WitlyMadeUpOpenChat {
     ///   - items: In place of the chat's own messages.
     ///   - showsIdeaCard: The card and the new message field, whatever the switch says.
     ///   - hasMapKey: Without one, whatever this build has.
+    ///   - isImporting: Whether the chat's app still brings in chats.
     ///   - typing: Who is typing, by what the line calls them.
     ///   - hasCall: Whether a call is running in it, which the user hasn't joined.
     ///   - suggestions: In place of the chat's own ideas, with the card for `composer` if it has one.
     ///   - ownTimelineController: The app's own list of messages, in place of the mock with `items`. `show(_:)` doesn't reach it.
     ///   - focussedEventID: The message that it opens at.
     init(_ chat: WitlyMadeUp.Chat, roomProxy ownRoomProxy: JoinedRoomProxyMock? = nil, items: [RoomTimelineItemProtocol]? = nil, showsIdeaCard: Bool = WitlyRedesign.showsIdeaCard,
-         hasMapKey: Bool = true, hasCall: Bool = false, typing: [String] = [],
+         hasMapKey: Bool = true, hasCall: Bool = false, isImporting: Bool = false, typing: [String] = [],
          composer: ComposerToolbarViewModel = .mock(), suggestions: WitlyRoomSuggestionsViewModel? = nil,
          ownTimelineController: TimelineControllerProtocol? = nil, focussedEventID: String? = nil) {
         self.composer = composer
@@ -36,6 +37,9 @@ final class WitlyMadeUpOpenChat {
         (roomProxy.infoPublisher.value as? RoomInfoProxyMock)?.hasRoomCall = hasCall
         roomProxy.typingMembersPublisher = CurrentValueSubject(typing).asCurrentValuePublisher()
         let clientProxy = WitlyMadeUp.clientProxy
+        if isImporting, let eventType = WitlyHistoryImport.eventType(of: chat.platform) {
+            clientProxy.witlyAccountDataEventEventTypeClosure = { .success($0 == eventType ? #"{"state": "importing"}"# : nil) }
+        }
         let userSettings = UserSettings.mock()
         if !hasMapKey {
             let maps = userSettings.account.mapTilerConfiguration
