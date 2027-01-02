@@ -1462,3 +1462,123 @@ struct WitlyBridgePausesTests {
         #expect(pauses.withLock { $0 }.reduce(.zero, +) == .milliseconds(121_500))
     }
 }
+
+/// `POST /bridges/prepare`. Every request goes to a stubbed `URLProtocol`.
+struct WitlyPrepareBridgesTests {
+    @Test("One empty request goes out, and none is tried again after a failure", arguments: [204, 401, 404, 422, 500])
+    func oneRequest(status: Int) async {
+        PrepareURLProtocol.reset(status: status)
+        
+        if status == 204 {
+            await #expect(throws: Never.self) { try await apiClient(isSignedIn: true).prepareBridges() }
+        } else {
+            await #expect(throws: AGChatAPIError.self) { try await apiClient(isSignedIn: true).prepareBridges() }
+        }
+        
+        #expect(PrepareURLProtocol.requests == ["POST /bridges/prepare"])
+    }
+    
+    @Test("Nothing goes out without a sign-in")
+    func signedOut() async {
+        PrepareURLProtocol.reset(status: 204)
+        
+        await #expect(throws: SupabaseAuthError.self) { try await apiClient(isSignedIn: false).prepareBridges() }
+        
+        #expect(PrepareURLProtocol.requests.isEmpty)
+    }
+    
+    @Test("The server hears once that Connected apps is open, and a failure changes nothing there", arguments: [false, true], [false, true])
+    func startsAppsEarly(isSheet: Bool, fails: Bool) async throws {
+        let calls = OSAllocatedUnfairLock(initialState: 0)
+        let startAppsEarly: @Sendable () async throws -> Void = {
+            calls.withLock { $0 += 1 }
+            if fails {
+                throw Outage()
+            }
+        }
+        let stack = NavigationStackCoordinator()
+        let flow = WitlyPlatformsFlowCoordinator(navigationStackCoordinator: stack, witlySession: WitlySession(), matrixDeviceID: nil,
+                                                 appsWithChats: Just([]).eraseToAnyPublisher(), diagnostics: .live(dsn: nil),
+                                                 service: FakePlatformsService(loads: [.init(result: success())]), startAppsEarly: startAppsEarly)
+        #expect(calls.withLock { $0 } == 0)
+        
+        if isSheet {
+            flow.startAsRoot { }
+        } else {
+            flow.start()
+        }
+        let list = try #require((isSheet ? stack.rootCoordinator : stack.stackCoordinators.first) as? WitlyPlatformsCoordinator)
+        try await waitUntil { calls.withLock { $0 } == 1 }
+        
+        // As each time the page appears.
+        for _ in 0..<2 {
+            list.context.send(viewAction: .refresh)
+        }
+        try await waitUntil { list.context.viewState.rows.allSatisfy { $0.status == .notConfigured } }
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(calls.withLock { $0 } == 1)
+        #expect(list.context.viewState.rows.allSatisfy { $0.status == .notConfigured })
+        #expect(stack.stackCoordinators.count == (isSheet ? 0 : 1))
+    }
+    
+    private func apiClient(isSignedIn: Bool) -> AGChatAPIClient {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [PrepareURLProtocol.self]
+        let urlSession = URLSession(configuration: configuration)
+        let session = WitlySession(authService: SupabaseAuthService(urlSession: urlSession), persistence: PreparePersistence(isSignedIn: isSignedIn))
+        return AGChatAPIClient(session: session, urlSession: urlSession)
+    }
+}
+
+private nonisolated struct PreparePersistence: WitlySessionPersisting {
+    let isSignedIn: Bool
+    var identifier: String {
+        "witly-prepare-bridges-tests-\(isSignedIn)"
+    }
+    
+    func load() -> WitlySessionData? {
+        guard isSignedIn else { return nil }
+        return WitlySessionData(supabaseToken: "token",
+                                supabaseRefreshToken: "refresh",
+                                supabaseTokenExpiresAt: Date.distantFuture.timeIntervalSince1970,
+                                userId: "user")
+    }
+    
+    func save(_ data: WitlySessionData) throws { }
+    func remove() throws { }
+}
+
+private final nonisolated class PrepareURLProtocol: URLProtocol {
+    private static let state = OSAllocatedUnfairLock<(status: Int, requests: [String])>(initialState: (204, []))
+    
+    static var requests: [String] {
+        state.withLock { $0.requests }
+    }
+    
+    static func reset(status: Int) {
+        state.withLock { $0 = (status, []) }
+    }
+    
+    override static func canInit(with request: URLRequest) -> Bool {
+        true
+    }
+    
+    override static func canonicalRequest(for request: URLRequest) -> URLRequest {
+        request
+    }
+    
+    override func startLoading() {
+        guard let url = request.url else { return }
+        let line = "\(request.httpMethod ?? "") \(url.path())"
+        let status = Self.state.withLock { state in
+            state.requests.append(line)
+            return state.status
+        }
+        if let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil) {
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        }
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    
+    override func stopLoading() { }
+}
