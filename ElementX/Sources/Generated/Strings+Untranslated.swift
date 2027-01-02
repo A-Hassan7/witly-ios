@@ -658,6 +658,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyMessagePhoto: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_photo") }
     /// Only you can see this in Witly.
     internal static var screenWitlyMessagePinNote: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_pin_note") }
+    /// GIFs & memes
+    internal static var screenWitlyMessagePopular: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_popular") }
     /// More reactions
     internal static var screenWitlyMessageReactMore: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_react_more") }
     /// Report message

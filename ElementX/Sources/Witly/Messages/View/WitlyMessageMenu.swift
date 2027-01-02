@@ -199,7 +199,7 @@ struct WitlyMessageMenu: View {
         if case .sendingFailed(.verifiedUser(let failure)) = item.properties.deliveryStatus {
             let press = { choose(.itemSendInfoTapped(itemID: item.id)) }
             WitlyBoardGroup {
-                WitlyBoardRow(icon: .compound(\.errorSolid), title: title(of: failure), isDanger: true, action: press)
+                WitlyBoardRow(icon: .compound(\.errorSolid), title: Self.title(of: failure, in: context.viewState), isDanger: true, action: press)
             }
         } else if let authenticity = item.witlyVisibleEncryptionAuthenticity(ownUserID: context.viewState.ownUserID,
                                                                              isBridgedRoom: WitlyBridgeIdentity.isBridgedRoom(memberIDs: context.viewState.members.keys)) {
@@ -207,16 +207,6 @@ struct WitlyMessageMenu: View {
                 .font(WitlyTokens.Fonts.note)
                 .foregroundStyle(authenticity.color == .red ? WitlyTokens.danger : WitlyTokens.muted)
                 .padding(.horizontal, 12)
-        }
-    }
-    
-    private func title(of failure: TimelineItemSendFailure.VerifiedUser) -> String {
-        let userID = failure.affectedUserIDs.first
-        let name = userID.map { WitlySeenBySheet.name(of: $0, in: context.viewState.members) } ?? UntranslatedL10n.screenWitlySettingsBlockedUnknown
-        return switch failure {
-        case .hasUnsignedDevice where userID == context.viewState.ownUserID: L10n.screenTimelineItemMenuSendFailureYouUnsignedDevice
-        case .hasUnsignedDevice: L10n.screenTimelineItemMenuSendFailureUnsignedDevice(name)
-        case .changedIdentity: L10n.screenTimelineItemMenuSendFailureChangedIdentity(name)
         }
     }
     
@@ -347,6 +337,17 @@ extension WitlyMessageMenu {
     }
     
     // MARK: - Words
+    
+    /// Who has to be verified before the message is sent.
+    static func title(of failure: TimelineItemSendFailure.VerifiedUser, in viewState: TimelineViewState) -> String {
+        let userID = failure.affectedUserIDs.first
+        let name = userID.map { WitlySeenBySheet.name(of: $0, in: viewState.members) } ?? UntranslatedL10n.screenWitlySettingsBlockedUnknown
+        return switch failure {
+        case .hasUnsignedDevice where userID == viewState.ownUserID: L10n.screenTimelineItemMenuSendFailureYouUnsignedDevice
+        case .hasUnsignedDevice: L10n.screenTimelineItemMenuSendFailureUnsignedDevice(name)
+        case .changedIdentity: L10n.screenTimelineItemMenuSendFailureChangedIdentity(name)
+        }
+    }
     
     /// What VoiceOver says for the message: who wrote it and when as well, which the eye finds in the chat behind the menu.
     static func spokenQuote(of item: EventBasedTimelineItemProtocol) -> String {

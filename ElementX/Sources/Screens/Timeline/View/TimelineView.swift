@@ -11,6 +11,7 @@ import Translation
 import WysiwygComposer
 
 struct TimelineView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize // WITLY SEAM (held message)
     @ObservedObject var timelineContext: TimelineViewModel.Context
     
     var body: some View {
@@ -32,19 +33,9 @@ struct TimelineView: View {
                     timelineContext.send(viewAction: .redactConfirmed(itemID: info.id, reason: reason))
                 }
             }
-            .sheet(item: $timelineContext.actionMenuInfo) { info in
-                let actions = TimelineItemMenuActionProvider(timelineItem: info.item,
-                                                             canCurrentUserSendMessage: timelineContext.viewState.canCurrentUserSendMessage,
-                                                             canCurrentUserRedactSelf: timelineContext.viewState.canCurrentUserRedactSelf,
-                                                             canCurrentUserRedactOthers: timelineContext.viewState.canCurrentUserRedactOthers,
-                                                             canCurrentUserPin: timelineContext.viewState.canCurrentUserPin,
-                                                             pinnedEventIDs: timelineContext.viewState.pinnedEventIDs,
-                                                             isViewSourceEnabled: timelineContext.viewState.isViewSourceEnabled,
-                                                             areThreadsEnabled: timelineContext.viewState.areThreadsEnabled,
-                                                             timelineKind: timelineContext.viewState.timelineKind,
-                                                             emojiProvider: timelineContext.viewState.emojiProvider,
-                                                             witlyIsOff: WitlyChatsOff.current.contains(timelineContext.viewState.roomID))
-                    .makeActions()
+            .witlyHeldMessage(in: timelineContext, actions: menuActions) // WITLY SEAM (held message)
+            .sheet(item: WitlyHeldMessageRoute.sheet(in: timelineContext, at: dynamicTypeSize)) { info in // WITLY SEAM (held message)
+                let actions = menuActions(for: info.item)
                 if let actions {
                     if WitlyRedesign.showsMessageMenu { // WITLY SEAM (message-menu)
                         WitlyMessageMenu(item: info.item, actions: actions)
@@ -89,6 +80,21 @@ struct TimelineView: View {
                 timelineContext.send(viewAction: .handlePasteOrDrop(providers: supportedProviders))
                 return true
             }
+    }
+    
+    private func menuActions(for item: EventBasedTimelineItemProtocol) -> TimelineItemMenuActions? {
+        TimelineItemMenuActionProvider(timelineItem: item,
+                                       canCurrentUserSendMessage: timelineContext.viewState.canCurrentUserSendMessage,
+                                       canCurrentUserRedactSelf: timelineContext.viewState.canCurrentUserRedactSelf,
+                                       canCurrentUserRedactOthers: timelineContext.viewState.canCurrentUserRedactOthers,
+                                       canCurrentUserPin: timelineContext.viewState.canCurrentUserPin,
+                                       pinnedEventIDs: timelineContext.viewState.pinnedEventIDs,
+                                       isViewSourceEnabled: timelineContext.viewState.isViewSourceEnabled,
+                                       areThreadsEnabled: timelineContext.viewState.areThreadsEnabled,
+                                       timelineKind: timelineContext.viewState.timelineKind,
+                                       emojiProvider: timelineContext.viewState.emojiProvider,
+                                       witlyIsOff: WitlyChatsOff.current.contains(timelineContext.viewState.roomID))
+            .makeActions()
     }
 }
 

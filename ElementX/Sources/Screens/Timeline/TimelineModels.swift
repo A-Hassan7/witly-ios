@@ -284,6 +284,7 @@ struct TimelineItemActionMenuInfo: Equatable, Identifiable {
     }
     
     let item: EventBasedTimelineItemProtocol
+    var witlyHeld: WitlyHeldMessage? // WITLY SEAM (held message)
     
     var id: TimelineItemIdentifier {
         item.id

@@ -40,7 +40,7 @@ nonisolated enum WitlyDevPart: String, CaseIterable, Identifiable {
         case .inChat: ["WITLY_IN_CHAT"]
         case .creations: ["WITLY_CREATIONS"]
         case .plus: ["WITLY_PLUS"]
-        case .messageMenu: ["WITLY_MESSAGE_MENU"]
+        case .messageMenu: ["WITLY_MESSAGE_MENU", "WITLY_HELD_MESSAGE"]
         case .chatInfo: ["WITLY_CHAT_INFO"]
         case .chatReaders: ["WITLY_CHAT_READERS"]
         case .block: ["WITLY_BLOCK"]

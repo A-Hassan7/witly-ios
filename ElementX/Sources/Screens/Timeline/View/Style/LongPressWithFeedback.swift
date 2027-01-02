@@ -35,9 +35,9 @@ struct LongPressWithFeedback: ViewModifier {
     /// The gesture's minimum duration doesn't actually invoke the perform block when elapsed (thus
     /// the implementation below) but it does cancel other system gestures e.g. swipe to reply
     private func handleLongPress(isPressing: Bool) {
-        isLongPressing = isPressing
+        isLongPressing = isPressing && !WitlyRedesign.showsHeldMessage // WITLY SEAM (held message): a picture of it is taken at its own size.
         
-        guard isLongPressing else {
+        guard isPressing else { // WITLY SEAM (held message)
             triggerTask?.cancel()
             return
         }

@@ -616,11 +616,12 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                     actionsSubject.send(.displayReportContent(itemID: itemID, senderID: senderID))
                 case .displayMediaUploadPreviewScreen(let mediaURLs):
                     actionsSubject.send(.displayMediaUploadPreviewScreen(mediaURLs: mediaURLs))
-                case .showActionMenu(let actionMenuInfo):
+                case .showActionMenu(var actionMenuInfo):
                     if case .media(.mediaFilesScreen) = timelineController.timelineKind,
                        let item = actionMenuInfo.item as? EventBasedMessageTimelineItemProtocol {
                         actionsSubject.send(.displayMediaDetails(item: item))
                     } else {
+                        actionMenuInfo.witlyHeld = state.witlyMessageChat?.held(actionMenuInfo.id) // WITLY SEAM (held message)
                         self.state.bindings.actionMenuInfo = actionMenuInfo
                     }
                 case .showRedactConfirmation(let itemID):

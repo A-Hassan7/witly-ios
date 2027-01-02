@@ -3,8 +3,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
-import Foundation
 import MatrixRustSDK
+import SwiftUI
 
 /// What the menu of a held message asks about its chat. Nothing is looked up until it does.
 struct WitlyMessageChat {
@@ -17,6 +17,18 @@ struct WitlyMessageChat {
     let resend: (_ undelivered: WitlyUndelivered, _ original: String?, _ latestEdit: String?) async -> Bool
     /// Whether that was done before, so that it isn't offered once more.
     let wasSentAgain: (_ undelivered: WitlyUndelivered) -> Bool
+    /// Where the bubbles are on the screen, for the one that is held.
+    let places = WitlyMenuPlaces()
+    
+    /// Takes its pictures at once: the keyboard goes next, and the chat moves with it. Nil if the message isn't on the screen.
+    func held(_ itemID: TimelineItemIdentifier) -> WitlyHeldMessage? {
+        let id = itemID.uniqueID
+        guard WitlyRedesign.showsHeldMessage, let frame = places.frame(of: id), let window = places.window(of: id),
+              let picture = places.pictureOfEnd(of: id, maxHeight: window.bounds.height) else { return nil }
+        let insets = window.safeAreaInsets
+        return .init(frame: frame, picture: picture, background: places.picture(around: id),
+                     window: .init(size: window.bounds.size, top: insets.top, left: insets.left, bottom: insets.bottom, right: insets.right))
+    }
 }
 
 extension WitlyMessageChat {

@@ -99,6 +99,24 @@ final class WitlyMenuPlaces {
         }
     }
     
+    func window(of id: AnyHashable) -> UIWindow? {
+        view(of: id)?.window
+    }
+    
+    /// The end of what is in a cell of a list, without what lies over the list.
+    func pictureOfEnd(of id: AnyHashable, maxHeight: CGFloat) -> UIImage? {
+        guard let view = view(of: id), let host = sequence(first: view as UIView, next: \.superview).first(where: { $0.superview is UITableViewCell }) else { return nil }
+        let frame = view.convert(view.bounds, to: host)
+        let size = CGSize(width: frame.width, height: min(frame.height, maxHeight))
+        guard size.width > 0, size.height > 0 else { return nil }
+        let format = UIGraphicsImageRendererFormat(for: view.traitCollection)
+        format.opaque = false
+        return UIGraphicsImageRenderer(size: size, format: format).image { _ in
+            host.drawHierarchy(in: .init(x: -frame.minX, y: size.height - frame.maxY, width: host.bounds.width, height: host.bounds.height),
+                               afterScreenUpdates: false)
+        }
+    }
+    
     fileprivate func add(_ view: WitlyMenuPlace.PlaceView) {
         views.add(view)
     }

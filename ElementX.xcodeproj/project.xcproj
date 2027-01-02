@@ -4128,6 +4128,7 @@
                     { "path": "WitlyEditLimit.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyHeldMessage.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyHeldMessagePlace.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyHeldMessagePlan.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyMessageChat.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyMessageMenuPlan.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     {
@@ -4135,6 +4136,9 @@
                       "path": "View",
                       "children": [
                         { "path": "WitlyForwardScreen.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                        { "path": "WitlyHeldMessageCard.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                        { "path": "WitlyHeldMessageLayer.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                        { "path": "WitlyHeldMessagePresenter.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyMakeFromMessage.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlyMessageMenu.swift", "target-membership": [ "ElementX/compile-sources" ] },
                         { "path": "WitlySeenBySheet.swift", "target-membership": [ "ElementX/compile-sources" ] },
@@ -5319,6 +5323,7 @@
             { "path": "WitlyFormScrollViewTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyGroupTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyHeldMessagePlaceTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlyHeldMessagePlanTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyIdeaCardTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyIdeasTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyIdentityResetTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
@@ -5581,6 +5586,7 @@
             { "path": "WitlyFingers.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyFlirtingOptionUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyGroupDetailsUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
+            { "path": "WitlyHeldMessageUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyIconNamesUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyInboxBarUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
             { "path": "WitlyInboxUITests.swift", "target-membership": [ "UITests/compile-sources" ] },
