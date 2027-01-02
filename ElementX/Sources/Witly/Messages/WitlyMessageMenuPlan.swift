@@ -64,7 +64,8 @@ extension TimelineItemMenuAction {
         case .reply: 0
         case .suggestReply: 1
         case .edit: 2
-        case .copy: 3
+        // A photo has Save where words have Copy.
+        case .copy, .downloadMedia: 3
         case .forward: 4
         case .viewInRoomTimeline: 5
         case .replyInThread: 6
@@ -75,17 +76,16 @@ extension TimelineItemMenuAction {
         case .copyCaption: 11
         case .makeSomething: 12
         case .translate: 13
-        case .downloadMedia: 14
-        case .pin: 15
-        case .unpin: 16
-        case .copyPermalink: 17
-        case .react: 18
-        case .toggleReaction: 19
-        case .report: 20
-        case .viewSource: 21
+        case .pin: 14
+        case .unpin: 15
+        case .copyPermalink: 16
+        case .react: 17
+        case .toggleReaction: 18
+        case .report: 19
+        case .viewSource: 20
         // The red ones are last.
-        case .removeCaption: 22
-        case .redact: 23
+        case .removeCaption: 21
+        case .redact: 22
         }
     }
 }
@@ -117,7 +117,7 @@ struct WitlyMessageMenuEntry {
             isDanger = true
         case .makeSomething: (title, icon) = (UntranslatedL10n.screenWitlyCreateMakeSomething, \.image)
         case .translate: (title, icon) = (L10n.actionTranslate, \.translate)
-        case .downloadMedia: (title, icon) = (L10n.actionDownload, \.downloadIos)
+        case .downloadMedia: (title, icon) = (L10n.actionSave, \.downloadIos)
         case .pin:
             (title, icon) = (L10n.actionPin, \.pin)
             note = UntranslatedL10n.screenWitlyMessagePinNote

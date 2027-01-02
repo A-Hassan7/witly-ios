@@ -636,10 +636,9 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                     Task { await self.viewInRoomTimeline(eventID: eventID) }
                 case .displayThread(let itemID):
                     actionsSubject.send(.displayThread(itemID: itemID))
-                case .makeSomething(let item): // WITLY SEAM (create)
-                    actionsSubject.send(.makeSomething(from: item))
-                case .suggestReply(let eventID): // WITLY SEAM (suggestions)
-                    actionsSubject.send(.suggestReply(eventID: eventID))
+                case .makeSomething(let item): actionsSubject.send(.makeSomething(from: item)) // WITLY SEAM (create)
+                case .suggestReply(let eventID): actionsSubject.send(.suggestReply(eventID: eventID)) // WITLY SEAM (suggestions)
+                case .witlyPhotoAccessNeeded: displayAlert(.witlyPhotoAccess) // WITLY SEAM (held message)
                 case .showTranslation(let text):
                     self.state.bindings.textToBeTranslated = text
                     self.state.bindings.showTranslation = true
@@ -1339,6 +1338,8 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                                              message: L10n.screenRoomInviteAgainAlertMessage,
                                              primaryButton: .init(title: L10n.actionInvite) { [weak self] in self?.inviteOtherDMUserBack() },
                                              secondaryButton: .init(title: L10n.actionCancel, role: .cancel, action: nil))
+        case .witlyPhotoAccess: // WITLY SEAM (held message)
+            state.bindings.alertInfo = .witlyPhotoAccess(id: type) { [weak self] in self?.appMediator.openAppSettings() }
         case .unableToInvite:
             state.bindings.alertInfo = .init(id: .unableToInvite,
                                              title: L10n.commonUnableToInviteTitle,

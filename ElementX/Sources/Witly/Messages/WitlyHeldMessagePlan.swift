@@ -40,7 +40,7 @@ struct WitlyHeldMessagePlan: Equatable {
     
     private static func isFirst(_ action: TimelineItemMenuAction, isOutgoing: Bool) -> Bool {
         switch action {
-        case .reply, .edit, .copy, .forward, .viewInRoomTimeline: true
+        case .reply, .edit, .copy, .downloadMedia, .forward, .viewInRoomTimeline: true
         // Somebody else's is behind "More".
         case .redact: isOutgoing
         default: false

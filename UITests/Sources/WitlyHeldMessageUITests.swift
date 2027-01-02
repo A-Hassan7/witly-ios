@@ -29,6 +29,14 @@ final class WitlyHeldMessageUITests: XCTestCase {
         XCTAssertFalse(message(in: app).exists)
     }
     
+    func testAPhotoHasSaveInPlaceOfCopy() {
+        let app = launch("photo")
+        let rows = ["Reply", "Save", "Forward"].map { app.buttons[$0].frame.minY }
+        XCTAssertEqual(rows, rows.sorted())
+        XCTAssertTrue(app.buttons["Save"].isHittable)
+        XCTAssertFalse(app.buttons["Copy"].exists)
+    }
+    
     func testMoreAndBack() {
         let app = launch("theirs")
         let top = card(in: app).frame.minY
