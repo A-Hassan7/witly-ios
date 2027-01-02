@@ -15,8 +15,8 @@ final class WitlyChatLogin {
         /// Keeps the new login for the next time that the chats are opened.
         /// - Returns: Whether the phone has it now.
         var save: (InstallationSessionResponse) -> Bool
-        /// Whether the homeserver accepts the login that the phone has now.
-        var isWorking: () async -> Bool = { false }
+        /// Whether the homeserver accepts the login that the phone has now. Nil if it can't say right now.
+        var isWorking: () async -> Bool? = { false }
         /// Whether the server wants to know from this phone if a fresh start was the user. Nil if it can't say right now.
         var hasQuestion: (_ isOpen: Bool) async -> Bool? = { _ in false }
         var checkDelay = Duration.seconds(1)
@@ -82,6 +82,11 @@ final class WitlyChatLogin {
         defaults.removeObject(forKey: waitingKey(userID))
         renewed.remove(userID)
         asking.remove(userID)
+        leaves(userID: userID)
+    }
+    
+    /// Call when the user starts to leave this phone: nothing is asked for any more, though the rest is only forgotten at the end.
+    static func leaves(userID: String) {
         departures[userID, default: 0] += 1
     }
     
@@ -114,8 +119,10 @@ final class WitlyChatLogin {
         let since = defaults.object(forKey: Self.waitingKey(userID)) as? Date ?? now()
         defaults.set(since, forKey: Self.waitingKey(userID))
         
-        while isLess(than: 2 * Self.patience, since: since) {
+        while true {
             _ = try? await Self.running[userID]?.value
+            // A new login counts however long the chats had none.
+            guard Self.renewed.contains(userID) || isLess(than: 2 * Self.patience, since: since) else { return .signedOut }
             let isOwnDoing = Self.renewed.contains(userID) || askedAt != nil
             if !isOwnDoing || Self.asking.contains(userID) {
                 await waitForAnswer(since: since)
@@ -123,7 +130,9 @@ final class WitlyChatLogin {
             }
             guard Self.departures[userID] == departures else { return .signedOut }
             if Self.renewed.remove(userID) != nil {
-                if await actions.isWorking() {
+                let isWorking = await isWorking()
+                guard Self.departures[userID] == departures else { return .signedOut }
+                if isWorking {
                     defaults.removeObject(forKey: Self.waitingKey(userID))
                 }
                 return .renewed
@@ -143,13 +152,21 @@ final class WitlyChatLogin {
                 guard await (try? Task.sleep(for: actions.retryDelay)) != nil else { return .unclear }
             }
         }
-        return .signedOut
     }
     
     // MARK: - Private
     
     private func isLess(than time: TimeInterval, since date: Date) -> Bool {
         abs(now().timeIntervalSince(date)) < time // Also if the clock was wrong then.
+    }
+    
+    /// Asked three times at most, as the chats stay closed meanwhile.
+    private func isWorking() async -> Bool {
+        for _ in 0..<2 {
+            if let answer = await actions.isWorking() { return answer }
+            try? await Task.sleep(for: actions.checkDelay)
+        }
+        return await actions.isWorking() ?? false
     }
     
     /// Somebody else can have ended the login, and only who still has the chats can take the account back from here. Without the server's
@@ -267,12 +284,16 @@ extension WitlyChatLogin {
         return token(of: userID, in: keychain)?.session.accessToken == login.matrixAccessToken
     }
     
-    private static func isAccepted(_ session: Session) async -> Bool {
+    private static func isAccepted(_ session: Session) async -> Bool? {
         guard let url = URL(string: session.homeserverUrl)?.appending(path: "_matrix/client/v3/account/whoami") else { return false }
         var request = URLRequest(url: url, timeoutInterval: 10)
         request.setValue("Bearer \(session.accessToken)", forHTTPHeaderField: "Authorization")
         let response = try? await URLSession.witly.data(for: request).1 as? HTTPURLResponse
-        return response?.statusCode == 200
+        return switch response?.statusCode {
+        case 200: true
+        case 401, 403: false
+        default: nil
+        }
     }
     
     private static func token(of userID: String, in keychain: KeychainControllerProtocol) -> RestorationToken? {

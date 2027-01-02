@@ -67,12 +67,20 @@ final class WitlyWasThisYouTests {
         #expect(wasThisYou.next?.date == Date(timeIntervalSince1970: 2))
     }
     
-    @Test("What another device chose as its name stays short, on one line and in quotation marks, and without one it says so",
-          arguments: [("iPhone 17", "“iPhone 17”"), (nil, "Unnamed device"), ("  \n", "Unnamed device"), ("a\n\nb", "“a b”"), ("a”. \"b", "“a. b”")] as [(String?, String)])
-    func name(name: String?, shown: String) {
+    @Test("What another device chose as its name stays short, on one line and in quotation marks",
+          arguments: [("iPhone 17", "“iPhone 17”"), (nil, nil), ("  \n", nil), ("“”", nil), ("a\n\nb", "“a b”"), ("a”. \"b", "“a. b”")] as [(String?, String?)])
+    func name(name: String?, shown: String?) {
         #expect(WitlyFreshStart(deviceID: "B", deviceName: name, date: .now, resetIDs: ["r"]).shownName == shown)
         let long = WitlyFreshStart(deviceID: "B", deviceName: String(repeating: "a", count: 500), date: .now, resetIDs: ["r"])
-        #expect(long.shownName.count == WitlyDeviceName.maximumLength + 2)
+        #expect(long.shownName?.count == WitlyDeviceName.maximumLength + 2)
+    }
+    
+    @Test("A device without a name has sentences of its own, never in quotation marks", arguments: [nil, " ", "“”"] as [String?])
+    func withoutName(name: String?) {
+        let start = WitlyFreshStart(deviceID: "B", deviceName: name, date: .now, resetIDs: ["r"])
+        #expect(start.question == "Somebody started fresh with your account on a device without a name, \(start.shownDate()). If it was you, confirm this phone. If it wasn’t, take your account back.")
+        #expect(start.goes(withOthers: false) == "A device without a name is signed out.")
+        #expect(start.goes(withOthers: true) == "A device without a name and all your other devices are signed out.")
     }
     
     @Test("Day and time, and the year only if it is another one")

@@ -185,6 +185,8 @@
 "screen_witly_was_this_you_title" = "Was this you?";
 /* A device, such as "iPhone 17", then the day and the time. Localazy: change %1$@ -> %1$s and %2$@ -> %2$s */
 "screen_witly_was_this_you_message" = "Somebody started fresh with your account on %1$@, %2$@. If it was you, confirm this phone. If it wasn’t, take your account back.";
+/* The same for a device without a name, with the day and the time. Localazy: change %1$@ -> %1$s */
+"screen_witly_was_this_you_message_unnamed" = "Somebody started fresh with your account on a device without a name, %1$@. If it was you, confirm this phone. If it wasn’t, take your account back.";
 "screen_witly_was_this_you_yes" = "It was me";
 "screen_witly_was_this_you_no" = "It wasn’t me";
 "screen_witly_take_back_title" = "Take your account back";
@@ -201,9 +203,13 @@
 "screen_witly_take_back_goes_all" = "%1$@ and all your other devices are signed out.";
 /* Localazy: change %1$@ -> %1$s */
 "screen_witly_take_back_goes_one" = "%1$@ is signed out.";
+/* The two above for a device without a name. */
+"screen_witly_take_back_goes_all_unnamed" = "A device without a name and all your other devices are signed out.";
+"screen_witly_take_back_goes_one_unnamed" = "A device without a name is signed out.";
 "screen_witly_take_back_unconfirmed" = "We couldn’t confirm that your other devices are signed out, so they may still be in your account. You haven’t started fresh yet.";
 /* Localazy: change %1$@ -> %1$s */
 "screen_witly_take_back_not_begun" = "%1$@ is signed out, but starting fresh didn’t begin. Your account isn’t safe yet, so please try again.";
+"screen_witly_take_back_not_begun_unnamed" = "A device without a name is signed out, but starting fresh didn’t begin. Your account isn’t safe yet, so please try again.";
 /* Below it is the button "Your devices". */
 "screen_witly_take_back_not_yet" = "Witly can’t do this for your account yet. That’s on us, and nothing has changed. If you don’t recognise a device in Your devices, sign it out there.";
 "screen_witly_platforms_description_checking" = "Checking…";

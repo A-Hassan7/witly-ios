@@ -75,6 +75,43 @@ private struct WitlyInboxMessageButtons: Layout {
     }
 }
 
+/// Answers of the same weight and width: side by side if each fits in one line there, otherwise below each other.
+struct WitlyEqualAnswers: Layout {
+    private let spacing = WitlyTokens.Space.betweenGroups
+    
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let frames = frames(width: proposal.width, subviews)
+        return .init(width: frames.last?.maxX ?? 0, height: frames.map(\.maxY).max() ?? 0)
+    }
+    
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (subview, frame) in zip(subviews, frames(width: bounds.width, subviews)) {
+            subview.place(at: .init(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY), proposal: .init(frame.size))
+        }
+    }
+    
+    private func frames(width: CGFloat?, _ subviews: Subviews) -> [CGRect] {
+        guard !subviews.isEmpty else { return [] }
+        let count = CGFloat(subviews.count)
+        let widest = subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
+        let sideBySide = widest * count + spacing * (count - 1)
+        let width = width.flatMap { $0.isFinite ? $0 : nil } ?? sideBySide
+        // Half a point for rounding: the width that it asks for has to be enough when it is placed.
+        let isSideBySide = sideBySide <= width + 0.5
+        let each = isSideBySide ? (width - spacing * (count - 1)) / count : width
+        var origin = CGPoint.zero
+        return subviews.map { subview in
+            let frame = CGRect(origin: origin, size: .init(width: each, height: subview.sizeThatFits(.init(width: each, height: nil)).height))
+            if isSideBySide {
+                origin.x = frame.maxX + spacing
+            } else {
+                origin.y = frame.maxY + spacing
+            }
+            return frame
+        }
+    }
+}
+
 /// No chat fits the filters, or there are only requests.
 struct WitlyInboxNoMatchView: View {
     let reason: WitlyInboxNoMatch
@@ -308,8 +345,10 @@ struct WitlyWasThisYouNoticeView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier(WitlyInboxA11yIdentifiers.wasThisYou)
-                WitlyMainButton(title: UntranslatedL10n.screenWitlyWasThisYouYes) { notice.answer(itWasMe: true) }
-                WitlyTextButton(title: UntranslatedL10n.screenWitlyWasThisYouNo) { notice.answer(itWasMe: false) }
+                WitlyEqualAnswers {
+                    WitlyQuietButton(title: UntranslatedL10n.screenWitlyWasThisYouYes, isOnSoft: true, answerHeight: 44) { notice.answer(itWasMe: true) }
+                    WitlyQuietButton(title: UntranslatedL10n.screenWitlyWasThisYouNo, isOnSoft: true, answerHeight: 44) { notice.answer(itWasMe: false) }
+                }
             }
             .padding(14)
             .background(WitlyTokens.soft, in: .rect(cornerRadius: WitlyTokens.Radius.notice))

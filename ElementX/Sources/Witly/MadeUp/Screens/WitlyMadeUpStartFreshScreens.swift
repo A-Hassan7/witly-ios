@@ -25,7 +25,7 @@ extension WitlyMadeUp {
                                          isOwner: { true }, askLogOut: { show, logOut in show(.witlyLogOut(id: "logOut", unsent: nil, logOut: logOut)) },
                                          copyCode: { _ in })) { end.value = $0 }
         if let freshStart {
-            model.ask(about: freshStart, with: wasThisYou)
+            model.ask(about: freshStart, isTakingBack: ProcessInfo.witlySetting("WITLY_TAKE_BACK") == "page", with: wasThisYou)
             model.canOpenDevices = { ProcessInfo.witlySetting("WITLY_CONFIRMED") != "0" }
         }
         if let page {
@@ -374,7 +374,8 @@ final class WitlyMadeUpStartFreshWayBackScreen: WitlyMadeUpInboxScreen {
     }
 }
 
-/// "Was this you?", and from "It wasn't me" on all the way to the new code. With `WITLY_TAKE_BACK=unconfirmed` or `signedOut` the first try fails.
+/// "Was this you?", and from "It wasn't me" on all the way to the new code. With `WITLY_TAKE_BACK=unconfirmed` or `signedOut` the first try fails,
+/// and with `page` it opens on "Take your account back".
 final class WitlyMadeUpWasThisYouScreen: WitlyMadeUpScreen {
     override static var name: String {
         "wasThisYou"
