@@ -5414,6 +5414,7 @@
             { "path": "WitlyTurnOffTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyTypedCodeTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyTypedRepliesTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlyTypedTextTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyUnconfirmedDevicesTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyUndeliveredTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyUnfinishedSetupTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },

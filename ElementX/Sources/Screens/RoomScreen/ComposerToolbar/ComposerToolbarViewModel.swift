@@ -77,6 +77,8 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
     private var witlyPutAway: (mode: ComposerMode, content: ComposerContent)?
     /// What a draft switched the formatting bar to, until the view reports that switch.
     private var witlyDraftFormatting: Bool?
+    /// WITLY SEAM (typed text): whether the text under the voice message is that of an edit, and not one that was typed for a new message.
+    private var witlyHasEditUnderVoice = false
     
     init(initialText: String? = nil,
          roomProxy: JoinedRoomProxyProtocol,
@@ -310,7 +312,8 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
             // WITLY SEAM (reply stays)
             witlyReplaced = nil
             witlyPutAway = nil
-            if state.composerMode.isComposingNewMessage, mode.isEdit {
+            // WITLY SEAM (typed text): also what was typed under a voice message.
+            if state.composerMode.isComposingNewMessage || (state.isVoiceMessageModeActivated && !witlyHasEditUnderVoice), mode.isEdit {
                 handleSaveDraft(isVolatile: true)
             } else if state.composerMode.isEdit, mode.replyEventID != nil {
                 cancelEdit() // WITLY SEAM (reply stays): else the text of the edit goes out as the reply.
@@ -365,6 +368,18 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
     }
     
     func saveDraft() {
+        // WITLY SEAM (typed text): the text of the edit isn't a new message. What was typed before it is.
+        if state.isVoiceMessageModeActivated, witlyHasEditUnderVoice {
+            let typed = draftService.loadVolatileDraft()
+            Task {
+                if let typed {
+                    _ = await draftService.saveDraft(typed)
+                } else {
+                    _ = await draftService.clearDraft()
+                }
+            }
+            return
+        }
         handleSaveDraft(isVolatile: false)
     }
     
@@ -461,7 +476,8 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
         let htmlText: String?
         let type: ComposerDraftProxy.ComposerDraftType
         // Keep the reply of a voice message being recorded.
-        let composerMode = state.voiceMessageReply?.composerMode ?? state.composerMode
+        // WITLY SEAM (typed text): without a reply, what was typed under it is a new message. Element clears the draft.
+        let composerMode = state.voiceMessageReply?.composerMode ?? (state.isVoiceMessageModeActivated ? .default : state.composerMode)
         
         if context.composerFormattingEnabled {
             if wysiwygViewModel.isContentEmpty, composerMode == .default {
@@ -733,6 +749,11 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
         default:
             // Any other mode (sent voice message or edit) drops the stored reply.
             state.voiceMessageReply = nil
+        }
+        
+        // WITLY SEAM (typed text)
+        if !state.isVoiceMessageModeActivated {
+            witlyHasEditUnderVoice = state.composerMode.isEdit
         }
         
         state.composerMode = mode

@@ -403,7 +403,7 @@ final class ComposerToolbarViewModelTests {
     func clearDraftForNonTextMode() async {
         viewModel.context.composerFormattingEnabled = false
         let waveformData: [Float] = Array(repeating: 1.0, count: 1000)
-        viewModel.context.plainComposerText = .init(string: "Hello world!")
+        // WITLY SEAM (typed text): Element had a text here, and cleared its draft too. See `WitlyTypedTextTests`.
         viewModel.process(timelineAction: .setMode(mode: .previewVoiceMessage(state: AudioPlayerState(id: .recorderPreview, title: "", duration: 10.0),
                                                                               waveform: .data(waveformData),
                                                                               isUploading: false)))
