@@ -73,6 +73,19 @@ struct WitlyTypedTextTests {
         #expect(viewModel.context.plainComposerText.string == "Typed before")
     }
     
+    /// A draft can't say that it is a caption. Only `clearDraftForNonTextMode` checked this before, with a text under a voice message.
+    @Test
+    func leavingWhileEditingCaptionClearsDraft() async {
+        viewModel.process(timelineAction: .setMode(mode: .edit(originalEventOrTransactionID: .eventID("testID"), type: .editCaption)))
+        viewModel.process(timelineAction: .setText(plainText: "Caption", htmlText: nil))
+        
+        let draft = await savedDraft()
+        
+        #expect(draft == nil)
+        #expect(!draftService.saveDraftCalled)
+        #expect(draftService.clearDraftCallsCount == 1)
+    }
+    
     // MARK: - Helpers
     
     private let recording = ComposerMode.recordVoiceMessage(state: AudioRecorderState())
