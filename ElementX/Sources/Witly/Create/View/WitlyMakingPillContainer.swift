@@ -34,7 +34,7 @@ struct WitlyMakingPillContainer: View {
     let pillPlace: WitlyPillPlace
     /// The chat it stands in. What was made for this one opens right here, where it can be sent.
     var chat: WitlyAssistant.Destination?
-    /// Above the pill.
+    /// Above the pill. It goes with what it stands below.
     var paddingTop = WitlyMakingPillContainer.paddingVertical
     /// At the right, as in Chats, and not in the middle.
     var isTrailing = false
@@ -92,12 +92,14 @@ struct WitlyMakingPillContainer: View {
         }
         .frame(maxWidth: .infinity, alignment: isTrailing ? .trailing : .center)
         .animation(appearance, value: content == nil)
+        .animation(reduceMotion ? nil : .elementDefault, value: paddingTop)
         .background { WitlyPillMark { pillPlace.view = $0 }.allowsHitTesting(false) }
         .onChange(of: isSmall) { _, isSmall in
             if !isSmall {
                 standStill()
             }
         }
+        .onChange(of: paddingTop, initial: true) { _, paddingTop in pillPlace.paddingTop = paddingTop }
         .onChange(of: chat?.roomID, initial: true) { _, roomID in pillPlace.roomID = roomID }
         .sheet(item: $sheet) { page(of: $0) }
         .onChange(of: sheet == nil) { _, isGone in
@@ -110,7 +112,6 @@ struct WitlyMakingPillContainer: View {
         .onReceive(assistant.actions) { _ in sheet = nil }
         .onAppear {
             isOnScreen = true
-            pillPlace.paddingTop = paddingTop
             pillPlace.isTrailing = isTrailing
             pillPlace.onOpen = open
             pillPlace.onOpenSmall = openSmall
@@ -242,14 +243,36 @@ struct WitlyMakingPillContainer: View {
     }
 }
 
+/// How high the bars are that Element puts over the top of a chat. The pill may cover messages, but not these, as they have buttons.
+nonisolated struct WitlyChatBars: Equatable {
+    /// "Catching up on older messages…", which has no button. It stands above the pinned message and the shared location, and moves them down.
+    var catchingUp: CGFloat = 0
+    var pinned: CGFloat = 0
+    var location: CGFloat = 0
+    /// Requests to join, which lie over the others.
+    var requests: CGFloat = 0
+    
+    /// Where the last one ends that the pill has to leave free. Each keeps its height here when it goes.
+    func end(isCatchingUp: Bool, isPinned: Bool, isLocation: Bool, isRequests: Bool) -> CGFloat {
+        let bars = (isPinned ? pinned : 0) + (isLocation ? location : 0)
+        return max(bars > 0 && isCatchingUp ? catchingUp + bars : bars, isRequests ? requests : 0)
+    }
+}
+
 extension View {
+    func witlyMeasuresBar(_ height: Binding<CGFloat>) -> some View {
+        onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height.wrappedValue = $0 }
+    }
+    
     /// What floats at the top of a chat, over its messages: the pill, and below it the way back to an answer of Ask Witly.
-    func witlyTopOfChat(_ viewModel: WitlyRoomSuggestionsViewModel) -> some View {
+    /// - Parameter height: what stands there already and has buttons, such as the pinned message. The pill is below it.
+    func witlyTopOfChat(_ viewModel: WitlyRoomSuggestionsViewModel, below height: CGFloat) -> some View {
         overlay(alignment: .top) {
             VStack(spacing: 0) {
                 if WitlyRedesign.showsCreations {
                     WitlyMakingPillContainer(assistant: viewModel.assistant, pillPlace: viewModel.pillPlace,
-                                             chat: .init(roomID: viewModel.roomID, name: viewModel.room.name)) {
+                                             chat: .init(roomID: viewModel.roomID, name: viewModel.room.name),
+                                             paddingTop: height + WitlyMakingPillContainer.paddingVertical) {
                         viewModel.isCreationPresented = $0
                     }
                     // So that a high card doesn't come up to it.

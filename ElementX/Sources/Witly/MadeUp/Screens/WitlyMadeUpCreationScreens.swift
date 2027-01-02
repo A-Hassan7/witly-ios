@@ -209,6 +209,21 @@ class WitlyMadeUpCreationMakingScreen: WitlyMadeUpCreationReadyScreen {
     }
 }
 
+/// The chat has a pinned message, which stays free.
+final class WitlyMadeUpMakingPinnedScreen: WitlyMadeUpCreationMakingScreen {
+    override class var name: String {
+        "making-pinned"
+    }
+    
+    override var clientProxy: ClientProxyMock {
+        let clientProxy = super.clientProxy
+        clientProxy.roomForIdentifierClosure = { id in
+            WitlyMadeUp.chats.first { $0.id == id }.map { .joined($0.infoRoomProxy(hasPins: true)) }
+        }
+        return clientProxy
+    }
+}
+
 /// It gets ready after 40 seconds, which is time enough to open its page and ask to stop it.
 final class WitlyMadeUpCreationFinishesScreen: WitlyMadeUpCreationMakingScreen {
     override class var name: String {

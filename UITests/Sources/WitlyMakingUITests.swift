@@ -48,7 +48,8 @@ final class WitlyMakingUITests: XCTestCase {
     /// Full and small, on each page, for a look at where it stands. In Chats also over the slim bar.
     func testPicturesOfThePlaces() {
         let screens: [(name: String, switches: [String])] = [
-            ("creation-making", []), ("creation-ready", []), ("creation-not-made", ["WITLY_MAKE"]), ("making-chats", ["WITLY_INBOX"]),
+            ("creation-making", []), ("creation-ready", []), ("creation-not-made", ["WITLY_MAKE"]), ("making-pinned", []),
+            ("making-chats", ["WITLY_INBOX"]),
             ("making-chats-ready", ["WITLY_INBOX"]), ("making-chats-offline", ["WITLY_INBOX"]), ("making-you", ["WITLY_BAR", "WITLY_BOARD"]),
             ("making-ask", ["WITLY_BAR", "WITLY_ASK"])
         ]
@@ -988,8 +989,20 @@ final class WitlyMakingUITests: XCTestCase {
         attach(app, "Chats-After-Swipe")
     }
     
+    /// The page scrolls below it. Once the title has gone, it stands at the top.
     func testYou() {
-        _ = pill(open("making-you", switches: ["WITLY_BAR", "WITLY_BOARD"]), says: "Making your picture")
+        let app = open("making-you", switches: ["WITLY_BAR", "WITLY_BOARD"], textSize: "UICTContentSizeCategoryXXXL")
+        let pill = pill(app, says: "Making your picture")
+        let place = pill.frame
+        XCTAssertGreaterThanOrEqual(place.minY, app.buttons["witly-board-find"].firstMatch.frame.maxY - 0.5)
+        app.swipeUp()
+        waitForRest()
+        attach(app, "You-Scrolled")
+        XCTAssertLessThan(pill.frame.minY, place.minY - 20, "The title has gone.")
+        XCTAssertTrue(pill.isHittable)
+        app.swipeDown()
+        waitForRest()
+        XCTAssertEqual(pill.frame.minY, place.minY, accuracy: 1)
     }
     
     func testAskWitly() {
@@ -1171,6 +1184,22 @@ final class WitlyMakingUITests: XCTestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+}
+
+// MARK: - Over a chat
+
+extension WitlyMakingUITests {
+    func testItLeavesThePinnedMessageFree() {
+        let app = open("making-pinned")
+        let pill = pill(app, says: "Making your picture")
+        let all = app.buttons["View All"].firstMatch
+        XCTAssertTrue(all.waitForExistence(timeout: 10))
+        waitForRest()
+        attach(app, "Pinned")
+        XCTAssertGreaterThanOrEqual(pill.frame.minY, all.frame.maxY - 0.5)
+        XCTAssertTrue(all.isHittable)
+        XCTAssertTrue(pill.isHittable)
     }
 }
 

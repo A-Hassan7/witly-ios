@@ -36,6 +36,17 @@ final class WitlyPillTravelTests {
         window.rootViewController = nil
     }
     
+    @Test("In a chat the pill stands below the bars with buttons, and only below those that are there")
+    func belowTheBars() {
+        let bars = WitlyChatBars(catchingUp: 40, pinned: 72, location: 66, requests: 120)
+        #expect(bars.end(isCatchingUp: false, isPinned: false, isLocation: false, isRequests: false) == 0)
+        #expect(bars.end(isCatchingUp: false, isPinned: true, isLocation: false, isRequests: false) == 72)
+        #expect(bars.end(isCatchingUp: false, isPinned: true, isLocation: true, isRequests: false) == 138)
+        #expect(bars.end(isCatchingUp: true, isPinned: true, isLocation: false, isRequests: false) == 112, "It moves the pinned message down.")
+        #expect(bars.end(isCatchingUp: true, isPinned: false, isLocation: false, isRequests: false) == 0, "It has no button itself.")
+        #expect(bars.end(isCatchingUp: false, isPinned: true, isLocation: false, isRequests: true) == 120, "Requests lie over it.")
+    }
+    
     @Test("Nothing moves while the sheet is still there. Then it starts above the message field, rises, and has its full colour for a moment")
     func fromTheFieldToItsPlace() async throws {
         let place = addPlace(roomID: sam, y: 100)

@@ -34,23 +34,18 @@ struct WitlyBoardScreen: View {
     
     @State private var areNeedsPresented = false
     @State private var pillPlace = WitlyPillPlace()
+    /// Of the title, with the line about the connection.
+    @State private var topHeight: CGFloat = 0
+    @State private var isTopGone = false
     @State private var refreshes = 0
+    
+    private static let paddingVertical: CGFloat = 6
     
     var body: some View {
         ScrollView {
             VStack(spacing: WitlyTokens.Space.betweenGroups) {
-                VStack(spacing: 0) {
-                    top
-                    if let assistant, WitlyRedesign.showsCreations {
-                        // It lies over the account, and scrolls with the page.
-                        Color.clear
-                            .frame(height: 0)
-                            .overlay(alignment: .top) {
-                                WitlyMakingPillContainer(assistant: assistant, pillPlace: pillPlace, paddingTop: 4)
-                            }
-                    }
-                }
-                .zIndex(1)
+                top
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { topHeight = $0 }
                 VStack(spacing: WitlyTokens.Space.betweenTiles) {
                     accountTile
                     rulesTile
@@ -62,9 +57,13 @@ struct WitlyBoardScreen: View {
                 rows
             }
             .padding(.horizontal, WitlyTokens.Space.screenEdge)
-            .padding(.vertical, 6)
+            .padding(.vertical, Self.paddingVertical)
             .witlySteadyButtons()
         }
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y + $0.contentInsets.top } action: { _, scrolled in
+            isTopGone = topHeight > 0 && scrolled >= Self.paddingVertical + topHeight
+        }
+        .overlay(alignment: .top) { pill }
         .background { WitlyTokens.paper.ignoresSafeArea() }
         .toolbarVisibility(.hidden, for: .navigationBar)
         .witlyFindsWindowButtons()
@@ -88,6 +87,16 @@ struct WitlyBoardScreen: View {
     }
     
     // MARK: - Top
+    
+    /// It stays there while the page scrolls below it, and goes up once the title has gone.
+    @ViewBuilder
+    private var pill: some View {
+        // Not before its place is known, or it would move there.
+        if let assistant, WitlyRedesign.showsCreations, topHeight > 0 {
+            WitlyMakingPillContainer(assistant: assistant, pillPlace: pillPlace,
+                                     paddingTop: isTopGone ? WitlyMakingPillContainer.paddingVertical : Self.paddingVertical + topHeight + 4)
+        }
+    }
     
     private var top: some View {
         titleRow
