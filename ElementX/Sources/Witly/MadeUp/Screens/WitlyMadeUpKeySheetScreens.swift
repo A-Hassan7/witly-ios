@@ -142,6 +142,7 @@ final class WitlyMadeUpEnterRecoveryCodeScreen: WitlyMadeUpScreen {
 
 /// The emojis of another device, to be compared. "They match" confirms a made-up one. With `WITLY_EMOJIS=failed` the check has failed, with
 /// `asked` on the device that was asked for it, and with `person` it was about another person. "Try again" brings new emojis.
+/// With any setting, also an empty one, the page that isn't in a sheet in the app has its back button.
 final class WitlyMadeUpCompareEmojisScreen: WitlyMadeUpScreen {
     private let viewModel = WitlyMadeUpCompareEmojisScreen.makeViewModel()
     
@@ -151,8 +152,12 @@ final class WitlyMadeUpCompareEmojisScreen: WitlyMadeUpScreen {
     
     override var view: AnyView {
         AnyView(WitlyMadeUpSheet { [viewModel] _ in
-            ElementNavigationStack {
-                SessionVerificationScreen(context: viewModel.context)
+            if case .deviceInitiator = viewModel.context.viewState.flow, ProcessInfo.witlySetting("WITLY_EMOJIS") != nil {
+                WitlyMadeUpPushed { SessionVerificationScreen(context: viewModel.context) }
+            } else {
+                ElementNavigationStack {
+                    SessionVerificationScreen(context: viewModel.context)
+                }
             }
         })
     }

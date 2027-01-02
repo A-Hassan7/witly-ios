@@ -20,9 +20,17 @@ struct SessionVerificationScreen: View {
     
     var body: some View {
         FullscreenDialog {
-            VStack(spacing: 32) {
-                screenHeader
-                mainContent
+            VStack(spacing: 24) { // WITLY SEAM (emoji check): for the wheel.
+                VStack(spacing: 32) {
+                    screenHeader
+                    mainContent
+                }
+                
+                if context.viewState.witlyShowsWheel {
+                    ProgressView()
+                        .tint(.compound.textSecondary)
+                        .accessibilityHidden(true)
+                }
             }
         } bottomContent: {
             actionButtons
@@ -32,6 +40,13 @@ struct SessionVerificationScreen: View {
         .interactiveDismissDisabled()
         .navigationBarBackButtonHidden(context.viewState.verificationState == .verified)
         .toolbar { toolbar }
+        // WITLY SEAM (emoji check): "Cancel" comes and goes in these, and the page would move with the bar.
+        .toolbar(context.viewState.flow.isResponder ? .visible : .automatic, for: .navigationBar)
+        .onChange(of: context.viewState.witlyShowsWheel) { _, showsWheel in // WITLY SEAM (emoji check): the button that was tapped is gone.
+            if showsWheel {
+                accessibilityFocus = .title
+            }
+        }
         .onAppear {
             var announcement = AttributedString(L10n.a11ySessionVerificationTimeLimitedActionRequired)
             announcement.accessibilitySpeechAnnouncementPriority = .high
@@ -41,9 +56,10 @@ struct SessionVerificationScreen: View {
     
     // MARK: - Private
     
+    @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        ToolbarItem(placement: .cancellationAction) {
-            if context.viewState.witlyShowsCancelButton { // WITLY SEAM (emoji check)
+        if context.viewState.witlyShowsCancelButton { // WITLY SEAM (emoji check)
+            ToolbarItem(placement: .cancellationAction) {
                 Button(L10n.actionCancel) {
                     context.send(viewAction: .cancel)
                 }
@@ -122,16 +138,18 @@ struct SessionVerificationScreen: View {
         switch context.viewState.verificationState {
         case .initial, .acceptingVerificationRequest, .requestingVerification,
              .verificationRequestAccepted, .startingSasVerification, .sasVerificationStarted, .cancelling:
-            VStack(spacing: 16) {
-                startVerificationButton
-                
-                if context.viewState.showIgnoreButton {
-                    Button(L10n.actionIgnore) {
-                        context.send(viewAction: .ignoreVerificationRequest)
+            if !context.viewState.witlyShowsWheel { // WITLY SEAM (emoji check)
+                VStack(spacing: 16) {
+                    startVerificationButton
+                    
+                    if context.viewState.showIgnoreButton {
+                        Button(L10n.actionIgnore) {
+                            context.send(viewAction: .ignoreVerificationRequest)
+                        }
+                        .buttonStyle(.compound(.tertiary))
+                        .accessibilityIdentifier(A11yIdentifiers.sessionVerificationScreen.ignoreVerificationRequest)
+                        .disabled(context.viewState.isWaiting)
                     }
-                    .buttonStyle(.compound(.tertiary))
-                    .accessibilityIdentifier(A11yIdentifiers.sessionVerificationScreen.ignoreVerificationRequest)
-                    .disabled(context.viewState.isWaiting)
                 }
             }
         case .cancelled:

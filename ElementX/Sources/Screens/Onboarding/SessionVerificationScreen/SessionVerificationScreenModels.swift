@@ -64,10 +64,11 @@ struct SessionVerificationScreenViewState: BindableState {
         verificationState == .verified ? A11yIdentifiers.sessionVerificationScreen.verificationComplete : ""
     }
     
-    /// WITLY SEAM (emoji check): whether this device has asked and waits for the other one, until the emojis come.
+    /// WITLY SEAM (emoji check): whether this device has asked and waits for the other one, until the emojis come. Also while a check that
+    /// couldn't start is being ended, or the words of the first page would flash up.
     private var witlyWaitsForTheOther: Bool {
         switch verificationState {
-        case .requestingVerification, .verificationRequestAccepted, .startingSasVerification, .sasVerificationStarted: !flow.isResponder || witlyAsksItself
+        case .requestingVerification, .verificationRequestAccepted, .startingSasVerification, .sasVerificationStarted, .cancelling: !flow.isResponder || witlyAsksItself
         default: false
         }
     }
@@ -172,6 +173,14 @@ struct SessionVerificationScreenViewState: BindableState {
             true
         default:
             false
+        }
+    }
+    
+    /// WITLY SEAM (emoji check): whether the page waits without any buttons below. With the emojis they stay.
+    var witlyShowsWheel: Bool {
+        switch verificationState {
+        case .showingChallenge, .acceptingChallenge, .decliningChallenge: false
+        default: isWaiting
         }
     }
     
