@@ -51,6 +51,17 @@ final class WitlyMadeUpOldLinesScreen: WitlyMadeUpScreen {
     }
 }
 
+/// A group in which the bridge's bot writes between two people: bubbles and lines without a name.
+final class WitlyMadeUpBotNoticesScreen: WitlyMadeUpScreen {
+    override class var name: String {
+        "chat-notices-bot"
+    }
+    
+    override var view: AnyView {
+        AnyView(WitlyMadeUpNoticesView(events: WitlyMadeUp.botNotices, in: WitlyMadeUp.chats[1]))
+    }
+}
+
 /// What didn't reach the other app: a message, an edit, a deletion, and a removed reaction.
 final class WitlyMadeUpUndeliveredScreen: WitlyMadeUpScreen {
     override class var name: String {
@@ -114,10 +125,10 @@ private struct WitlyMadeUpNoticesView: View {
     private let tappedItemID: TimelineItemIdentifier?
     
     /// - Parameter tappedID: The message whose mark is tapped once the chat is open.
-    init(events: [TimelineItemProxy], tappedID: String? = nil) {
+    init(events: [TimelineItemProxy], in madeUpChat: WitlyMadeUp.Chat = WitlyMadeUp.chats[0], tappedID: String? = nil) {
         let rows = WitlyMadeUp.rows(of: events)
         tappedItemID = tappedID.flatMap { tappedID in rows.first { $0.id.eventID == tappedID }?.id }
-        _chat = State(initialValue: WitlyMadeUpOpenChat(WitlyMadeUp.chats[0], items: rows))
+        _chat = State(initialValue: WitlyMadeUpOpenChat(madeUpChat, items: rows))
     }
     
     var body: some View {
@@ -192,6 +203,22 @@ private extension WitlyMadeUp {
             sentence("⚠️ Your message was not bridged: server returned error 479", id: "$7", from: whatsAppBot, about: "$older", at: date("18:25")),
             sentence("⚠️ Your message may not have been bridged: remote echo timed out", id: "$8", from: whatsAppBot, about: "$older", at: date("18:26")),
             sentence("⚠️ Your reaction was not bridged: not logged in", id: "$9", from: whatsAppBot, about: "$reaction", at: date("18:27"))
+        ]
+    }
+    
+    static var botNotices: [TimelineItemProxy] {
+        let priya = priyaOnWhatsApp
+        return [
+            text("who has the tickets?", id: "$1", from: priya, at: date("18:20")),
+            sentence("Failed to bridge photo, please view it on the WhatsApp app", id: "$2", from: whatsAppBot, at: date("18:21")),
+            sentence("An error occurred while processing an incoming message", id: "$3", from: whatsAppBot, at: date("18:22")),
+            text("me", id: "$4", from: me, at: date("18:23")),
+            sentence("A sentence that Witly doesn't know", id: "$5", from: whatsAppBot, at: date("18:24")),
+            text("see you there", id: "$6", from: priya, at: date("18:25")),
+            notice("pinned", id: "$7", from: whatsAppBot, at: date("18:26")),
+            notice("kept", id: "$8", from: whatsAppBot, at: date("18:27")),
+            notice("status_mention", id: "$9", from: whatsAppBot, at: date("18:28")),
+            sentence("⚠️ Your message was not bridged: not logged in", id: "$10", from: whatsAppBot, about: "$older", at: date("18:29"))
         ]
     }
     

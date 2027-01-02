@@ -865,6 +865,15 @@ struct WitlyMessageMenuTests {
         #expect(WitlyMessageMenu.spokenQuote(of: text(isOutgoing: true)) == "\(L10n.commonYou), ok but who's telling him, \(time)")
     }
     
+    @Test("VoiceOver doesn't name the bridge's bot")
+    func spokenQuoteOfBot() {
+        var sender = TimelineItemSender(id: WitlyMadeUp.whatsAppBot.id, displayName: WitlyMadeUp.whatsAppBot.name)
+        sender.witlyIsBot = true
+        let item = TextRoomTimelineItem(id: .event(uniqueID: .init("text"), eventOrTransactionID: .eventID("$text")), timestamp: Self.sentAt, isOutgoing: false,
+                                        isEditable: false, canBeRepliedTo: true, sender: sender, content: .init(body: "Hello"))
+        #expect(WitlyMessageMenu.spokenQuote(of: item) == "Hello, \(Self.sentAt.formattedTime())")
+    }
+    
     @Test("The user's own reaction is found whichever form of the emoji the app sent")
     func ownReaction() {
         let mine = AggregatedReaction(accountOwnerID: Self.ownUserID, key: "👍", senders: [.init(id: Self.ownUserID, timestamp: Self.sentAt)])

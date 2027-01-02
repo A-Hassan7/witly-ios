@@ -39,7 +39,8 @@ nonisolated struct RoomTimelineItemFactory: RoomTimelineItemFactoryProtocol {
         }
         
         // WITLY SEAM (person names): with the app, for the names in the row.
-        let eventItemProxy = EventTimelineItemProxy(item: eventItemProxy.item, uniqueID: eventItemProxy.id.uniqueID, witlyPlatform: witlyPlatform)
+        let eventItemProxy = EventTimelineItemProxy(item: eventItemProxy.item, uniqueID: eventItemProxy.id.uniqueID, witlyPlatform: witlyPlatform,
+                                                    witlyOwnUserID: userID)
         let isOutgoing = eventItemProxy.isOwn
         
         switch eventItemProxy.content {
@@ -103,6 +104,7 @@ nonisolated struct RoomTimelineItemFactory: RoomTimelineItemFactoryProtocol {
             return .init(details: .loading(eventID: details.eventId()), isThreaded: isThreaded)
         case let .ready(timelineItem, senderID, senderProfile, _, _):
             let sender = TimelineItemSender(senderID: senderID, senderProfile: senderProfile).witlyNamed(in: witlyPlatform) // WITLY SEAM (person names)
+                .witlyMarked(ownUserID: userID) // WITLY SEAM (no bot)
             
             let replyContent: TimelineEventContent
             
@@ -141,7 +143,8 @@ nonisolated struct RoomTimelineItemFactory: RoomTimelineItemFactoryProtocol {
     }
     
     func buildMessageTimelineItemContent(messageType: MessageType?, senderID: String, senderDisplayName: String?) -> EventBasedMessageTimelineItemContentType {
-        switch messageType {
+        let isFromBot = WitlyBridgeIdentity.isOwnBridgeBot(senderID, ownUserID: userID) // WITLY SEAM (no bot)
+        return switch isFromBot ? messageType?.witlyWithoutSender : messageType {
         case .audio(let content):
             if content.voice != nil {
                 .voice(buildAudioTimelineItemContent(content))
@@ -190,7 +193,7 @@ nonisolated struct RoomTimelineItemFactory: RoomTimelineItemFactoryProtocol {
                                           _ messageLikeContent: MsgLikeContent,
                                           _ messageContent: MessageContent,
                                           _ isOutgoing: Bool) -> RoomTimelineItemProtocol? {
-        switch messageContent.msgType {
+        switch eventItemProxy.sender.witlyIsBot ? messageContent.msgType.witlyWithoutSender : messageContent.msgType { // WITLY SEAM (no bot)
         case .text(content: let textMessageContent):
             // WITLY SEAM (bridge notices): WhatsApp's line about a call.
             if let notice = witlyNotice(messageContent.msgType, from: eventItemProxy.sender.id, item: eventItemProxy.item) {
@@ -872,6 +875,7 @@ nonisolated struct RoomTimelineItemFactory: RoomTimelineItemFactoryProtocol {
             return .loading
         case .ready(let content, let senderID, let senderProfile, _, _):
             let sender = TimelineItemSender(senderID: senderID, senderProfile: senderProfile).witlyNamed(in: witlyPlatform) // WITLY SEAM (person names)
+                .witlyMarked(ownUserID: userID) // WITLY SEAM (no bot)
             
             let latestEventContent: TimelineEventContent = switch content {
             case .msgLike(let messageLikeContent):

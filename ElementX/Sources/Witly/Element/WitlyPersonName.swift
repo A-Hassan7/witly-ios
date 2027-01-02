@@ -120,6 +120,13 @@ nonisolated extension TimelineItemSender {
         guard isDisplayNameAmbiguous, platform != .unknown else { return self }
         return .init(id: id, displayName: displayName, avatarURL: avatarURL, status: status)
     }
+    
+    /// The same, and whether this is the bot of one of the user's own bridges. Goes last, as a new sender isn't marked.
+    func witlyMarked(ownUserID: String) -> TimelineItemSender {
+        var sender = self
+        sender.witlyIsBot = WitlyBridgeIdentity.isOwnBridgeBot(id, ownUserID: ownUserID)
+        return sender
+    }
 }
 
 /// Somebody in one of Element's lists that has a second line under the name.

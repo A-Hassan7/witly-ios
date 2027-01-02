@@ -25,9 +25,9 @@ nonisolated struct WitlyBridgeSentence: Hashable {
     let namesMedium: Bool
     
     /// Nil for everything else, which stays as it is. Also in a WhatsApp chat: the words of a business can come as a notice as well.
-    /// - Parameter platform: The app of who sent it. With `unknown` it may be any.
+    /// - Parameter platform: The app of who sent it. With `unknown` it may be any, but not for a bot, which is always of one app.
     init?(_ text: String, platform: WitlyPlatformIdentity, isFromBot: Bool) {
-        let rules = Self.rules.filter { $0.platform == .unknown || !isFromBot && (platform == .unknown || $0.platform == platform) }
+        let rules = Self.rules.filter { $0.platform == .unknown || $0.platform == platform || !isFromBot && platform == .unknown }
         let matches = rules.lazy.compactMap { rule in
             rule.pattern.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)).map { (rule, $0) }
         }
@@ -189,8 +189,13 @@ nonisolated extension WitlyNotice {
             self.init(type: type, body: body, from: senderID, ownUserID: ownUserID, roomPlatform: roomPlatform, json: item?.lazyProvider.latestJson())
         case .notice(let content):
             let senderPlatform = WitlyBridgeIdentity.platform(ofBridge: senderID)
-            guard let sentence = WitlyBridgeSentence(content.body, platform: senderPlatform == .unknown ? roomPlatform : senderPlatform,
-                                                     isFromBot: WitlyBridgeIdentity.isOwnBridgeBot(senderID, ownUserID: ownUserID)) else { return nil }
+            let isFromBot = WitlyBridgeIdentity.isOwnBridgeBot(senderID, ownUserID: ownUserID)
+            guard let sentence = WitlyBridgeSentence(content.body, platform: senderPlatform == .unknown ? roomPlatform : senderPlatform, isFromBot: isFromBot) else {
+                // What the bot says is never a person's words, so one that isn't known here is "Something new in WhatsApp".
+                guard isFromBot else { return nil }
+                self.init(kind: .other, details: WitlyNoticeDetails(), body: "", from: senderID, ownUserID: ownUserID, roomPlatform: roomPlatform)
+                return
+            }
             let event = item.map { WitlyBridgeEvent(json: $0.lazyProvider.latestJson()) }
             if senderID == ownUserID, let event, !event.isSentByBridge { return nil }
             

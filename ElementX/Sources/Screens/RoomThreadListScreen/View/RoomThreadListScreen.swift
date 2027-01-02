@@ -59,12 +59,14 @@ private struct RoomThreadListCell: View {
     
     var body: some View {
         HStack(alignment: .center, spacing: 16) {
-            LoadableAvatarImage(url: item.rootMessageDetails.sender.avatarURL,
-                                name: item.rootMessageDetails.sender.displayName,
-                                contentID: item.rootMessageDetails.sender.id,
-                                avatarSize: .user(on: .threadList),
-                                mediaProvider: mediaProvider)
-                .accessibilityHidden(true)
+            if !item.rootMessageDetails.sender.witlyIsBot { // WITLY SEAM (no bot)
+                LoadableAvatarImage(url: item.rootMessageDetails.sender.avatarURL,
+                                    name: item.rootMessageDetails.sender.displayName,
+                                    contentID: item.rootMessageDetails.sender.id,
+                                    avatarSize: .user(on: .threadList),
+                                    mediaProvider: mediaProvider)
+                    .accessibilityHidden(true)
+            }
             
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .center, spacing: 16) {
@@ -79,11 +81,14 @@ private struct RoomThreadListCell: View {
         }
     }
     
+    @ViewBuilder
     private var creatorDetails: some View {
-        Text(item.rootMessageDetails.sender.disambiguatedDisplayName ?? item.rootMessageDetails.sender.id)
-            .font(.compound.bodyLGSemibold)
-            .foregroundColor(.compound.textPrimary)
-            .lineLimit(1)
+        if !item.rootMessageDetails.sender.witlyIsBot { // WITLY SEAM (no bot)
+            Text(item.rootMessageDetails.sender.disambiguatedDisplayName ?? item.rootMessageDetails.sender.id)
+                .font(.compound.bodyLGSemibold)
+                .foregroundColor(.compound.textPrimary)
+                .lineLimit(1)
+        }
     }
     
     @ViewBuilder
@@ -111,12 +116,14 @@ private struct RoomThreadListCell: View {
                 }
                 .labelStyle(.custom(spacing: 4, alignment: .center, iconLayout: .trailing))
                 
-                LoadableAvatarImage(url: latestMessageDetails.sender.avatarURL,
-                                    name: latestMessageDetails.sender.displayName,
-                                    contentID: latestMessageDetails.sender.id,
-                                    avatarSize: .user(on: .threadSummary),
-                                    mediaProvider: mediaProvider)
-                    .accessibilityHidden(true)
+                if !latestMessageDetails.sender.witlyIsBot { // WITLY SEAM (no bot)
+                    LoadableAvatarImage(url: latestMessageDetails.sender.avatarURL,
+                                        name: latestMessageDetails.sender.displayName,
+                                        contentID: latestMessageDetails.sender.id,
+                                        avatarSize: .user(on: .threadSummary),
+                                        mediaProvider: mediaProvider)
+                        .accessibilityHidden(true)
+                }
                 
                 if let message = latestMessageDetails.message {
                     Text(message)

@@ -260,6 +260,46 @@ struct WitlyBridgeSentenceTests {
         #expect(row.content.witlyNotice == nil)
     }
     
+    // MARK: - From the bridge's bot
+    
+    @Test("A sentence of the bot that Witly doesn't know is something new, and its words never show")
+    func unknownSentenceOfBot() throws {
+        for text in ["Something the app has no words for", ""] {
+            let row = try #require(row(WitlyMadeUp.sentence(text, id: "$1", from: WitlyMadeUp.whatsAppBot)))
+            let notice = try #require(row.content.witlyNotice)
+            #expect(notice.title == "Something new in WhatsApp")
+            #expect(notice.secondLine == "See it in WhatsApp.")
+            #expect(row.body.isEmpty)
+        }
+        let instagram = WitlyMadeUp.Person(name: "Instagram bridge bot", id: "@instagrambot:\(WitlyMadeUp.me.id.split(separator: ":")[1])")
+        #expect(row(WitlyMadeUp.sentence("Something else", id: "$1", from: instagram))?.content.witlyNotice?.title == "Something new in Instagram")
+    }
+    
+    @Test("One that it knows stands for what a person sent or did, without who")
+    func knownSentenceOfBot() throws {
+        let photo = try #require(row(WitlyMadeUp.sentence(Self.photo, id: "$1", from: WitlyMadeUp.whatsAppBot)))
+        #expect(photo.content.witlyNotice?.title == "Photo didn’t load")
+        let pin = WitlyMadeUp.rows(of: [WitlyMadeUp.sentence("Pinned a message", id: "$1", from: WitlyMadeUp.whatsAppBot)]).first
+        #expect((pin as? StateRoomTimelineItem)?.body == "A message was pinned in WhatsApp")
+    }
+    
+    @Test("Only the bot's rows are without a name and a picture, never a person's")
+    func rowsOfBot() {
+        func isOfBot(_ sender: WitlyMadeUp.Person) -> [Bool] {
+            WitlyMadeUp.rows(of: [WitlyMadeUp.text("Hello", id: "$1", from: sender), WitlyMadeUp.sentence(Self.photo, id: "$2", from: sender)])
+                .compactMap { ($0 as? EventBasedTimelineItemProtocol)?.sender.witlyIsBot }
+        }
+        #expect(isOfBot(WitlyMadeUp.whatsAppBot) == [true, true])
+        #expect(isOfBot(priya) == [false, false])
+        #expect(isOfBot(.init(name: "WhatsApp bridge bot", id: "@whatsappbot:elsewhere.com")) == [false, false])
+    }
+    
+    @Test("What the bot wrote as a message may be a person's, so its words stay")
+    func messageOfBot() {
+        let row = WitlyMadeUp.rows(of: [WitlyMadeUp.text("Hello", id: "$1", from: WitlyMadeUp.whatsAppBot)]).first
+        #expect((row as? TextRoomTimelineItem)?.body == "Hello")
+    }
+    
     // MARK: - Elsewhere
     
     @Test("A quote and a found message have the short text")

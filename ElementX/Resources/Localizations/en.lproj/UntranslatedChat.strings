@@ -287,16 +287,23 @@
 
 /* One small line in the middle of the chat. The name is "You" for the user. */
 /* Localazy: change %x$@ -> %x$s */
-"screen_witly_notice_pinned" = "%1$@ pinned a message in WhatsApp";
+"screen_witly_notice_pinned" = "%1$@ pinned a message in %2$@";
 /* Localazy: change %x$@ -> %x$s */
-"screen_witly_notice_unpinned" = "%1$@ unpinned a message in WhatsApp";
+"screen_witly_notice_pinned_unnamed" = "A message was pinned in %1$@";
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_notice_unpinned" = "%1$@ unpinned a message in %2$@";
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_notice_unpinned_unnamed" = "A message was unpinned in %1$@";
 /* Localazy: change %x$@ -> %x$s */
 "screen_witly_notice_kept" = "%1$@ kept a message";
+"screen_witly_notice_kept_unnamed" = "A message was kept";
 /* Localazy: change %x$@ -> %x$s */
 "screen_witly_notice_unkept" = "%1$@ stopped keeping a message";
+"screen_witly_notice_unkept_unnamed" = "A message is no longer kept";
 "screen_witly_notice_history_shared" = "A new member can see earlier messages";
 /* Localazy: change %x$@ -> %x$s */
 "screen_witly_notice_status_mention" = "%1$@ mentioned this chat in a status";
+"screen_witly_notice_status_mention_unnamed" = "This chat was mentioned in a status";
 /* Localazy: change %x$@ -> %x$s */
 "screen_witly_notice_security_code_of" = "%1$@’s WhatsApp security code changed";
 "screen_witly_notice_security_code" = "A WhatsApp security code changed";

@@ -133,6 +133,30 @@ struct WitlyNoticeTests {
         #expect(try #require(makeNotice(kind, from: me)).line(by: "Sam") == "You \(words)")
     }
     
+    @Test("The bridge's bot and somebody without a name aren't named, and the line says what happened", arguments: [
+        ("pinned", "A message was pinned in WhatsApp"),
+        ("unpinned", "A message was unpinned in WhatsApp"),
+        ("kept", "A message was kept"),
+        ("unkept", "A message is no longer kept"),
+        ("status_mention", "This chat was mentioned in a status")
+    ])
+    func lineWithoutPerson(kind: String, line: String) throws {
+        let ofBot = try #require(makeNotice(kind, from: bot))
+        #expect(ofBot.line(by: "WhatsApp bridge bot") == line)
+        #expect(ofBot.shortText(by: "WhatsApp bridge bot") == line)
+        let ofPriya = try #require(makeNotice(kind, from: priya))
+        for name in ["", WitlyPersonName.unknown, priya] {
+            #expect(ofPriya.line(by: name) == line)
+        }
+    }
+    
+    @Test("A pin names the app that it was in")
+    func pinInOtherApps() throws {
+        #expect(try #require(makeNotice("pinned", from: kofi)).line(by: "Kofi") == "Kofi pinned a message in Instagram")
+        #expect(try #require(makeNotice("pinned", from: "@instagrambot:example.com")).line(by: "Bot") == "A message was pinned in Instagram")
+        #expect(try #require(makeNotice("unpinned", from: leila)).line(by: "") == "A message was unpinned in Slack")
+    }
+    
     @Test("Two lines name nobody")
     func lineWithoutName() throws {
         #expect(try #require(makeNotice("huddle_ended", from: leila)).line(by: "Leila") == "Huddle ended")

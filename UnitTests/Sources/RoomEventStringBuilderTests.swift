@@ -158,7 +158,7 @@ struct RoomEventStringBuilderTests {
         let notice = NoticeMessageContent(body: words, formatted: nil)
         let emote = EmoteMessageContent(body: words, formatted: nil)
         #expect(botPreview(message(.text(content: text)), isDirect: isDirect) == words)
-        #expect(botPreview(message(.notice(content: notice)), isDirect: isDirect) == words)
+        #expect(botPreview(message(.notice(content: notice)), isDirect: isDirect) == "Something new in WhatsApp", "The bridge's own words never show")
         #expect(botPreview(message(.emote(content: emote)), isDirect: isDirect) == words)
         let location = LiveLocationContent(isLive: true, ts: 0, description: nil, timeoutMs: 1000, assetType: .sender, locations: [])
         #expect(botPreview(msgLike(.liveLocation(content: location)), isDirect: isDirect) == L10n.commonSharedLiveLocation)
@@ -174,7 +174,7 @@ struct RoomEventStringBuilderTests {
         #expect(botPreview(text, id: "@whatsappbot-1a2b3c4d:example.com", name: nil) == "Hello")
     }
     
-    @Test("A notice of the bot that matters is said in Witly's words without a name, and one that only makes sense with a name isn't said")
+    @Test("A notice of the bot that matters is said in Witly's words without a name")
     func botNotices() {
         func sentence(_ words: String) -> TimelineItemContent {
             message(.notice(content: .init(body: words, formatted: nil)))
@@ -185,9 +185,11 @@ struct RoomEventStringBuilderTests {
         #expect(botPreview(sentence("⚠️ Your message was not bridged: not logged in")) == "Message not sent")
         #expect(botPreview(sentence("An error occurred while processing an incoming message")) == "New message")
         #expect(botPreview(kind("media_failed.photo")) == "Photo")
-        for name in ["pinned", "unpinned", "kept", "unkept", "status_mention"] {
-            #expect(botPreview(kind(name)) == nil, "\(name)")
-        }
+        #expect(botPreview(kind("pinned")) == "A message was pinned in WhatsApp")
+        #expect(botPreview(kind("unpinned")) == "A message was unpinned in WhatsApp")
+        #expect(botPreview(kind("kept")) == "A message was kept")
+        #expect(botPreview(kind("unkept")) == "A message is no longer kept")
+        #expect(botPreview(kind("status_mention")) == "This chat was mentioned in a status")
     }
     
     @Test("What the chat doesn't show from the bot isn't the preview, and nor is what it changes about the chat")
