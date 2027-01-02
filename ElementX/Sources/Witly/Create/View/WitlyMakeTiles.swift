@@ -180,6 +180,7 @@ struct WitlyMakeOrigin: View {
     let author: WitlyMakeAuthor?
     /// "Use these words" beside it. Nil for one without words of its own, such as a photo.
     var onUse: (() -> Void)?
+    var canUse = true
     
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
@@ -194,6 +195,7 @@ struct WitlyMakeOrigin: View {
             message
             if let onUse {
                 WitlyTextButton(title: UntranslatedL10n.screenWitlyCreateSheetUseWords, isSmall: true, action: onUse)
+                    .disabled(!canUse)
                     .fixedSize(horizontal: !dynamicTypeSize.isAccessibilitySize, vertical: true)
                     .accessibilityIdentifier("witly-make-use-words")
             }

@@ -175,6 +175,8 @@ final class WitlyMakeForm {
     private var missingPhotos: WitlyCreationDraft.MissingPhotos?
     /// Something stood in the note when it was opened. Without that there are no words it could start from.
     private let hadWords: Bool
+    /// The description that an idea filled in. While it is unchanged nobody has typed there.
+    @ObservationIgnored private var ideaPrompt: String?
     /// The idea that the sheet was opened from.
     private let openedIdeaID: WitlyIdea.ID?
     /// What was offered when the user tapped Make, so that the sheet stays when making is switched off just then.
@@ -222,6 +224,7 @@ final class WitlyMakeForm {
         hadWords = !draft.trimmedPrompt.isEmpty
         idea = draft.idea
         openedIdeaID = draft.idea?.id
+        ideaPrompt = draft.idea == nil ? nil : draft.prompt
         content = .init(kind: draft.kind, prompt: draft.prompt, lettering: draft.lettering, photos: draft.photos,
                         aspectRatio: draft.aspectRatio, seconds: draft.seconds)
         self.store = store
@@ -441,6 +444,7 @@ final class WitlyMakeForm {
             new.lettering = lettering
         }
         idea = choice.witlyIdea
+        ideaPrompt = choice.prompt
         content = new
     }
     
@@ -451,16 +455,19 @@ final class WitlyMakeForm {
         content.kind = kind
     }
     
-    /// "Use these words" beside the message that the sheet was opened from. They take the place of what is described, as a tapped idea does, and
-    /// count as typed from then on.
+    /// "Use these words" beside the message that the sheet was opened from. They take the place of an idea, and go on a new line after what was
+    /// typed, so that nothing is lost. They count as typed from then on.
     func use(words: String) {
         guard !isLocked else { return }
-        content.prompt = words
+        let typed = text(of: .prompt)
+        let isTyped = !typed.isEmpty && typed != ideaPrompt.map(Self.trimmed)
+        content.prompt = isTyped ? "\(typed)\n\(words)" : words
     }
     
-    /// Until something in them is changed.
+    /// Whether they are the last that stands there, until they are changed.
     func isUsing(words: String) -> Bool {
-        text(of: .prompt) == Self.trimmed(words)
+        let (typed, words) = (text(of: .prompt), Self.trimmed(words))
+        return typed == words || typed.hasSuffix("\n\(words)")
     }
     
     /// For a kind that was tapped in the chat, before the sheet comes up. SwiftUI can make a form that is never shown, so what follows

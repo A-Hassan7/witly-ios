@@ -292,8 +292,8 @@ struct WitlyMakeSheet: View {
                     missingPhotosLine
                 }
                 if let quote {
-                    WitlyMakeOrigin(text: quote, author: author, onUse: words.map { words in { use(words) } })
-                        .disabled(form.isLocked || words.map(form.isUsing) == true)
+                    WitlyMakeOrigin(text: quote, author: author, onUse: words.map { words in { use(words) } },
+                                    canUse: !form.isLocked && words.map(form.isUsing) != true)
                         .padding(.top, room.isShort ? 6 : 16)
                 }
                 if focus == nil {

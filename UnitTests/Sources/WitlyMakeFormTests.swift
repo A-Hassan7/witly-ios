@@ -1444,6 +1444,32 @@ extension WitlyMakeFormTests {
         #expect(form.content.prompt == "One song and a cape")
     }
     
+    @Test("They go on a new line after what was typed, and nothing typed is lost")
+    func wordsOfAMessageAfterTypedOnes() async {
+        let form = await form(.init(scope: .inbox, kind: .image))
+        form.content.prompt = "A tiny stage "
+        form.use(words: "One song")
+        #expect(form.content.prompt == "A tiny stage\nOne song")
+        #expect(form.isUsing(words: "One song"), "A second tap adds nothing")
+        
+        form.content.prompt += "!"
+        form.use(words: "One song")
+        #expect(form.content.prompt == "A tiny stage\nOne song!\nOne song")
+    }
+    
+    @Test("They take the place of an idea that is unchanged, and go after one that was changed", arguments: [false, true])
+    func wordsOfAMessageAfterAnIdea(isChanged: Bool) async throws {
+        let form = await form(.init(scope: .inbox, kind: .image))
+        let idea = try #require(WitlyMakeIdea.shown(of: []).first)
+        form.choose(idea)
+        #expect(form.content.prompt == idea.prompt)
+        if isChanged {
+            form.content.prompt += " In a cape."
+        }
+        form.use(words: "One song")
+        #expect(form.content.prompt == (isChanged ? "\(idea.prompt) In a cape.\nOne song" : "One song"))
+    }
+    
     @Test("Words that are too long are all there, and the sheet says so")
     func tooManyWordsOfAMessage() async {
         let form = await form(.init(scope: .inbox, kind: .image))
