@@ -22,6 +22,8 @@ struct WitlyMakeSymbol: View {
 /// The message it is made from.
 struct WitlyMakeQuote: View {
     let text: String
+    /// What is longer ends in "…".
+    var lineLimit = 5
     
     @Environment(\.witlyAccent) private var accent
     
@@ -29,7 +31,7 @@ struct WitlyMakeQuote: View {
         Text(text)
             .font(WitlyTokens.Fonts.body)
             .foregroundStyle(WitlyTokens.ink)
-            .lineLimit(5)
+            .lineLimit(lineLimit)
             .padding(.vertical, 9)
             .padding(.horizontal, 12)
             .overlay(alignment: .leading) {

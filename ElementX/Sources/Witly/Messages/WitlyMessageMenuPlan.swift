@@ -9,6 +9,14 @@ import SwiftUI
 /// Where the menu of a held message puts Element's actions. Every one that Element offers is there once, as it is, except
 /// editing and deleting when the app doesn't allow it any more.
 struct WitlyMessageMenuPlan: Equatable {
+    enum Button: Hashable {
+        case action(TimelineItemMenuAction)
+        /// Sends again what wasn't sent, which isn't one of them.
+        case tryAgain
+        /// "GIFs & memes", which isn't one of Element's actions.
+        case popular
+    }
+    
     /// The buttons beside each other.
     let quick: [TimelineItemMenuAction]
     /// Below them. What deletes is the last.
@@ -38,7 +46,14 @@ struct WitlyMessageMenuPlan: Equatable {
         quick.isEmpty ? rows : (quick + rows).sorted { $0.witlyPlace < $1.witlyPlace }
     }
     
-    /// The rows above and below "GIFs & memes", which isn't one of Element's actions. It follows Suggest and Make, as on the card over the chat.
+    /// With the largest text everything is a button, below each other: first what Witly does with the message, as on the card over the chat.
+    func largestTextButtons(hasPopular: Bool, canTryAgain: Bool = false) -> [Button] {
+        let isWitlys: (TimelineItemMenuAction) -> Bool = { $0 == .suggestReply || $0 == .makeSomething }
+        return inOrder.filter(isWitlys).map(Button.action) + (hasPopular ? [.popular] : []) + (canTryAgain ? [.tryAgain] : [])
+            + inOrder.filter { !isWitlys($0) }.map(Button.action)
+    }
+    
+    /// The rows above and below "GIFs & memes". It follows Suggest and Make, as on the card over the chat.
     var rowsAroundPopular: (above: [TimelineItemMenuAction], below: [TimelineItemMenuAction]) {
         let last = TimelineItemMenuAction.makeSomething.witlyPlace
         return (rows.filter { $0.witlyPlace <= last }, rows.filter { $0.witlyPlace > last })

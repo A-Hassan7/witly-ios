@@ -50,17 +50,17 @@ struct WitlyHeldMessageCard: View {
     let slide: WitlyMenuSlide
     /// The rows scroll where they need more.
     let maxHeight: (Page) -> CGFloat
+    @Binding var page: Page
     /// Of the main page, with all its rows.
     @Binding var height: CGFloat?
+    /// Of the rows behind "More". Nil until it is measured.
+    @Binding var moreHeight: CGFloat?
     let onChoose: (WitlyHeldMessageChoice) -> Void
     
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.witlyOpensMore) private var opensMore
-    @State private var page = Page.main
     /// A quick second tap on "More" or "Back" deletes nothing.
     @State private var rest = WitlyTapRest()
-    /// Nil until it is measured.
-    @State private var moreHeight: CGFloat?
     @AccessibilityFocusState private var focused: Focus?
     
     private enum Focus: Hashable {

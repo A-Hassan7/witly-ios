@@ -310,6 +310,8 @@ private struct WitlyMenuRowStyle: ButtonStyle {
 struct WitlyMenuSurface: View {
     var tip: WitlyMenuTip?
     var radius: CGFloat = 22
+    /// Not where something see-through lies over it, such as a message that fades out.
+    var hasShadow = true
     
     var body: some View {
         ZStack {
@@ -326,8 +328,8 @@ struct WitlyMenuSurface: View {
                 .fill(WitlyTokens.input)
         }
         .compositingGroup()
-        .shadow(color: .black.opacity(0.07), radius: 6, y: 3)
-        .shadow(color: .black.opacity(0.09), radius: 15, y: 12)
+        .shadow(color: .black.opacity(hasShadow ? 0.07 : 0), radius: 6, y: 3)
+        .shadow(color: .black.opacity(hasShadow ? 0.09 : 0), radius: 15, y: 12)
         .overlay {
             RoundedRectangle(cornerRadius: radius)
                 .strokeBorder(WitlyTokens.menuEdge, lineWidth: 1)
