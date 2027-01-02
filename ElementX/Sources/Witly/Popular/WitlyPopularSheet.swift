@@ -113,9 +113,15 @@ struct WitlyPopularSheet: View {
 /// The sizes of the page.
 nonisolated enum WitlyPopularLayout {
     static let edge: CGFloat = 12
-    /// Between two results, and between the parts above them.
+    /// Between the parts above the results.
     static let gap: CGFloat = 8
-    /// Of a result, and of one that is shown whole.
+    /// Between two results, both ways.
+    static let tileGap: CGFloat = 4
+    /// Beside the results, and under the last ones.
+    static let tileEdge: CGFloat = 8
+    /// Of a result.
+    static let tileRadius: CGFloat = 6
+    /// Of one that is open.
     static let pictureRadius: CGFloat = 22
     
     /// Of the phone, whichever way it is held.
@@ -130,25 +136,30 @@ nonisolated enum WitlyPopularLayout {
         return isOnItsSide || textSize >= .xxxLarge || (height > 0 && height < 716)
     }
     
-    /// Four whole rows and the start of a fifth, so that it shows that there are more. Without the room for the home indicator, which iOS adds.
+    /// Room for four usual results below each other and the start of a fifth, so that it shows that there are more. Without the room for the home indicator, which iOS adds.
     static func lowHeight(windowSize: CGSize) -> CGFloat {
         // The field and the tabs, with what is around them.
         let header: CGFloat = 127
         let startOfFifth: CGFloat = 21
         let homeIndicator: CGFloat = 34
         // While the phone is turned back, its window can still be the wide one.
-        let row = tileHeight(inWidth: min(windowSize.width, windowSize.height)) + gap
+        let row = usualTileHeight(inWidth: min(windowSize.width, windowSize.height)) + gap
         return header + 4 * row + startOfFifth - homeIndicator
     }
     
-    /// Three, and on its side as many as fit with 104 or more each, so that they don't get wider instead.
-    static func columns(inWidth width: CGFloat, isOnItsSide: Bool) -> Int {
-        guard isOnItsSide else { return 3 }
-        return max(3, Int((width - 2 * edge + gap) / (104 + gap)))
+    /// Three, or two with the largest text. On its side as many as fit with 104 or more each, so that they don't get wider instead.
+    static func columns(inWidth width: CGFloat, isOnItsSide: Bool, isLargestText: Bool) -> Int {
+        guard isOnItsSide else { return isLargestText ? 2 : 3 }
+        return max(3, Int((width - 2 * tileEdge + tileGap) / (104 + tileGap)))
     }
     
-    /// Of a result, whatever the shape of its picture.
-    static func tileHeight(inWidth width: CGFloat) -> CGFloat {
+    /// Of a result, from the shape of its picture: at most twice as high as it is wide, and high enough for a finger. Only one that is taller
+    /// or wider than that has some ground around it, as nothing is ever cut off.
+    static func tileHeight(of ratio: CGFloat, inWidth width: CGFloat) -> CGFloat {
+        max(44, min(width / ratio, 2 * width))
+    }
+    
+    private static func usualTileHeight(inWidth width: CGFloat) -> CGFloat {
         min(max(width * 0.3, 94), 116)
     }
 }
@@ -423,12 +434,14 @@ private struct WitlyPopularResults: View {
     
     private var results: some View {
         let feed = search.feed
-        let columns = WitlyPopularLayout.columns(inWidth: width, isOnItsSide: verticalSizeClass == .compact)
+        let columns = WitlyPopularLayout.columns(inWidth: width, isOnItsSide: verticalSizeClass == .compact, isLargestText: isLargestText)
         return VStack(spacing: 0) {
-            WitlyPopularGrid(popular: popular, search: search, columns: columns, tileHeight: WitlyPopularLayout.tileHeight(inWidth: width), canMove: true,
+            WitlyPopularGrid(popular: popular, search: search, columns: columns, canMove: true,
                              finger: finger, focusedIndex: focusedIndex, onOpen: open, onReport: report)
+                .padding(.horizontal, WitlyPopularLayout.tileEdge)
             if let message = WitlyPopularMessage.Content(feed: feed, isSearch: !search.searchedWords.isEmpty) {
                 WitlyPopularMessage(content: message, onButton: press)
+                    .padding(.horizontal, WitlyPopularLayout.edge)
                     .padding(.top, feed.items.isEmpty ? width * 0.17 : 18)
             } else if feed.phase == .loadingMore {
                 Text(UntranslatedL10n.screenWitlyPopularLoadingMore)
@@ -438,7 +451,6 @@ private struct WitlyPopularResults: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, WitlyPopularLayout.edge)
         .padding(.bottom, 21)
     }
     
@@ -483,94 +495,6 @@ private struct WitlyPopularResults: View {
     }
 }
 
-/// The results beside and below each other. The last one that comes into view asks for more.
-struct WitlyPopularGrid: View {
-    let popular: WitlyPopular
-    let search: WitlyPopularSearch
-    let columns: Int
-    let tileHeight: CGFloat
-    let canMove: Bool
-    let finger: WitlyFinger
-    let focusedIndex: AccessibilityFocusState<Int?>.Binding
-    /// With its place among the results.
-    let onOpen: (WitlyKlipyItem, Int) -> Void
-    let onReport: (WitlyKlipyItem, Int) -> Void
-    
-    var body: some View {
-        let items = search.feed.items
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: WitlyPopularLayout.gap), count: columns), spacing: WitlyPopularLayout.gap) {
-            // By their place: KLIPY can send the same one twice, and none is taken out.
-            ForEach(Array(items.enumerated()), id: \.offset) { index, item in
-                WitlyPopularTile(popular: popular, item: item, canMove: canMove, height: tileHeight, finger: finger,
-                                 onOpen: { onOpen(item, index) }, onReport: { onReport(item, index) })
-                    .accessibilityFocused(focusedIndex, equals: index)
-                    .onAppear {
-                        if index == items.count - 1 {
-                            search.showMore()
-                        }
-                    }
-            }
-        }
-    }
-}
-
-private struct WitlyPopularTile: View {
-    private static let holdTime: Duration = .milliseconds(450)
-    
-    let popular: WitlyPopular
-    let item: WitlyKlipyItem
-    let canMove: Bool
-    let height: CGFloat
-    let finger: WitlyFinger
-    let onOpen: () -> Void
-    let onReport: () -> Void
-    
-    @State private var isVisible = false
-    @State private var hold: Task<Void, Never>?
-    
-    var body: some View {
-        Button(action: finger.pressing(onOpen)) {
-            // A meme is whole, as its words are the joke.
-            WitlyPopularPicture(popular: popular, file: item.fileForList, isMoving: item.kind == .gif && canMove && isVisible,
-                                isFilling: item.kind == .gif, ground: item.kind == .gif ? nil : .init(WitlyTokens.soft))
-                .id(item.id)
-                .frame(height: height)
-                .clipShape(.rect(cornerRadius: WitlyPopularLayout.pictureRadius))
-                .contentShape(.rect(cornerRadius: WitlyPopularLayout.pictureRadius))
-        }
-        .buttonStyle(WitlyPopularTileStyle(onPress: pressed))
-        // One that is scrolled away can stay in the list, and would go on moving there.
-        .onScrollVisibilityChange(threshold: 0.01) { isVisible = $0 }
-        .onDisappear { hold?.cancel() }
-        .accessibilityLabel(UntranslatedL10n.screenWitlyPopularPreview(item.shownTitle))
-        .accessibilityIdentifier("witly-popular-item")
-        // Without a finger there is none that could scroll or hold.
-        .accessibilityAction(.default, onOpen)
-        .accessibilityAction(named: UntranslatedL10n.screenWitlyPopularReport, onReport)
-    }
-    
-    /// Not a gesture: the button would keep a long press on it from ever being noticed. In a sheet it can stay pressed during a slow scroll.
-    private func pressed(_ isPressed: Bool) {
-        hold?.cancel()
-        guard isPressed else { return }
-        hold = Task {
-            try? await Task.sleep(for: Self.holdTime)
-            guard !Task.isCancelled, !finger.isScrolling() else { return }
-            onReport()
-        }
-    }
-}
-
-private struct WitlyPopularTileStyle: ButtonStyle {
-    let onPress: (Bool) -> Void
-    
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .opacity(configuration.isPressed ? 0.6 : 1)
-            .onChange(of: configuration.isPressed) { _, isPressed in onPress(isPressed) }
-    }
-}
-
 // MARK: - One of them
 
 /// One meme or GIF, whole: before it is sent, or before it is reported.
@@ -600,30 +524,14 @@ struct WitlyPopularItemPage: View {
     @AccessibilityFocusState private var isTitleFocused: Bool
     
     var body: some View {
-        VStack(spacing: isCard ? WitlyPopularLayout.gap : 12) {
+        ZStack {
             if isCard {
-                cardTopLine
+                // As high as it needs, so that the card fits the picture.
+                content
             } else {
-                HStack(spacing: WitlyPopularLayout.gap) {
-                    titleText(WitlyTokens.Fonts.message)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    WitlyPopularCloseButton(title: L10n.actionBack, action: onBack)
-                }
-                .frame(minHeight: 48)
+                content.witlyPageTakesPulls(isFull)
             }
-            picture
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            if let problem {
-                note(WitlyPopularMessage.Content(error: problem, hasButton: !isLoaded))
-            }
-            button
         }
-        .padding(.horizontal, isCard ? WitlyPopularCard.edge : WitlyPopularLayout.edge)
-        .padding(.top, isCard ? WitlyPopularCard.edge : 9)
-        .padding(.bottom, isCard ? WitlyPopularCard.edge : 6)
-        // A finger drawn slowly along Send would otherwise send.
-        .witlySteadyButtons()
-        .witlyPageTakesPulls(isFull)
         .background(isCard ? WitlyTokens.paper : WitlyTokens.input)
         .accessibilityElement(children: .contain)
         .accessibilityAction(.escape, onBack)
@@ -647,6 +555,32 @@ struct WitlyPopularItemPage: View {
     }
     
     // MARK: - Private
+    
+    private var content: some View {
+        VStack(spacing: isCard ? WitlyPopularLayout.gap : 12) {
+            if isCard {
+                cardTopLine
+            } else {
+                HStack(spacing: WitlyPopularLayout.gap) {
+                    titleText(WitlyTokens.Fonts.message)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    WitlyPopularCloseButton(title: L10n.actionBack, action: onBack)
+                }
+                .frame(minHeight: 48)
+            }
+            picture
+                .frame(maxWidth: .infinity, maxHeight: isCard ? nil : .infinity)
+            if let problem {
+                note(WitlyPopularMessage.Content(error: problem, hasButton: !isLoaded))
+            }
+            button
+        }
+        .padding(.horizontal, isCard ? WitlyPopularLayout.tileEdge : WitlyPopularLayout.edge)
+        .padding(.top, isCard ? WitlyPopularCard.edge : 9)
+        .padding(.bottom, isCard ? WitlyPopularCard.edge : 6)
+        // A finger drawn slowly along Send would otherwise send.
+        .witlySteadyButtons()
+    }
     
     /// The way back, and what it is in the middle.
     private var cardTopLine: some View {
@@ -683,7 +617,7 @@ struct WitlyPopularItemPage: View {
             }
         }
         .id(attempts)
-        .aspectRatio(file?.ratio ?? 4 / 3, contentMode: .fit)
+        .aspectRatio(file?.ratio ?? WitlyKlipyItem.File.usualRatio, contentMode: .fit)
         .clipShape(.rect(cornerRadius: WitlyPopularLayout.pictureRadius))
         .accessibilityElement()
         .accessibilityLabel(item.shownTitle)
@@ -862,7 +796,7 @@ private extension WitlyKlipyKind {
     }
 }
 
-private extension WitlyKlipyItem {
+extension WitlyKlipyItem {
     /// KLIPY's title, or what it is.
     var shownTitle: String {
         if let title, !title.isEmpty {
@@ -872,8 +806,12 @@ private extension WitlyKlipyItem {
     }
 }
 
-private extension WitlyKlipyItem.File {
+nonisolated extension WitlyKlipyItem.File {
+    /// For one that KLIPY sends without its size.
+    static let usualRatio: CGFloat = 4 / 3
+    
+    /// Width by height. Known before the picture is there.
     var ratio: CGFloat {
-        width > 0 && height > 0 ? CGFloat(width) / CGFloat(height) : 4 / 3
+        width > 0 && height > 0 ? CGFloat(width) / CGFloat(height) : Self.usualRatio
     }
 }

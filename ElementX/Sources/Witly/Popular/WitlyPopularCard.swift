@@ -75,10 +75,9 @@ struct WitlyPopularCardArea: View {
         VStack(spacing: 0) {
             if viewModel.isPopularUp {
                 WitlyPopularCard(assistant: viewModel.assistant, roomID: viewModel.roomID, roomName: viewModel.room.name, search: viewModel.popularSearch,
-                                 isCovered: viewModel.isPopularPresented, onBack: viewModel.closePopular,
+                                 isCovered: viewModel.isPopularPresented, maxHeight: card.popularHeight, onBack: viewModel.closePopular,
                                  onSearch: { viewModel.openPopularPage(viewModel.popularSearch.kind, isTyping: true) },
                                  onPutAway: viewModel.putPopularAway)
-                    .frame(height: card.popularHeight)
                     .padding(.horizontal, WitlyTokens.Space.chatEdge)
                     .padding(.vertical, WitlyIdeaCard.spaceAroundPopular)
                     .transition(transition)
@@ -98,7 +97,7 @@ struct WitlyPopularCardArea: View {
 struct WitlyPopularCard: View {
     /// Around what is in it.
     static let edge: CGFloat = 10
-    private static let tileHeight: CGFloat = 106
+    private static let waitingHeight: CGFloat = 106
     
     let assistant: WitlyAssistant
     let roomID: String
@@ -106,6 +105,8 @@ struct WitlyPopularCard: View {
     let search: WitlyPopularSearch
     /// The page is over it, so nothing moves here.
     let isCovered: Bool
+    /// The results take all of it, and one that is open only what its picture needs.
+    let maxHeight: CGFloat
     let onBack: () -> Void
     let onSearch: () -> Void
     let onPutAway: () -> Void
@@ -113,7 +114,6 @@ struct WitlyPopularCard: View {
     @State private var choice: WitlyPopularChoice
     @State private var place = WitlyPopularPlace()
     @State private var finger = WitlyFinger()
-    @State private var height: CGFloat = 250
     /// The place of the result that VoiceOver is on.
     @AccessibilityFocusState private var focusedIndex: Int?
     @AccessibilityFocusState private var isBackFocused: Bool
@@ -121,13 +121,14 @@ struct WitlyPopularCard: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     
-    init(assistant: WitlyAssistant, roomID: String, roomName: String, search: WitlyPopularSearch, isCovered: Bool,
+    init(assistant: WitlyAssistant, roomID: String, roomName: String, search: WitlyPopularSearch, isCovered: Bool, maxHeight: CGFloat,
          onBack: @escaping () -> Void, onSearch: @escaping () -> Void, onPutAway: @escaping () -> Void) {
         self.assistant = assistant
         self.roomID = roomID
         self.roomName = roomName
         self.search = search
         self.isCovered = isCovered
+        self.maxHeight = maxHeight
         self.onBack = onBack
         self.onSearch = onSearch
         self.onPutAway = onPutAway
@@ -137,14 +138,16 @@ struct WitlyPopularCard: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 22)
         let opened = choice.opened
-        ZStack {
-            if let opened {
-                WitlyPopularItemPage(popular: assistant.popular, item: opened.item, isFull: false,
-                                     sendTitle: opened.isReport ? nil : destination.sendTitle, onBack: choice.close, onPullDown: onPutAway) {
-                    try await choice.confirm(opened, to: roomID, through: assistant.actions)
+        WitlyAtMostHigh(maxHeight: maxHeight) {
+            ZStack {
+                if let opened {
+                    WitlyPopularItemPage(popular: assistant.popular, item: opened.item, isFull: false,
+                                         sendTitle: opened.isReport ? nil : destination.sendTitle, onBack: choice.close, onPullDown: onPutAway) {
+                        try await choice.confirm(opened, to: roomID, through: assistant.actions)
+                    }
+                } else {
+                    list
                 }
-            } else {
-                list
             }
         }
         .background(WitlyTokens.paper)
@@ -159,7 +162,6 @@ struct WitlyPopularCard: View {
         .background { WitlyFingerMoveWatch(finger: finger).allowsHitTesting(false) }
         .environment(\.witlyFinger, finger)
         .environment(\.witlyIsPopularCard, true)
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         .witlyEndsNotice(of: choice)
         .witlyAnswersHold(of: choice)
         .accessibilityElement(children: .contain)
@@ -190,6 +192,10 @@ struct WitlyPopularCard: View {
         dynamicTypeSize.isAccessibilitySize
     }
     
+    private var columns: Int {
+        WitlyPopularLayout.columns(inWidth: 0, isOnItsSide: false, isLargestText: isLargestText)
+    }
+    
     private var destination: WitlyAssistant.Destination {
         .init(roomID: roomID, name: assistant.sources.roomName(for: roomID) ?? roomName)
     }
@@ -210,18 +216,16 @@ struct WitlyPopularCard: View {
     private var list: some View {
         VStack(spacing: WitlyPopularLayout.gap) {
             if !isLargestText {
-                topLine.witlyPullsCardDown(onPutAway)
-                tabs
+                head
             }
+            // To the edges of the card, which cut off the results that go on below.
             ScrollView {
                 VStack(spacing: WitlyPopularLayout.gap) {
                     if isLargestText {
-                        topLine
-                        tabs
+                        head
                     }
                     results
                 }
-                .padding(.bottom, Self.edge)
                 // Or a slow scroll also opens the one it starts on: Apple's FB18927179, see `WitlyMessageMenu`.
                 .simultaneousGesture(TapGesture())
             }
@@ -235,9 +239,21 @@ struct WitlyPopularCard: View {
                 }
             }
         }
-        .padding([.top, .horizontal], Self.edge)
+        .padding(.top, Self.edge)
         .accessibilityElement(children: .contain)
         .accessibilityAction(.escape, onBack)
+    }
+    
+    private var head: some View {
+        VStack(spacing: WitlyPopularLayout.gap) {
+            if isLargestText {
+                topLine
+            } else {
+                topLine.witlyPullsCardDown(onPutAway)
+            }
+            tabs
+        }
+        .padding(.horizontal, Self.edge)
     }
     
     private var topLine: some View {
@@ -269,34 +285,37 @@ struct WitlyPopularCard: View {
             waitingTiles
         } else {
             if !feed.items.isEmpty {
-                WitlyPopularGrid(popular: assistant.popular, search: search, columns: 3, tileHeight: Self.tileHeight,
-                                 canMove: !isCovered, finger: finger, focusedIndex: $focusedIndex,
+                WitlyPopularGrid(popular: assistant.popular, search: search, columns: columns, canMove: !isCovered, finger: finger, focusedIndex: $focusedIndex,
                                  onOpen: { open($0, at: $1) }, onReport: { open($0, at: $1, isReport: true) })
+                    .padding([.horizontal, .bottom], WitlyPopularLayout.tileEdge)
             }
             if let message {
                 WitlyPopularMessage(content: message) { _ in search.tryAgain() }
+                    .padding([.horizontal, .bottom], Self.edge)
                     .frame(minHeight: feed.items.isEmpty && !isLargestText ? roomForResults : nil)
             } else if feed.phase == .loadingMore {
                 Text(UntranslatedL10n.screenWitlyPopularLoadingMore)
                     .font(WitlyTokens.Fonts.note)
                     .foregroundStyle(WitlyTokens.muted)
+                    .padding(.bottom, Self.edge)
             }
         }
     }
     
     /// Below the top line and the tabs.
     private var roomForResults: CGFloat {
-        max(0, height - 2 * Self.edge - 2 * (WitlyTokens.tapSize + WitlyPopularLayout.gap))
+        max(0, maxHeight - Self.edge - 2 * (WitlyTokens.tapSize + WitlyPopularLayout.gap))
     }
     
     private var waitingTiles: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: WitlyPopularLayout.gap), count: 3), spacing: WitlyPopularLayout.gap) {
-            ForEach(0..<6, id: \.self) { _ in
-                RoundedRectangle(cornerRadius: WitlyPopularLayout.pictureRadius)
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: WitlyPopularLayout.tileGap), count: columns), spacing: WitlyPopularLayout.tileGap) {
+            ForEach(0..<(3 * columns), id: \.self) { _ in
+                RoundedRectangle(cornerRadius: WitlyPopularLayout.tileRadius)
                     .fill(WitlyTokens.soft)
-                    .frame(height: Self.tileHeight)
+                    .frame(height: Self.waitingHeight)
             }
         }
+        .padding([.horizontal, .bottom], WitlyPopularLayout.tileEdge)
         .accessibilityElement()
         .accessibilityLabel(UntranslatedL10n.screenWitlyPopularSearching)
     }

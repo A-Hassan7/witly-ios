@@ -8,7 +8,7 @@ import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Invented popular memes and GIFs, as KLIPY would send them. Nothing here comes from KLIPY, and its real servers are never asked.
+/// Invented popular memes and GIFs in different shapes, as KLIPY would send them. Nothing here comes from KLIPY, and its real servers are never asked.
 extension WitlyMadeUp {
     /// Two pages of what is popular, and one for the search "karaoke". Anything else finds nothing.
     static let popularAnswers: [String: WitlyMadeUpAnswer] = {
@@ -25,7 +25,7 @@ extension WitlyMadeUp {
             for title in titles {
                 answers["POST \(path)/share/\(title.slug)"] = #"{"result": true}"#
                 answers["POST \(path)/report/\(title.slug)"] = #"{"result": true}"#
-                answers["GET /made-up/\(title.slug)"] = .init(file: kind == .gif ? movingPicture(of: title.emoji) : stillPicture(of: title))
+                answers["GET /made-up/\(title.slug)"] = .init(file: kind == .gif ? movingPicture(of: title) : stillPicture(of: title))
             }
         }
         return answers
@@ -35,28 +35,35 @@ extension WitlyMadeUp {
         let slug: String
         let emoji: String
         let title: String
+        var size = CGSize(width: 400, height: 300)
     }
     
     private static let popularMemes = [
-        Popular(slug: "one-song", emoji: "🎤", title: "Just one song"), Popular(slug: "plot-twist", emoji: "🍋", title: "Plot twist"),
-        Popular(slug: "six-am", emoji: "🌅", title: "Me at 6 am"), Popular(slug: "one-last-episode", emoji: "🌙", title: "One last episode"),
-        Popular(slug: "nailed-it", emoji: "⚽️", title: "Nailed it"), Popular(slug: "out-of-office", emoji: "⛵️", title: "My out of office"),
-        Popular(slug: "play-it-again", emoji: "🎶", title: "Play it again"), Popular(slug: "see-you-there", emoji: "🪩", title: "See you there")
+        Popular(slug: "one-song", emoji: "🎤", title: "Just one song"),
+        Popular(slug: "plot-twist", emoji: "🍋", title: "Plot twist", size: .init(width: 300, height: 400)),
+        Popular(slug: "six-am", emoji: "🌅", title: "Me at 6 am", size: .init(width: 360, height: 360)),
+        Popular(slug: "one-last-episode", emoji: "🌙", title: "One last episode", size: .init(width: 480, height: 270)),
+        Popular(slug: "nailed-it", emoji: "⚽️", title: "Nailed it", size: .init(width: 270, height: 480)),
+        Popular(slug: "out-of-office", emoji: "⛵️", title: "My out of office"),
+        Popular(slug: "play-it-again", emoji: "🎶", title: "Play it again", size: .init(width: 300, height: 360)),
+        Popular(slug: "see-you-there", emoji: "🪩", title: "See you there")
     ]
     
     private static let popularGIFs = [
-        Popular(slug: "on-repeat", emoji: "🎶", title: "On repeat"), Popular(slug: "goal", emoji: "⚽️", title: "Goal!"),
-        Popular(slug: "lemon-drop", emoji: "🍋", title: "Lemon drop"), Popular(slug: "encore", emoji: "🎤", title: "Encore"),
-        Popular(slug: "good-morning", emoji: "🌅", title: "Good morning"), Popular(slug: "lights-out", emoji: "🌙", title: "Lights out"),
-        Popular(slug: "sailing-away", emoji: "⛵️", title: "Sailing away"), Popular(slug: "friday-night", emoji: "🪩", title: "Friday night")
+        Popular(slug: "on-repeat", emoji: "🎶", title: "On repeat"),
+        Popular(slug: "goal", emoji: "⚽️", title: "Goal!", size: .init(width: 300, height: 400)),
+        Popular(slug: "lemon-drop", emoji: "🍋", title: "Lemon drop", size: .init(width: 360, height: 360)),
+        Popular(slug: "encore", emoji: "🎤", title: "Encore", size: .init(width: 480, height: 270)),
+        Popular(slug: "good-morning", emoji: "🌅", title: "Good morning", size: .init(width: 270, height: 480)),
+        Popular(slug: "lights-out", emoji: "🌙", title: "Lights out"),
+        Popular(slug: "sailing-away", emoji: "⛵️", title: "Sailing away", size: .init(width: 300, height: 360)),
+        Popular(slug: "friday-night", emoji: "🪩", title: "Friday night")
     ]
-    
-    private static let popularSize = CGSize(width: 400, height: 300)
     
     private static func popularPage(_ results: [Popular], of kind: WitlyKlipyKind, hasMore: Bool = false) -> WitlyMadeUpAnswer {
         let items = results.map { result in
-            let file: [String: Any] = ["url": "https://static.klipy.com/made-up/\(result.slug)", "width": Int(popularSize.width),
-                                       "height": Int(popularSize.height), "size": 40000]
+            let file: [String: Any] = ["url": "https://static.klipy.com/made-up/\(result.slug)", "width": Int(result.size.width),
+                                       "height": Int(result.size.height), "size": 40000]
             return ["slug": result.slug, "title": result.title, "type": kind == .gif ? "gif" : "static-meme",
                     "file": ["md": [kind == .gif ? "gif" : "png": file]]] as [String: Any]
         }
@@ -65,18 +72,18 @@ extension WitlyMadeUp {
     
     /// With words in the picture itself, as memes have them.
     private static func stillPicture(of meme: Popular) -> Data {
-        popularRenderer.pngData { context in
-            draw(meme.emoji, turnedBy: 0, in: context)
-            let words = NSAttributedString(string: meme.title.uppercased(), attributes: [.font: UIFont.systemFont(ofSize: 34, weight: .black),
+        renderer(for: meme).pngData { context in
+            draw(meme, turnedBy: 0, in: context)
+            let words = NSAttributedString(string: meme.title.uppercased(), attributes: [.font: UIFont.systemFont(ofSize: meme.size.width * 0.085, weight: .black),
                                                                                          .foregroundColor: UIColor.white])
-            words.draw(at: CGPoint(x: (popularSize.width - words.size().width) / 2, y: 245))
+            words.draw(at: CGPoint(x: (meme.size.width - words.size().width) / 2, y: meme.size.height - 55))
         }
     }
     
     /// The emoji sways.
-    private static func movingPicture(of emoji: String) -> Data {
+    private static func movingPicture(of popular: Popular) -> Data {
         let turns: [CGFloat] = [-0.25, 0, 0.25, 0]
-        return gif(turns.map { turn in popularRenderer.image { draw(emoji, turnedBy: turn, in: $0) } })
+        return gif(turns.map { turn in renderer(for: popular).image { draw(popular, turnedBy: turn, in: $0) } })
     }
     
     /// A GIF of these pictures. Kingfisher's `data(format: .GIF)` can't make one: it only gives back what a picture was loaded from,
@@ -93,21 +100,21 @@ extension WitlyMadeUp {
         return data as Data
     }
     
-    private static var popularRenderer: UIGraphicsImageRenderer {
+    private static func renderer(for popular: Popular) -> UIGraphicsImageRenderer {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
-        return UIGraphicsImageRenderer(size: popularSize, format: format)
+        return UIGraphicsImageRenderer(size: popular.size, format: format)
     }
     
-    private static func draw(_ emoji: String, turnedBy angle: CGFloat, in context: UIGraphicsImageRendererContext) {
+    private static func draw(_ popular: Popular, turnedBy angle: CGFloat, in context: UIGraphicsImageRendererContext) {
         UIColor.systemIndigo.setFill()
-        context.fill(CGRect(origin: .zero, size: popularSize))
-        context.cgContext.translateBy(x: popularSize.width / 2, y: 135)
+        context.fill(CGRect(origin: .zero, size: popular.size))
+        context.cgContext.translateBy(x: popular.size.width / 2, y: popular.size.height * 0.45)
         context.cgContext.rotate(by: angle)
-        let picture = NSAttributedString(string: emoji, attributes: [.font: UIFont.systemFont(ofSize: 150)])
+        let picture = NSAttributedString(string: popular.emoji, attributes: [.font: UIFont.systemFont(ofSize: 150)])
         picture.draw(at: CGPoint(x: -picture.size().width / 2, y: -picture.size().height / 2))
         context.cgContext.rotate(by: -angle)
-        context.cgContext.translateBy(x: -popularSize.width / 2, y: -135)
+        context.cgContext.translateBy(x: -popular.size.width / 2, y: -popular.size.height * 0.45)
     }
 }
 #endif

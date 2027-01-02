@@ -12,10 +12,10 @@ struct WitlyPopularPicture: View {
     let file: WitlyKlipyItem.File?
     /// Whether it is a GIF that may move now. With Reduce Motion it is still anyway.
     let isMoving: Bool
-    /// Fills its frame, where the sides are cut off, instead of being whole.
-    var isFilling = false
-    /// Around one that is whole, and until it is there. Nil for `WitlyPopularWell`.
+    /// Until it is there, and around one whose frame has another shape. Nil for `WitlyPopularWell`.
     var ground: AnyShapeStyle?
+    /// Whether it asks again by itself, later each time, while it is in view and didn't load.
+    var triesAgain = false
     /// Is called once with nil when it is there, or with what went wrong.
     var onEnd: (WitlyKlipyError?) -> Void = { _ in }
     
@@ -31,7 +31,7 @@ struct WitlyPopularPicture: View {
             .overlay {
                 if let still, let data, let file {
                     Color.clear
-                        .aspectRatio(still.size, contentMode: isFilling ? .fill : .fit)
+                        .aspectRatio(still.size, contentMode: .fit)
                         .overlay { picture(still, data: data, id: file.url.absoluteString) }
                 } else if hasFailed {
                     Image(systemName: "photo")
@@ -56,19 +56,30 @@ struct WitlyPopularPicture: View {
     
     /// Runs again whenever it comes back into view.
     private func load() async {
-        guard still == nil else { return }
-        do {
-            guard let file else { throw WitlyKlipyError.failed }
-            let loaded = try await popular.data(of: file)
-            guard let first = await WitlyPopularFrame.first(of: loaded) else { throw WitlyKlipyError.failed }
-            data = loaded
-            still = first
-            onEnd(nil)
-        } catch {
-            guard !Task.isCancelled else { return }
-            hasFailed = true
-            onEnd(error as? WitlyKlipyError ?? .failed)
+        var pause = Duration.seconds(2)
+        while still == nil {
+            do {
+                try await loadOnce()
+                onEnd(nil)
+            } catch {
+                guard !Task.isCancelled else { return }
+                let problem = error as? WitlyKlipyError ?? .failed
+                hasFailed = true
+                onEnd(problem)
+                guard triesAgain, file != nil, problem.canTryAgain else { return }
+                try? await Task.sleep(for: pause)
+                guard !Task.isCancelled else { return }
+                pause = min(pause * 2, .seconds(30))
+            }
         }
+    }
+    
+    private func loadOnce() async throws {
+        guard let file else { throw WitlyKlipyError.failed }
+        let loaded = try await popular.data(of: file)
+        guard let first = await WitlyPopularFrame.first(of: loaded) else { throw WitlyKlipyError.failed }
+        data = loaded
+        still = first
     }
 }
 
