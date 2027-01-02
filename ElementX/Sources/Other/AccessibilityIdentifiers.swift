@@ -125,6 +125,7 @@ enum A11yIdentifiers {
     
     struct HomeScreen {
         let userAvatar = "home_screen-user_avatar"
+        let addAccount = "home_screen-add_account" // WITLY SEAM (account tests)
         let recoveryKeyConfirmationBannerContinue = "home_screen-recovery_key_confirmation_continue"
         let startChat = "home_screen-start_chat"
         let spaceFilters = "home_screen-space_filters"
@@ -301,6 +302,7 @@ enum A11yIdentifiers {
     
     struct SettingsScreen {
         let done = "settings-done"
+        let profile = "settings-profile" // WITLY SEAM (account tests)
         let account = "settings-account"
         let addAccount = "settings-add_account"
         

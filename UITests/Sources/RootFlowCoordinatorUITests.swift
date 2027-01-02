@@ -9,6 +9,10 @@ import XCTest
 
 @MainActor
 class RootFlowCoordinatorUITests: XCTestCase {
+    // The names of the two accounts that are signed in. Settings shows no Matrix IDs.
+    private let firstAccountName = "User display name"
+    private let bobName = "Bob"
+    
     func testSignIn() {
         let app = Application.launch(.rootFlow)
         
@@ -31,16 +35,12 @@ class RootFlowCoordinatorUITests: XCTestCase {
     func testSignOut() {
         let app = Application.launch(.rootFlowSignedIn)
         
-        // `Failed to scroll to visible (by AX action) Button` https://stackoverflow.com/a/33534187/730924
-        app.buttons[A11yIdentifiers.homeScreen.userAvatar].tap(.center)
-        XCTAssertTrue(app.staticTexts["@mock:client.com"].waitForExistence(timeout: 2.0))
+        openSettings(app)
+        checkSettings(app, areOf: firstAccountName, "The first account should be shown.")
         signOut(app)
         
-        let userAvatar = app.buttons[A11yIdentifiers.homeScreen.userAvatar]
-        XCTAssertTrue(userAvatar.waitForExistence(timeout: 5.0))
-        userAvatar.tap(.center)
-        XCTAssertTrue(app.staticTexts["@bob:client.com"].waitForExistence(timeout: 2.0),
-                      "Signing out should replace the user session flow with the next account's.")
+        openSettings(app)
+        checkSettings(app, areOf: bobName, "Signing out should replace the user session flow with the next account's.")
         signOut(app)
         
         XCTAssertTrue(app.buttons[A11yIdentifiers.authenticationStartScreen.signIn].waitForExistence(timeout: 5.0),
@@ -48,42 +48,38 @@ class RootFlowCoordinatorUITests: XCTestCase {
     }
     
     func testCancelAddingAccount() {
-        let app = Application.launch(.rootFlowSignedIn)
+        let app = Application.launch(.rootFlowAddAccount)
         
-        // `Failed to scroll to visible (by AX action) Button` https://stackoverflow.com/a/33534187/730924
-        app.buttons[A11yIdentifiers.homeScreen.userAvatar].tap(.center)
-        
-        let addAccountButton = app.buttons[A11yIdentifiers.settingsScreen.addAccount]
-        XCTAssertTrue(addAccountButton.waitForExistence(timeout: 2.0))
-        addAccountButton.tap()
+        // Settings has no button for it, only the announcement of several accounts does.
+        let addAccountButton = app.buttons[A11yIdentifiers.homeScreen.addAccount]
+        XCTAssertTrue(addAccountButton.waitForExistence(timeout: 5.0))
+        XCTAssertFalse(app.buttons[A11yIdentifiers.settingsScreen.done].exists)
+        addAccountButton.tap(.center)
         
         let cancelButton = app.buttons[A11yIdentifiers.authenticationStartScreen.cancel]
-        XCTAssertTrue(cancelButton.waitForExistence(timeout: 2.0))
+        XCTAssertTrue(cancelButton.waitForExistence(timeout: 5.0))
         cancelButton.tap()
         
-        XCTAssertTrue(addAccountButton.waitForExistence(timeout: 5.0),
+        XCTAssertTrue(app.buttons[A11yIdentifiers.settingsScreen.done].waitForExistence(timeout: 5.0),
                       "Cancelling adding an account should return to the settings screen.")
+        checkSettings(app, areOf: firstAccountName, "Cancelling adding an account should keep the account.")
     }
     
     func testSwitchAccount() {
         let app = Application.launch(.rootFlowSignedIn)
         
-        // `Failed to scroll to visible (by AX action) Button` https://stackoverflow.com/a/33534187/730924
-        app.buttons[A11yIdentifiers.homeScreen.userAvatar].tap(.center)
-        XCTAssertTrue(app.staticTexts["@mock:client.com"].waitForExistence(timeout: 2.0))
+        openSettings(app)
+        checkSettings(app, areOf: firstAccountName, "The first account should be shown.")
+        closeSettings(app)
         
-        // The account picker is expanded by default.
-        let bobAccount = app.buttons[A11yIdentifiers.settingsScreen.otherAccount("@bob:client.com")]
-        XCTAssertTrue(bobAccount.waitForExistence(timeout: 2.0))
-        bobAccount.tap()
+        switchAccount(app)
+        openSettings(app)
+        checkSettings(app, areOf: bobName, "Switching account should replace the user session flow with the selected account's.")
+        closeSettings(app)
         
-        let userAvatar = app.buttons[A11yIdentifiers.homeScreen.userAvatar]
-        XCTAssertTrue(userAvatar.waitForExistence(timeout: 5.0))
-        userAvatar.tap(.center)
-        XCTAssertTrue(app.staticTexts["@bob:client.com"].waitForExistence(timeout: 2.0),
-                      "Switching account should replace the user session flow with the selected account's.")
-        XCTAssertTrue(app.buttons[A11yIdentifiers.settingsScreen.otherAccount("@mock:client.com")].exists)
-        XCTAssertFalse(app.buttons[A11yIdentifiers.settingsScreen.otherAccount("@bob:client.com")].exists)
+        switchAccount(app)
+        openSettings(app)
+        checkSettings(app, areOf: firstAccountName, "The account that was shown before should be the other one to switch to now.")
     }
     
     func testRemoteLogout() {
@@ -180,10 +176,8 @@ class RootFlowCoordinatorUITests: XCTestCase {
         if UIDevice.current.userInterfaceIdiom == .phone {
             app.navigationBars.buttons["Chats"].firstMatch.tap(.center)
         }
-        let userAvatar = app.buttons[A11yIdentifiers.homeScreen.userAvatar]
-        XCTAssertTrue(userAvatar.waitForExistence(timeout: 5.0))
-        userAvatar.tap(.center)
-        XCTAssertTrue(app.staticTexts["@bob:client.com"].waitForExistence(timeout: 2.0), "The permalink should open with the chosen account.")
+        openSettings(app)
+        checkSettings(app, areOf: bobName, "The permalink should open with the chosen account.")
     }
     
     func testPermalinkCancelled() {
@@ -204,7 +198,8 @@ class RootFlowCoordinatorUITests: XCTestCase {
         await client.waitForApp()
         defer { try? client.stop() }
         
-        XCTAssertTrue(app.buttons[A11yIdentifiers.settingsScreen.addAccount].waitForExistence(timeout: 5.0))
+        XCTAssertTrue(app.buttons[A11yIdentifiers.settingsScreen.done].waitForExistence(timeout: 5.0))
+        checkSettings(app, areOf: firstAccountName, "The request should be for an account that isn't shown.")
         try client.send(.sessionVerification(.incomingRequest))
         var signals = client.signals.values.makeAsyncIterator()
         while let signal = await signals.next(isolation: #isolation), signal != .success { }
@@ -212,7 +207,7 @@ class RootFlowCoordinatorUITests: XCTestCase {
         let ignoreButton = app.buttons[A11yIdentifiers.sessionVerificationScreen.ignoreVerificationRequest]
         XCTAssertTrue(ignoreButton.waitForExistence(timeout: 5.0),
                       "Another account's verification request should show, even with Settings open.")
-        XCTAssertFalse(app.buttons[A11yIdentifiers.settingsScreen.addAccount].exists, "Settings should be closed for the request.")
+        XCTAssertFalse(app.buttons[A11yIdentifiers.settingsScreen.done].exists, "Settings should be closed for the request.")
         ignoreButton.tap()
         
         XCTAssertTrue(app.buttons[A11yIdentifiers.homeScreen.userAvatar].waitForExistence(timeout: 5.0),
@@ -222,13 +217,61 @@ class RootFlowCoordinatorUITests: XCTestCase {
     
     // MARK: - Helpers
     
+    private func openSettings(_ app: XCUIApplication) {
+        let userAvatar = app.buttons[A11yIdentifiers.homeScreen.userAvatar]
+        XCTAssertTrue(userAvatar.waitForExistence(timeout: 5.0))
+        // `Failed to scroll to visible (by AX action) Button` https://stackoverflow.com/a/33534187/730924
+        userAvatar.tap(.center)
+    }
+    
+    private func checkSettings(_ app: XCUIApplication, areOf name: String, _ message: String) {
+        let profile = app.buttons[A11yIdentifiers.settingsScreen.profile]
+        XCTAssertTrue(profile.waitForExistence(timeout: 5.0), message)
+        XCTAssertTrue(profile.label.hasPrefix(name), "\(message) It is \(profile.label).")
+    }
+    
+    private func closeSettings(_ app: XCUIApplication) {
+        let doneButton = app.buttons[A11yIdentifiers.settingsScreen.done]
+        doneButton.tap()
+        XCTAssertTrue(doneButton.waitForNonExistence(timeout: 5.0))
+    }
+    
+    /// Swipes the avatar above the chats to the other account, as Settings has no list of the accounts.
+    private func switchAccount(_ app: XCUIApplication) {
+        let userAvatar = app.buttons[A11yIdentifiers.homeScreen.userAvatar]
+        XCTAssertTrue(userAvatar.waitForExistence(timeout: 5.0))
+        let center = userAvatar.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+        // It moves by one account at most, however far the finger goes.
+        center.press(forDuration: 0.05, thenDragTo: center.withOffset(.init(dx: 0, dy: 2 * userAvatar.frame.height)))
+        // The account only changes once the avatar stands still, and nothing else on the screen tells.
+        Thread.sleep(forTimeInterval: 2)
+    }
+    
     /// Signs out of the account whose settings are shown.
     private func signOut(_ app: XCUIApplication) {
-        app.swipeUp() // Make sure the sign out button is visible.
-        app.buttons[A11yIdentifiers.settingsScreen.logout].tap()
+        // Witly identifiers, spelled out as UITests only compile the shared A11yIdentifiers file.
+        let accountRow = app.buttons["witly-settings-account_management"]
+        XCTAssertTrue(accountRow.waitForExistence(timeout: 2.0))
+        accountRow.tap()
         
-        let confirmLogoutButton = app.buttons[A11yIdentifiers.secureBackupLogoutConfirmationScreen.logout]
-        XCTAssertTrue(confirmLogoutButton.waitForExistence(timeout: 2.0))
-        confirmLogoutButton.tap()
+        let logoutButton = app.buttons["witly-account-logout"]
+        XCTAssertTrue(logoutButton.waitForExistence(timeout: 5.0))
+        waitUntilStill(logoutButton) // It moves down once the credits above it have loaded or failed to.
+        logoutButton.tap()
+        
+        // The question is an alert of iOS, whose buttons have no identifiers.
+        let question = app.alerts["Log out of Witly?"]
+        XCTAssertTrue(question.waitUntilItTakesAnswers(timeout: 10.0))
+        question.buttons["Log out"].firstMatch.tap()
+    }
+    
+    private func waitUntilStill(_ element: XCUIElement) {
+        var frame = CGRect.null
+        for _ in 0..<10 {
+            let newFrame = element.frame
+            guard newFrame != frame else { return }
+            frame = newFrame
+            Thread.sleep(forTimeInterval: 0.5)
+        }
     }
 }
