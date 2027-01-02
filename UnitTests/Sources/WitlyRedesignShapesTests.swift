@@ -285,6 +285,9 @@ struct WitlyRedesignShapesTests {
     func equalAnswersStandSideBySideWhereEachFitsInOneLine(width: CGFloat, isSideBySide: Bool) {
         for accent in WitlyAccent.allCases {
             #expect(WitlyQuietButtonStyle(answerHeight: 52).colors(isEnabled: true, accent: accent).text == WitlyTokens.ink)
+            let onCard = WitlyQuietButtonStyle(isOnSoft: true, answerHeight: 44).colors(isEnabled: true, accent: accent)
+            #expect(onCard.text == WitlyTokens.ink)
+            #expect(onCard.fill == WitlyTokens.paper, "Grey can't be seen on the grey card")
         }
         let answers = WitlyEqualAnswers {
             WitlyQuietButton(title: "It was me", isOnSoft: true, answerHeight: 44) { }

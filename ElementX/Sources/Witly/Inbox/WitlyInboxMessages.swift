@@ -302,22 +302,28 @@ final class WitlyWasThisYouNotice {
     
     private(set) var freshStart: WitlyFreshStart?
     @ObservationIgnored private var onAnswer: ((_ itWasMe: Bool) -> Void)?
+    @ObservationIgnored private var onOpen: (() -> Void)?
     /// VoiceOver says it once, and not each time Chats comes back.
     @ObservationIgnored private var said: WitlyFreshStart?
     
-    func show(_ freshStart: WitlyFreshStart, onAnswer: @escaping (_ itWasMe: Bool) -> Void) {
-        self.onAnswer = onAnswer
+    /// - Parameter onOpen: Opens the page with the question.
+    func show(_ freshStart: WitlyFreshStart, onOpen: @escaping () -> Void, onAnswer: @escaping (_ itWasMe: Bool) -> Void) {
+        (self.onOpen, self.onAnswer) = (onOpen, onAnswer)
         guard freshStart != self.freshStart else { return }
         self.freshStart = freshStart
     }
     
     func close() {
         guard freshStart != nil else { return }
-        (freshStart, onAnswer) = (nil, nil)
+        (freshStart, onOpen, onAnswer) = (nil, nil, nil)
     }
     
     func answer(itWasMe: Bool) {
         onAnswer?(itWasMe)
+    }
+    
+    func open() {
+        onOpen?()
     }
     
     /// - Returns: false if it was said already.
@@ -327,8 +333,11 @@ final class WitlyWasThisYouNotice {
     }
 }
 
-/// "Was this you?" above the chats. Nothing if there is nothing to ask.
+/// "Was this you?" above the chats. Nothing if there is nothing to ask. At the accessibility sizes it is short and leads to the page, as the
+/// answers would be below the edge of the screen.
 struct WitlyWasThisYouNoticeView: View {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    
     var notice = WitlyWasThisYouNotice.shared
     
     var body: some View {
@@ -337,7 +346,7 @@ struct WitlyWasThisYouNoticeView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(UntranslatedL10n.screenWitlyWasThisYouTitle)
                         .font(WitlyTokens.Fonts.bodyStrong)
-                    Text(freshStart.question)
+                    Text(message(about: freshStart))
                         .font(WitlyTokens.Fonts.note)
                 }
                 .foregroundStyle(WitlyTokens.ink)
@@ -345,9 +354,13 @@ struct WitlyWasThisYouNoticeView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier(WitlyInboxA11yIdentifiers.wasThisYou)
-                WitlyEqualAnswers {
-                    WitlyQuietButton(title: UntranslatedL10n.screenWitlyWasThisYouYes, isOnSoft: true, answerHeight: 44) { notice.answer(itWasMe: true) }
-                    WitlyQuietButton(title: UntranslatedL10n.screenWitlyWasThisYouNo, isOnSoft: true, answerHeight: 44) { notice.answer(itWasMe: false) }
+                if dynamicTypeSize.isAccessibilitySize {
+                    WitlyQuietButton(title: UntranslatedL10n.screenWitlyWasThisYouLook, isOnSoft: true, answerHeight: 44) { notice.open() }
+                } else {
+                    WitlyEqualAnswers {
+                        WitlyQuietButton(title: UntranslatedL10n.screenWitlyWasThisYouYes, isOnSoft: true, answerHeight: 44) { notice.answer(itWasMe: true) }
+                        WitlyQuietButton(title: UntranslatedL10n.screenWitlyWasThisYouNo, isOnSoft: true, answerHeight: 44) { notice.answer(itWasMe: false) }
+                    }
                 }
             }
             .padding(14)
@@ -359,11 +372,15 @@ struct WitlyWasThisYouNoticeView: View {
                 // VoiceOver drops what is said while the pages over Chats still close.
                 try? await Task.sleep(for: .milliseconds(700))
                 guard !Task.isCancelled, notice.say() else { return }
-                var text = AttributedString("\(UntranslatedL10n.screenWitlyWasThisYouTitle)\n\(freshStart.question)")
+                var text = AttributedString("\(UntranslatedL10n.screenWitlyWasThisYouTitle)\n\(message(about: freshStart))")
                 text.accessibilitySpeechAnnouncementPriority = .high
                 AccessibilityNotification.Announcement(text).post()
             }
         }
+    }
+    
+    private func message(about freshStart: WitlyFreshStart) -> String {
+        dynamicTypeSize.isAccessibilitySize ? UntranslatedL10n.screenWitlyWasThisYouMessageShort : freshStart.question
     }
 }
 

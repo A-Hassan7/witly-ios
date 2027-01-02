@@ -453,19 +453,29 @@ final class WitlyStartFreshUITests: XCTestCase {
     }
     
     func testTheQuestionInChats() {
-        for (appearance, size) in [(Appearance.light, "L"), (.dark, "L"), (.light, "AccessibilityXXXL"), (.dark, "AccessibilityXXXL")] {
+        for (appearance, size) in [(Appearance.light, "L"), (.dark, "L"), (.light, "XXXL"), (.light, "AccessibilityM"), (.light, "AccessibilityXXXL"), (.dark, "AccessibilityXXXL")] {
             let app = launch("wasThisYouNotice", appearance, size: size)
             let notice = app.descendants(matching: .any)["witly-inbox-was_this_you"].firstMatch
             XCTAssertTrue(notice.waitForExistence(timeout: 20))
             attach(app, "was-this-you-chats-\(size)", appearance)
+            let look = app.buttons["Have a look"].firstMatch
+            guard !size.hasPrefix("Accessibility") else {
+                XCTAssertFalse(notice.label.contains("iPhone 17"), "It is short")
+                XCTAssertTrue(notice.label.contains("Somebody started fresh with your account."))
+                XCTAssertFalse(app.buttons["It was me"].exists || app.buttons["It wasn’t me"].exists)
+                XCTAssertTrue(look.isHittable)
+                XCTAssertLessThanOrEqual(look.frame.maxY, app.frame.maxY + 0.5, "In view at once")
+                look.tap()
+                XCTAssertTrue(notice.waitForNonExistence(timeout: 5))
+                continue
+            }
+            XCTAssertFalse(look.exists)
             let (yes, no) = (app.buttons["It was me"].firstMatch.frame, app.buttons["It wasn’t me"].firstMatch.frame)
             XCTAssertEqual(yes.width, no.width, accuracy: 1)
             XCTAssertGreaterThanOrEqual(min(yes.height, no.height), 43.5)
-            guard size == "L" else {
-                XCTAssertLessThan(yes.maxY, no.minY)
-                continue
+            if size == "L" {
+                XCTAssertEqual(yes.minY, no.minY, accuracy: 1)
             }
-            XCTAssertEqual(yes.minY, no.minY, accuracy: 1)
             app.buttons["It was me"].firstMatch.tap()
             XCTAssertTrue(notice.waitForNonExistence(timeout: 5))
         }

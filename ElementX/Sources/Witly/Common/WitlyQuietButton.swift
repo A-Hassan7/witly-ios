@@ -13,6 +13,7 @@ struct WitlyQuietButton: View {
     /// On a group of rows, a tile or anything else in `WitlyTokens.soft`, where the usual fill can't be seen.
     var isOnSoft = false
     /// For one of several answers of which none may stand out: the text has no colour, and the button is at least this high.
+    /// On a card it has the colour of the page.
     var answerHeight: CGFloat?
     let action: () -> Void
     
@@ -54,7 +55,8 @@ struct WitlyQuietButtonStyle: ButtonStyle {
     
     func colors(isEnabled: Bool, accent: WitlyAccent) -> (text: Color, fill: Color) {
         let text = answerHeight == nil ? accent.text : WitlyTokens.ink
-        return (isEnabled ? text : WitlyTokens.muted, isOnSoft ? WitlyTokens.field : WitlyTokens.soft)
+        let fillOnSoft = answerHeight == nil ? WitlyTokens.field : WitlyTokens.paper
+        return (isEnabled ? text : WitlyTokens.muted, isOnSoft ? fillOnSoft : WitlyTokens.soft)
     }
 }
 

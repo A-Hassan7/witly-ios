@@ -393,14 +393,14 @@ final class WitlyMadeUpWasThisYouScreen: WitlyMadeUpScreen {
     }
 }
 
-/// Chats after taking the account back was put off. A tap on an answer closes the notice.
+/// Chats after taking the account back was put off. A tap on a button closes the notice.
 final class WitlyMadeUpWasThisYouNoticeScreen: WitlyMadeUpInboxScreen {
     override static var name: String {
         "wasThisYouNotice"
     }
     
     override func start(in context: Context) -> CoordinatorProtocol? {
-        WitlyWasThisYouNotice.shared.show(WitlyMadeUp.freshStart) { _ in WitlyWasThisYouNotice.shared.close() }
+        WitlyWasThisYouNotice.shared.show(WitlyMadeUp.freshStart, onOpen: { WitlyWasThisYouNotice.shared.close() }, onAnswer: { _ in WitlyWasThisYouNotice.shared.close() })
         return super.start(in: context)
     }
 }

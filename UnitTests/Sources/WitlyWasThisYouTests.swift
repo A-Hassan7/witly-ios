@@ -857,6 +857,28 @@ final class WitlyWasThisYouFlowTests {
         #expect(server.answered == ["r1"])
     }
     
+    @Test("The short notice opens the page with the question. An answer there closes the notice, and putting it off again keeps it", arguments: [true, false])
+    func openedFromTheShortNotice(itWasMe: Bool) async {
+        let flow = makeFlow()
+        flow.resume()
+        await flow.asking?.value
+        model?.answer(itWasMe: false)
+        model?.close()
+        #expect(!flow.isOpen)
+        
+        question.open()
+        #expect(flow.isOpen)
+        #expect(model?.page == .wasThisYou)
+        #expect(question.freshStart != nil, "Nothing is answered by that")
+        model?.answer(itWasMe: itWasMe)
+        if !itWasMe {
+            #expect(model?.page == .takeBack)
+            model?.close()
+        }
+        #expect(!flow.isOpen)
+        #expect((question.freshStart == nil) == itWasMe)
+    }
+    
     @Test("\"Continue\" on \"Already started fresh\" leads to the question about that one")
     func startedElsewhere() async {
         server.entries = []
@@ -1160,10 +1182,10 @@ final class WitlyWasThisYouFlowTests {
     @Test("The notice is said once for each, and never stays for the next account")
     func notice() {
         let first = WitlyFreshStart(deviceID: "B", deviceName: nil, date: .now, resetIDs: ["r1"])
-        question.show(first) { _ in }
+        question.show(first, onOpen: { }, onAnswer: { _ in })
         #expect(question.say())
         #expect(!question.say())
-        question.show(.init(deviceID: "C", deviceName: nil, date: .now, resetIDs: ["r2"])) { _ in }
+        question.show(.init(deviceID: "C", deviceName: nil, date: .now, resetIDs: ["r2"]), onOpen: { }, onAnswer: { _ in })
         #expect(question.say())
         _ = makeFlow()
         #expect(question.freshStart == nil)

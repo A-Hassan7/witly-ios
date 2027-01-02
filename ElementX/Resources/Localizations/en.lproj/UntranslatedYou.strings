@@ -187,6 +187,9 @@
 "screen_witly_was_this_you_message" = "Somebody started fresh with your account on %1$@, %2$@. If it was you, confirm this phone. If it wasn’t, take your account back.";
 /* The same for a device without a name, with the day and the time. Localazy: change %1$@ -> %1$s */
 "screen_witly_was_this_you_message_unnamed" = "Somebody started fresh with your account on a device without a name, %1$@. If it was you, confirm this phone. If it wasn’t, take your account back.";
+/* The same on the card in Chats with large text, and the button on it that opens the page with the rest. */
+"screen_witly_was_this_you_message_short" = "Somebody started fresh with your account.";
+"screen_witly_was_this_you_look" = "Have a look";
 "screen_witly_was_this_you_yes" = "It was me";
 "screen_witly_was_this_you_no" = "It wasn’t me";
 "screen_witly_take_back_title" = "Take your account back";

@@ -312,7 +312,7 @@ final class WitlyStartFreshFlow {
     /// In Chats, and on the page for the new code. Only once it was put off.
     private func showQuestion() {
         guard let wasThisYou, let freshStart = wasThisYou.lastPutOff, mayAsk(about: freshStart) else { return question.close() }
-        question.show(freshStart) { [weak self] itWasMe in
+        question.show(freshStart, onOpen: { [weak self] in self?.open(about: freshStart) }, onAnswer: { [weak self] itWasMe in
             guard let self, cover == nil else { return }
             if itWasMe {
                 wasThisYou.itWasMe(freshStart)
@@ -324,7 +324,7 @@ final class WitlyStartFreshFlow {
             } else {
                 open(about: freshStart, isTakingBack: true)
             }
-        }
+        })
     }
     
     private func close(_ end: WitlyStartFreshModel.End) {
