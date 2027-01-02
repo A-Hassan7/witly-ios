@@ -177,8 +177,8 @@ final class WitlyFinger {
 /// It is for what can't be taken back, such as Send. Set it as `witlyTapRest` on these buttons, which have to be a `WitlySteadyButton` inside
 /// `witlySteadyButtons()`. Each press that isn't taken starts the second again, or the last of many quick taps would count. But three seconds
 /// after they came up every press counts, or somebody who can't help tapping again within a second would never get to send. VoiceOver finds
-/// and reads the buttons as always, but waits as well: its focus can go from the old button to the new one by itself. A keyboard presses at
-/// once. A press that isn't taken doesn't show either, if the button's style uses `witlyPressed(_:opacity:)`.
+/// and reads the buttons as always, but waits as well, unless `stopsVoiceOver` is off: its focus can go from the old button to the new one by
+/// itself. A keyboard presses at once. A press that isn't taken doesn't show either, if the button's style uses `witlyPressed(_:opacity:)`.
 final class WitlyTapRest {
     nonisolated static let time = WitlyRestTime.send
     /// How many times as long it can get, whatever is tapped meanwhile.
@@ -189,6 +189,12 @@ final class WitlyTapRest {
     /// It is over then at the latest.
     private var limit: ContinuousClock.Instant?
     private var time = WitlyTapRest.time
+    private let stopsVoiceOver: Bool
+    
+    /// - Parameter stopsVoiceOver: not where its focus can't go to the button by itself.
+    init(stopsVoiceOver: Bool = true) {
+        self.stopsVoiceOver = stopsVoiceOver
+    }
     
     /// The buttons have changed. They take nothing until `shown`.
     func began() {
@@ -218,6 +224,11 @@ final class WitlyTapRest {
             self.end = min(max(end, start + time), limit)
         }
         return false
+    }
+    
+    /// As `takesPress(begunAt:)`, for VoiceOver and others that need no finger.
+    func takesPressWithoutFinger() -> Bool {
+        !stopsVoiceOver || takesPress()
     }
     
     /// Whether the button may look pressed: not if the press of this finger won't be taken. It can be asked at any time, and starts nothing again.

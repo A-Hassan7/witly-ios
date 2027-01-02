@@ -195,7 +195,7 @@ final class WitlyMadeUpDubGIFsCardSlowScreen: WitlyMadeUpDubGIFsCardScreen {
     }
     
     override var view: AnyView {
-        AnyView(super.view.environment(\.witlyTapRestTime, .seconds(12)))
+        AnyView(super.view.environment(\.witlyPopularRestTime, .seconds(12)))
     }
 }
 
