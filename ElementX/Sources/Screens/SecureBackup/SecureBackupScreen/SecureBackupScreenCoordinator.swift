@@ -18,7 +18,7 @@ struct SecureBackupScreenCoordinatorParameters {
 
 enum SecureBackupScreenCoordinatorAction {
     case manageRecoveryKey
-    case witlyEnterRecoveryKey // WITLY SEAM (lost-backup)
+    case witlyEnterRecoveryKey, witlyLostCode // WITLY SEAM (lost-backup)
     case witlyCodeWasKept // WITLY SEAM (new-code): "I've saved it".
     case disableKeyBackup
 }
@@ -42,9 +42,13 @@ final class SecureBackupScreenCoordinator: CoordinatorProtocol {
         witlyShowsCode = parameters.witlyShowsCode // WITLY SEAM (new-code)
         viewModel = SecureBackupScreenViewModel(secureBackupController: parameters.clientProxy.secureBackupController,
                                                 userIndicatorController: parameters.userIndicatorController,
-                                                chatBackupDetailsURL: parameters.userSettings.app.chatBackupDetailsURL) { [clientProxy] in
-            WitlyRecoverySaveCheck(clientProxy: clientProxy).isCodeCertain // WITLY SEAM (new-code)
-        }
+                                                chatBackupDetailsURL: parameters.userSettings.app.chatBackupDetailsURL,
+                                                witlyIsCodeCertain: { [clientProxy] in
+                                                    WitlyRecoverySaveCheck(clientProxy: clientProxy).isCodeCertain // WITLY SEAM (new-code)
+                                                },
+                                                witlyIsOnlyDevice: { [clientProxy] in
+                                                    await WitlyOwnDevices.isSurelyOnlyDevice(clientProxy) // WITLY SEAM (lost-backup)
+                                                })
     }
     
     func start() {
@@ -56,6 +60,8 @@ final class SecureBackupScreenCoordinator: CoordinatorProtocol {
                 actionsSubject.send(.manageRecoveryKey)
             case .witlyEnterRecoveryKey: // WITLY SEAM (lost-backup)
                 actionsSubject.send(.witlyEnterRecoveryKey)
+            case .witlyLostCode: // WITLY SEAM (lost-backup)
+                actionsSubject.send(.witlyLostCode)
             case .disableKeyBackup:
                 actionsSubject.send(.disableKeyBackup)
             }

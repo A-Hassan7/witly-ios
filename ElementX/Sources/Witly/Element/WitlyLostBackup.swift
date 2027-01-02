@@ -15,6 +15,8 @@ nonisolated enum WitlyLostBackup: Equatable {
     case unsure
     /// There never was one.
     case noCode
+    /// The homeserver has a backup that this phone doesn't use. Only the code opens it: while there is one the SDK makes no new code.
+    case unused
     
     nonisolated enum Button {
         case enterCode, newCode
@@ -27,10 +29,17 @@ nonisolated enum WitlyLostBackup: Equatable {
     ///     The code opens it here.
     @MainActor
     init?(_ controller: SecureBackupControllerProtocol, isCodeCertain: Bool, includesUnused: Bool = false) {
-        let isUnused = includesUnused && controller.witlyHasBackupOnServer == true
-            && controller.recoveryState.value == .enabled && controller.keyBackupState.value == .unknown
-        if controller.witlyIsBackupLost == true || isUnused {
+        // Once the phone has noticed that the backup was gone its recovery stays incomplete. A code in doubt has words of its own there.
+        let needsOnlyCode = switch controller.recoveryState.value {
+        case .enabled: true
+        case .incomplete: isCodeCertain && controller.witlyUnclearCode == nil
+        case .disabled, .settingUp, .unknown: false
+        }
+        let isUnused = includesUnused && needsOnlyCode && controller.witlyHasBackupOnServer == true && controller.keyBackupState.value == .unknown
+        if controller.witlyIsBackupLost == true {
             self = isCodeCertain && controller.witlyUnclearCode == nil ? .hasCode : .unsure
+        } else if isUnused {
+            self = .unused
             // Without a code `witlyIsBackupLost` says nothing about it.
         } else if controller.witlyHasBackupOnServer == false, controller.recoveryState.value == .disabled, controller.keyBackupState.value == .unknown,
                   controller.witlyIsBackupSwitchedOff == false, (controller as? SecureBackupController)?.witlyKnowsChoiceFromServer != false,
@@ -43,12 +52,16 @@ nonisolated enum WitlyLostBackup: Equatable {
     
     @MainActor
     var title: String {
-        UntranslatedL10n.screenWitlyLogoutNoBackupTitle
+        self == .unused ? UntranslatedL10n.screenWitlySecurityUnusedBackupTitle : UntranslatedL10n.screenWitlyLogoutNoBackupTitle
     }
     
     @MainActor
     var message: String {
-        self == .hasCode ? UntranslatedL10n.screenWitlySecurityLostBackupMessage : UntranslatedL10n.screenWitlySecurityLostBackupNoCodeMessage
+        switch self {
+        case .hasCode: UntranslatedL10n.screenWitlySecurityLostBackupMessage
+        case .unsure, .noCode: UntranslatedL10n.screenWitlySecurityLostBackupNoCodeMessage
+        case .unused: UntranslatedL10n.screenWitlySecurityUnusedBackupMessage
+        }
     }
     
     /// The main one first.
@@ -57,6 +70,7 @@ nonisolated enum WitlyLostBackup: Equatable {
         case .hasCode: [.enterCode, .newCode]
         case .unsure: [.newCode, .enterCode]
         case .noCode: [.newCode]
+        case .unused: [.enterCode]
         }
     }
 }

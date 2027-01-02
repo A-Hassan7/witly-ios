@@ -3514,6 +3514,12 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlySecurityUnseenCode: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_unseen_code") }
     /// Your new recovery code is ready, and the old one no longer works. Write the new one down or put it in a password manager, so it isn’t only on this phone.
     internal static var screenWitlySecurityUnseenCodeMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_unseen_code_message") }
+    /// Can’t find it? On your other phone, go to You → Privacy and lock → Recovery code. You can see it there or get a new one.
+    internal static var screenWitlySecurityUnusedBackupFindCode: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_unused_backup_find_code") }
+    /// It opens your old messages on this phone and turns on the backup here.
+    internal static var screenWitlySecurityUnusedBackupMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_unused_backup_message") }
+    /// Enter your recovery code
+    internal static var screenWitlySecurityUnusedBackupTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_security_unused_backup_title") }
     /// About Witly
     internal static var screenWitlySettingsAbout: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_about") }
     /// Applies on all your devices. Chats with their own rule keep it.

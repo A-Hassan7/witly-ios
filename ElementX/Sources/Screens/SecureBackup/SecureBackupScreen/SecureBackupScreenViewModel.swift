@@ -20,6 +20,7 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
     private let witlyIsRedesigned: Bool
     // WITLY SEAM (lost-backup)
     private let witlyAskAgainTime: Duration
+    private let witlyIsOnlyDevice: () async -> Bool
     @CancellableTask private var witlyChecking: Task<Void, Never>?
     
     private var actionsSubject: PassthroughSubject<SecureBackupScreenViewModelAction, Never> = .init()
@@ -32,12 +33,15 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
          chatBackupDetailsURL: URL,
          witlyIsRedesigned: Bool = WitlyRedesign.showsBoard,
          witlyAskAgainTime: Duration = .seconds(5),
-         witlyIsCodeCertain: @escaping () -> Bool = { true }) {
+         witlyCanDeleteAccount: Bool = WitlyConfig.isAccountDeletionEnabled,
+         witlyIsCodeCertain: @escaping () -> Bool = { true },
+         witlyIsOnlyDevice: @escaping () async -> Bool = { false }) {
         self.secureBackupController = secureBackupController
         self.userIndicatorController = userIndicatorController
         self.witlyIsCodeCertain = witlyIsCodeCertain
         self.witlyIsRedesigned = witlyIsRedesigned
         self.witlyAskAgainTime = witlyAskAgainTime
+        self.witlyIsOnlyDevice = witlyIsOnlyDevice
         
         super.init(initialViewState: .init(chatBackupDetailsURL: chatBackupDetailsURL,
                                            bindings: SecureBackupScreenViewStateBindings(keyStorageEnabled: secureBackupController.keyBackupState.value.keyStorageToggleState)))
@@ -64,7 +68,9 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
                 self?.witlyFollowBackup()
             }
             .store(in: &cancellables)
-        state.witlyIsAskingServer = true // WITLY SEAM (lost-backup)
+        // WITLY SEAM (lost-backup)
+        state.witlyCanDeleteAccount = witlyCanDeleteAccount
+        state.witlyIsAskingServer = true
         witlyCheckBackup()
     }
     
@@ -76,6 +82,8 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
             witlyManageRecoveryKey() // WITLY SEAM (new-code)
         case .witlyEnterCode: // WITLY SEAM (lost-backup)
             actionsSubject.send(.witlyEnterRecoveryKey)
+        case .witlyLostCode: // WITLY SEAM (lost-backup)
+            actionsSubject.send(.witlyLostCode)
         case .witlyCheckBackup: // WITLY SEAM (lost-backup)
             guard !state.witlyIsTryingAgain else { return }
             state.witlyIsTryingAgain = true
@@ -103,7 +111,14 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
     
     /// WITLY SEAM (lost-backup, new-code)
     private func witlyFollowBackup() {
+        let wasUnused = state.witlyLostBackup == .unused
         state.witlyLostBackup = .init(secureBackupController, isCodeCertain: witlyIsCodeCertain(), includesUnused: true)
+        if state.witlyLostBackup == .unused, !wasUnused {
+            Task { [weak self, witlyIsOnlyDevice] in
+                let isOnlyDevice = await witlyIsOnlyDevice()
+                self?.state.witlyIsOnlyDevice = isOnlyDevice
+            }
+        }
         state.witlyUnclearCode = secureBackupController.witlyUnclearCode
         state.witlyHasNoAnswer = witlyHasNoAnswer
         if state.witlyCanNotCheckBackup, witlyChecking == nil {

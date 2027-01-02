@@ -10,7 +10,7 @@ import Foundation
 
 enum SecureBackupScreenViewModelAction {
     case manageRecoveryKey
-    case witlyEnterRecoveryKey // WITLY SEAM (lost-backup)
+    case witlyEnterRecoveryKey, witlyLostCode // WITLY SEAM (lost-backup)
     case disableKeyBackup
 }
 
@@ -25,6 +25,9 @@ struct SecureBackupScreenViewState: BindableState {
     var witlyIsAskingServer = false
     /// WITLY SEAM (lost-backup): it hasn't said whether it has one, or nobody knows yet why not.
     var witlyHasNoAnswer = false
+    /// WITLY SEAM (lost-backup): whether no other device is signed in, for where to look for the code. Nil until that was asked.
+    var witlyIsOnlyDevice: Bool?
+    var witlyCanDeleteAccount = false
     /// WITLY SEAM (lost-backup): after "Try again".
     var witlyIsTryingAgain = false
     
@@ -47,6 +50,16 @@ struct SecureBackupScreenViewState: BindableState {
     
     private var witlyHasUnclearBackup: Bool {
         recoveryState == .enabled && keyBackupState == .unknown && witlyLostBackup == nil && !witlyIsStillChecking
+    }
+    
+    /// WITLY SEAM (lost-backup): another phone has the code, or can get a new one.
+    var witlyFindsCodeElsewhere: Bool {
+        witlyLostBackup == .unused && !witlyIsStillChecking && witlyIsOnlyDevice == false
+    }
+    
+    /// WITLY SEAM (lost-backup): the page behind it offers to delete the account, and nothing else without the code.
+    var witlyOffersLostCode: Bool {
+        witlyLostBackup == .unused && !witlyIsStillChecking && witlyIsOnlyDevice == true && witlyCanDeleteAccount
     }
     
     /// WITLY SEAM (lost-backup): until the server has answered the page says that it is looking, and not that the backup is off.
@@ -75,5 +88,5 @@ struct SecureBackupScreenViewStateBindings {
 enum SecureBackupScreenViewAction {
     case recoveryKey
     case keyStorageToggled(Bool)
-    case witlyEnterCode, witlyCheckBackup // WITLY SEAM (lost-backup)
+    case witlyEnterCode, witlyCheckBackup, witlyLostCode // WITLY SEAM (lost-backup)
 }

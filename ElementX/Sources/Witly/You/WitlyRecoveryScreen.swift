@@ -124,7 +124,7 @@ struct WitlyRecoveryScreen: View {
         WitlyPage(title: WitlySetting.recovery.title) {
             if let lostBackup, !isStillChecking {
                 hero(lostBackup, title: lostBackup.title, message: lostBackup.message)
-            } else if let lostBackup, let unclearCode = context.viewState.witlyUnclearCode, state == .incomplete {
+            } else if let lostBackup, let unclearCode = context.viewState.witlyUnclearCode, state == .incomplete || lostBackup == .unused {
                 hero(lostBackup, title: UntranslatedL10n.screenWitlyNewCodeUnclearTitle, message: unclearCode.stillCheckingMessage)
             } else if state == .incomplete || context.viewState.keyBackupState != .unknown || isStillChecking { // There is no code without a backup.
                 recovery
@@ -245,7 +245,7 @@ struct WitlyRecoveryScreen: View {
     }
     
     private func hero(_ lostBackup: WitlyLostBackup, title: String, message: String) -> some View {
-        WitlyPageHero(title: title, message: message) {
+        WitlyPageHero(title: title, message: message, note: context.viewState.witlyFindsCodeElsewhere ? UntranslatedL10n.screenWitlySecurityUnusedBackupFindCode : nil) {
             WitlyRecoverySeal()
         } action: {
             VStack(spacing: WitlyTokens.Space.insideRowVertical) {
@@ -257,6 +257,10 @@ struct WitlyRecoveryScreen: View {
                         WitlyTextButton(title: button.title) { context.send(viewAction: button.viewAction) }
                             .accessibilityIdentifier(button.accessibilityIdentifier)
                     }
+                }
+                if context.viewState.witlyOffersLostCode {
+                    WitlyTextButton(title: UntranslatedL10n.screenWitlyLostCodeNoCode, isQuiet: true) { context.send(viewAction: .witlyLostCode) }
+                        .accessibilityIdentifier(WitlyLostCodeA11yIdentifiers.question)
                 }
             }
         }
@@ -298,6 +302,8 @@ struct WitlyLostBackupButtons: View {
 struct WitlyRecoveryNote: View {
     let title: String
     let message: String
+    /// Smaller, under the message.
+    var note: String?
     
     var body: some View {
         Section {
@@ -309,6 +315,11 @@ struct WitlyRecoveryNote: View {
                     Text(message)
                         .font(.compound.bodySM)
                         .foregroundStyle(.compound.textSecondary)
+                    if let note {
+                        Text(note)
+                            .font(.compound.bodyXS)
+                            .foregroundStyle(.compound.textSecondary)
+                    }
                 }
                 .padding(.horizontal, ListRowPadding.horizontal)
                 .padding(.vertical, ListRowPadding.vertical)

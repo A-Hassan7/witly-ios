@@ -21,15 +21,22 @@ struct SecureBackupScreen: View {
             let isStillChecking = context.viewState.witlyIsStillChecking // WITLY SEAM (new-code)
             if isStillChecking, let unclearCode = context.viewState.witlyUnclearCode {
                 WitlyRecoveryNote(title: UntranslatedL10n.screenWitlyNewCodeUnclearTitle, message: unclearCode.stillCheckingMessage)
-                if [.enabled, .disabled].contains(context.viewState.recoveryState) {
+                if [.enabled, .disabled].contains(context.viewState.recoveryState), context.viewState.witlyLostBackup != .unused {
                     recoveryKeySection
                 }
             }
-            if let lostBackup = context.viewState.witlyLostBackup, !isStillChecking || context.viewState.recoveryState == .incomplete {
+            if let lostBackup = context.viewState.witlyLostBackup, !isStillChecking || context.viewState.recoveryState == .incomplete || lostBackup == .unused {
                 if !isStillChecking {
-                    WitlyRecoveryNote(title: lostBackup.title, message: lostBackup.message)
+                    WitlyRecoveryNote(title: lostBackup.title, message: lostBackup.message,
+                                      note: context.viewState.witlyFindsCodeElsewhere ? UntranslatedL10n.screenWitlySecurityUnusedBackupFindCode : nil)
                 }
                 WitlyLostBackupButtons(lostBackup: lostBackup) { context.send(viewAction: $0.viewAction) }
+                if context.viewState.witlyOffersLostCode {
+                    Section {
+                        ListRow(label: .plain(title: UntranslatedL10n.screenWitlyLostCodeNoCode), kind: .button { context.send(viewAction: .witlyLostCode) })
+                            .accessibilityIdentifier(WitlyLostCodeA11yIdentifiers.question)
+                    }
+                }
             } else if context.viewState.recoveryState == .incomplete {
                 // Show recovery options for confirming the recovery key and
                 // getting access to secrets and implicitly the key backup

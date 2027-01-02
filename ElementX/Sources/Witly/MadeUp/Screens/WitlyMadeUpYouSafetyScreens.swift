@@ -50,7 +50,8 @@ private extension WitlyMadeUp {
     
     static func recovery(_ state: SecureBackupRecoveryState, backup: SecureBackupKeyBackupState = .enabled, isCodeConfirmed: Bool = true,
                          savedCopy: WitlySavedRecoveryCode.Copy = .works, isBackupLost: Bool? = false, codeReminder: WitlyCodeReminder? = nil,
-                         isToday: Bool = false, unclearCode: WitlyUnclearCode? = nil, isOnServer: Bool? = nil) -> AnyView {
+                         isToday: Bool = false, unclearCode: WitlyUnclearCode? = nil, isOnServer: Bool? = nil,
+                         isOnlyDevice: Bool = false) -> AnyView {
         let controller = SecureBackupControllerMock()
         controller.witlyIsBackupLost = isBackupLost
         controller.witlyUnclearCode = unclearCode
@@ -62,7 +63,8 @@ private extension WitlyMadeUp {
         controller.keyBackupState = CurrentValueSubject<SecureBackupKeyBackupState, Never>(backup).asCurrentValuePublisher()
         controller.recoveryState = CurrentValueSubject<SecureBackupRecoveryState, Never>(state).asCurrentValuePublisher()
         let viewModel = SecureBackupScreenViewModel(secureBackupController: controller, userIndicatorController: UserIndicatorControllerMock(),
-                                                    chatBackupDetailsURL: AppSettings.volatile().chatBackupDetailsURL) { isCodeConfirmed }
+                                                    chatBackupDetailsURL: AppSettings.volatile().chatBackupDetailsURL, witlyCanDeleteAccount: true,
+                                                    witlyIsCodeCertain: { isCodeConfirmed }, witlyIsOnlyDevice: { isOnlyDevice })
         if isToday {
             return page(SecureBackupScreen(context: viewModel.context, recoveryCodeClient: clientProxy), keeping: viewModel)
         }
@@ -547,7 +549,8 @@ final class WitlyMadeUpRecoveryMissingScreen: WitlyMadeUpScreen {
 
 /// The server has no backup any more, and the phone still has every key. The SDK has noticed it, so it asks for the code from before. With
 /// `WITLY_CODE=unsure` nobody can tell whether there is one that works, and with `none` there never was one. With `unknown`
-/// the server doesn't answer, and the phone has the code, and with `unused` the server has one that this phone doesn't use. Also in today's look.
+/// the server doesn't answer, and the phone has the code, and with `unused` the server has one that this phone doesn't use.
+/// With `unusedOnly` no other device is signed in then. Also in today's look.
 final class WitlyMadeUpRecoveryBackupGoneScreen: WitlyMadeUpScreen {
     override static var name: String {
         "recoveryBackupGone"
@@ -555,12 +558,13 @@ final class WitlyMadeUpRecoveryBackupGoneScreen: WitlyMadeUpScreen {
     
     override var view: AnyView {
         let code = ProcessInfo.witlySetting("WITLY_CODE")
-        guard code != "unknown", code != "unused" else {
+        let isUnused = code == "unused" || code == "unusedOnly"
+        guard code != "unknown", !isUnused else {
             if code == "unknown" {
                 WitlyMadeUp.startKeepingCode()
             }
-            return WitlyMadeUp.recovery(.enabled, backup: .unknown, isBackupLost: code == "unused" ? false : nil, isToday: !WitlyRedesign.showsBoard,
-                                        isOnServer: code == "unused" ? true : nil)
+            return WitlyMadeUp.recovery(.enabled, backup: .unknown, isBackupLost: isUnused ? false : nil, isToday: !WitlyRedesign.showsBoard,
+                                        isOnServer: isUnused ? true : nil, isOnlyDevice: code == "unusedOnly")
         }
         return WitlyMadeUp.recovery(code == "none" ? .disabled : .incomplete, backup: .unknown, isCodeConfirmed: code != "unsure",
                                     isBackupLost: code != "none", isToday: !WitlyRedesign.showsBoard, isOnServer: false)
