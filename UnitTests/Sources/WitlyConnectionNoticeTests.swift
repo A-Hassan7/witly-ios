@@ -500,6 +500,21 @@ struct WitlyConnectionNoticeTests {
         try await waitUntil { frame(of: field, in: app).minY > sign.frame.maxY }
     }
     
+    @Test("In a page that fills the screen, as Delete account over the tabs, it stands below the bar of the page that makes room")
+    func fullScreenPage() async throws {
+        let app = try appWindow()
+        let page = UIHostingController(rootView: FieldPage(room: .shared))
+        page.title = "Delete account"
+        let cover = UINavigationController(rootViewController: page)
+        cover.modalPresentationStyle = .fullScreen
+        app.rootViewController?.present(cover, animated: false)
+        try await waitUntil { cover.navigationBar.window != nil }
+        let sign = try SignWindow(offline, over: app, textSize: .large)
+        let bar = frame(of: cover.navigationBar, in: app)
+        try await waitUntil { sign.frame.height > 20 && abs(sign.frame.minY - bar.maxY - 8) < 1 }
+        app.rootViewController?.dismiss(animated: false)
+    }
+    
     @Test("As the page moves it takes no tap for a moment, but its bar does, and so does a question over it", arguments: [false, true])
     func noTapWhileItMoves(isPaused: Bool) async throws {
         let (sheet, app) = try await openSheet(title: "In your words")
