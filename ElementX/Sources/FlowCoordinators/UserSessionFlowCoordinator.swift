@@ -154,6 +154,28 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         return navigationTabCoordinator.fullScreenCoverCoordinator != nil
     }
     
+    // WITLY SEAM (emoji check): a request to confirm another device that comes during the first pages after a sign-in.
+    private weak var witlyVerificationSheet: NavigationStackCoordinator?
+    /// The first pages were done while a verification was open over them, so they close with it.
+    private var witlyOnboardingEndsWithVerification = false
+    
+    private var witlyShowsFirstPages: Bool {
+        navigationTabCoordinator.fullScreenCoverCoordinator === onboardingStackCoordinator
+    }
+    
+    private var witlyIsVerifyingOverOnboarding: Bool {
+        witlyVerificationSheet != nil && onboardingStackCoordinator.sheetCoordinator === witlyVerificationSheet
+    }
+    
+    /// A page is open that a verification can't be shown over: deleting the account, or resetting the identity.
+    var witlyHidesVerification: Bool {
+        if witlyShowsFirstPages, onboardingStackCoordinator.sheetCoordinator != nil || onboardingStackCoordinator.fullScreenCoverCoordinator != nil {
+            return true
+        }
+        // With the bar, `clearRoute` closes a deletion that isn't sent yet.
+        return witlyDeletionCoordinator != nil && (witlyTabs == nil || witlyStaysOnDeletion)
+    }
+    
     /// WITLY SEAM (onboarding): the share sheet is closing, and the first pages come next.
     private var witlyIsMakingRoom = false
     
@@ -530,6 +552,10 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                         witlyOnboardingEndsWithDeletion = true
                         return
                     }
+                    guard !witlyIsVerifyingOverOnboarding else { // WITLY SEAM (emoji check): closing it early would cancel it.
+                        witlyOnboardingEndsWithVerification = true
+                        return
+                    }
                     witlyCloseAccountDeletion()
                     navigationTabCoordinator.setFullScreenCoverCoordinator(nil)
                     actionsSubject.send(.witlyCoverClosed) // WITLY SEAM (onboarding)
@@ -596,6 +622,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         MXLog.info("Attempting to start onboarding")
         
         guard !witlyStaysOnDeletion else { return } // WITLY SEAM (account-deletion)
+        guard !witlyOnboardingEndsWithVerification else { return } // WITLY SEAM (emoji check): the pages are still there.
         
         if onboardingFlowCoordinator.shouldStart {
             guard !witlyMakeRoomForOnboarding() else { return } // WITLY SEAM (onboarding)
@@ -626,6 +653,36 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
             }
         }
         return true
+    }
+    
+    // MARK: - Verification over the first pages (WITLY SEAM, emoji check)
+    
+    /// Shows the verification over the first pages. A sheet of the root stays unseen behind them.
+    /// - Returns: Whether the first pages are open. If not, the root shows it.
+    func witlyShowVerificationOverOnboarding(_ coordinator: NavigationStackCoordinator, animated: Bool, dismissalCallback: @escaping () -> Void) -> Bool {
+        guard witlyShowsFirstPages else { return false }
+        
+        witlyVerificationSheet = coordinator
+        onboardingStackCoordinator.setSheetCoordinator(coordinator, animated: animated) { [weak self] in
+            dismissalCallback()
+            self?.witlyVerificationOverOnboardingClosed()
+        }
+        return true
+    }
+    
+    /// - Returns: Whether it was open over the first pages.
+    func witlyCloseVerificationOverOnboarding() -> Bool {
+        guard witlyIsVerifyingOverOnboarding else { return false }
+        onboardingStackCoordinator.setSheetCoordinator(nil)
+        return true
+    }
+    
+    private func witlyVerificationOverOnboardingClosed() {
+        guard witlyOnboardingEndsWithVerification else { return }
+        witlyOnboardingEndsWithVerification = false
+        navigationTabCoordinator.setFullScreenCoverCoordinator(nil)
+        attemptStartingOnboarding() // The device may be unconfirmed again.
+        actionsSubject.send(.witlyCoverClosed)
     }
     
     // MARK: - Account deletion (WITLY SEAM)

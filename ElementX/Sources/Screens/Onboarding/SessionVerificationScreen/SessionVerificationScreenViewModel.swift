@@ -344,7 +344,7 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
         let sender = details.senderProfile.id
         switch flow {
         case .deviceInitiator:
-            return // Not in a sheet, so a new page opens over it.
+            return // One of the first pages, so a new page opens over it as a sheet.
         case .deviceResponder where sender == state.ownProfile.id:
             witlyNextFlow = .deviceResponder(requestDetails: details)
         case .userInitiator(let userID) where sender == userID:
