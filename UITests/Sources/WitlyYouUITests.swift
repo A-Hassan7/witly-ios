@@ -151,6 +151,34 @@ final class WitlyYouUITests: XCTestCase {
         }
     }
     
+    /// Off, which Instagram follows only later, and on again. The stand-in server keeps what was chosen.
+    func testReadingAndTypingAreSwitchedOffAndOn() {
+        let app = launch("readMarks", .light, ["WITLY_READS": "waiting"])
+        let toggle = app.switches["witly-board-reads"].firstMatch
+        func says(_ text: String) -> Bool {
+            app.staticTexts.matching(NSPredicate(format: "label == %@", text)).firstMatch.waitForExistence(timeout: 20)
+        }
+        let on = "People can see when you’ve read their messages and when you’re typing, if their app shows it. This goes for all your chat apps and devices."
+        let off = "From now on, people don’t see when you’ve read their messages or when you’re typing. This goes for all your chat apps and devices."
+        
+        XCTAssertTrue(says(on))
+        XCTAssertEqual(toggle.value as? String, "1")
+        attach(app, "reads-on", .light)
+        
+        toggle.tap()
+        XCTAssertTrue(says("Still switching off in Instagram. This can take 5 minutes, and until then people may still see it."))
+        XCTAssertEqual(toggle.value as? String, "0")
+        attach(app, "reads-switching-off", .light)
+        XCTAssertTrue(says("\(off) Chats you read here stay unread in the Instagram app."), "It asks again by itself.")
+        attach(app, "reads-off", .light)
+        
+        toggle.tap()
+        XCTAssertTrue(says("Still switching on in Instagram."))
+        XCTAssertEqual(toggle.value as? String, "1")
+        XCTAssertTrue(says("\(on) On Instagram, this can include older messages you read while it was off."))
+        attach(app, "reads-on-again", .light)
+    }
+    
     // MARK: - Helpers
     
     private func button(_ setting: String, in app: XCUIApplication) -> XCUIElement {

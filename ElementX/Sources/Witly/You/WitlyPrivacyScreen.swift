@@ -12,6 +12,7 @@ struct WitlyPrivacyScreen: View {
     let context: WitlyPrivacySecurityScreenViewModel.Context
     let analytics: AnalyticsSettingsScreenViewModel.Context
     let model: WitlyBoardModel
+    let readMarks: WitlyReadMarksModel
     var hasPolicies = WitlyDevOnly.showsPolicies
     let onOpen: (WitlySetting) -> Void
     
@@ -25,6 +26,9 @@ struct WitlyPrivacyScreen: View {
                     row(.recovery, value: model.recoveryCodeText)
                 }
                 row(.blocked, value: model.blockedText)
+            }
+            if readMarks.isShown(for: model.apps, hasNoApps: model.hasNoApps) {
+                WitlyReadMarksGroup(readMarks: readMarks, apps: model.apps)
             }
             WitlyBoardGroup(title: UntranslatedL10n.screenWitlyAskAreaSettingSection, foot: areaFoot) {
                 WitlyToggleRow(icon: .compound(\.locationPin), title: UntranslatedL10n.screenWitlyAskAreaSettingTitle,
@@ -46,6 +50,9 @@ struct WitlyPrivacyScreen: View {
         .onAppear { model.updateFromPhone() }
         // Again after every page behind this one, as the code may have been changed there.
         .task { await model.refreshSavedCopy() }
+        .task { await readMarks.keepCurrent() }
+        // Also once the connection is back.
+        .task(id: readMarks.isUnreachable) { await model.refreshApps() }
         .sheet(isPresented: $isTestingNotePresented) { WitlyTestingNote() }
     }
     

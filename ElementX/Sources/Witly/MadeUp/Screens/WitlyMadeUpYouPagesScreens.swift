@@ -107,6 +107,60 @@ final class WitlyMadeUpPrivacyScreen: WitlyMadeUpBoardScreen {
     }
 }
 
+/// Privacy and lock with "Show when I read and type". `WITLY_READS=waiting` names Instagram until it is asked about again, `refused` changes
+/// nothing, `offline` never answers, and `old` is a server without the switch.
+final class WitlyMadeUpReadMarksScreen: WitlyMadeUpBoardScreen {
+    override class var name: String {
+        "readMarks"
+    }
+    
+    override var parameters: WitlyBoardCoordinatorParameters {
+        WitlyMadeUp.boardParameters(clientProxy: WitlyMadeUp.accountProxy(status: nil))
+    }
+    
+    override var setting: WitlySetting? {
+        .privacy
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        let bridges = WitlyMadeUp.bridgesAnswer([.whatsapp: .connected, .instagram: .connected])
+        return super.answers.merging(readMarks) { $1 }.merging(["GET /bridges": .init(bridges)]) { $1 }
+    }
+    
+    private var readMarks: [String: WitlyMadeUpAnswer] {
+        let on = WitlyMadeUpAnswer(Self.json(isOn: true))
+        switch ProcessInfo.witlySetting("WITLY_READS") {
+        case "old":
+            return [:]
+        case "offline":
+            var offline = on
+            offline.isOffline = true
+            return [Self.get: offline]
+        case "refused":
+            return [Self.get: on, Self.put: .init(#"{"detail": "Invented"}"#, status: 500)]
+        case let setting:
+            return [Self.get: on, Self.put: Self.change(toOn: false, isWaiting: setting == "waiting", changesLeft: 10)]
+        }
+    }
+    
+    private static let get = "GET /account/read-marks"
+    private static let put = "PUT /account/read-marks"
+    
+    /// Each change answers the next one the other way round.
+    private static func change(toOn isOn: Bool, isWaiting: Bool, changesLeft: Int) -> WitlyMadeUpAnswer {
+        var answer = WitlyMadeUpAnswer(json(isOn: isOn, waiting: isWaiting ? #""instagram""# : ""))
+        answer.changes[get] = .init(json(isOn: isOn))
+        if changesLeft > 0 {
+            answer.changes[put] = change(toOn: !isOn, isWaiting: isWaiting, changesLeft: changesLeft - 1)
+        }
+        return answer
+    }
+    
+    private static func json(isOn: Bool, waiting: String = "") -> String {
+        #"{"reads": \#(isOn), "typing": \#(isOn), "waiting": [\#(waiting)]}"#
+    }
+}
+
 /// Witly could not make sure that the recovery code is saved.
 final class WitlyMadeUpPrivacyNotConfirmedScreen: WitlyMadeUpBoardScreen {
     override class var name: String {

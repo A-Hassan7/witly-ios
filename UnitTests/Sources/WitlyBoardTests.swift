@@ -505,6 +505,18 @@ struct WitlyBoardTests {
         #expect(platforms.askCount == askCount, "It asks only while the Board shows.")
     }
     
+    @Test("A page behind the Board asks for the apps too, and without a first answer they can't be known")
+    func appsAskedByAPage() async {
+        let model = makeModel(platforms: .init(inTurn: [nil, [.slack: .connected], nil]))
+        #expect(model.apps == .checking)
+        await model.refreshApps()
+        #expect(model.apps == .unavailable)
+        await model.refreshApps()
+        #expect(model.shownApps == [.slack])
+        await model.refreshApps()
+        #expect(model.shownApps == [.slack], "The last answer stays")
+    }
+    
     // MARK: - Where it leads
     
     /// The page of today that each setting opens, by the name of its action. The others open one of `WitlyYouPages`.
@@ -545,6 +557,10 @@ struct WitlyBoardTests {
                 #expect(actions.isEmpty, "\(setting)")
                 #expect(pages.count == 1, "\(setting)")
                 #expect((pages.first as? WitlyBoardPageCoordinator)?.page == .setting(setting), "\(setting)")
+            case .reads:
+                #expect(actions.isEmpty)
+                #expect(pages.count == 1)
+                #expect((pages.first as? WitlyBoardPageCoordinator)?.page == .setting(.privacy), "It is a row there")
             default:
                 #expect(actions.count == 1, "\(setting)")
                 #expect(actions.first == Self.actions[setting], "\(setting)")

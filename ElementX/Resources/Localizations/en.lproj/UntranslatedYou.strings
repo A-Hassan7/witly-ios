@@ -356,6 +356,18 @@
 "screen_witly_settings_sound_fade" = "Fade";
 "screen_witly_privacy_area_foot" = "With your questions, share where you are to about a kilometre for local results. Witly doesn’t save it.";
 "screen_witly_privacy_analytics_note" = "Anonymous usage helps us find faults.";
+"screen_witly_privacy_others_title" = "What others see";
+"screen_witly_privacy_reads_failed" = "That didn’t work. Nothing has changed. Try again.";
+"screen_witly_privacy_reads_off" = "From now on, people don’t see when you’ve read their messages or when you’re typing. This goes for all your chat apps and devices.";
+"screen_witly_privacy_reads_off_instagram" = "Chats you read here stay unread in the Instagram app.";
+"screen_witly_privacy_reads_offline" = "You can change this once Witly is connected.";
+"screen_witly_privacy_reads_on" = "People can see when you’ve read their messages and when you’re typing, if their app shows it. This goes for all your chat apps and devices.";
+"screen_witly_privacy_reads_on_instagram" = "On Instagram, this can include older messages you read while it was off.";
+/* One or more apps. Localazy: change %1$@ -> %1$s */
+"screen_witly_privacy_reads_switching_off" = "Still switching off in %1$@. This can take 5 minutes, and until then people may still see it.";
+/* One or more apps. Localazy: change %1$@ -> %1$s */
+"screen_witly_privacy_reads_switching_on" = "Still switching on in %1$@.";
+"screen_witly_privacy_reads_title" = "Show when I read and type";
 "screen_witly_settings_terms" = "Terms";
 "screen_witly_settings_version" = "Version";
 "screen_witly_settings_testing_title" = "Testing version";

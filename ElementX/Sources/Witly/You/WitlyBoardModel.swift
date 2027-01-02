@@ -323,6 +323,20 @@ final class WitlyBoardModel {
         await copyChecked
     }
     
+    /// Without an answer the last one stays.
+    func refreshApps() async {
+        let list = try? await platformsService.bridgeList()
+        guard !Task.isCancelled else { return }
+        guard let list else {
+            if answeredApps == .checking {
+                answeredApps = .unavailable
+            }
+            return
+        }
+        answeredApps = .known(statuses(in: list))
+        neverLinkedApps = list.neverLinkedPlatforms()
+    }
+    
     func refreshSavedCopy() async {
         let copy = await checkSavedCopy()
         guard !Task.isCancelled else { return }
@@ -369,13 +383,6 @@ final class WitlyBoardModel {
         case .notDetermined: .off
         default: .on
         }
-    }
-    
-    /// Without an answer the last one stays.
-    private func refreshApps() async {
-        guard let list = try? await platformsService.bridgeList(), !Task.isCancelled else { return }
-        answeredApps = .known(statuses(in: list))
-        neverLinkedApps = list.neverLinkedPlatforms()
     }
     
     private var isAnAppUnknown: Bool {

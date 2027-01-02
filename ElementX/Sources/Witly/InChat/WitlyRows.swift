@@ -183,7 +183,7 @@ struct WitlyRow: View {
 /// A row with a switch in Witly's colours and without an icon, so the switch stays beside the text. A tap anywhere on it counts.
 struct WitlySwitchStyle: ToggleStyle {
     func makeBody(configuration: Configuration) -> some View {
-        Button { configuration.isOn.toggle() } label: {
+        WitlySteadyButton { configuration.isOn.toggle() } label: {
             HStack(spacing: 11) {
                 configuration.label
                     .foregroundStyle(WitlyTokens.ink)
