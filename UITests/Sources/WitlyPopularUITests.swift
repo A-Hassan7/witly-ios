@@ -115,6 +115,8 @@ final class WitlyPopularUITests: XCTestCase {
             assertBecomesTrue { field.frame.minY < top }
         }
         let arrow = app.buttons["witly-popular-search"]
+        // While the sheet still goes up, the picture shows what is beside the arrow.
+        assertRests(arrow)
         let empty = ground(of: arrow)
         XCTAssertEqual(empty.count, 3)
         field.typeText("karaoke")
@@ -140,6 +142,9 @@ final class WitlyPopularUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Clear"].waitForExistence(timeout: 5))
         app.buttons["Clear"].tap()
         XCTAssertTrue(app.buttons["Preview Good morning"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertNotEqual(field.value as? String, "karaoke")
+        XCTAssertFalse(app.buttons["Clear"].exists)
+        attach(app, "Popular-Cleared")
         assertBecomesTrue { self.difference(self.ground(of: arrow), empty) < 30 }
     }
     
@@ -214,8 +219,11 @@ final class WitlyPopularUITests: XCTestCase {
             XCTAssertEqual(frame.width, frames[0].width, accuracy: 1)
             XCTAssertEqual(frame.height, frame.width / ratio, accuracy: 1)
         }
-        XCTAssertEqual(frames[0].minX, app.frame.minX + 8, accuracy: 1)
-        XCTAssertEqual(frames[2].maxX, app.frame.maxX - 8, accuracy: 1)
+        // A low sheet doesn't reach the edges of the screen on iOS 27.
+        let sheet = app.otherElements["Popular memes and GIFs"].firstMatch.frame
+        XCTAssertGreaterThan(sheet.width, app.frame.width - 24)
+        XCTAssertEqual(frames[0].minX, sheet.minX + 8, accuracy: 1)
+        XCTAssertEqual(frames[2].maxX, sheet.maxX - 8, accuracy: 1)
         XCTAssertEqual(frames[3].minX, frames[0].minX, accuracy: 1)
         XCTAssertEqual(frames[3].minY - frames[0].maxY, 4, accuracy: 1)
         attach(app, "Popular-Columns")
@@ -529,6 +537,16 @@ final class WitlyPopularUITests: XCTestCase {
     /// Of all three together, so that it works with any accent.
     private func difference(_ one: [Int], _ other: [Int]) -> Int {
         zip(one, other).reduce(0) { $0 + abs($1.0 - $1.1) }
+    }
+    
+    /// Waits until it has been at the same place for a moment.
+    private func assertRests(_ element: XCUIElement, line: UInt = #line) {
+        var last = CGRect.null
+        for _ in 0..<20 where element.frame != last {
+            last = element.frame
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+        XCTAssertEqual(element.frame, last, line: line)
     }
     
     private func assertBecomesTrue(line: UInt = #line, _ condition: () -> Bool) {
