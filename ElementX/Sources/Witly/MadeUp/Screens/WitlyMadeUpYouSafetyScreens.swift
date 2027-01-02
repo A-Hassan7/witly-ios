@@ -51,7 +51,7 @@ private extension WitlyMadeUp {
     static func recovery(_ state: SecureBackupRecoveryState, backup: SecureBackupKeyBackupState = .enabled, isCodeConfirmed: Bool = true,
                          savedCopy: WitlySavedRecoveryCode.Copy = .works, isBackupLost: Bool? = false, codeReminder: WitlyCodeReminder? = nil,
                          isToday: Bool = false, unclearCode: WitlyUnclearCode? = nil, isOnServer: Bool? = nil,
-                         isOnlyDevice: Bool = false) -> AnyView {
+                         isOnlyDevice: Bool = false, hasAnswer: Bool = true) -> AnyView {
         let controller = SecureBackupControllerMock()
         controller.witlyIsBackupLost = isBackupLost
         controller.witlyUnclearCode = unclearCode
@@ -59,6 +59,8 @@ private extension WitlyMadeUp {
             controller.witlyIsBackupSwitchedOff = false
             controller.witlyIsBackupOnServerReturnValue = isOnServer
             controller.witlyHasBackupOnServer = isOnServer
+        } else if hasAnswer, backup == .enabled {
+            controller.witlyHasBackupOnServer = true
         }
         controller.keyBackupState = CurrentValueSubject<SecureBackupKeyBackupState, Never>(backup).asCurrentValuePublisher()
         controller.recoveryState = CurrentValueSubject<SecureBackupRecoveryState, Never>(state).asCurrentValuePublisher()
@@ -551,7 +553,7 @@ final class WitlyMadeUpRecoveryMissingScreen: WitlyMadeUpScreen {
 /// `WITLY_CODE=unsure` nobody can tell whether there is one that works, and with `none` there never was one. With `unknown`
 /// the server doesn't answer, and with `unused` the server has one that this phone doesn't use.
 /// With `unusedOnly` no other device is signed in then. With `offline` the app was started without a connection, so nobody has noticed
-/// anything yet. Also in today's look.
+/// anything yet, and with `reconnected` the recovery is known again, but the server hasn't said anything about the backup. Also in today's look.
 final class WitlyMadeUpRecoveryBackupGoneScreen: WitlyMadeUpScreen {
     override static var name: String {
         "recoveryBackupGone"
@@ -559,8 +561,8 @@ final class WitlyMadeUpRecoveryBackupGoneScreen: WitlyMadeUpScreen {
     
     override var view: AnyView {
         let code = ProcessInfo.witlySetting("WITLY_CODE")
-        guard code != "offline" else {
-            return WitlyMadeUp.recovery(.unknown, backup: .enabled, isBackupLost: nil, isToday: !WitlyRedesign.showsBoard)
+        guard code != "offline", code != "reconnected" else {
+            return WitlyMadeUp.recovery(code == "offline" ? .unknown : .enabled, isBackupLost: nil, isToday: !WitlyRedesign.showsBoard, hasAnswer: false)
         }
         let isUnused = code == "unused" || code == "unusedOnly"
         guard code != "unknown", !isUnused else {

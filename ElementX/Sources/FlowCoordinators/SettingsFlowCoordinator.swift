@@ -299,7 +299,8 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
         let coordinator = EncryptionSettingsFlowCoordinator(parameters: .init(userSession: flowParameters.userSession,
                                                                               userIndicatorController: flowParameters.userIndicatorController,
                                                                               navigationStackCoordinator: navigationStackCoordinator,
-                                                                              witlyShowsCode: witlyShowsCode)) // WITLY SEAM (new-code)
+                                                                              witlyShowsCode: witlyShowsCode, // WITLY SEAM (new-code)
+                                                                              witlyNetwork: flowParameters.appMediator.networkMonitor.reachabilityPublisher)) // WITLY SEAM (lost-backup)
         coordinator.actionsPublisher.sink { [weak self] action in
             switch action {
             case .complete:

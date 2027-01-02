@@ -321,7 +321,7 @@ final class WitlyBackupUITests: XCTestCase {
     }
     
     func testWithoutABackupAndWithoutAnAnswerThePageSaysThatItCanNotCheck() {
-        for (look, code) in Look.allCases.flatMap({ look in ["unknown", "offline"].map { (look, $0) } }) {
+        for (look, code) in Look.allCases.flatMap({ look in ["unknown", "offline", "reconnected"].map { (look, $0) } }) {
             let app = launch("recoveryBackupGone", look, ["WITLY_CODE": code])
             XCTAssertTrue(text(containing: "We can’t check your backup right now", in: app).waitForExistence(timeout: 20))
             Thread.sleep(forTimeInterval: 1)

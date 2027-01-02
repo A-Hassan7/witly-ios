@@ -128,6 +128,8 @@ struct WitlyRecoveryScreen: View {
                 hero(lostBackup, title: UntranslatedL10n.screenWitlyNewCodeUnclearTitle, message: unclearCode.stillCheckingMessage)
             } else if context.viewState.witlyCanNotCheckBackup {
                 unchecked
+            } else if context.viewState.witlyIsProvingBackup {
+                looking
             } else if [.incomplete, .unknown].contains(state) || context.viewState.keyBackupState != .unknown || isStillChecking {
                 recovery // There is no code without a backup.
             } else if context.viewState.witlyOffersBothCodes {

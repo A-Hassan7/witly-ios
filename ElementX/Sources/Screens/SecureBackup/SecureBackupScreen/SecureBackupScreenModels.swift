@@ -25,6 +25,8 @@ struct SecureBackupScreenViewState: BindableState {
     var witlyIsAskingServer = false
     /// WITLY SEAM (lost-backup): it hasn't said whether it has one, or nobody knows yet why not.
     var witlyHasNoAnswer = false
+    /// WITLY SEAM (lost-backup): the server hasn't answered since the app started or the connection came back. The SDK goes on with a backup that is gone.
+    var witlyNeedsAnswer = false
     /// WITLY SEAM (lost-backup): whether no other device is signed in, for where to look for the code. Nil until that was asked.
     var witlyIsOnlyDevice: Bool?
     /// WITLY SEAM (lost-backup): after "Try again".
@@ -44,7 +46,18 @@ struct SecureBackupScreenViewState: BindableState {
     
     /// WITLY SEAM (lost-backup): the server was asked and didn't answer, so the page only says that.
     var witlyCanNotCheckBackup: Bool {
-        (witlyHasUnclearBackup || witlyIsRecoveryUnknown) && witlyHasNoAnswer && !witlyIsAskingServer
+        let isUnclear = (witlyHasUnclearBackup || witlyIsRecoveryUnknown) && witlyHasNoAnswer
+        return (isUnclear || (witlyIsBackupUnproven && !witlyIsStillChecking)) && !witlyIsAskingServer
+    }
+    
+    /// WITLY SEAM (lost-backup): only the phone says that the backup runs, so nothing says that it is on or that the code is saved.
+    var witlyIsBackupUnproven: Bool {
+        witlyNeedsAnswer && keyBackupState == .enabled && [.enabled, .disabled, .unknown].contains(recoveryState)
+    }
+    
+    /// WITLY SEAM (lost-backup): the page shows only its wheel then.
+    var witlyIsProvingBackup: Bool {
+        witlyIsBackupUnproven && witlyIsAskingServer && !witlyIsStillChecking
     }
     
     private var witlyHasUnclearBackup: Bool {
@@ -71,7 +84,7 @@ struct SecureBackupScreenViewState: BindableState {
     /// While the recovery is unknown only the server's own answer says that the backup is on.
     var witlyShowsBackupSwitch: Bool {
         recoveryState != .incomplete && witlyLostBackup == nil && !(witlyIsStillChecking && recoveryState == .unknown)
-            && !witlyIsLookingForBackup && !witlyCanNotCheckBackup
+            && !witlyIsLookingForBackup && !witlyCanNotCheckBackup && !witlyIsBackupUnproven
             && !(witlyIsRecoveryUnknown && (witlyHasNoAnswer || keyBackupState == .unknown))
     }
     

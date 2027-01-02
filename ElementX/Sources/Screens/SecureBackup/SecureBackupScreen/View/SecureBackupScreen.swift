@@ -56,6 +56,10 @@ struct SecureBackupScreen: View {
                     ListRow(label: .plain(title: L10n.commonLoading), details: .isWaiting(true), kind: .label)
                 }
                 WitlyLostBackupButtons(lostBackup: .unsure) { context.send(viewAction: $0.viewAction) }
+            } else if context.viewState.witlyIsProvingBackup { // WITLY SEAM (lost-backup)
+                Section {
+                    ListRow(label: .plain(title: L10n.commonLoading), details: .isWaiting(true), kind: .label)
+                }
             } else if context.viewState.recoveryState == .unknown, !isStillChecking { // WITLY SEAM (lost-backup)
                 recoveryKeySection
             }
@@ -184,6 +188,7 @@ struct SecureBackupScreen_Previews: PreviewProvider, TestablePreview {
         let backupController = SecureBackupControllerMock()
         backupController.keyBackupState = CurrentValueSubject<SecureBackupKeyBackupState, Never>(keyBackupState).asCurrentValuePublisher()
         backupController.recoveryState = CurrentValueSubject<SecureBackupRecoveryState, Never>(recoveryState).asCurrentValuePublisher()
+        backupController.witlyHasBackupOnServer = keyBackupState == .enabled ? true : nil // WITLY SEAM (lost-backup)
         
         return SecureBackupScreenViewModel(secureBackupController: backupController,
                                            userIndicatorController: UserIndicatorControllerMock(),

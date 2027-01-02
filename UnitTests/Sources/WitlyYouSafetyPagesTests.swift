@@ -255,10 +255,12 @@ struct WitlyYouSafetyPagesTests {
     }
     
     private func makeRecoveryPage(_ controller: SecureBackupControllerMock, askAgainTime: Duration = .seconds(5), answerTime: Duration = .seconds(8),
+                                  network: CurrentValuePublisher<NetworkMonitorReachability, Never> = .init(.reachable),
+                                  server: CurrentValuePublisher<HomeserverReachability, Never> = .init(.reachable),
                                   isOnlyDevice: @escaping () async -> Bool = { false }) -> SecureBackupScreenViewModel {
         .init(secureBackupController: controller, userIndicatorController: UserIndicatorControllerMock(),
               chatBackupDetailsURL: AppSettings.volatile().chatBackupDetailsURL, witlyAskAgainTime: askAgainTime,
-              witlyAnswerTime: answerTime, witlyIsOnlyDevice: isOnlyDevice)
+              witlyAnswerTime: answerTime, witlyNetwork: network, witlyServer: server, witlyIsOnlyDevice: isOnlyDevice)
     }
     
     @Test("For a backup that only needs the code the page says what the code does")
@@ -388,6 +390,87 @@ struct WitlyYouSafetyPagesTests {
         try await waitUntil { page.context.viewState.recoveryState != .unknown && page.context.viewState.witlyLostBackup == (hasBackup ? nil : .hasCode) }
         #expect(page.context.viewState.witlyShowsBackupSwitch == hasBackup)
         #expect(!controller.enableCalled && !controller.generateRecoveryKeyCalled && !controller.activateRecoveryKeyCalled, "It only asks.")
+    }
+    
+    @Test("Until the server has answered once the page shows neither a code nor a switch, also when the phone says that both are in order, and it asks at once",
+          arguments: [true, false], [true, false])
+    func recoveryKnownBeforeAnswer(isKnownWhenOpened: Bool, hasBackup: Bool) async throws {
+        let recoveryState = CurrentValueSubject<SecureBackupRecoveryState, Never>(isKnownWhenOpened ? .enabled : .unknown)
+        let keyBackupState = CurrentValueSubject<SecureBackupKeyBackupState, Never>(.enabled)
+        let controller = SecureBackupControllerMock(.init())
+        controller.recoveryState = recoveryState.asCurrentValuePublisher()
+        controller.keyBackupState = keyBackupState.asCurrentValuePublisher()
+        controller.witlyIsBackupOnServerClosure = { nil }
+        let page = makeRecoveryPage(controller, askAgainTime: .seconds(600))
+        try await waitUntil { page.context.viewState.witlyCanNotCheckBackup && page.context.viewState.keyBackupState == .enabled }
+        #expect(!page.context.viewState.witlyShowsBackupSwitch)
+        
+        let hasAnswer = OSAllocatedUnfairLock(initialState: false)
+        let asked = controller.witlyIsBackupOnServerCallsCount
+        controller.witlyIsBackupOnServerClosure = answer(hasBackup, of: controller, keyBackupState, once: hasAnswer)
+        if isKnownWhenOpened {
+            page.context.send(viewAction: .witlyCheckBackup)
+        } else {
+            recoveryState.send(.enabled)
+        }
+        try await waitUntil { page.context.viewState.recoveryState == .enabled && controller.witlyIsBackupOnServerCallsCount > asked }
+        #expect(page.context.viewState.witlyCanNotCheckBackup && !page.context.viewState.witlyShowsBackupSwitch)
+        
+        hasAnswer.withLock { $0 = true }
+        try await waitUntil { !page.context.viewState.witlyCanNotCheckBackup }
+        #expect(page.context.viewState.witlyShowsBackupSwitch == hasBackup)
+        #expect(page.context.viewState.witlyLostBackup == (hasBackup ? nil : .hasCode))
+        #expect(!controller.enableCalled && !controller.generateRecoveryKeyCalled && !controller.activateRecoveryKeyCalled, "It only asks.")
+    }
+    
+    @Test("Once the connection is back the open page shows its wheel, then that it can't check, and a code and a switch only after the server has answered again",
+          arguments: [true, false], [true, false])
+    func connectionComesBack(isNetwork: Bool, hasBackup: Bool) async throws {
+        let keyBackupState = CurrentValueSubject<SecureBackupKeyBackupState, Never>(.enabled)
+        let network = CurrentValueSubject<NetworkMonitorReachability, Never>(.reachable)
+        let server = CurrentValueSubject<HomeserverReachability, Never>(.reachable)
+        let controller = SecureBackupControllerMock(.init(witlyIsBackupLost: false))
+        controller.keyBackupState = keyBackupState.asCurrentValuePublisher()
+        controller.witlyHasBackupOnServer = true
+        let page = makeRecoveryPage(controller, askAgainTime: .milliseconds(20), answerTime: .milliseconds(300),
+                                    network: network.asCurrentValuePublisher(), server: server.asCurrentValuePublisher())
+        try await waitUntil { page.context.viewState.recoveryState == .enabled && !page.context.viewState.witlyIsAskingServer }
+        #expect(page.context.viewState.witlyShowsBackupSwitch)
+        
+        let hasAnswer = OSAllocatedUnfairLock(initialState: false)
+        controller.witlyIsBackupOnServerClosure = answer(hasBackup, of: controller, keyBackupState, once: hasAnswer)
+        if isNetwork {
+            network.send(.unreachable)
+            network.send(.reachable)
+        } else {
+            server.send(.unreachable)
+            server.send(.reachable)
+        }
+        try await waitUntil { page.context.viewState.witlyIsProvingBackup }
+        #expect(!page.context.viewState.witlyShowsBackupSwitch && !page.context.viewState.witlyCanNotCheckBackup)
+        try await waitUntil { page.context.viewState.witlyCanNotCheckBackup }
+        #expect(!page.context.viewState.witlyShowsBackupSwitch && !page.context.viewState.witlyIsProvingBackup)
+        
+        hasAnswer.withLock { $0 = true }
+        try await waitUntil { !page.context.viewState.witlyCanNotCheckBackup }
+        #expect(page.context.viewState.witlyShowsBackupSwitch == hasBackup)
+        #expect(page.context.viewState.witlyLostBackup == (hasBackup ? nil : .hasCode))
+    }
+    
+    /// What the server says about the backup, as soon as it may.
+    private func answer(_ hasBackup: Bool, of controller: SecureBackupControllerMock, _ keyBackupState: CurrentValueSubject<SecureBackupKeyBackupState, Never>,
+                        once hasAnswer: OSAllocatedUnfairLock<Bool>) -> () async -> Bool? {
+        { [weak controller] in
+            while !hasAnswer.withLock({ $0 }) {
+                try? await Task.sleep(for: .milliseconds(5))
+            }
+            controller?.witlyHasBackupOnServer = hasBackup
+            controller?.witlyIsBackupLost = !hasBackup
+            if !hasBackup {
+                keyBackupState.send(.unknown)
+            }
+            return hasBackup
+        }
     }
     
     /// As on the second phone, once the first one has started the backup again.
