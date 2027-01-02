@@ -307,10 +307,9 @@ private struct WitlyMenuRowStyle: ButtonStyle {
 }
 
 /// The card itself, with its tip.
-private struct WitlyMenuSurface: View {
-    private static let radius: CGFloat = 22
-    
-    let tip: WitlyMenuTip?
+struct WitlyMenuSurface: View {
+    var tip: WitlyMenuTip?
+    var radius: CGFloat = 22
     
     var body: some View {
         ZStack {
@@ -323,14 +322,14 @@ private struct WitlyMenuSurface: View {
                         .position(position(of: tip, in: geometry.frame(in: .global)))
                 }
             }
-            RoundedRectangle(cornerRadius: Self.radius)
+            RoundedRectangle(cornerRadius: radius)
                 .fill(WitlyTokens.input)
         }
         .compositingGroup()
         .shadow(color: .black.opacity(0.07), radius: 6, y: 3)
         .shadow(color: .black.opacity(0.09), radius: 15, y: 12)
         .overlay {
-            RoundedRectangle(cornerRadius: Self.radius)
+            RoundedRectangle(cornerRadius: radius)
                 .strokeBorder(WitlyTokens.menuEdge, lineWidth: 1)
         }
         .accessibilityHidden(true)
@@ -347,6 +346,6 @@ private struct WitlyMenuSurface: View {
     }
     
     private func inside(_ x: CGFloat, width: CGFloat) -> CGFloat {
-        max(Self.radius + 7, min(x, width - 18.5))
+        max(radius + 7, min(x, width - 18.5))
     }
 }

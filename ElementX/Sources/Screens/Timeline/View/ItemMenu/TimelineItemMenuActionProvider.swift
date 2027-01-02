@@ -21,6 +21,7 @@ struct TimelineItemMenuActionProvider {
     let emojiProvider: EmojiProviderProtocol
     var witlyIsOff = false // WITLY SEAM (off)
     var witlyFollowsUpOwn = WitlyRedesign.showsIdeaCard // WITLY SEAM (suggestions)
+    var witlySavesPhotos = WitlyRedesign.showsHeldMessage // WITLY SEAM (held message)
     
     // swiftlint:disable:next cyclomatic_complexity function_body_length
     func makeActions() -> TimelineItemMenuActions? {
@@ -141,7 +142,10 @@ struct TimelineItemMenuActionProvider {
             actions = actions.filter(\.canAppearInMediaDetails)
             secondaryActions = secondaryActions.filter(\.canAppearInMediaDetails)
         case .live, .detached, .thread:
-            break // viewInRoomTimeline is the only non-room item and was added conditionally.
+            // WITLY SEAM (held message): viewInRoomTimeline is the only other non-room item and was added conditionally.
+            if witlySavesPhotos, item is ImageRoomTimelineItem, item.isRemoteMessage {
+                actions.append(.downloadMedia)
+            }
         }
         
         if item.hasFailedToSend {

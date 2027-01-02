@@ -37,6 +37,12 @@ final class WitlyMadeUpMessageScreen: WitlyMadeUpScreen {
         case ownPhotoLate
         /// "Try again" sends it.
         case failed
+        /// For the card over the chat, with `WITLY_HELD_MESSAGE=1`: a voice message, one at the top with long ones below it, one that
+        /// is longer than the screen, and somebody's words with the rows behind "More".
+        case voice
+        case top
+        case long
+        case more
         /// Witly is off in the chat.
         case off
         /// "Seen by", in a group.
@@ -56,7 +62,7 @@ final class WitlyMadeUpMessageScreen: WitlyMadeUpScreen {
         
         var isOwn: Bool {
             switch self {
-            case .theirs, .reacted, .photo, .off, .make, .makePhoto: false
+            case .theirs, .reacted, .photo, .off, .make, .makePhoto, .voice, .top, .long, .more: false
             default: true
             }
         }
@@ -164,6 +170,7 @@ private struct WitlyMadeUpMessageView: View {
             .navigationTitle(chat.shown.chat.name)
             .navigationBarTitleDisplayMode(.inline)
         }
+        .environment(\.witlyOpensMore, chat.shown == .more)
         .task { await chat.open() }
     }
 }
@@ -189,7 +196,7 @@ private final class HeldChat {
         }
         clientProxy.roomSummaryForIdentifierClosure = { $0 == chat.id ? summary : nil }
         let userSession = UserSessionMock(.init(clientProxy: clientProxy, userSettings: .mock()))
-        let timelineController = TimelineControllerMock(.init(roomProxy: roomProxy, timelineItems: Array(chat.timelineItems.dropLast()) + [held as RoomTimelineItemProtocol],
+        let timelineController = TimelineControllerMock(.init(roomProxy: roomProxy, timelineItems: Self.items(around: held, in: chat, shown: shown),
                                                               paginationState: .init(backward: .endReached, forward: .endReached)))
         timelineController.toggleReactionToClosure = { [weak timelineController] key, id in
             guard let timelineController else { return }
@@ -289,6 +296,14 @@ private final class HeldChat {
         }
     }
     
+    private static func items(around held: EventBasedTimelineItemProtocol, in chat: WitlyMadeUp.Chat, shown: WitlyMadeUpMessageScreen.Case) -> [RoomTimelineItemProtocol] {
+        guard shown == .top else { return Array(chat.timelineItems.dropLast()) + [held as RoomTimelineItemProtocol] }
+        let below = TextRoomTimelineItem(id: .event(uniqueID: .init("below"), eventOrTransactionID: .eventID("$below")), timestamp: .now, isOutgoing: true,
+                                         isEditable: false, canBeRepliedTo: true, sender: .init(id: WitlyMadeUp.me.id, displayName: WitlyMadeUp.me.name),
+                                         content: .init(body: Array(repeating: "and then he sang it again", count: 20).joined(separator: "\n")))
+        return [held, below]
+    }
+    
     private static func heldItem(_ shown: WitlyMadeUpMessageScreen.Case) -> EventBasedTimelineItemProtocol {
         let id = TimelineItemIdentifier.event(uniqueID: .init("held"), eventOrTransactionID: shown == .failed ? .transactionID("held") : .eventID("$held"))
         let sentAt = Date.now.addingTimeInterval(-shown.age)
@@ -313,8 +328,18 @@ private final class HeldChat {
                                                         source: source, imageInfo: .mockImage(withThumbnail: false)),
                                          properties: properties)
         }
+        if shown == .voice {
+            return VoiceMessageRoomTimelineItem(id: id, timestamp: sentAt, isOutgoing: false, isEditable: false, canBeRepliedTo: true, sender: sender,
+                                                content: .init(filename: "voice.ogg", duration: 12, waveform: EstimatedWaveform.mockWaveform,
+                                                               source: nil, fileSize: nil, contentType: nil), properties: properties)
+        }
+        let words = switch shown {
+        case .long: Array(repeating: "ok so the whole karaoke story, from the start", count: 60).joined(separator: "\n")
+        case _ where shown.isOwn: "too late, i already told him"
+        default: "ok but who's telling him 😭"
+        }
         return TextRoomTimelineItem(id: id, timestamp: sentAt, isOutgoing: shown.isOwn, isEditable: shown.isOwn, canBeRepliedTo: shown != .failed, sender: sender,
-                                    content: .init(body: shown.isOwn ? "too late, i already told him" : "ok but who's telling him 😭"), properties: properties)
+                                    content: .init(body: words), properties: properties)
     }
     
     private static func event() -> TimelineEventSDKMock {

@@ -4,6 +4,7 @@
 //
 
 import Combine
+import Compound
 import SwiftUI
 
 /// The mascot, what is going on, and what to do about it, on a page without chats.
@@ -185,6 +186,75 @@ struct WitlyAppsNotWorkingNotice: View {
         WitlyAppsNotice(apps: notWorking.apps, title: notWorking.title, message: notWorking.message)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier(WitlyInboxA11yIdentifiers.notWorking)
+    }
+}
+
+/// Whether Chats says that nobody has to start fresh any more. Only until it is closed, or the app is.
+@Observable
+final class WitlyWayBackNotice {
+    static let shared = WitlyWayBackNotice()
+    
+    private(set) var isShown = false
+    /// VoiceOver says it once, and not each time Chats comes back.
+    private var isSaid = false
+    
+    func show() {
+        (isShown, isSaid) = (true, false)
+    }
+    
+    func close() {
+        isShown = false
+    }
+    
+    /// - Returns: false if it was said already.
+    func say() -> Bool {
+        defer { isSaid = true }
+        return isShown && !isSaid
+    }
+}
+
+/// Above the chats, after the pages of "Start fresh" closed by themselves. Nothing without that.
+struct WitlyWayBackNoticeView: View {
+    var notice = WitlyWayBackNotice.shared
+    
+    var body: some View {
+        if notice.isShown {
+            HStack(alignment: .top, spacing: 4) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(UntranslatedL10n.screenWitlyStartFreshWayBackTitle)
+                        .font(WitlyTokens.Fonts.bodyStrong)
+                    Text(UntranslatedL10n.screenWitlyStartFreshWayBackMessage)
+                        .font(WitlyTokens.Fonts.note)
+                }
+                .foregroundStyle(WitlyTokens.ink)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.vertical, 12)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier(WitlyInboxA11yIdentifiers.wayBack)
+                WitlySteadyButton { notice.close() } label: {
+                    CompoundIcon(\.close, size: .small, relativeTo: WitlyTokens.Fonts.bodyStrong)
+                        .foregroundStyle(WitlyTokens.muted)
+                        .frame(width: WitlyTokens.tapSize, height: WitlyTokens.tapSize)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(L10n.actionClose)
+            }
+            .padding(.leading, 14)
+            .background(WitlyTokens.soft, in: .rect(cornerRadius: WitlyTokens.Radius.notice))
+            .padding(.horizontal, WitlyTokens.Space.screenEdge)
+            .padding(.bottom, 8)
+            .witlySteadyButtons()
+            .task {
+                // VoiceOver drops what is said while the pages over Chats still close.
+                try? await Task.sleep(for: .milliseconds(700))
+                guard !Task.isCancelled, notice.say() else { return }
+                var text = AttributedString("\(UntranslatedL10n.screenWitlyStartFreshWayBackTitle)\n\(UntranslatedL10n.screenWitlyStartFreshWayBackMessage)")
+                text.accessibilitySpeechAnnouncementPriority = .high
+                AccessibilityNotification.Announcement(text).post()
+            }
+        }
     }
 }
 

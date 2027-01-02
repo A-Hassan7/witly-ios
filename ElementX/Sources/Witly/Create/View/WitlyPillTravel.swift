@@ -54,10 +54,9 @@ final class WitlyPillTravel {
         guard let window = sheet.view?.window, let page = sheet.controller?.presentingViewController else { return nil }
         // What shows once the sheet has closed: the app, or a sheet such as Ask Witly over a chat. "Your creations" has no place.
         let shown: UIView = Self.root(of: page).view
-        let usable = places.allObjects.filter { $0.canShow && !$0.isAwaited && $0.view?.window === window && $0.view?.isDescendant(of: shown) == true }
+        let usable = places.allObjects.filter { !$0.isAwaited && $0.view?.window === window && $0.view?.isDescendant(of: shown) == true }
         guard let place = usable.first(where: { $0.roomID != nil && $0.roomID == roomID }) ?? usable.first else { return nil }
         place.held = held
-        place.hasRoom = false
         place.isAwaited = true
         return place
     }
@@ -102,8 +101,10 @@ final class WitlyPillTravel {
     ///   - pill: its size at its place.
     ///   - page: all of the container, which has no height yet while the pill is new.
     ///   - padding: the space above it there.
-    static func end(of pill: CGSize, in page: CGRect, below padding: CGFloat) -> CGPoint {
-        .init(x: page.midX, y: page.minY + padding + pill.height / 2)
+    ///   - isTrailing: whether it stands at the right.
+    static func end(of pill: CGSize, in page: CGRect, below padding: CGFloat, isTrailing: Bool = false) -> CGPoint {
+        .init(x: isTrailing ? page.maxX - WitlyMakingPillContainer.paddingHorizontal - pill.width / 2 : page.midX,
+              y: page.minY + padding + pill.height / 2)
     }
     
     /// Straight below its end, and never above it.
@@ -164,13 +165,13 @@ final class WitlyPillTravel {
         let page = target.convert(target.bounds, to: nil)
         let room = CGSize(width: page.width - 2 * WitlyMakingPillContainer.paddingHorizontal, height: .greatestFiniteMagnitude)
         let size = host.sizeThatFits(in: room)
-        let end = Self.end(of: size, in: page, below: place.paddingTop)
+        let end = Self.end(of: size, in: page, below: place.paddingTop, isTrailing: place.isTrailing)
         guard size.width > 0, size.height > 0, window.bounds.contains(end) else {
             giveUp(place)
             return
         }
-        // With large text it can be as wide as the page already.
-        let scale = min(Numbers.scale, page.width / size.width)
+        // With large text it can be as wide as the page already, and in Chats it stands near the edge.
+        let scale = min(Numbers.scale, 2 * min(end.x - page.minX, page.maxX - end.x) / size.width)
         let start = { [self] in Self.start(of: size, scale: scale, to: end, above: lowerEdge(of: page, around: target, in: window)) }
         
         let view: UIView = host.view
@@ -215,8 +216,6 @@ final class WitlyPillTravel {
                 view.center = .init(x: end.x, y: end.y - Numbers.tooHigh)
                 view.transform = .identity
             }
-            try await wait(until: Numbers.arrivesAt - Numbers.roomComes)
-            withAnimation(.easeInOut(duration: Numbers.roomComes * Self.slowness)) { place.hasRoom = true }
             try await wait(until: Numbers.arrivesAt)
             tap()
             animate(Numbers.settles, .curveEaseInOut) { view.center = end }
@@ -284,23 +283,26 @@ final class WitlyPillTravel {
 final class WitlyPillPlace {
     /// A new one is on its way, or will be soon.
     fileprivate(set) var isAwaited = false
-    /// The page makes room for it, though it isn't drawn here yet.
-    fileprivate(set) var hasRoom = false
     /// It has just come, and has its full colour for a moment.
     fileprivate(set) var isFull = false
     /// What the pill that is here already says until then.
     fileprivate(set) var held: WitlyMakingStatus.Content?
+    /// The pill was swiped away and is on its way into the title line. The small sign has its place there, and isn't drawn yet.
+    var isShrinking = false
     
     /// The chat it stands in.
     @ObservationIgnored var roomID: String?
-    /// Whether the page has a place for it now.
-    @ObservationIgnored var canShow = false
     @ObservationIgnored var paddingTop: CGFloat = 0
+    @ObservationIgnored var isTrailing = false
     @ObservationIgnored weak var view: UIView?
+    /// Of the small sign in the title line of the same page.
+    @ObservationIgnored weak var smallView: UIView?
     /// What a tap on it does.
     @ObservationIgnored var onOpen: (WitlyCreation) -> Void = { _ in }
+    /// What a tap on the small sign does. The sheets belong to the container of the pill.
+    @ObservationIgnored var onOpenSmall: () -> Void = { }
     
-    /// Whether it takes its room without being drawn.
+    /// Whether it is laid out without being drawn.
     var isHidden: Bool {
         isAwaited && held == nil
     }
@@ -311,10 +313,17 @@ final class WitlyPillPlace {
     }
     
     /// - Parameter content: what there is to say by now.
-    /// - Returns: what the page shows. Nil if it has no room for a pill.
+    /// - Returns: what the pill of this page says, also while it is hidden.
     func shown(of content: WitlyMakingStatus.Content?) -> WitlyMakingStatus.Content? {
-        guard isAwaited else { return content }
-        return held ?? (hasRoom ? content : nil)
+        isAwaited ? held ?? content : content
+    }
+    
+    /// From the middle of the pill to that of the small sign. Nil if one of them isn't on the screen.
+    func wayToSmall(from pill: CGSize) -> CGSize? {
+        guard let view, let smallView, let window = view.window, smallView.window === window, !smallView.bounds.isEmpty else { return nil }
+        let start = WitlyPillTravel.end(of: pill, in: view.convert(view.bounds, to: nil), below: paddingTop, isTrailing: isTrailing)
+        let end = smallView.convert(smallView.bounds, to: nil)
+        return .init(width: end.midX - start.x, height: end.midY - start.y)
     }
     
     fileprivate func arrive(isFull: Bool) {
@@ -395,7 +404,7 @@ struct WitlyTravellingPill: View {
     let accent: WitlyAccent
     
     var body: some View {
-        WitlyMakingPill(content: content, status: assistant.making, store: assistant.creations, isFull: true) { _ in } onOpenAll: { } onTryAgain: { _ in }
+        WitlyMakingPill(content: content, status: assistant.making, store: assistant.creations, isFull: true, onPutAway: { }) { _ in } onOpenAll: { } onTryAgain: { _ in }
             .environment(\.witlyAccent, accent)
     }
 }

@@ -102,12 +102,31 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
         case .witlyDeleteAccount:
             guard state.witlyIsLocked else { return }
             actionsSubject.send(.witlyDeleteAccount)
+        case .witlyStartFresh: // WITLY SEAM (start-fresh)
+            guard state.witlyIsLocked else { return }
+            actionsSubject.send(.witlyStartFresh)
         case .witlyLostCode:
             witlyOpenLostCode()
         case .reset:
             witlyReset()
         case .logout:
             witlyAskBeforeLogout()
+        }
+    }
+    
+    /// WITLY SEAM (start-fresh): as when the page opened, also the code saved on this phone. Only the homeserver's answer makes the page say that
+    /// the code has changed.
+    func witlyLookAgain() {
+        guard state.isUnverified else { return }
+        state.availableActions = nil
+        state.witlyCheckedAgain = nil
+        witlyHasLookedForIdentity = false
+        if state.witlySavedCode != .trying {
+            state.witlySavedCode = .untried
+        }
+        Task { [weak self] in
+            guard let self else { return }
+            await updateWithSessionSecurityState(userSession.sessionSecurityStatePublisher.value)
         }
     }
     
@@ -280,11 +299,13 @@ class IdentityConfirmationScreenViewModel: IdentityConfirmationScreenViewModelTy
         witlySavedCodeTask = Task { [weak self] in
             let outcome = await witlySavedCode.confirmDevice()
             guard !Task.isCancelled, outcome != .confirmed else { return }
-            let isOutdated = outcome == .failed ? await witlySavedCode.current() == .outdated : false
+            // A code can be useless without a newer one being there, and then the page must not say that the code has changed.
+            let isReplaced = outcome == .failed ? await witlySavedCode.current() == .outdated : false
+            let isOutdated = outcome == .failed && !isReplaced ? await witlySavedCode.currentToConfirm() == .outdated : isReplaced
             guard let self, !Task.isCancelled else { return }
             witlySavedCodeTimer = nil
             state.witlyIsSavedCodeOutdated = isOutdated
-            state.witlyIsSavedCodeReplaced = isOutdated && witlySavedCode.hasAccountCode
+            state.witlyIsSavedCodeReplaced = isReplaced && witlySavedCode.hasAccountCode
             witlyCouldNotReadCode = outcome == .unreadable
             state.witlySavedCode = outcome == .notSaved ? .notSaved : .failed
         }

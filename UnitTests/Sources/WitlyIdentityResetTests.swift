@@ -98,6 +98,10 @@ struct WitlyIdentityResetTests {
         let deferred = deferFulfillment(page.actionsPublisher) { $0 == .witlyDeleteAccount }
         page.context.send(viewAction: .witlyDeleteAccount)
         try await deferred.fulfill()
+        
+        let startsFresh = deferFulfillment(page.actionsPublisher) { $0 == .witlyStartFresh }
+        page.context.send(viewAction: .witlyStartFresh)
+        try await startsFresh.fulfill()
     }
     
     @Test("The page stays as it is while that isn't sure, or if the app can't delete accounts",
@@ -106,8 +110,9 @@ struct WitlyIdentityResetTests {
         let page = try await pageWithoutAWayOn(wayIn: wayIn, canDelete: canDelete)
         #expect(!page.context.viewState.witlyIsLocked)
         
-        let deferred = deferFailure(page.actionsPublisher, timeout: .milliseconds(300)) { $0 == .witlyDeleteAccount }
+        let deferred = deferFailure(page.actionsPublisher, timeout: .milliseconds(300)) { $0 == .witlyDeleteAccount || $0 == .witlyStartFresh }
         page.context.send(viewAction: .witlyDeleteAccount)
+        page.context.send(viewAction: .witlyStartFresh)
         try await deferred.fulfill()
     }
     

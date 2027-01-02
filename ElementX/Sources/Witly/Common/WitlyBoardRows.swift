@@ -266,6 +266,8 @@ struct WitlyBoardRow: View {
     
     let icon: WitlyBoardIcon
     let title: String
+    /// What VoiceOver says in place of the title, for a row with an action.
+    var spokenTitle: String?
     var note: String?
     var value: String?
     /// It deletes something, or leaves.
@@ -279,10 +281,11 @@ struct WitlyBoardRow: View {
     /// Nil for a row that only tells something.
     var action: (() -> Void)?
     
-    init(icon: WitlyBoardIcon, title: String, note: String? = nil, value: String? = nil, isDanger: Bool = false,
+    init(icon: WitlyBoardIcon, title: String, spokenTitle: String? = nil, note: String? = nil, value: String? = nil, isDanger: Bool = false,
          needsYou: Bool = false, leads: Bool = true, isBusy: Bool = false, action: (() -> Void)? = nil) {
         self.icon = icon
         self.title = title
+        self.spokenTitle = spokenTitle
         self.note = note
         self.value = value
         self.isDanger = isDanger
@@ -293,14 +296,30 @@ struct WitlyBoardRow: View {
     }
     
     var body: some View {
-        if let action {
-            WitlySteadyButton(role: isDanger ? .destructive : nil, action: action) { content }
-                .buttonStyle(WitlyBoardPressedStyle())
-                .disabled(isBusy)
-                .accessibilityValue(Text(L10n.commonLoading), isEnabled: isBusy)
+        if let action, let spokenTitle {
+            // An element of its own in place of the button's: that one kept the words that are seen, whether the label was on it or on them.
+            button(action)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel([spokenTitle, note, value].compactMap(\.self).joined(separator: ", "))
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction(.default) {
+                    if !isBusy {
+                        action()
+                    }
+                }
+        } else if let action {
+            button(action)
         } else {
             content.accessibilityElement(children: .combine)
         }
+    }
+    
+    private func button(_ action: @escaping () -> Void) -> some View {
+        // precheck:ignore red-button-rest: the page that has the row sets it.
+        WitlySteadyButton(role: isDanger ? .destructive : nil, action: action) { content }
+            .buttonStyle(WitlyBoardPressedStyle())
+            .disabled(isBusy)
+            .accessibilityValue(Text(L10n.commonLoading), isEnabled: isBusy)
     }
     
     private var content: some View {

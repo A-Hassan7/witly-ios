@@ -186,6 +186,12 @@ final class WitlyCodeReminder {
         hasOtherCode.send(userID)
     }
     
+    /// "Later" below a code that was just made. The row in You shows at once, the card in Chats from another day on.
+    static func codeWasPutOff(userID: String, defaults: UserDefaults = .standard, now: Date = .now) {
+        save(.init(key: nil, firstSeen: now, isDue: true, hasAnswer: true), userID: userID, in: defaults)
+        hasOtherCode.send(userID)
+    }
+    
     /// A new code whose answer got lost turned out to count. This is said at once: one that somebody has on paper may have stopped working.
     static func codeIsUnseen(userID: String, endsOldCode: Bool, defaults: UserDefaults = .standard) {
         save(.init(key: nil, firstSeen: .now, isDue: true, hasAnswer: true, endsOldCode: endsOldCode), userID: userID, in: defaults)
@@ -281,7 +287,9 @@ final class WitlyCodeReminder {
     /// What the phone knows by itself.
     private func publish() {
         guard let memory else { return send(.init()) }
-        send(.init(isKept: memory.isKept ? true : memory.hasAnswer ? false : nil, isDue: memory.isDue, isCardOver: memory.isCardOver,
+        // Before another day it is only due if the person put it off, or if nobody has seen the code.
+        let waitsForCard = memory.isDue && memory.endsOldCode == nil && !isAnotherDay(than: memory.firstSeen)
+        send(.init(isKept: memory.isKept ? true : memory.hasAnswer ? false : nil, isDue: memory.isDue, isCardOver: memory.isCardOver || waitsForCard,
                    endsOldCode: memory.endsOldCode == true && !memory.isKept, isUnseen: memory.endsOldCode != nil && !memory.isKept))
     }
     

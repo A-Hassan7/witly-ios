@@ -23,7 +23,7 @@ struct LongPressWithFeedback: ViewModifier {
             .gesture(LongPressGestureRepresentable(isEnabled: isEnabled) { gesture in
                 switch gesture.state {
                 case .began:
-                    handleLongPress(isPressing: true)
+                    handleLongPress(isPressing: true, witlyIsOnLink: WitlyRedesign.showsHeldMessage && gesture.witlyIsOnLink) // WITLY SEAM (held message)
                 case .ended, .cancelled, .failed:
                     handleLongPress(isPressing: false)
                 case .possible, .changed:
@@ -36,10 +36,10 @@ struct LongPressWithFeedback: ViewModifier {
     
     /// The gesture's minimum duration doesn't actually invoke the perform block when elapsed (thus
     /// the implementation below) but it does cancel other system gestures e.g. swipe to reply
-    private func handleLongPress(isPressing: Bool) {
-        isLongPressing = isPressing
+    private func handleLongPress(isPressing: Bool, witlyIsOnLink: Bool = false) {
+        isLongPressing = isPressing && !WitlyRedesign.showsHeldMessage // WITLY SEAM (held message): a picture of it is taken at its own size.
         
-        guard isLongPressing else {
+        guard isPressing else { // WITLY SEAM (held message)
             triggerTask?.cancel()
             witlyIsHeld = false // WITLY SEAM (reels)
             return
@@ -50,7 +50,8 @@ struct LongPressWithFeedback: ViewModifier {
         
         triggerTask = Task {
             // The wait time needs to be at least 0.5 seconds or the long press gesture will take precedence over long pressing links.
-            try? await Task.sleep(for: .seconds(0.5))
+            // WITLY SEAM (held message): half a second in all, but not on a link.
+            try? await Task.sleep(for: .seconds(WitlyRedesign.showsHeldMessage && !witlyIsOnLink ? 0.25 : 0.5))
             
             if Task.isCancelled {
                 return

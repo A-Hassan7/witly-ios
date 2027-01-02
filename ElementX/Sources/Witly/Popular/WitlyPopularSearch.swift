@@ -92,6 +92,13 @@ final class WitlyPopularSearch {
         start()
     }
     
+    /// What is popular of this kind, whatever was searched for or tapped before.
+    func showPopular(_ kind: WitlyKlipyKind) {
+        // First, or the other kind would be asked for.
+        self.kind = kind
+        clear()
+    }
+    
     /// The user has scrolled to the last one.
     func showMore() {
         guard let feed = feeds[kind], feed.phase == .ready, feed.hasMore else { return }

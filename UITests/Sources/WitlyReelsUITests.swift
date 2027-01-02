@@ -77,6 +77,26 @@ final class WitlyReelsUITests: XCTestCase {
         XCTAssertFalse(safari.wait(for: .runningForeground, timeout: 5), "A tap on a video plays it")
     }
     
+    /// The menu shows the message as it stood in the chat, without the button. Look at the pictures.
+    func testHeldMessage() {
+        continueAfterFailure = true
+        for kind in ["video", "cover", "text", "wide"] {
+            let (word, width): (String, CGFloat) = kind == "wide" ? ("Video", 280) : ("Your Reel", 180)
+            let app = launch(kind, holdsInChat: true)
+            let message = newest(word, in: app)
+            XCTAssertTrue(message.waitForExistence(timeout: 20), "\(kind) shows nothing")
+            // Until the pictures are there.
+            Thread.sleep(forTimeInterval: 2)
+            message.press(forDuration: 1.2)
+            
+            let held = app.descendants(matching: .any)["witly-held_message"].firstMatch
+            XCTAssertTrue(held.waitForExistence(timeout: 5), "\(kind) has no menu")
+            Thread.sleep(forTimeInterval: 1)
+            XCTAssertEqual(held.frame.width, width, accuracy: 1, kind)
+            attach(app, "Reels-\(kind)-Held")
+        }
+    }
+    
     // MARK: - Helpers
     
     /// - Parameters:
@@ -110,10 +130,11 @@ final class WitlyReelsUITests: XCTestCase {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", word)).firstMatch
     }
     
-    private func launch(_ kind: String, isDark: Bool = false, textSize: String = "L", hasNewLook: Bool = true) -> XCUIApplication {
+    private func launch(_ kind: String, isDark: Bool = false, textSize: String = "L", hasNewLook: Bool = true, holdsInChat: Bool = false) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": "reels", "WITLY_REEL": kind,
-                                 "WITLY_LOOK": hasNewLook ? "1" : "0", "WITLY_IDEA_CARD": hasNewLook ? "1" : "0", "WITLY_DARK": isDark ? "1" : "0"]
+                                 "WITLY_LOOK": hasNewLook ? "1" : "0", "WITLY_IDEA_CARD": hasNewLook ? "1" : "0", "WITLY_DARK": isDark ? "1" : "0",
+                                 "WITLY_MESSAGE_MENU": holdsInChat ? "1" : "0", "WITLY_HELD_MESSAGE": holdsInChat ? "1" : "0"]
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(textSize)"]
         app.launch()
         return app
