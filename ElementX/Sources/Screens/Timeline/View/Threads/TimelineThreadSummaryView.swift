@@ -144,17 +144,19 @@ struct TimelineThreadSummaryView: View {
                     .font(.compound.bodyXSSemibold)
                     .foregroundColor(.compound.textPrimary)
                 
-                LoadableAvatarImage(url: sender?.avatarURL,
-                                    name: sender?.displayName,
-                                    contentID: senderID,
-                                    avatarSize: .user(on: .threadSummary),
-                                    mediaProvider: context.mediaProvider)
-                    .accessibilityHidden(true)
-                
-                Text(sender?.disambiguatedDisplayName ?? senderID)
-                    .font(.compound.bodyXSSemibold)
-                    .foregroundColor(.compound.textPrimary)
-                    .accessibilityLabel(L10n.commonInReplyTo(WitlyPersonName.spoken(sender?.disambiguatedDisplayName, of: senderID, isOwn: senderID == context.viewState.ownUserID))) // WITLY SEAM (person names)
+                if sender?.witlyIsBot != true { // WITLY SEAM (no bot)
+                    LoadableAvatarImage(url: sender?.avatarURL,
+                                        name: sender?.displayName,
+                                        contentID: senderID,
+                                        avatarSize: .user(on: .threadSummary),
+                                        mediaProvider: context.mediaProvider)
+                        .accessibilityHidden(true)
+                    
+                    Text(sender?.disambiguatedDisplayName ?? senderID)
+                        .font(.compound.bodyXSSemibold)
+                        .foregroundColor(.compound.textPrimary)
+                        .accessibilityLabel(L10n.commonInReplyTo(WitlyPersonName.spoken(sender?.disambiguatedDisplayName, of: senderID, isOwn: senderID == context.viewState.ownUserID))) // WITLY SEAM (person names)
+                }
                 
                 Text(context.viewState.buildMessagePreview(formattedBody: formattedBody, plainBody: plainBody))
                     .font(.compound.bodyXS)

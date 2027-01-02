@@ -195,31 +195,28 @@ nonisolated extension WitlyNotice {
     }
     
     /// The small line in the middle. Nil for the other kinds.
-    /// - Parameter name: Of who did it.
+    /// - Parameter name: Of who did it. A bridge's bot, and somebody without a name, isn't named in it.
     func line(by name: String) -> String? {
         let person = name
+        let known = isOwn ? L10n.commonYou : isKnown(name) ? name : nil
         let name = isOwn ? L10n.commonYou : name
         return switch kind {
         case .securityCode: securityCodeLine(of: person)
         case .notBridged: notBridgedLine
         case .huddleEnded: UntranslatedL10n.screenWitlyNoticeHuddleEnded
-        case .pinned: UntranslatedL10n.screenWitlyNoticePinned(name)
-        case .unpinned: UntranslatedL10n.screenWitlyNoticeUnpinned(name)
-        case .kept: UntranslatedL10n.screenWitlyNoticeKept(name)
-        case .unkept: UntranslatedL10n.screenWitlyNoticeUnkept(name)
+        case .pinned: known.map { UntranslatedL10n.screenWitlyNoticePinned($0, pinApp) } ?? UntranslatedL10n.screenWitlyNoticePinnedUnnamed(pinApp)
+        case .unpinned: known.map { UntranslatedL10n.screenWitlyNoticeUnpinned($0, pinApp) } ?? UntranslatedL10n.screenWitlyNoticeUnpinnedUnnamed(pinApp)
+        case .kept: known.map { UntranslatedL10n.screenWitlyNoticeKept($0) } ?? UntranslatedL10n.screenWitlyNoticeKeptUnnamed
+        case .unkept: known.map { UntranslatedL10n.screenWitlyNoticeUnkept($0) } ?? UntranslatedL10n.screenWitlyNoticeUnkeptUnnamed
         case .timer: timerLine(by: name)
         case .historyShared: UntranslatedL10n.screenWitlyNoticeHistoryShared
-        case .statusMention: UntranslatedL10n.screenWitlyNoticeStatusMention(name)
+        case .statusMention: known.map { UntranslatedL10n.screenWitlyNoticeStatusMention($0) } ?? UntranslatedL10n.screenWitlyNoticeStatusMentionUnnamed
         default: nil
         }
     }
     
     /// In the inbox and in a quote: what the person wrote, else what it is, and never a reason.
     func shortText(by name: String) -> String? {
-        // The bot is nobody, and there are no words for these without a name.
-        if isFromBot, kind.namesWhoDidIt {
-            return nil
-        }
         if kind == .album {
             return UntranslatedL10n.screenWitlyNoticeAlbum
         }
@@ -243,9 +240,18 @@ nonisolated extension WitlyNotice {
     
     // MARK: - Private
     
+    /// Whether the name is that of a person.
+    private func isKnown(_ name: String) -> Bool {
+        !isFromBot && !name.isBlank && name != WitlyPersonName.unknown && !name.hasPrefix("@")
+    }
+    
+    /// Where nothing says which app it is, it is WhatsApp: its bridge is the only one that tells of pins.
+    private var pinApp: String {
+        platform.displayName ?? WitlyPlatformIdentity.whatsapp.displayName ?? ""
+    }
+    
     private func securityCodeLine(of name: String) -> String {
-        let isKnown = !isOwn && !isFromBot && !name.isBlank && name != WitlyPersonName.unknown && !name.hasPrefix("@")
-        return isKnown ? UntranslatedL10n.screenWitlyNoticeSecurityCodeOf(name) : UntranslatedL10n.screenWitlyNoticeSecurityCode
+        !isOwn && isKnown(name) ? UntranslatedL10n.screenWitlyNoticeSecurityCodeOf(name) : UntranslatedL10n.screenWitlyNoticeSecurityCode
     }
     
     private var notBridgedLine: String {
@@ -325,16 +331,6 @@ nonisolated extension WitlyNotice {
             .second
         }
         return formatter.string(from: TimeInterval(seconds))
-    }
-}
-
-private nonisolated extension WitlyNotice.Kind {
-    /// Whether its line says who did it. The timer has other words for the bot.
-    var namesWhoDidIt: Bool {
-        switch self {
-        case .pinned, .unpinned, .kept, .unkept, .statusMention: true
-        default: false
-        }
     }
 }
 

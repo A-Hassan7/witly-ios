@@ -78,10 +78,12 @@ final nonisolated class EventTimelineItemProxy: Sendable {
     let item: MatrixRustSDK.EventTimelineItem
     let id: TimelineItemIdentifier
     private let witlyPlatform: WitlyPlatformIdentity // WITLY SEAM (person names): the app that the chat is from.
+    private let witlyOwnUserID: String? // WITLY SEAM (no bot): to know the user's own bridges.
     
-    init(item: MatrixRustSDK.EventTimelineItem, uniqueID: TimelineItemIdentifier.UniqueID, witlyPlatform: WitlyPlatformIdentity = .unknown) {
+    init(item: MatrixRustSDK.EventTimelineItem, uniqueID: TimelineItemIdentifier.UniqueID, witlyPlatform: WitlyPlatformIdentity = .unknown, witlyOwnUserID: String? = nil) {
         self.item = item
         self.witlyPlatform = witlyPlatform
+        self.witlyOwnUserID = witlyOwnUserID
         
         id = .event(uniqueID: uniqueID, eventOrTransactionID: .init(rustValue: item.eventOrTransactionId))
     }
@@ -157,7 +159,8 @@ final nonisolated class EventTimelineItemProxy: Sendable {
     }
     
     var sender: TimelineItemSender {
-        TimelineItemSender(senderID: item.sender, senderProfile: item.senderProfile).witlyNamed(in: witlyPlatform) // WITLY SEAM (person names)
+        let sender = TimelineItemSender(senderID: item.sender, senderProfile: item.senderProfile).witlyNamed(in: witlyPlatform) // WITLY SEAM (person names)
+        return witlyOwnUserID.map { sender.witlyMarked(ownUserID: $0) } ?? sender // WITLY SEAM (no bot)
     }
     
     var forwarder: TimelineItemKeyForwarder? {

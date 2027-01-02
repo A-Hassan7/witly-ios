@@ -678,6 +678,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyNoticeKept(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_kept", String(describing: p1))
     }
+    /// A message was kept
+    internal static var screenWitlyNoticeKeptUnnamed: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_kept_unnamed") }
     /// Live location
     internal static var screenWitlyNoticeLiveLocation: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_live_location") }
     /// New message
@@ -702,9 +704,13 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyNoticePasscode: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_passcode") }
     /// To keep it safe, it only shows in WhatsApp on your phone.
     internal static var screenWitlyNoticePasscodeNote: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_passcode_note") }
-    /// %1$@ pinned a message in WhatsApp
-    internal static func screenWitlyNoticePinned(_ p1: Any) -> String {
-      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_pinned", String(describing: p1))
+    /// %1$@ pinned a message in %2$@
+    internal static func screenWitlyNoticePinned(_ p1: Any, _ p2: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_pinned", String(describing: p1), String(describing: p2))
+    }
+    /// A message was pinned in %1$@
+    internal static func screenWitlyNoticePinnedUnnamed(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_pinned_unnamed", String(describing: p1))
     }
     /// It’s no longer on your phone.
     internal static var screenWitlyNoticeReasonGone: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_reason_gone") }
@@ -730,6 +736,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyNoticeStatusMention(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_status_mention", String(describing: p1))
     }
+    /// This chat was mentioned in a status
+    internal static var screenWitlyNoticeStatusMentionUnnamed: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_status_mention_unnamed") }
     /// Disappearing messages changed
     internal static var screenWitlyNoticeTimerChanged: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_timer_changed") }
     /// Disappearing messages are off
@@ -752,9 +760,15 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyNoticeUnkept(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_unkept", String(describing: p1))
     }
-    /// %1$@ unpinned a message in WhatsApp
-    internal static func screenWitlyNoticeUnpinned(_ p1: Any) -> String {
-      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_unpinned", String(describing: p1))
+    /// A message is no longer kept
+    internal static var screenWitlyNoticeUnkeptUnnamed: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_unkept_unnamed") }
+    /// %1$@ unpinned a message in %2$@
+    internal static func screenWitlyNoticeUnpinned(_ p1: Any, _ p2: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_unpinned", String(describing: p1), String(describing: p2))
+    }
+    /// A message was unpinned in %1$@
+    internal static func screenWitlyNoticeUnpinnedUnnamed(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_unpinned_unnamed", String(describing: p1))
     }
     /// Can’t show this message here
     internal static var screenWitlyNoticeUnsupported: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_notice_unsupported") }

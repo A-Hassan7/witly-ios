@@ -44,7 +44,9 @@ private struct TimelineItemAccessibilityModifier: ViewModifier {
             interactions(for: content
                 .accessibilityElement(children: isSelecting ? .combine : .contain)
                 .accessibilityLabel { _ in
-                    Text(WitlyPersonName.spoken(timelineItem.sender.displayName, of: timelineItem.sender.id, isOwn: timelineItem.isOutgoing)) // WITLY SEAM (person names)
+                    if !timelineItem.sender.witlyIsBot { // WITLY SEAM (no bot)
+                        Text(WitlyPersonName.spoken(timelineItem.sender.displayName, of: timelineItem.sender.id, isOwn: timelineItem.isOutgoing)) // WITLY SEAM (person names)
+                    }
                     if let caption = timelineItem.content.caption, !caption.isBlank {
                         Text(caption)
                     }
@@ -54,7 +56,9 @@ private struct TimelineItemAccessibilityModifier: ViewModifier {
             interactions(for: content
                 .accessibilityRepresentation {
                     VStack(spacing: 8) {
-                        Text(WitlyPersonName.spoken(timelineItem.sender.displayName, of: timelineItem.sender.id, isOwn: timelineItem.isOutgoing)) // WITLY SEAM (person names)
+                        if !timelineItem.sender.witlyIsBot { // WITLY SEAM (no bot)
+                            Text(WitlyPersonName.spoken(timelineItem.sender.displayName, of: timelineItem.sender.id, isOwn: timelineItem.isOutgoing)) // WITLY SEAM (person names)
+                        }
                         content
                     }
                 }

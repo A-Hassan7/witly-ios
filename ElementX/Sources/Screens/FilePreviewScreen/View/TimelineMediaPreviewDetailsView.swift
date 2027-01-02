@@ -46,20 +46,22 @@ struct TimelineMediaPreviewDetailsView: View {
     
     private var details: some View {
         VStack(alignment: .leading, spacing: 20) {
-            DetailsRow(title: L10n.screenMediaDetailsUploadedBy) {
-                HStack(spacing: 12) {
-                    // WITLY SEAM (file-info): the sign for a person in place of the first letter of the ID.
-                    WitlyPersonPicture(name: item.sender.witlyName,
-                                       userID: item.sender.id,
-                                       avatarURL: item.sender.avatarURL,
-                                       size: UserAvatarSizeOnScreen.mediaPreviewDetails.value,
-                                       mediaProvider: context.mediaProvider)
-                        .accessibilityHidden(true)
-                    
-                    // WITLY SEAM (file-info): the name, else the phone number, else "Unknown person". Never the ID.
-                    Text(item.sender.witlyName)
-                        .font(.compound.bodyLGSemibold)
-                        .foregroundStyle(.compound.decorativeColor(for: item.sender.id).text)
+            if !item.sender.witlyIsBot { // WITLY SEAM (no bot)
+                DetailsRow(title: L10n.screenMediaDetailsUploadedBy) {
+                    HStack(spacing: 12) {
+                        // WITLY SEAM (file-info): the sign for a person in place of the first letter of the ID.
+                        WitlyPersonPicture(name: item.sender.witlyName,
+                                           userID: item.sender.id,
+                                           avatarURL: item.sender.avatarURL,
+                                           size: UserAvatarSizeOnScreen.mediaPreviewDetails.value,
+                                           mediaProvider: context.mediaProvider)
+                            .accessibilityHidden(true)
+                        
+                        // WITLY SEAM (file-info): the name, else the phone number, else "Unknown person". Never the ID.
+                        Text(item.sender.witlyName)
+                            .font(.compound.bodyLGSemibold)
+                            .foregroundStyle(.compound.decorativeColor(for: item.sender.id).text)
+                    }
                 }
             }
             
