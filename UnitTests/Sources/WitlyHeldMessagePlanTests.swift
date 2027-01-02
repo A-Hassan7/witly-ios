@@ -258,24 +258,6 @@ struct WitlyHeldMessagePlanTests {
         try await waitUntil { slide.onChoose == nil && picture == nil }
     }
     
-    @Test("Only on a link the menu of a message waits for the one of iOS")
-    func link() throws {
-        let text = MessageTextView(usingTextLayoutManager: false)
-        text.textContainerInset = .zero
-        text.textContainer.lineFragmentPadding = 0
-        text.frame = .init(x: 0, y: 0, width: 350, height: 100)
-        let words = NSMutableAttributedString(string: "the place from before is example.com", attributes: [.font: UIFont.systemFont(ofSize: 17)])
-        let link = (words.string as NSString).range(of: "example.com")
-        try words.addAttribute(.link, value: #require(URL(string: "https://example.com")), range: link)
-        text.attributedText = words
-        text.layoutManager.ensureLayout(for: text.textContainer)
-        
-        let place = text.layoutManager.boundingRect(forGlyphRange: link, in: text.textContainer)
-        #expect(text.witlyHasLink(at: .init(x: place.midX, y: place.midY)))
-        #expect(!text.witlyHasLink(at: .init(x: 5, y: 10)))
-        #expect(!text.witlyHasLink(at: .init(x: place.midX, y: 90)), "Below the text")
-    }
-    
     @Test("A message that is many screens long has a picture of its end")
     func veryLongMessage() async throws {
         let places = WitlyMenuPlaces()

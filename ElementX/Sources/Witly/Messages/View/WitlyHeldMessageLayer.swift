@@ -192,6 +192,14 @@ struct WitlyHeldMessageLayer: View {
             .allowsHitTesting(false)
     }
     
+    /// A photo or a map reaches to the edge, so what is left of the sender's picture stays there.
+    private var fillsBubble: Bool {
+        switch item {
+        case is ImageRoomTimelineItem, is VideoRoomTimelineItem, is StickerRoomTimelineItem, is LocationRoomTimelineItem, is LiveLocationRoomTimelineItem: true
+        default: false
+        }
+    }
+    
     /// In the shape of its bubble. In a group the picture of who wrote it reaches over a corner.
     @ViewBuilder
     private var picture: some View {
@@ -199,8 +207,8 @@ struct WitlyHeldMessageLayer: View {
         if let bubble = WitlyBubble(isOutgoing: item.isOutgoing) {
             picture
                 .overlay(alignment: .topLeading) {
-                    // Less than is free above the words. A photo fills its bubble, so there the rest of it stays.
-                    if !item.isOutgoing, !(item is ImageRoomTimelineItem || item is VideoRoomTimelineItem || item is StickerRoomTimelineItem) {
+                    // Less than is free above the words.
+                    if !item.isOutgoing, !fillsBubble {
                         Color.compound._bgBubbleIncoming.frame(width: 20, height: 9)
                     }
                 }

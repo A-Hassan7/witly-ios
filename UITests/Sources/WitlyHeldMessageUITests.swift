@@ -132,6 +132,16 @@ final class WitlyHeldMessageUITests: XCTestCase {
         }
     }
     
+    func testATapOnALinkOpensIt() {
+        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
+        safari.terminate()
+        defer { safari.terminate() }
+        let app = launch("link")
+        tapBesideTheCard(in: app)
+        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "example.com/karaoke")).firstMatch.tap()
+        XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 20))
+    }
+    
     func testDeleteAsksFirst() {
         let app = launch("own")
         app.buttons["Delete for everyone"].tap()
