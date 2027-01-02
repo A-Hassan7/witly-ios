@@ -399,12 +399,11 @@ class RoomSummaryProvider: RoomSummaryProviderProtocol {
                 }
             case .remote(let timestamp, let senderID, let isOwn, let profile, let content):
                 let sender = TimelineItemSender(senderID: senderID, senderProfile: profile)
-                // WITLY SEAM: a message that can't be read counts for the order, but has nothing to show.
-                if !content.witlyIsUnreadable {
-                    var witlyBuilder = eventStringBuilder
-                    witlyBuilder.witlyMedium = WitlyMissingMediaLookup.shared.medium(ofLast: content, from: senderID, at: timestamp, in: room) // WITLY SEAM (bridge notices)
-                    attributedLastMessage = witlyBuilder.buildAttributedString(for: content, sender: sender, isOutgoing: isOwn)
-                }
+                // WITLY SEAM: a message that can't be read counts for the order, and the row says only that there is one.
+                var witlyBuilder = eventStringBuilder
+                witlyBuilder.witlyMedium = WitlyMissingMediaLookup.shared.medium(ofLast: content, from: senderID, at: timestamp, in: room) // WITLY SEAM (bridge notices)
+                attributedLastMessage = content.witlyUnreadableText(isOwn: isOwn)
+                    ?? witlyBuilder.buildAttributedString(for: content, sender: sender, isOutgoing: isOwn)
                 lastMessageDate = Date(timeIntervalSince1970: TimeInterval(timestamp / 1000))
             case .remoteInvite(let senderID, let profile):
                 if let senderID, !WitlyBridgeIdentity.isOwnBridgeBot(senderID, ownUserID: room.ownUserId()) { // WITLY SEAM (no bot)

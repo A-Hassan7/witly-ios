@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //
 
+import Foundation
 import MatrixRustSDK
 
 /// What the last message of a chat is, which puts the chat in its place in the inbox.
@@ -33,9 +34,10 @@ nonisolated extension ClientBuilder {
 }
 
 nonisolated extension TimelineItemContent {
-    /// Whether this is a message that can't be decrypted, or not yet.
-    var witlyIsUnreadable: Bool {
-        guard case .msgLike(let content) = self, case .unableToDecrypt = content.kind else { return false }
-        return true
+    /// What a row in Chats says for a message that can't be decrypted, or not yet, and nil for any other.
+    /// It has no name in front, also in a group.
+    func witlyUnreadableText(isOwn: Bool) -> AttributedString? {
+        guard case .msgLike(let content) = self, case .unableToDecrypt = content.kind else { return nil }
+        return AttributedString(isOwn ? L10n.commonMessage : UntranslatedL10n.screenWitlyNoticeNewMessage)
     }
 }
