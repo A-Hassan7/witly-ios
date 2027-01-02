@@ -188,6 +188,52 @@ struct WitlyPopularTests {
         try await waitUntil { search.feed.items.map(\.id) == ["a"] }
     }
     
+    @Test("A quick word shows its results with an empty field, for both kinds, and a second tap brings back what is popular")
+    func quickWord() async throws {
+        await klipy.answer("", in: .gif, with: ["popular"])
+        await klipy.answer("Haha", in: .gif, with: ["gif"])
+        await klipy.answer("Haha", in: .meme, with: ["meme"])
+        let search = WitlyPopularSearch(popular: popular, kind: .gif)
+        search.start()
+        try await waitUntil { search.feed.items.map(\.id) == ["popular"] }
+        // Nothing is asked for a word before its tap.
+        #expect(await klipy.asked == ["gifs  1"])
+        search.tap(.haha)
+        #expect(search.quickWord == .haha)
+        #expect(search.words.isEmpty)
+        try await waitUntil { search.feed.items.map(\.id) == ["gif"] }
+        search.show(.meme)
+        #expect(search.quickWord == .haha)
+        try await waitUntil { search.feed.items.map(\.id) == ["meme"] }
+        search.show(.gif)
+        search.tap(.haha)
+        #expect(search.quickWord == nil)
+        try await waitUntil { search.feed.items.map(\.id) == ["popular"] }
+    }
+    
+    @Test("Typing takes the chosen look from a quick word, and an empty field then brings back what is popular")
+    func quickWordAndTyping() async throws {
+        await klipy.answer("", in: .gif, with: ["popular"])
+        await klipy.answer("Wow", in: .gif, with: ["wow"])
+        let search = WitlyPopularSearch(popular: popular, kind: .gif)
+        search.tap(.wow)
+        try await waitUntil { search.feed.items.map(\.id) == ["wow"] }
+        search.wordsChanged()
+        #expect(search.quickWord == .wow, "The field was empty before too")
+        search.words = "k"
+        search.wordsChanged()
+        #expect(search.quickWord == nil)
+        #expect(search.feed.items.map(\.id) == ["wow"])
+        search.words = ""
+        search.wordsChanged()
+        try await waitUntil { search.feed.items.map(\.id) == ["popular"] }
+    }
+    
+    @Test("The quick words, in their order")
+    func quickWords() {
+        #expect(WitlyPopularQuickWord.allCases.map(\.title) == ["Haha", "Yes", "No", "Love", "Thanks", "Wow", "Sad", "Hi"])
+    }
+    
     @Test("Memes and GIFs share the words, and each keeps its own results")
     func otherKind() async throws {
         await klipy.answer("karaoke", in: .meme, with: ["meme"])

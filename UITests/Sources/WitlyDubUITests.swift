@@ -277,6 +277,39 @@ final class WitlyDubUITests: XCTestCase {
         }
     }
     
+    /// Beside the field on the card. A second tap brings back the popular ones, and the other kind keeps the word.
+    func testAQuickWordOnTheCard() {
+        let app = open("dubGifsCard")
+        let popular = app.buttons["Preview Goal!"].firstMatch
+        XCTAssertTrue(popular.waitForExistence(timeout: 20))
+        assertIsInPlace(popular)
+        let (field, word) = (app.buttons["witly-popular-card-search"], app.buttons["witly-popular-quick-haha"])
+        XCTAssertEqual(word.label, "Haha")
+        XCTAssertFalse(word.isSelected)
+        XCTAssertEqual(word.frame.midY, field.frame.midY, accuracy: 1)
+        XCTAssertGreaterThanOrEqual(word.frame.minX, field.frame.maxX)
+        XCTAssertLessThan(app.buttons["GIFs"].frame.maxY, field.frame.minY + 0.5)
+        word.tap()
+        XCTAssertTrue(popular.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Preview Good morning"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(word.isSelected)
+        attach(app, "dubGifs-Quick-Word")
+        app.buttons["Memes"].tap()
+        XCTAssertTrue(app.buttons["Preview Nailed it"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Preview Plot twist"].exists)
+        XCTAssertTrue(word.isSelected)
+        app.buttons["GIFs"].tap()
+        word.tap()
+        XCTAssertTrue(popular.waitForExistence(timeout: 5))
+        XCTAssertFalse(word.isSelected)
+        // One that finds nothing says so, with the way back.
+        app.buttons["witly-popular-quick-yes"].tap()
+        XCTAssertTrue(app.staticTexts["Nothing found"].waitForExistence(timeout: 5))
+        attach(app, "dubGifs-Quick-Word-Nothing")
+        app.buttons["Clear search"].tap()
+        XCTAssertTrue(popular.waitForExistence(timeout: 5))
+    }
+    
     /// Send comes up where the second row was, so the second of two quick taps on a picture there would send it.
     func testASecondQuickTapOnAPictureSendsNothing() throws {
         let app = open("dubGifsCardSlow")
