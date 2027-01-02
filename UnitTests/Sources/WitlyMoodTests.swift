@@ -1963,7 +1963,7 @@ extension WitlyMoodTests {
         #expect(MoodURLProtocol.server.asked.count == 1)
     }
     
-    @Test("\"GIFs\" takes the place of the reply and the row, and back brings the same reply and row")
+    @Test("\"GIFs and memes\" takes the place of the reply and the row, and back brings the same reply and row")
     func popularCard() async throws {
         let klipy = PopularFake()
         await klipy.answer("", in: .gif, with: ["cat"])
@@ -1999,7 +1999,7 @@ extension WitlyMoodTests {
         #expect(MoodURLProtocol.server.asked.count == 1, "None of it costs credits")
     }
     
-    @Test("Without credits the row has only \"GIFs\", after a tap, and back leads to the same line")
+    @Test("Without credits the row has only \"GIFs and memes\", after a tap, and back leads to the same line")
     func popularWithoutCredits() async {
         let assistant = WitlyAssistant.inert(popular: .init(client: PopularFake()))
         await assistant.popular.refresh()
@@ -2044,6 +2044,28 @@ extension WitlyMoodTests {
         #expect(viewModel.isPopularPresented)
         #expect(viewModel.popularPage.kind == .gif)
         #expect(!viewModel.popularPage.isTyping)
+    }
+    
+    @Test("The card opens on the tab used last in any chat, and the page does on an iPhone on its side")
+    func popularTab() throws {
+        let assistant = WitlyAssistant.inert(popular: .init(client: PopularFake()))
+        let (first, second) = (makeViewModel(assistant: assistant), makeViewModel(assistant: assistant))
+        for viewModel in [first, second] {
+            viewModel.openPopular()
+            #expect(viewModel.popularSearch.kind == .gif)
+            viewModel.closePopular()
+        }
+        
+        // As a tap on the tab in the first chat does.
+        assistant.popularTab.kind = .meme
+        second.openPopular()
+        #expect(second.popularSearch.kind == .meme)
+        second.closePopular()
+        let card = try #require(second.ideaCard)
+        card.isOnSide = true
+        second.openPopular()
+        #expect(second.popularPage.kind == .meme)
+        #expect(MoodURLProtocol.server.asked.isEmpty, "None of it costs credits")
     }
     
     @Test("The card is 40% of the screen, at least 250, and leaves 88 of the chat. With the largest text it goes up to the top bar")

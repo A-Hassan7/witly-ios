@@ -6,8 +6,8 @@
 import Compound
 import SwiftUI
 
-/// The one row under the idea card. A tap swaps what is in it, and the row stays where it is: "Make", "GIFs" and "Suggestions", the moods, what
-/// can be made, or a hint for Witly. It never says a price.
+/// The one row under the idea card. A tap swaps what is in it, and the row stays where it is: "Make", GIFs and memes, and "Suggestions", the moods,
+/// what can be made, or a hint for Witly. It never says a price.
 struct WitlyDubRow: View {
     /// At every text size, as the text in it grows no further than fits. Only the field for a hint can be higher, see `WitlyIdeaCard.dubRowHeight`.
     static let height: CGFloat = 48
@@ -23,7 +23,7 @@ struct WitlyDubRow: View {
     /// What is in it, from whoever draws the card, so that the two can't show different states.
     let row: WitlyIdeaCard.Row
     let isNarrow: Bool
-    /// Under a note in place of a reply: only "GIFs".
+    /// Under a note in place of a reply: only the pill for GIFs and memes.
     var hasOnlyPopular = false
     
     @AccessibilityFocusState private var focused: WitlyIdeaCard.Row?
@@ -54,7 +54,7 @@ struct WitlyDubRow: View {
     @ViewBuilder
     private var makeAndSuggestions: some View {
         if hasOnlyPopular {
-            popularPill(hasIcon: true)
+            popularPill
         } else if viewModel.hasPopularPill {
             // The icons go first, and then it scrolls.
             ViewThatFits(in: .horizontal) {
@@ -73,25 +73,24 @@ struct WitlyDubRow: View {
     private func threePills(haveIcons: Bool) -> some View {
         HStack(spacing: isNarrow ? 5 : 7) {
             if card.offersMaking {
-                pill(UntranslatedL10n.screenWitlyCreateSheetMake, icon: haveIcons ? .compound(\.image) : nil) { card.show(.make) }
+                pill(UntranslatedL10n.screenWitlyCreateSheetMake, icon: \.image, hasIcon: haveIcons) { card.show(.make) }
                     .accessibilityFocused($focused, equals: .makeAndSuggestions)
                     .accessibilityIdentifier("witly-dub-make")
             }
-            popularPill(hasIcon: haveIcons)
-            pill(UntranslatedL10n.screenWitlySuggestionsTitle, icon: haveIcons ? .compound(\.chat) : nil, isMain: true, action: viewModel.openMoods)
+            popularPill
+            pill(UntranslatedL10n.screenWitlySuggestionsTitle, icon: \.chat, hasIcon: haveIcons, isMain: true, action: viewModel.openMoods)
                 .accessibilityIdentifier("witly-dub-suggestions")
         }
     }
     
-    private func popularPill(hasIcon: Bool) -> some View {
-        pill(UntranslatedL10n.screenWitlyPopularGifs, icon: hasIcon ? .symbol("play.rectangle") : nil, action: viewModel.openPopular)
-            .accessibilityLabel(UntranslatedL10n.screenWitlyDubPopular)
-            .accessibilityIdentifier("witly-dub-gifs")
+    private var popularPill: some View {
+        WitlyPopularPill(isNarrow: isNarrow, isLarge: dynamicTypeSize.isAccessibilitySize, action: viewModel.openPopular)
     }
     
     /// A little smaller than `twoPills`, so that three fit.
-    private func pill(_ title: String, icon: WitlyDubRowButton.Icon?, isMain: Bool = false, action: @escaping () -> Void) -> some View {
-        WitlyDubRowButton(title: title, icon: icon, iconSize: isNarrow ? 16 : 18, spacing: isNarrow ? 5 : 6, sides: isNarrow ? 10 : 14,
+    private func pill(_ title: String, icon: KeyPath<CompoundIcons, Image>, hasIcon: Bool, isMain: Bool = false,
+                      action: @escaping () -> Void) -> some View {
+        WitlyDubRowButton(title: title, icon: hasIcon ? icon : nil, iconSize: isNarrow ? 16 : 18, spacing: isNarrow ? 5 : 6, sides: isNarrow ? 10 : 14,
                           textSize: isNarrow ? 14 : 15.5, isMain: isMain, action: action)
     }
     
@@ -99,7 +98,7 @@ struct WitlyDubRow: View {
     @ViewBuilder
     private var twoPills: some View {
         if card.offersMaking {
-            WitlyDubRowButton(title: UntranslatedL10n.screenWitlyCreateSheetMake, icon: .compound(\.image), sides: isNarrow ? 16 : 21) { card.show(.make) }
+            WitlyDubRowButton(title: UntranslatedL10n.screenWitlyCreateSheetMake, icon: \.image, sides: isNarrow ? 16 : 21) { card.show(.make) }
                 .accessibilityFocused($focused, equals: .makeAndSuggestions)
                 .accessibilityIdentifier("witly-dub-make")
             suggestions
@@ -110,7 +109,7 @@ struct WitlyDubRow: View {
     }
     
     private var suggestions: some View {
-        WitlyDubRowButton(title: UntranslatedL10n.screenWitlySuggestionsTitle, icon: .compound(\.chat), sides: isNarrow ? 16 : 21, isMain: true, action: viewModel.openMoods)
+        WitlyDubRowButton(title: UntranslatedL10n.screenWitlySuggestionsTitle, icon: \.chat, sides: isNarrow ? 16 : 21, isMain: true, action: viewModel.openMoods)
             .accessibilityIdentifier("witly-dub-suggestions")
     }
     
@@ -126,7 +125,7 @@ struct WitlyDubRow: View {
         }
         // Ideas from an older server have no moods, and then there is nothing that it could be all of.
         let hasNoMoods = moods.isEmpty && !viewModel.isRoundInProgress
-        WitlyDubRowButton(title: hasNoMoods ? UntranslatedL10n.screenWitlyDubMore : UntranslatedL10n.screenWitlyDubAll, icon: .compound(\.restart), iconSize: 17, spacing: 5,
+        WitlyDubRowButton(title: hasNoMoods ? UntranslatedL10n.screenWitlyDubMore : UntranslatedL10n.screenWitlyDubAll, icon: \.restart, iconSize: 17, spacing: 5,
                           sides: isNarrow ? 10 : 12, action: viewModel.refreshAllMoods)
             .disabled(viewModel.isRoundInProgress || viewModel.moodInProgress != nil)
             .accessibilityLabel(hasNoMoods ? UntranslatedL10n.screenWitlyDubMoreSuggestions : UntranslatedL10n.screenWitlyDubAllMoods)
@@ -139,7 +138,7 @@ struct WitlyDubRow: View {
         WitlyDubBackButton(label: UntranslatedL10n.screenWitlyDubBack) { card.show(.makeAndSuggestions) }
             .accessibilityFocused($focused, equals: .make)
         ForEach(viewModel.kindsToMake, id: \.self) { kind in
-            WitlyDubRowButton(title: Self.title(of: kind), icon: .compound(Self.icon(of: kind)), iconSize: isNarrow ? 16 : 18, spacing: isNarrow ? 3 : 5,
+            WitlyDubRowButton(title: Self.title(of: kind), icon: Self.icon(of: kind), iconSize: isNarrow ? 16 : 18, spacing: isNarrow ? 3 : 5,
                               sides: isNarrow ? 4 : 8, isWide: true, isSmall: isNarrow) { viewModel.make(kind) }
                 .accessibilityIdentifier("witly-dub-make-\(kind.rawValue)")
         }
@@ -337,18 +336,12 @@ private struct WitlyDubBackButton: View {
 }
 
 private struct WitlyDubRowButton: View {
-    enum Icon {
-        case compound(KeyPath<CompoundIcons, Image>)
-        /// One of Apple's.
-        case symbol(String)
-    }
-    
     @Environment(\.witlyAccent) private var accent
     @Environment(\.isEnabled) private var isEnabled
     @ScaledMetric(relativeTo: .subheadline) private var scale: CGFloat = 1
     
     let title: String
-    let icon: Icon?
+    let icon: KeyPath<CompoundIcons, Image>?
     var iconSize: CGFloat = 20
     var spacing: CGFloat = 8
     let sides: CGFloat
@@ -376,16 +369,8 @@ private struct WitlyDubRowButton: View {
     var body: some View {
         WitlySteadyButton(action: action) {
             HStack(spacing: spacing) {
-                switch icon {
-                case .compound(let icon):
+                if let icon {
                     CompoundIcon(icon, size: .custom(iconSize), relativeTo: WitlyTokens.Fonts.heading)
-                case .symbol(let name):
-                    Image(systemName: name)
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: iconSize * scale, height: iconSize * scale)
-                case nil:
-                    EmptyView()
                 }
                 Text(title)
                     .font(font)
