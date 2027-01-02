@@ -7,11 +7,23 @@ import LocalAuthentication
 import MatrixRustSDK
 import SwiftUI
 
+/// What the pages need of `WitlyStartFresh`, so that made-up data and tests can stand in for it.
+@MainActor
+protocol WitlyStartingFresh: AnyObject {
+    var state: WitlyStartFreshMark.State? { get }
+    var hasPasscode: Bool { get }
+    var onWaiting: ((Bool) -> Void)? { get set }
+    @discardableResult func lookAgain() async -> WitlyStartFresh.Reason?
+    func run(credential: WitlyFreshCredential, challenge: WitlyDeletionChallenge, signingOut otherDeviceID: String?,
+             onConfirmed: @escaping () -> Void) async -> WitlyStartFresh.Outcome
+    func goOn() async -> WitlyStartFresh.Outcome
+}
+
 /// Gives the account a new identity, message backup and recovery code, for somebody who can't confirm this phone any more. What the
 /// old backup held can't be opened by anybody afterwards, so it only runs after a new sign-in and Face ID or the passcode.
 /// How it goes, and what is left if it stops: `docs/witly-recovery-code-p1.md`, "Starting fresh".
 @MainActor
-final class WitlyStartFresh {
+final class WitlyStartFresh: WitlyStartingFresh {
     nonisolated enum Reason: Error, Equatable {
         /// The phone has no passcode, so nobody can be asked.
         case noPasscode
@@ -72,6 +84,8 @@ final class WitlyStartFresh {
     private var isRunning = false
     /// Stays, so that a second try doesn't sign it out again.
     private(set) var signedOutDeviceID: String?
+    /// True while a server owes an answer, or didn't give one and is asked again. False once it has answered.
+    var onWaiting: ((Bool) -> Void)?
     
     init(recovery: WitlyFirstDeviceRecovery, controller: SecureBackupController, actions: Actions, defaults: UserDefaults = .standard) {
         self.recovery = recovery
@@ -114,13 +128,16 @@ final class WitlyStartFresh {
     ///   - credential: From a sign-in of the last few minutes. Used for the pass and then dropped.
     ///   - challenge: From before that sign-in.
     ///   - otherDeviceID: A device to sign out first. Nothing else happens until the server has confirmed it.
-    func run(credential: WitlyFreshCredential, challenge: WitlyDeletionChallenge, signingOut otherDeviceID: String? = nil) async -> Outcome {
+    ///   - onConfirmed: Face ID or the passcode was right, and it begins.
+    func run(credential: WitlyFreshCredential, challenge: WitlyDeletionChallenge, signingOut otherDeviceID: String? = nil,
+             onConfirmed: @escaping () -> Void = { }) async -> Outcome {
         guard !isRunning else { return stopped(.busy) }
         isRunning = true
         defer { isRunning = false }
         
         guard hasPasscode else { return stopped(.noPasscode) }
         guard await actions.owner.isConfirmed() else { return stopped(.notConfirmed) }
+        onConfirmed()
         
         let endBackground = actions.background()
         defer { endBackground() }
@@ -212,7 +229,10 @@ final class WitlyStartFresh {
         guard let before = await ownKeys.accountIdentity(for: session),
               let recoveryKeyID = await ownKeys.defaultKeyID(for: session) else { return stopped(.connection) }
         let pass: WitlyResetPass
-        switch await actions.requestPass(credential, challenge) {
+        onWaiting?(true)
+        let answer = await actions.requestPass(credential, challenge)
+        onWaiting?(false)
+        switch answer {
         case .success(let given): pass = given
         case .failure(let reason): return stopped(reason)
         }
@@ -267,6 +287,7 @@ final class WitlyStartFresh {
             return .refused
         }
         
+        defer { onWaiting?(false) }
         let auth = AuthData.password(passwordDetails: .init(identifier: session.userId, password: pass.password, session: info.session))
         while true {
             do {
@@ -285,6 +306,7 @@ final class WitlyStartFresh {
                     return .signedOut
                 }
                 WitlyLog.warning("Starting fresh: the new identity isn't confirmed yet: \(WitlyFirstDeviceRecovery.kind(of: error))")
+                onWaiting?(true)
             }
             guard pass.expiresAt > .now, await (try? Task.sleep(for: actions.retryDelay)) != nil else {
                 await handle.cancel()
@@ -334,10 +356,12 @@ final class WitlyStartFresh {
     }
     
     private func accountIdentity() async -> WitlyOwnKeys.AccountIdentity? {
+        defer { onWaiting?(false) }
         for _ in 0..<Self.tries {
             if let identity = await ownKeys.accountIdentity(for: session) {
                 return identity
             }
+            onWaiting?(true)
             guard await (try? Task.sleep(for: actions.retryDelay)) != nil else { break }
         }
         return nil
@@ -481,8 +505,8 @@ struct WitlyOwnerQuestion {
         makeContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil)
     }
     
-    func isConfirmed() async -> Bool {
+    func isConfirmed(reason: String = UntranslatedL10n.screenWitlyStartFreshReason) async -> Bool {
         guard hasPasscode else { return false }
-        return await (try? makeContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: UntranslatedL10n.screenWitlyStartFreshReason)) == true
+        return await (try? makeContext().evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) == true
     }
 }

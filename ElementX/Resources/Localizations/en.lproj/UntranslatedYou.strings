@@ -131,6 +131,40 @@
 "screen_witly_settings_section_help" = "Help";
 "screen_witly_signed_out_elsewhere" = "You were signed out from another device.";
 "screen_witly_start_fresh_reason" = "Confirm that you want to start fresh.";
+"screen_witly_start_fresh_title" = "Start fresh";
+"screen_witly_start_fresh_what_changes_header" = "Your account stays. Your old messages don’t.";
+"screen_witly_start_fresh_goes_header" = "What goes";
+"screen_witly_start_fresh_goes_messages" = "Your older messages in Witly stay locked for good.";
+"screen_witly_start_fresh_goes_code" = "Your old recovery code stops working.";
+"screen_witly_start_fresh_goes_devices" = "Your other devices have to be confirmed again.";
+"screen_witly_start_fresh_stays_header" = "What stays";
+"screen_witly_start_fresh_stays_account" = "Your account, your AI credits and your connected apps.";
+/* The one app that is connected. Localazy: change %1$@ -> %1$s */
+"screen_witly_start_fresh_stays_app" = "Everything in %1$@ itself.";
+/* The connected apps, such as "WhatsApp and Slack". Localazy: change %1$@ -> %1$s */
+"screen_witly_start_fresh_stays_apps" = "Everything in %1$@ themselves.";
+"screen_witly_start_fresh_passcode_header" = "Set a passcode first";
+"screen_witly_start_fresh_passcode_message" = "This iPhone has no passcode, and Witly needs it to make sure it’s really you. Open the Settings app, set one there, then come back.";
+"screen_witly_start_fresh_passcode_message_ipad" = "This iPad has no passcode, and Witly needs it to make sure it’s really you. Open the Settings app, set one there, then come back.";
+/* Behind the one before, but not while an interrupted start is finished. */
+"screen_witly_start_fresh_nothing_changed_yet" = "Nothing has changed yet.";
+"screen_witly_start_fresh_check_message" = "Sign in again to carry on. Nothing has changed yet.";
+"screen_witly_start_fresh_confirm_header" = "Start fresh now?";
+"screen_witly_start_fresh_confirm_message" = "After this, your older messages can’t be brought back, not even if you find your old recovery code.";
+"screen_witly_start_fresh_not_confirmed" = "That didn’t work. Nothing has changed. Try again.";
+/* The same while an interrupted start is finished, where something has changed already. */
+"screen_witly_start_fresh_not_confirmed_finishing" = "That didn’t work. Try again.";
+"screen_witly_start_fresh_running_title" = "Starting fresh…";
+"screen_witly_start_fresh_running_message" = "This can take a minute. Keep Witly open.";
+"screen_witly_start_fresh_waiting_title" = "Waiting for a connection";
+"screen_witly_start_fresh_waiting_message" = "Witly can’t connect right now. It carries on by itself once it can. Keep Witly open.";
+"screen_witly_start_fresh_failed_title" = "That didn’t work";
+"screen_witly_start_fresh_failed_message" = "Nothing has changed.";
+"screen_witly_start_fresh_unfinished_title" = "Starting fresh isn’t finished";
+"screen_witly_start_fresh_unfinished_message" = "Sign in again, and Witly does the rest. Your account, your AI credits and your connected apps stay.";
+"screen_witly_start_fresh_done_title" = "You’ve started fresh";
+"screen_witly_start_fresh_done_message" = "This is your new recovery code. You’ll need it to open your messages on a new phone. Write it down or put it in a password manager, so it isn’t only on this phone.";
+"screen_witly_start_fresh_later" = "Later";
 "screen_witly_platforms_description_checking" = "Checking…";
 /* Localazy: change %1$@ -> %1$s */
 /* Localazy: change %1$@ -> %1$s */

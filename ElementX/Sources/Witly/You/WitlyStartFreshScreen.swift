@@ -1,0 +1,273 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import SwiftUI
+
+/// Start fresh, one step on each page, as Delete account. `WitlyStartFreshModel` says which one shows.
+struct WitlyStartFreshScreen: View {
+    @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.scenePhase) private var scenePhase
+    @Bindable var model: WitlyStartFreshModel
+    
+    var body: some View {
+        ZStack {
+            Group {
+                switch model.page {
+                case .whatChanges: whatChanges
+                case .passcode: passcode
+                case .check: check
+                case .confirm: confirm
+                case .running: running
+                case .failed: failed
+                case .unfinished: unfinished
+                case .done: done
+                }
+            }
+            .id(model.page)
+            .transition(WitlyStepPageTransition(direction: model.direction, isMirrored: layoutDirection == .rightToLeft))
+        }
+        .gesture(WitlyBackSwipe(isEnabled: model.canGoBack, isMirrored: layoutDirection == .rightToLeft) { model.goBack() })
+        .witlyMakesRoomForConnectionNotice(on: WitlyTokens.paper)
+        .background { WitlyTokens.paper.ignoresSafeArea() }
+        .navigationTitle(UntranslatedL10n.screenWitlyStartFreshTitle)
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden()
+        .toolbar { toolbar }
+        .interactiveDismissDisabled()
+        .onChange(of: model.problem) { _, problem in
+            guard let problem else { return }
+            announce([problem == .noConnection ? UntranslatedL10n.screenWitlyInboxNoSignal : nil, message(of: problem)])
+        }
+        .onChange(of: model.hasNoSignal) { _, hasNoSignal in
+            guard model.page == .running else { return }
+            announce(hasNoSignal ? [UntranslatedL10n.screenWitlyStartFreshWaitingTitle, UntranslatedL10n.screenWitlyStartFreshWaitingMessage]
+                : [UntranslatedL10n.screenWitlyStartFreshRunningTitle])
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in model.lookForPasscode() }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in model.appWasLeft() }
+        .alert(item: $model.alertInfo)
+    }
+    
+    @ToolbarContentBuilder
+    private var toolbar: some ToolbarContent {
+        if model.canGoBack {
+            ToolbarItem(placement: .navigation) {
+                Button { model.goBack() } label: { WitlyPageBackIcon() }
+                    .accessibilityLabel(L10n.actionBack)
+            }
+        } else if model.page == .whatChanges {
+            ToolbarItem(placement: .cancellationAction) {
+                ToolbarButton(role: .close) { model.close() }
+            }
+        } else if model.page == .unfinished {
+            ToolbarItem(placement: .primaryAction) {
+                Button(UntranslatedL10n.screenWitlyAccountLogoutTitle) { model.askLogOut() }
+                    .disabled(model.isStarting || model.signIn.isWorking)
+            }
+        }
+    }
+    
+    // MARK: - The pages
+    
+    private var whatChanges: some View {
+        WitlyStepPage(title: UntranslatedL10n.screenWitlyStartFreshWhatChangesHeader) {
+            header(UntranslatedL10n.screenWitlyStartFreshGoesHeader)
+            WitlyStepPoint(text: UntranslatedL10n.screenWitlyStartFreshGoesMessages)
+            WitlyStepPoint(text: UntranslatedL10n.screenWitlyStartFreshGoesCode)
+            WitlyStepPoint(text: UntranslatedL10n.screenWitlyStartFreshGoesDevices)
+            header(UntranslatedL10n.screenWitlyStartFreshStaysHeader)
+            WitlyStepPoint(text: UntranslatedL10n.screenWitlyStartFreshStaysAccount)
+            if let apps = Self.staying(model.apps ?? []) {
+                WitlyStepPoint(text: apps)
+            }
+        } buttons: {
+            WitlyMainButton(title: L10n.actionContinue) { model.goOn() }
+            cancel
+        } onEscape: {
+            model.close()
+        }
+        .task { await model.loadApps() }
+    }
+    
+    private var passcode: some View {
+        WitlyStepPage(title: UntranslatedL10n.screenWitlyStartFreshPasscodeHeader) {
+            let message = UIDevice.current.userInterfaceIdiom == .pad ? UntranslatedL10n.screenWitlyStartFreshPasscodeMessageIpad : UntranslatedL10n.screenWitlyStartFreshPasscodeMessage
+            Text(model.isFinishing ? message : "\(message) \(UntranslatedL10n.screenWitlyStartFreshNothingChangedYet)")
+        } buttons: {
+            WitlyMainButton(title: L10n.actionTryAgain) { model.lookForPasscode() }
+            WitlyTextButton(title: L10n.actionCancel) {
+                if model.canClose {
+                    model.close()
+                } else {
+                    model.goBack()
+                }
+            }
+        } onEscape: {
+            model.goBack()
+        }
+    }
+    
+    private var check: some View {
+        WitlyStepPage(step: UntranslatedL10n.screenWitlyAccountDeletionStepOne, title: UntranslatedL10n.screenWitlyAccountDeletionVerifyHeader) {
+            Text(UntranslatedL10n.screenWitlyStartFreshCheckMessage)
+            signInFields
+            problem
+        } buttons: {
+            signInButton(first: UntranslatedL10n.screenWitlyAccountDeletionVerifyButton)
+            cancel
+        } onEscape: {
+            model.goBack()
+        }
+    }
+    
+    private var confirm: some View {
+        WitlyStepPage(step: UntranslatedL10n.screenWitlyAccountDeletionStepTwo, title: UntranslatedL10n.screenWitlyStartFreshConfirmHeader) {
+            Text(UntranslatedL10n.screenWitlyStartFreshConfirmMessage)
+            problem
+        } buttons: {
+            // precheck:ignore steady-buttons: `WitlyStepPage` has `.witlySteadyButtons()` around all of its buttons
+            WitlySteadyButton(UntranslatedL10n.screenWitlyStartFreshTitle, role: .destructive) { model.confirm() }
+                .buttonStyle(WitlyMainButtonStyle(isDestructive: true))
+                .witlyWaitsUnderFirstTap()
+                .disabled(model.isStarting)
+                .accessibilityIdentifier(WitlyStartFreshA11yIdentifiers.start)
+            cancel
+                .disabled(model.isStarting)
+        } onEscape: {
+            model.goBack()
+        }
+    }
+    
+    private var running: some View {
+        WitlyStepPage(mascot: model.hasNoSignal ? .off : .think,
+                      title: model.hasNoSignal ? UntranslatedL10n.screenWitlyStartFreshWaitingTitle : UntranslatedL10n.screenWitlyStartFreshRunningTitle) {
+            Text(model.hasNoSignal ? UntranslatedL10n.screenWitlyStartFreshWaitingMessage : UntranslatedL10n.screenWitlyStartFreshRunningMessage)
+        } buttons: {
+            EmptyView()
+        }
+    }
+    
+    private var failed: some View {
+        WitlyStepPage(title: UntranslatedL10n.screenWitlyStartFreshFailedTitle) {
+            Text(UntranslatedL10n.screenWitlyStartFreshFailedMessage)
+        } buttons: {
+            WitlyMainButton(title: L10n.actionTryAgain) { model.tryAgain() }
+                .disabled(model.isStarting)
+            cancel
+                .disabled(model.isStarting)
+        } onEscape: {
+            model.close()
+        }
+    }
+    
+    private var unfinished: some View {
+        WitlyStepPage(title: UntranslatedL10n.screenWitlyStartFreshUnfinishedTitle) {
+            Text(UntranslatedL10n.screenWitlyStartFreshUnfinishedMessage)
+            signInFields
+            problem
+        } buttons: {
+            signInButton(first: L10n.actionFinish)
+        }
+    }
+    
+    private var done: some View {
+        WitlyStepPage(mascot: .idea, title: UntranslatedL10n.screenWitlyStartFreshDoneTitle) {
+            Text(UntranslatedL10n.screenWitlyStartFreshDoneMessage)
+            if let code = model.code, !model.isCodeHidden {
+                Text(code.rawValue)
+                    .font(WitlyTokens.Fonts.body.monospaced().weight(.semibold))
+                    .frame(maxWidth: .infinity)
+                    .padding(WitlyTokens.Space.screenEdge)
+                    // The picture that iOS takes of an app that is left never has it.
+                    .opacity(scenePhase == .active ? 1 : 0)
+                    .privacySensitive()
+                    .background(WitlyTokens.soft, in: .rect(cornerRadius: WitlyTokens.Radius.textBox))
+                    .padding(.top, 18)
+                    .accessibilityIdentifier(WitlyStartFreshA11yIdentifiers.code)
+                WitlyTextButton(title: model.isCopied ? L10n.commonCopiedToClipboard : L10n.actionCopy) {
+                    model.copyCode()
+                    announce([L10n.commonCopiedToClipboard])
+                }
+            } else {
+                WitlyTextButton(title: UntranslatedL10n.screenWitlySecurityShowCode) { model.showCode() }
+                    .disabled(model.signIn.isWorking)
+                    .padding(.top, 18)
+            }
+        } buttons: {
+            WitlyMainButton(title: UntranslatedL10n.screenWitlySecurityCodeKept) { model.finish(isCodeKept: true) }
+            WitlyTextButton(title: UntranslatedL10n.screenWitlyStartFreshLater) { model.finish(isCodeKept: false) }
+        }
+    }
+    
+    // MARK: - Parts
+    
+    private var cancel: some View {
+        WitlyTextButton(title: L10n.actionCancel) { model.close() }
+    }
+    
+    private func header(_ title: String) -> some View {
+        Text(title)
+            .font(WitlyTokens.Fonts.heading)
+            .foregroundStyle(WitlyTokens.muted)
+            .accessibilityAddTraits(.isHeader)
+            .padding(.top, 16)
+            .padding(.bottom, 2)
+    }
+    
+    @ViewBuilder
+    private var signInFields: some View {
+        if !model.isSignedIn {
+            WitlySignInMethods(signIn: model.signIn, secret: $model.secret) { model.select($0) }
+        }
+    }
+    
+    /// The first button asks the server. Then the ones of the sign-in take its place.
+    @ViewBuilder
+    private func signInButton(first title: String) -> some View {
+        if model.signIn.methods.isEmpty || model.isSignedIn {
+            WitlyMainButton(title: title) { model.begin() }
+                .disabled(model.signIn.isWorking || model.isStarting)
+        } else {
+            WitlySignInButton(signIn: model.signIn, hasSecret: !model.secret.isEmpty) { model.sendCode() } onSignIn: { model.submitSignIn() }
+        }
+    }
+    
+    @ViewBuilder
+    private var problem: some View {
+        if let problem = model.problem {
+            WitlyStepProblem(message: message(of: problem), hasNoSignal: problem == .noConnection)
+        }
+    }
+    
+    private func message(of problem: WitlyStartFreshModel.Problem) -> String {
+        switch problem {
+        case .noConnection: model.isFinishing ? UntranslatedL10n.screenWitlyLockedAccountNoAnswer : UntranslatedL10n.screenWitlyAccountDeletionErrorNetwork
+        case .notSignedIn: UntranslatedL10n.screenWitlyAccountDeletionErrorReauthFailed
+        case .notConfirmed: model.isFinishing ? UntranslatedL10n.screenWitlyStartFreshNotConfirmedFinishing : UntranslatedL10n.screenWitlyStartFreshNotConfirmed
+        }
+    }
+    
+    /// Nil without an app, as nothing of it is there to stay.
+    static func staying(_ apps: [WitlyPlatform]) -> String? {
+        switch apps.count {
+        case 0: nil
+        case 1: UntranslatedL10n.screenWitlyStartFreshStaysApp(apps[0].name)
+        case 2: UntranslatedL10n.screenWitlyStartFreshStaysApps(UntranslatedL10n.screenWitlyInboxStoppedTwoApps(apps[0].name, apps[1].name))
+        default: UntranslatedL10n.screenWitlyStartFreshStaysApps(UntranslatedL10n.screenWitlyInboxStoppedThreeApps(apps[0].name, apps[1].name, apps[2].name))
+        }
+    }
+    
+    /// Each on a line of its own, for a pause between them. Said even while VoiceOver moves to another heading.
+    private func announce(_ texts: [String?]) {
+        var text = AttributedString(texts.compactMap(\.self).joined(separator: "\n"))
+        text.accessibilitySpeechAnnouncementPriority = .high
+        AccessibilityNotification.Announcement(text).post()
+    }
+}
+
+enum WitlyStartFreshA11yIdentifiers {
+    static let start = "witly-start-fresh-start"
+    static let code = "witly-start-fresh-code"
+}

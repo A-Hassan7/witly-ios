@@ -61,17 +61,13 @@ struct WitlyDeletionPages {
 
 /// Delete account, one step on each page. The steps, the words and what each button sends are those of `WitlyAccountDeletionScreen`.
 struct WitlyDeleteAccountScreen: View {
-    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.layoutDirection) private var layoutDirection
     @Bindable var context: WitlyAccountDeletionScreenViewModelType.Context
     /// Without a page to go back to. The other steps have a button of their own.
     let hasCloseButton: Bool
     
     @State private var pages: WitlyDeletionPages
-    @State private var direction = WitlyDeletionPageTransition.Direction()
-    @AccessibilityFocusState private var focusedHeading: WitlyDeletionPages.Page?
-    /// How far the dots stand above the line that the text stands on.
-    @ScaledMetric(relativeTo: .body) private var dotLift: CGFloat = 3
+    @State private var direction = WitlyStepPageTransition.Direction()
     
     /// - Parameter page: where to start, for pictures.
     init(context: WitlyAccountDeletionScreenViewModelType.Context, hasCloseButton: Bool = false, page: WitlyDeletionPages.Page? = nil) {
@@ -144,7 +140,7 @@ struct WitlyDeleteAccountScreen: View {
                     }
                 }
                 .id(page)
-                .transition(WitlyDeletionPageTransition(direction: direction, isMirrored: layoutDirection == .rightToLeft))
+                .transition(WitlyStepPageTransition(direction: direction, isMirrored: layoutDirection == .rightToLeft))
             }
             .gesture(WitlyBackSwipe(isEnabled: canGoBack, isMirrored: layoutDirection == .rightToLeft, action: goBack))
             // `WitlyPage`, below, has this itself.
@@ -231,23 +227,13 @@ struct WitlyDeleteAccountScreen: View {
     // MARK: - What changes
     
     private var whatChanges: some View {
-        stepPage(.whatChanges) {
-            heading(UntranslatedL10n.screenWitlyAccountDeletionWarningTitle, of: .whatChanges)
-                .padding(.bottom, 6)
+        stepPage(.whatChanges, title: UntranslatedL10n.screenWitlyAccountDeletionWarningTitle) {
             ForEach([UntranslatedL10n.screenWitlyAccountDeletionWarningChats,
                      UntranslatedL10n.screenWitlyAccountDeletionWarningApps,
                      UntranslatedL10n.screenWitlyAccountDeletionWarningKnows,
                      UntranslatedL10n.screenWitlyAccountDeletionWarningCreations,
                      UntranslatedL10n.screenWitlyAccountDeletionWarningCredits], id: \.self) { point in
-                HStack(alignment: .firstTextBaseline, spacing: 11) {
-                    Circle()
-                        .fill(WitlyTokens.muted)
-                        .frame(width: 6, height: 6)
-                        .alignmentGuide(.firstTextBaseline) { $0[.bottom] + dotLift }
-                        .accessibilityHidden(true)
-                    Text(point)
-                }
-                .padding(.vertical, 7)
+                WitlyStepPoint(text: point)
             }
             WitlyTokens.edge
                 .frame(height: 1)
@@ -270,16 +256,19 @@ struct WitlyDeleteAccountScreen: View {
     // MARK: - Step 1
     
     private var check: some View {
-        stepPage(.check) {
-            stepHeading(UntranslatedL10n.screenWitlyAccountDeletionStepOne, title: UntranslatedL10n.screenWitlyAccountDeletionVerifyHeader,
-                        message: UntranslatedL10n.screenWitlyAccountDeletionVerifyMessage, of: .check)
+        stepPage(.check, step: UntranslatedL10n.screenWitlyAccountDeletionStepOne, title: UntranslatedL10n.screenWitlyAccountDeletionVerifyHeader) {
+            Text(UntranslatedL10n.screenWitlyAccountDeletionVerifyMessage)
             if step == .reauthenticate {
-                methods
+                WitlySignInMethods(signIn: signIn, secret: $context.secret) { context.send(viewAction: .selectMethod($0)) }
             }
-            problem
+            if let failure = context.viewState.failure, let message = failure.message {
+                WitlyStepProblem(message: message, hasNoSignal: failure == .networkUnavailable)
+            }
         } button: {
             if step == .reauthenticate {
-                methodButton
+                WitlySignInButton(signIn: signIn, hasSecret: !context.secret.isEmpty) { context.send(viewAction: .sendCode) } onSignIn: {
+                    context.send(viewAction: .submitReauthentication)
+                }
             } else {
                 WitlyMainButton(title: UntranslatedL10n.screenWitlyAccountDeletionVerifyButton) { context.send(viewAction: .begin) }
                     .disabled(context.viewState.isWorking)
@@ -287,93 +276,16 @@ struct WitlyDeleteAccountScreen: View {
         }
     }
     
-    @ViewBuilder
-    private var methods: some View {
-        if context.viewState.methods.count > 1 {
-            WitlyBoardGroup(hasIcons: false) {
-                ForEach(context.viewState.methods, id: \.self) { method in
-                    WitlyChoiceRow(title: method.title, isSelected: context.viewState.selectedMethod == method) {
-                        context.send(viewAction: .selectMethod(method))
-                    }
-                }
-            }
-            .padding(.top, 18)
-        }
-        if case .password? = context.viewState.selectedMethod {
-            SecureField(UntranslatedL10n.screenWitlyAccountDeletionPassword, text: $context.secret, prompt: Text(verbatim: ""))
-                .modifier(FieldLook(hint: UntranslatedL10n.screenWitlyAccountDeletionPassword, isEmpty: context.secret.isEmpty))
-        } else if context.viewState.selectedMethod?.isCode == true, context.viewState.isCodeSent {
-            TextField(UntranslatedL10n.screenWitlyAccountDeletionCode, text: $context.secret, prompt: Text(verbatim: ""))
-                .textContentType(.oneTimeCode)
-                .keyboardType(.numberPad)
-                .modifier(FieldLook(hint: UntranslatedL10n.screenWitlyAccountDeletionCode, isEmpty: context.secret.isEmpty))
-        }
-    }
-    
-    /// Nothing until one of several methods is chosen.
-    @ViewBuilder
-    private var methodButton: some View {
-        if let method = context.viewState.selectedMethod {
-            if case .apple = method {
-                appleButton(method.title)
-            } else if method.isOAuth {
-                WitlyMainButton(title: method.title) { context.send(viewAction: .submitReauthentication) }
-                    .disabled(context.viewState.isWorking)
-            } else if method.isCode, !context.viewState.isCodeSent {
-                WitlyMainButton(title: UntranslatedL10n.screenWitlyAccountDeletionSendCode) { context.send(viewAction: .sendCode) }
-                    .disabled(context.viewState.isWorking)
-            } else {
-                WitlyMainButton(title: UntranslatedL10n.screenWitlyAccountDeletionVerify) { context.send(viewAction: .submitReauthentication) }
-                    .disabled(context.secret.isEmpty || context.viewState.isWorking)
-            }
-        }
-    }
-    
-    /// Apple's own look: black on light, white on dark.
-    private func appleButton(_ title: String) -> some View {
-        WitlySteadyButton { context.send(viewAction: .submitReauthentication) } label: {
-            Text(title)
-                .font(WitlyTokens.Fonts.bodyStrong)
-                .foregroundStyle(colorScheme == .dark ? .black : .white)
-                .frame(maxWidth: .infinity, minHeight: 48)
-                .background(colorScheme == .dark ? Color.white : .black, in: .capsule)
-        }
-        .buttonStyle(.plain)
-        .opacity(context.viewState.isWorking ? 0.5 : 1)
-        .disabled(context.viewState.isWorking)
-    }
-    
-    /// Why it didn't work, below the text.
-    @ViewBuilder
-    private var problem: some View {
-        if let failure = context.viewState.failure, let message = failure.message {
-            VStack(alignment: .leading, spacing: 8) {
-                if failure == .networkUnavailable {
-                    HStack(spacing: 9) {
-                        WitlyMascotView(.off, size: 36)
-                        Text(UntranslatedL10n.screenWitlyInboxNoSignal)
-                            .font(WitlyTokens.Fonts.note.bold())
-                            .foregroundStyle(WitlyTokens.ink)
-                    }
-                }
-                Text(message)
-                    .font(WitlyTokens.Fonts.note)
-                    .foregroundStyle(WitlyTokens.muted)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(14)
-            .background(WitlyTokens.soft, in: .rect(cornerRadius: WitlyTokens.Radius.notice))
-            .padding(.top, 18)
-            .accessibilityElement(children: .combine)
-        }
+    private var signIn: WitlySignInChoice {
+        .init(methods: context.viewState.methods, selectedMethod: context.viewState.selectedMethod, isCodeSent: context.viewState.isCodeSent,
+              isWorking: context.viewState.isWorking)
     }
     
     // MARK: - Step 2
     
     private var confirm: some View {
-        stepPage(.confirm) {
-            stepHeading(UntranslatedL10n.screenWitlyAccountDeletionStepTwo, title: UntranslatedL10n.screenWitlyAccountDeletionConfirmHeader,
-                        message: UntranslatedL10n.screenWitlyAccountDeletionConfirmMessage, of: .confirm)
+        stepPage(.confirm, step: UntranslatedL10n.screenWitlyAccountDeletionStepTwo, title: UntranslatedL10n.screenWitlyAccountDeletionConfirmHeader) {
+            Text(UntranslatedL10n.screenWitlyAccountDeletionConfirmMessage)
             WitlyPageField(hint: UntranslatedL10n.screenWitlyAccountDeletionConfirmPlaceholder, text: $context.confirmation, minHeight: 52)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
@@ -415,158 +327,17 @@ struct WitlyDeleteAccountScreen: View {
     // MARK: - Parts
     
     /// A page with its button and "Cancel" at the bottom, above the keyboard too.
-    private func stepPage(_ page: WitlyDeletionPages.Page, @ViewBuilder content: () -> some View, @ViewBuilder button: () -> some View) -> some View {
-        WitlyFormScrollView {
-            VStack(alignment: .leading, spacing: 0, content: content)
-                .font(WitlyTokens.Fonts.body)
-                .foregroundStyle(WitlyTokens.ink)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 21)
-                .padding(.vertical, 23)
-                .witlySteadyButtons()
-        }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(spacing: 4) {
-                button()
-                WitlyTextButton(title: L10n.actionCancel) { context.send(viewAction: .close) }
-            }
-            // A swipe from the edge can start on them, and lift over them.
-            .witlySteadyButtons()
-            .witlyIsFoot()
-            .padding(.horizontal, 18)
-            .padding(.top, 10)
-            .padding(.bottom, 4)
-            .background { WitlyTokens.paper.ignoresSafeArea(edges: .bottom) }
-            .overlay(alignment: .top) { WitlyTokens.edge.frame(height: 1) }
-        }
-        .background { WitlyTokens.paper.ignoresSafeArea() }
-        .accessibilityAction(.escape) {
+    private func stepPage(_ page: WitlyDeletionPages.Page, step: String? = nil, title: String, @ViewBuilder content: () -> some View,
+                          @ViewBuilder button: () -> some View) -> some View {
+        WitlyStepPage(step: step, title: title, content: content) {
+            button()
+            WitlyTextButton(title: L10n.actionCancel) { context.send(viewAction: .close) }
+        } onEscape: {
             if page > .whatChanges {
                 goBack()
             } else {
                 context.send(viewAction: .close)
             }
-        }
-        .task {
-            // VoiceOver finds the heading only once the page stands still.
-            try? await Task.sleep(for: .milliseconds(400))
-            guard !Task.isCancelled else { return }
-            focusedHeading = page
-        }
-    }
-    
-    private func heading(_ title: String, of page: WitlyDeletionPages.Page) -> some View {
-        Text(title)
-            .font(WitlyTokens.Fonts.message)
-            .accessibilityAddTraits(.isHeader)
-            .accessibilityFocused($focusedHeading, equals: page)
-    }
-    
-    @ViewBuilder
-    private func stepHeading(_ step: String, title: String, message: String, of page: WitlyDeletionPages.Page) -> some View {
-        Text(step)
-            .font(WitlyTokens.Fonts.heading)
-            .foregroundStyle(WitlyTokens.muted)
-            .padding(.bottom, 10)
-        heading(title, of: page)
-            .padding(.bottom, 13)
-        Text(message)
-    }
-    
-    /// The hint is a text of its own, as a field's own is too faint, and fainter still while the field is disabled.
-    private struct FieldLook: ViewModifier {
-        let hint: String
-        let isEmpty: Bool
-        
-        func body(content: Content) -> some View {
-            content
-                .foregroundStyle(WitlyTokens.ink)
-                .accessibilityLabel(hint)
-                .background(alignment: .leading) {
-                    if isEmpty {
-                        Text(hint)
-                            .foregroundStyle(WitlyTokens.muted)
-                            .accessibilityHidden(true)
-                    }
-                }
-                .font(WitlyTokens.Fonts.body)
-                .padding(.vertical, 12)
-                .padding(.horizontal, 14)
-                .frame(minHeight: 52)
-                .background(WitlyTokens.field, in: .rect(cornerRadius: WitlyTokens.Radius.textBox))
-                .padding(.top, 18)
-        }
-    }
-}
-
-/// A swipe from the edge of the screen, which does what the Back button does. The system's own would leave all pages at once.
-private struct WitlyBackSwipe: UIGestureRecognizerRepresentable {
-    let isEnabled: Bool
-    let isMirrored: Bool
-    let action: () -> Void
-    
-    func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator {
-        .init()
-    }
-    
-    func makeUIGestureRecognizer(context: Context) -> UIScreenEdgePanGestureRecognizer {
-        let recognizer = UIScreenEdgePanGestureRecognizer()
-        recognizer.delegate = context.coordinator
-        update(recognizer)
-        return recognizer
-    }
-    
-    func updateUIGestureRecognizer(_ recognizer: UIScreenEdgePanGestureRecognizer, context: Context) {
-        update(recognizer)
-    }
-    
-    func handleUIGestureRecognizerAction(_ recognizer: UIScreenEdgePanGestureRecognizer, context: Context) {
-        guard recognizer.state == .ended, let view = recognizer.view else { return }
-        let way: CGFloat = isMirrored ? -1 : 1
-        if Self.leadsBack(distance: recognizer.translation(in: view).x * way, speed: recognizer.velocity(in: view).x * way, width: view.bounds.width) {
-            action()
-        }
-    }
-    
-    /// Far enough or fast enough. A finger that turns around at the end stays on the page.
-    static func leadsBack(distance: CGFloat, speed: CGFloat, width: CGFloat) -> Bool {
-        speed > -100 && (distance > width / 3 || (distance > 20 && speed > 500))
-    }
-    
-    private func update(_ recognizer: UIScreenEdgePanGestureRecognizer) {
-        recognizer.isEnabled = isEnabled
-        recognizer.edges = isMirrored ? .right : .left
-    }
-    
-    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
-        /// The page scrolls only once it is certain that this is no way back.
-        func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
-            other is UIPanGestureRecognizer
-        }
-    }
-}
-
-/// The next page comes from the side as when a page is pushed, and goes back there. The pages are one screen for the system, as none of
-/// them may be left on its own while the account is deleted. With Reduce Motion the system fades instead.
-private struct WitlyDeletionPageTransition: Transition {
-    /// Asked at the moment that a page comes or goes, as the one that goes was made before the way was known.
-    final class Direction {
-        var isBack = false
-    }
-    
-    let direction: Direction
-    let isMirrored: Bool
-    
-    func body(content: Content, phase: TransitionPhase) -> some View {
-        let side: CGFloat = switch phase {
-        case .willAppear: direction.isBack ? -1 : 1
-        case .identity: 0
-        case .didDisappear: direction.isBack ? 1 : -1
-        }
-        let offset = isMirrored ? -side : side
-        return content.visualEffect { view, geometry in
-            view.offset(x: offset * geometry.size.width)
         }
     }
 }

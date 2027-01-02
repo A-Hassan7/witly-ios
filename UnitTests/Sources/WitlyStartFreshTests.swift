@@ -87,6 +87,33 @@ final class WitlyStartFreshTests {
         #expect(server.state.withLock { $0.isDeviceSigned })
     }
     
+    @Test("The pages hear when Face ID was right, before anything is asked of a server")
+    func confirmed() async {
+        var confirmations = 0
+        isOwner = false
+        _ = await run(makeStartFresh()) { confirmations += 1 }
+        #expect(confirmations == 0)
+        
+        isOwner = true
+        _ = await run(makeStartFresh()) { [unowned self] in
+            confirmations += 1
+            #expect(calls.isEmpty)
+        }
+        #expect(confirmations == 1)
+        #expect(calls == ["pass"])
+    }
+    
+    @Test("The pages hear when an answer is missing, and when it is there", arguments: [false, true])
+    func waiting(isAnswerLost: Bool) async {
+        server.state.withLock { $0.passAnswers = isAnswerLost ? [.unreachable] : [] }
+        var waits = [Bool]()
+        let startFresh = makeStartFresh()
+        startFresh.onWaiting = { waits.append($0) }
+        _ = await run(startFresh)
+        #expect(Array(waits.prefix(3)) == (isAnswerLost ? [true, false, true] : [true, false, false]))
+        #expect(waits.last == false)
+    }
+    
     // MARK: Nothing has changed
     
     nonisolated enum Stop: CaseIterable {
@@ -413,10 +440,10 @@ final class WitlyStartFreshTests {
         }
     }
     
-    private func run(_ startFresh: WitlyStartFresh, signingOut deviceID: String? = nil) async -> WitlyStartFresh.Outcome {
+    private func run(_ startFresh: WitlyStartFresh, signingOut deviceID: String? = nil, onConfirmed: @escaping () -> Void = { }) async -> WitlyStartFresh.Outcome {
         await startFresh.run(credential: .init(accessToken: "invented-fresh-token", userID: "user", obtainedAt: .now),
                              challenge: .init(challengeID: "challenge", expiresAt: .now.addingTimeInterval(600), ttlSeconds: 600, maxAuthAgeSeconds: 300),
-                             signingOut: deviceID)
+                             signingOut: deviceID, onConfirmed: onConfirmed)
     }
     
     /// Each one is like after a restart of the app.

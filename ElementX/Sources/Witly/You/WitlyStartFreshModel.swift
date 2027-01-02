@@ -1,0 +1,420 @@
+//
+// Copyright 2026 Witly
+// SPDX-License-Identifier: AGPL-3.0-only
+//
+
+import Foundation
+
+/// The pages of "Start fresh": which one shows, the new sign-in, and what each answer of `WitlyStartFresh` leads to. Nothing is changed before
+/// the last tap, and from there on nothing leads away until it is done, certainly unchanged, or has to be finished with a new sign-in.
+@Observable
+final class WitlyStartFreshModel {
+    nonisolated enum Page: Int {
+        case whatChanges, passcode, check, confirm, running, failed, unfinished, done
+    }
+    
+    /// Why something didn't work, on the page where it is tried again.
+    nonisolated enum Problem {
+        case noConnection
+        case notSignedIn
+        /// Face ID or the passcode wasn't right, or the phone couldn't look.
+        case notConfirmed
+    }
+    
+    nonisolated enum End: Equatable {
+        /// Cancelled, or nothing is left to do here.
+        case closed
+        case done(isCodeKept: Bool)
+        case loggedOut
+    }
+    
+    struct Actions {
+        /// The connected apps, in their usual order. Nil when nobody can tell.
+        var loadApps: () async -> [WitlyPlatform]?
+        /// Whether the phone and the homeserver can be reached.
+        var isReachable: () -> Bool = { true }
+        /// Before the code shows once more.
+        var isOwner: () async -> Bool
+        /// Shows the question before a log-out.
+        var askLogOut: (_ show: @escaping (AlertInfo<String>) -> Void, _ logOut: @escaping () -> Void) async -> Void
+        var copyCode: (WitlyRecoveryCode) -> Void = { WitlyRecoveryCodeClipboard.copy($0) }
+        var isAppleEnabled = WitlyConfig.isAppleSignInEnabled
+        var isMicrosoftEnabled = WitlyConfig.isMicrosoftSignInEnabled
+        var now: () -> Date = Date.init
+        var sleep: (Duration) async -> Void = { try? await Task.sleep(for: $0) }
+    }
+    
+    /// Without an answer for this long the page says so.
+    static let silenceLimit: TimeInterval = 15
+    
+    private(set) var page: Page
+    /// Whether the last change of pages led back.
+    let direction = WitlyStepPageTransition.Direction()
+    private(set) var signIn = WitlySignInChoice()
+    private(set) var problem: Problem?
+    private(set) var apps: [WitlyPlatform]?
+    private(set) var hasNoSignal = false
+    /// Nil before the end, and after it.
+    private(set) var code: WitlyRecoveryCode?
+    /// Somebody else can have the phone after the app was left.
+    private(set) var isCodeHidden = false
+    private(set) var isCopied = false
+    /// From the last tap until an answer. Nothing may close the pages.
+    private(set) var isStarting = false
+    var secret = ""
+    var alertInfo: AlertInfo<String>?
+    
+    private let startFresh: WitlyStartingFresh
+    private let accountService: WitlyAccountServiceProtocol
+    private let signInService: WitlyAccountDeletionServiceProtocol
+    private let actions: Actions
+    private let onEnd: (End) -> Void
+    @ObservationIgnored private var challenge: WitlyDeletionChallenge?
+    private var credential: WitlyFreshCredential?
+    /// What a page does before the start. Leaving the page stops it.
+    @ObservationIgnored private(set) var task: Task<Void, Never>?
+    /// The start itself. Nothing stops it.
+    @ObservationIgnored private(set) var run: Task<Void, Never>?
+    @ObservationIgnored private var isWaiting = false
+    @ObservationIgnored private var silentSince: Date?
+    @ObservationIgnored private var hasEnded = false
+    
+    /// Begins with what changes, or with the page that finishes an interrupted one.
+    init(startFresh: WitlyStartingFresh, accountService: WitlyAccountServiceProtocol, signInService: WitlyAccountDeletionServiceProtocol,
+         actions: Actions, onEnd: @escaping (End) -> Void) {
+        self.startFresh = startFresh
+        self.accountService = accountService
+        self.signInService = signInService
+        self.actions = actions
+        self.onEnd = onEnd
+        page = startFresh.state == nil ? .whatChanges : .unfinished
+    }
+    
+    /// Something has changed already, so no sentence may say that nothing has.
+    var isFinishing: Bool {
+        startFresh.state != nil
+    }
+    
+    var canClose: Bool {
+        !isStarting && !isFinishing && [.whatChanges, .passcode, .check, .confirm, .failed].contains(page)
+    }
+    
+    var canGoBack: Bool {
+        !isStarting && [.passcode, .check, .confirm].contains(page)
+    }
+    
+    /// Then the sign-in itself doesn't show any more.
+    var isSignedIn: Bool {
+        credential != nil
+    }
+    
+    // MARK: - From page to page
+    
+    func loadApps() async {
+        guard apps == nil else { return }
+        apps = await actions.loadApps()
+    }
+    
+    /// Nobody signs in again for nothing, so the passcode is looked for first.
+    func goOn() {
+        guard page == .whatChanges else { return }
+        show(startFresh.hasPasscode ? .check : .passcode)
+    }
+    
+    func goBack() {
+        guard canGoBack else { return }
+        switch page {
+        case .passcode where isFinishing: show(.unfinished, isBack: true)
+        case .passcode, .check:
+            forgetSignIn()
+            show(.whatChanges, isBack: true)
+        default:
+            forgetSignIn()
+            show(.check, isBack: true)
+        }
+    }
+    
+    func close() {
+        guard canClose else { return }
+        end(.closed)
+    }
+    
+    /// "Try again" on the page about the passcode, and the way back from the Settings app.
+    func lookForPasscode() {
+        guard page == .passcode, startFresh.hasPasscode else { return }
+        if !isSignInFresh {
+            forgetSignIn()
+        }
+        show(isFinishing ? .unfinished : isSignInFresh ? .confirm : .check)
+    }
+    
+    // MARK: - The new sign-in
+    
+    /// "Verify identity", or "Finish" on the page of an interrupted start.
+    func begin() {
+        guard !isStarting, page == .check || page == .unfinished else { return }
+        if page == .unfinished {
+            guard startFresh.hasPasscode else { return show(.passcode) }
+            guard !isSignInFresh else { return start() }
+        }
+        perform { await self.prepareSignIn() }
+    }
+    
+    func select(_ method: WitlyReauthMethod) {
+        guard !signIn.isWorking else { return }
+        signIn.selectedMethod = method
+        signIn.isCodeSent = false
+        secret = ""
+        problem = nil
+    }
+    
+    func sendCode() {
+        guard let method = signIn.selectedMethod, method.isCode, isChallengeLive() else { return }
+        perform {
+            try await self.signInService.startReauthentication(method)
+            try Task.checkCancellation()
+            self.signIn.isCodeSent = true
+        }
+    }
+    
+    func submitSignIn() {
+        guard let method = signIn.selectedMethod, method.isOAuth || !secret.isEmpty, isChallengeLive() else { return }
+        perform(otherwise: .notSignedIn) {
+            let secret = self.secret
+            self.secret = ""
+            let credential = try await self.signInService.completeReauthentication(method, secret: secret)
+            try Task.checkCancellation()
+            self.credential = credential
+            if self.page == .unfinished {
+                self.start()
+            } else {
+                self.show(.confirm)
+            }
+        }
+    }
+    
+    // MARK: - The start
+    
+    /// The red button. iOS asks for Face ID or the passcode next.
+    func confirm() {
+        guard page == .confirm, !isStarting else { return }
+        startIfReady()
+    }
+    
+    func tryAgain() {
+        guard page == .failed, !isStarting else { return }
+        startIfReady()
+    }
+    
+    /// Once a second while it runs.
+    func lookAtConnection() {
+        guard isWaiting || !actions.isReachable() else {
+            (silentSince, hasNoSignal) = (nil, false)
+            return
+        }
+        let since = silentSince ?? actions.now()
+        silentSince = since
+        hasNoSignal = actions.now().timeIntervalSince(since) >= Self.silenceLimit
+    }
+    
+    // MARK: - The end
+    
+    func copyCode() {
+        guard let code, !isCodeHidden else { return }
+        actions.copyCode(code)
+        isCopied = true
+    }
+    
+    /// Also while it still runs, as the code would be there when somebody comes back.
+    func appWasLeft() {
+        guard page == .running || page == .done else { return }
+        isCodeHidden = true
+        isCopied = false
+    }
+    
+    func showCode() {
+        guard page == .done, isCodeHidden else { return }
+        perform {
+            if await self.actions.isOwner() {
+                self.isCodeHidden = false
+            }
+        }
+    }
+    
+    func finish(isCodeKept: Bool) {
+        guard page == .done else { return }
+        code = nil
+        end(.done(isCodeKept: isCodeKept))
+    }
+    
+    func askLogOut() {
+        guard page == .unfinished, !isStarting else { return }
+        perform {
+            await self.actions.askLogOut({ [weak self] in self?.alertInfo = $0 }, { [weak self] in self?.end(.loggedOut) })
+        }
+    }
+    
+    // MARK: - Private
+    
+    private func show(_ page: Page, isBack: Bool = false, problem: Problem? = nil) {
+        self.problem = problem
+        guard page != self.page else { return }
+        direction.isBack = isBack
+        WitlyTokens.Motion.play(.snappy(duration: 0.35)) { self.page = page }
+    }
+    
+    private func end(_ end: End) {
+        guard !hasEnded else { return }
+        hasEnded = true
+        forgetSignIn()
+        onEnd(end)
+    }
+    
+    private func perform(otherwise otherProblem: Problem = .noConnection, _ work: @escaping () async throws -> Void) {
+        guard !signIn.isWorking else { return }
+        signIn.isWorking = true
+        problem = nil
+        task = Task {
+            var failure: Problem?
+            do {
+                try await work()
+            } catch WitlyAccountDeletionError.reauthCancelled {
+                // The person's choice.
+            } catch let error as WitlyAccountDeletionError {
+                failure = [.networkUnavailable, .challengeUnavailable].contains(error) ? .noConnection : .notSignedIn
+            } catch {
+                failure = otherProblem
+            }
+            guard !Task.isCancelled else { return }
+            signIn.isWorking = false
+            if let failure {
+                problem = failure
+            }
+        }
+    }
+    
+    private func prepareSignIn() async throws {
+        forgetSignIn(stopsTask: false)
+        if page == .unfinished {
+            // Another phone can have finished or overtaken it since.
+            let reason = await startFresh.lookAgain()
+            try Task.checkCancellation()
+            guard startFresh.state != nil else { return end(.closed) }
+            if let reason {
+                problem = reason == .connection ? .noConnection : .notConfirmed
+                return
+            }
+        }
+        let methods = try await WitlyReauthMethod.methods(for: accountService.identity(), isAppleEnabled: actions.isAppleEnabled,
+                                                          isMicrosoftEnabled: actions.isMicrosoftEnabled)
+        guard !methods.isEmpty else { throw WitlyAccountDeletionError.reauthUnavailable }
+        let challenge = try await signInService.requestChallenge()
+        try Task.checkCancellation()
+        self.challenge = challenge
+        signIn.methods = methods
+        signIn.selectedMethod = methods.count == 1 ? methods[0] : nil
+    }
+    
+    private func forgetSignIn(stopsTask: Bool = true) {
+        if stopsTask {
+            task?.cancel()
+            task = nil
+        }
+        (challenge, credential) = (nil, nil)
+        secret = ""
+        signIn = .init(isWorking: !stopsTask && signIn.isWorking)
+    }
+    
+    /// An old one starts over in the same place, without a word.
+    private func isChallengeLive() -> Bool {
+        guard let challenge, actions.now() < challenge.expiresAt else {
+            forgetSignIn()
+            return false
+        }
+        return true
+    }
+    
+    private var isSignInFresh: Bool {
+        guard let challenge, let credential else { return false }
+        let now = actions.now()
+        return now < challenge.expiresAt && now.timeIntervalSince(credential.obtainedAt) <= TimeInterval(challenge.maxAuthAgeSeconds)
+    }
+    
+    private func startIfReady() {
+        guard startFresh.hasPasscode else { return show(.passcode) }
+        guard isSignInFresh else {
+            forgetSignIn()
+            return show(.check, isBack: true)
+        }
+        start()
+    }
+    
+    private func start() {
+        guard run == nil, let challenge, let credential else { return }
+        isStarting = true
+        problem = nil
+        startFresh.onWaiting = { [weak self] in self?.isWaiting = $0 }
+        run = Task {
+            let watch = Task {
+                while !Task.isCancelled {
+                    lookAtConnection()
+                    await actions.sleep(.seconds(1))
+                }
+            }
+            var outcome = await startFresh.run(credential: credential, challenge: challenge, signingOut: nil) { [weak self] in
+                self?.isCodeHidden = false
+                self?.show(.running)
+            }
+            // Only the new code is missing, which takes no new sign-in.
+            while startFresh.state == .accepted, [.unfinished(.connection), .unfinished(.busy)].contains(outcome) {
+                show(.running)
+                isWaiting = true
+                await actions.sleep(.seconds(3))
+                outcome = await startFresh.goOn()
+            }
+            watch.cancel()
+            startFresh.onWaiting = nil
+            (isWaiting, silentSince, hasNoSignal) = (false, nil, false)
+            (isStarting, run) = (false, nil)
+            follow(outcome)
+        }
+    }
+    
+    private func follow(_ outcome: WitlyStartFresh.Outcome) {
+        switch outcome {
+        case .done(let code):
+            self.code = code
+            forgetSignIn()
+            show(.done)
+        case .nothingChanged(.noPasscode), .unfinished(.noPasscode):
+            show(.passcode)
+        case .nothingChanged(.notConfirmed):
+            show(.confirm, isBack: page == .failed, problem: .notConfirmed)
+        case .nothingChanged(let reason):
+            if reason == .signInAgain || reason == .startOver {
+                forgetSignIn()
+            }
+            show(.failed)
+        case .unfinished where startFresh.state == nil:
+            // Another phone did it. What this one needs now is the app's usual way.
+            end(.closed)
+        case .unfinished(.notConfirmed):
+            show(.unfinished, problem: .notConfirmed)
+        case .unfinished:
+            forgetSignIn()
+            show(.unfinished)
+        }
+    }
+}
+
+#if DEBUG
+extension WitlyStartFreshModel {
+    /// For made-up data: stands on a page without the way there.
+    func stand(on page: Page, problem: Problem? = nil, hasNoSignal: Bool = false, code: WitlyRecoveryCode? = nil) {
+        self.page = page
+        self.problem = problem
+        self.hasNoSignal = hasNoSignal
+        self.code = code
+    }
+}
+#endif
