@@ -25,19 +25,19 @@ struct WitlyRecoverySummary: Equatable {
     ///   - saveState: whether the code that Witly made is certainly saved. If not, nothing here says that it is.
     ///   - savedCopy: Matrix also calls recovery set up where this phone has no code that works.
     ///   - keeping: whether the user has the code somewhere else too.
-    ///   - isCodeUnclear: a new one was sent and the answer got lost, so nobody writes down one that may have stopped working.
+    ///   - unclearCode: a new one was sent and the answer got lost, so nobody writes down one that may have stopped working.
     init?(state: SecureBackupRecoveryState, saveState: WitlyRecoverySaveCheck.State, savedCopy: WitlySavedRecoveryCode.Copy,
-          keeping: WitlyCodeReminder.Status = .kept, isCodeUnclear: Bool = false) {
+          keeping: WitlyCodeReminder.Status = .kept, unclearCode: WitlyUnclearCode? = nil) {
         guard saveState != .settingUp else { return nil }
         let isNotConfirmed = saveState == .notConfirmed
         // The text under "Code not confirmed" names only what the button of the same state can do.
         switch state {
         case .enabled:
             hasCode = true
-            canShowCode = savedCopy != .missing && !isCodeUnclear
-            if isCodeUnclear {
-                title = nil
-                message = UntranslatedL10n.screenWitlySecurityMessage
+            canShowCode = savedCopy != .missing && unclearCode == nil
+            if let unclearCode {
+                title = UntranslatedL10n.screenWitlyNewCodeUnclearTitle
+                message = unclearCode.stillCheckingMessage
             } else if isNotConfirmed {
                 title = UntranslatedL10n.screenWitlySettingsCodeNotConfirmed
                 message = UntranslatedL10n.screenWitlySecurityNotConfirmedChange
@@ -54,6 +54,10 @@ struct WitlyRecoverySummary: Equatable {
                 }
                 message = savedCopy == .missing ? UntranslatedL10n.screenWitlySecurityCodeNotHereMessage : UntranslatedL10n.screenWitlySecurityMessage
             }
+        case .disabled where unclearCode != nil:
+            title = UntranslatedL10n.screenWitlyNewCodeUnclearTitle
+            message = unclearCode?.stillCheckingMessage ?? ""
+            action = L10n.actionTryAgain
         case .disabled:
             title = isNotConfirmed ? UntranslatedL10n.screenWitlySettingsCodeNotConfirmed : UntranslatedL10n.screenWitlySecuritySaveCode
             message = isNotConfirmed ? UntranslatedL10n.screenWitlySecurityNotConfirmedChange : UntranslatedL10n.screenWitlySecurityMessage
@@ -62,21 +66,25 @@ struct WitlyRecoverySummary: Equatable {
             title = isNotConfirmed ? UntranslatedL10n.screenWitlySettingsCodeNotConfirmed : UntranslatedL10n.screenWitlySettingsNeedsEnterCode
             message = isNotConfirmed ? UntranslatedL10n.screenWitlySecurityNotConfirmedEnter : UntranslatedL10n.screenWitlySettingsNeedsEnterCodeNote
             action = UntranslatedL10n.screenWitlySecurityHaveCode
+        case .unknown where unclearCode != nil:
+            // After a start without a connection. A code can't be made then, so there is no button.
+            title = UntranslatedL10n.screenWitlyNewCodeUnclearTitle
+            message = unclearCode?.stillCheckingMessage ?? ""
         case .unknown, .settingUp:
             return nil
         }
     }
-    
-    private init(title: String, message: String, action: String) {
-        self.title = title
-        self.message = message
-        self.action = action
+}
+
+@MainActor
+extension WitlyUnclearCode {
+    /// Under "We’re still checking your new code".
+    var stillCheckingMessage: String {
+        switch self {
+        case .replacesOld: UntranslatedL10n.screenWitlyNewCodeUnclearMessage
+        case .first: UntranslatedL10n.screenWitlyNewCodeUnclearFirstMessage
+        }
     }
-    
-    /// The server has lost the backup, so the code from before opens nothing there.
-    static let lostBackup = WitlyRecoverySummary(title: UntranslatedL10n.screenWitlyLogoutNoBackupTitle,
-                                                 message: UntranslatedL10n.screenWitlySecurityLostBackupMessage,
-                                                 action: UntranslatedL10n.screenWitlySecurityNewCode)
 }
 
 extension WitlyCodeReminder.Status {
@@ -98,6 +106,8 @@ struct WitlyRecoveryScreen: View {
     var checkSavedCopy: (ClientProxyProtocol) async -> WitlySavedRecoveryCode.Copy = { await WitlySavedRecoveryCode.copy(for: $0) }
     /// Nil for the one of `clientProxy`.
     var codeReminder: WitlyCodeReminder?
+    /// From "Show my code" in the question before a log-out.
+    var showing: WitlyCodeShowing?
     
     @State private var saveState = WitlyRecoverySaveCheck.State.settled
     @State private var savedCopy = WitlySavedRecoveryCode.Copy.unknown
@@ -112,16 +122,20 @@ struct WitlyRecoveryScreen: View {
     
     var body: some View {
         WitlyPage(title: WitlySetting.recovery.title) {
-            if context.viewState.witlyIsBackupLost {
-                hero(.lostBackup)
-            } else if state == .incomplete || context.viewState.keyBackupState != .unknown { // There is no code without a backup.
+            if let lostBackup, !isStillChecking {
+                hero(lostBackup, title: lostBackup.title, message: lostBackup.message)
+            } else if let lostBackup, let unclearCode = context.viewState.witlyUnclearCode, state == .incomplete {
+                hero(lostBackup, title: UntranslatedL10n.screenWitlyNewCodeUnclearTitle, message: unclearCode.stillCheckingMessage)
+            } else if state == .incomplete || context.viewState.keyBackupState != .unknown || isStillChecking { // There is no code without a backup.
                 recovery
-            } else if state == .enabled {
-                // No backup runs, and nobody can tell why. Only a new code makes one that it opens, so nothing says that the code is saved.
-                WitlyBoardGroup { newCode }
+            } else if context.viewState.witlyOffersBothCodes {
+                // Nobody can tell why no backup runs, so nothing says that the code is saved.
+                WitlyBoardGroup {
+                    newCode
+                    enterCode
+                }
             }
-            // Nobody switches off a backup that is lost. It comes back with the new one.
-            if state != .incomplete, !context.viewState.witlyIsBackupLost {
+            if context.viewState.witlyShowsBackupSwitch {
                 backup
             }
         }
@@ -147,12 +161,20 @@ struct WitlyRecoveryScreen: View {
         codeReminder ?? clientProxy.witlyCodeReminder
     }
     
+    private var lostBackup: WitlyLostBackup? {
+        context.viewState.witlyLostBackup
+    }
+    
+    private var isStillChecking: Bool {
+        context.viewState.witlyIsStillChecking
+    }
+    
     // MARK: - The code
     
     @ViewBuilder
     private var recovery: some View {
         if let summary = WitlyRecoverySummary(state: state, saveState: saveState, savedCopy: savedCopy, keeping: keeping,
-                                              isCodeUnclear: context.viewState.witlyIsCodeUnclear) {
+                                              unclearCode: context.viewState.witlyUnclearCode) {
             hero(summary)
             if summary.hasCode {
                 WitlyBoardGroup {
@@ -176,6 +198,14 @@ struct WitlyRecoveryScreen: View {
         .accessibilityIdentifier(A11yIdentifiers.secureBackupScreen.recoveryKey)
     }
     
+    private var enterCode: some View {
+        let button = WitlyLostBackup.Button.enterCode
+        return WitlyBoardRow(icon: .compound(button.icon), title: button.title, leads: false) {
+            context.send(viewAction: button.viewAction)
+        }
+        .accessibilityIdentifier(button.accessibilityIdentifier)
+    }
+    
     private func hero(_ summary: WitlyRecoverySummary) -> some View {
         WitlyPageHero(title: summary.title ?? UntranslatedL10n.screenWitlySecurityCodeSaved, message: summary.message, hidesTitle: summary.title == nil) {
             WitlyRecoverySeal()
@@ -184,7 +214,25 @@ struct WitlyRecoveryScreen: View {
                 WitlyMainButton(title: action) { context.send(viewAction: .recoveryKey) }
                     .accessibilityIdentifier(A11yIdentifiers.secureBackupScreen.recoveryKey)
             } else if summary.asksToKeep {
-                WitlyRecoveryCodeRevealRow(client: clientProxy, look: .page, reminder: reminder)
+                WitlyRecoveryCodeRevealRow(client: clientProxy, look: .page, reminder: reminder, showing: showing)
+            }
+        }
+    }
+    
+    private func hero(_ lostBackup: WitlyLostBackup, title: String, message: String) -> some View {
+        WitlyPageHero(title: title, message: message) {
+            WitlyRecoverySeal()
+        } action: {
+            VStack(spacing: WitlyTokens.Space.insideRowVertical) {
+                ForEach(lostBackup.buttons, id: \.self) { button in
+                    if button == lostBackup.buttons.first {
+                        WitlyMainButton(title: button.title) { context.send(viewAction: button.viewAction) }
+                            .accessibilityIdentifier(button.accessibilityIdentifier)
+                    } else {
+                        WitlyTextButton(title: button.title) { context.send(viewAction: button.viewAction) }
+                            .accessibilityIdentifier(button.accessibilityIdentifier)
+                    }
+                }
             }
         }
     }
@@ -206,20 +254,34 @@ struct WitlyRecoveryScreen: View {
     }
 }
 
-/// The same on today's page of Element.
-struct WitlyLostBackupSection: View {
-    let onNewCode: () -> Void
+/// The buttons of a lost backup on today's page of Element.
+struct WitlyLostBackupButtons: View {
+    let lostBackup: WitlyLostBackup
+    let onTap: (WitlyLostBackup.Button) -> Void
     
-    private let summary = WitlyRecoverySummary.lostBackup
+    var body: some View {
+        Section {
+            ForEach(lostBackup.buttons, id: \.self) { button in
+                ListRow(label: .action(title: button.title, icon: button.icon), kind: .button { onTap(button) })
+                    .accessibilityIdentifier(button.accessibilityIdentifier)
+            }
+        }
+    }
+}
+
+/// What there is to say about the code on today's page.
+struct WitlyRecoveryNote: View {
+    let title: String
+    let message: String
     
     var body: some View {
         Section {
             ListRow(kind: .custom {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(summary.title ?? "")
+                    Text(title)
                         .font(.compound.bodyLGSemibold)
                         .foregroundStyle(.compound.textPrimary)
-                    Text(summary.message)
+                    Text(message)
                         .font(.compound.bodySM)
                         .foregroundStyle(.compound.textSecondary)
                 }
@@ -227,8 +289,6 @@ struct WitlyLostBackupSection: View {
                 .padding(.vertical, ListRowPadding.vertical)
                 .accessibilityElement(children: .combine)
             })
-            ListRow(label: .action(title: summary.action ?? "", icon: \.key), kind: .button(action: onNewCode))
-                .accessibilityIdentifier(A11yIdentifiers.secureBackupScreen.recoveryKey)
         }
     }
 }

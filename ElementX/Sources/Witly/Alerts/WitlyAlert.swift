@@ -57,7 +57,7 @@ nonisolated struct WitlyAlert: Equatable {
     /// The words of the chat list for what a bridge writes itself, such as "Photo" for one that didn't load. Nil for what a person sent.
     static func noticeText(of message: MessageType, from item: NotificationItemProxyProtocol) -> String? {
         guard let notice = WitlyNotice(message, from: item.senderID, ownUserID: item.receiverID, roomPlatform: .unknown) else { return nil }
-        return notice.shortText(by: WitlyPersonName.shown(item.senderDisplayName, of: item.senderID)) ?? newMessage
+        return notice.shortText(by: WitlyPersonName.shown(item.senderDisplayName, of: item.senderID), isUnread: true) ?? newMessage
     }
     
     /// Whether this is a line of Instagram's own about a call or a poll, such as "Tess started a video chat". The bridge can't tell these

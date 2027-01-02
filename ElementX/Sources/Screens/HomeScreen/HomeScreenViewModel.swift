@@ -84,7 +84,7 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
                     }
                     return
                 case .backupLost: // WITLY SEAM (lost-backup)
-                    state.securityBannerMode = .show(.witlyBackupLost)
+                    state.securityBannerMode = .show(witlyRecoverySaveCheck.startsBackupWithCode ? .witlyStartBackup : .witlyBackupLost)
                     return
                 case .notConfirmed:
                     // An interrupted Witly attempt must not offer paths that could reset or
@@ -274,7 +274,7 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
             actionsSubject.send(.switchAccount(userID: userID))
         case .setupRecovery, .confirmRecoveryKey:
             actionsSubject.send(.presentRecoveryKeyScreen)
-        case .witlyShowRecovery: // WITLY SEAM (lost-backup): a new code is only made by the button there.
+        case .witlyShowRecovery: // WITLY SEAM (lost-backup): the page does the rest.
             actionsSubject.send(.witlyPresentRecovery)
         case .resetEncryption:
             if WitlyIdentityReset.isOffered {

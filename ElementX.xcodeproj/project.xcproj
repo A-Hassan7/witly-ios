@@ -3863,6 +3863,7 @@
                     },
                     { "path": "WitlyLogoutCheck.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyLogOutQuestionOnItsSide.swift", "target-membership": [ "ElementX/compile-sources" ] },
+                    { "path": "WitlyLostBackup.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyLostCodeScreen.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyMatrix4SDefaultKeyRemoteProbe.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyMentionText.swift", "target-membership": [ "ElementX/compile-sources" ] },

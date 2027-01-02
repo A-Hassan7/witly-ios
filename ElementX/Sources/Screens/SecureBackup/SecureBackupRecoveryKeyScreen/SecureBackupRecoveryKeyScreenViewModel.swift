@@ -54,7 +54,7 @@ class SecureBackupRecoveryKeyScreenViewModel: SecureBackupRecoveryKeyScreenViewM
             if let unclear = secureBackupController.witlyUnclearCode {
                 state.witlyHadWorkingCode = unclear == .replacesOld
             } else {
-                state.witlyHadWorkingCode = secureBackupController.recoveryState.value == .enabled && secureBackupController.witlyIsBackupLost != true
+                state.witlyHadWorkingCode = secureBackupController.recoveryState.value == .enabled || secureBackupController.witlyIsBackupLost == true
             }
             secureBackupController.recoveryState
                 .receive(on: DispatchQueue.main)
@@ -194,12 +194,10 @@ class SecureBackupRecoveryKeyScreenViewModel: SecureBackupRecoveryKeyScreenViewM
                 } else {
                     state.recoveryKey = key
                 }
-            case .failure(.witlyStillChecking):
+            case .failure(.witlyAnswerLost), .failure(.witlyStillChecking):
                 state.witlyNoNewCode = .stillChecking
             case .failure(.witlyNotConnected):
                 state.witlyNoNewCode = .notConnected
-            case .failure(.witlyAnswerLost):
-                state.witlyNoNewCode = .answerLost
             case .failure(let error):
                 MXLog.error("Failed activating recovery key with error: \(error)")
                 witlySayThatItFailed()
@@ -211,11 +209,11 @@ class SecureBackupRecoveryKeyScreenViewModel: SecureBackupRecoveryKeyScreenViewM
     
     /// WITLY SEAM (new-code): the app asks the server by itself once it is connected.
     private func witlyLookWhetherItCounts() {
-        guard [.answerLost, .stillChecking].contains(state.witlyNoNewCode) else { return }
+        guard state.witlyNoNewCode == .stillChecking else { return }
         if secureBackupController.witlyTakenCode != nil {
             state.witlyNoNewCode = .unseen
         } else if secureBackupController.witlyUnclearCode == nil {
-            state.witlyNoNewCode = .answerLost // It hasn't taken it, so the one from before goes on.
+            state.witlyNoNewCode = .notTaken // It hasn't taken it, so the one from before goes on.
         }
     }
     

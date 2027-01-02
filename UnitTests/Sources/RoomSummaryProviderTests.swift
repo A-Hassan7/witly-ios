@@ -213,7 +213,7 @@ final class RoomSummaryProviderTests {
     }
     
     @Test
-    func unreadableLastMessageHasATimeButNoPreview() async throws {
+    func unreadableLastMessageHasATimeAndSaysMessage() async throws {
         setup()
         let unreadable = makeRoom(id: "!unreadable:example.com", lastMessage: .unableToDecrypt(msg: .unknown))
         let removed = makeRoom(id: "!removed:example.com", lastMessage: .redacted)
@@ -222,8 +222,61 @@ final class RoomSummaryProviderTests {
         
         let summaries = roomSummaryProvider.roomListPublisher.value
         #expect(summaries.map(\.lastMessageDate) == [Date(timeIntervalSince1970: 1000), Date(timeIntervalSince1970: 1000)])
-        #expect(summaries.first?.lastMessage == nil)
+        #expect(summaries.first?.lastMessage?.string == "Message", "Nothing is unread")
         #expect(summaries.last?.lastMessage != nil)
+    }
+    
+    @Test("A message that the phone can't open yet stands without a name, in a group and with one person, until its words are there", arguments: [
+        (false, false, "New message", "Alice: Hello"), (false, true, "New message", "Hello"),
+        (true, false, "Message", "You: Hello"), (true, true, "Message", "Hello")
+    ])
+    func unreadableLastMessageUntilItOpens(isOwn: Bool, isDirect: Bool, unreadable: String, opened: String) async throws {
+        setup()
+        func room(_ kind: MsgLikeKind) -> RoomSDKMock {
+            let room = makeRoom(id: "!locked:example.com", lastMessage: kind)
+            let sender = isOwn ? "@me:example.com" : "@alice:example.com"
+            let profile = ProfileDetails.ready(displayName: "Alice", displayNameAmbiguous: false, avatarUrl: nil, status: nil, call: nil)
+            room.latestEventReturnValue = .remote(timestamp: 1_000_000, sender: sender, isOwn: isOwn, profile: profile,
+                                                  content: .msgLike(content: .init(kind: kind, inReplyTo: nil, threadRoot: nil, threadSummary: nil)))
+            var info = RoomInfo.mock(id: "!locked:example.com")
+            info.isDirect = isDirect
+            info.numUnreadMessages = 2
+            room.roomInfoReturnValue = info
+            return room
+        }
+        
+        try await sendRooms([.append(values: [room(.unableToDecrypt(msg: .unknown))])], count: 1)
+        let before = try #require(roomSummaryProvider.roomListPublisher.value.first)
+        #expect(before.lastMessage?.string == unreadable)
+        #expect(before.lastMessageDate == Date(timeIntervalSince1970: 1000))
+        #expect(before.unreadMessagesCount == 2)
+        
+        let text = MsgLikeKind.message(content: .init(msgType: .text(content: .init(body: "Hello", formatted: nil)), body: "Hello", isEdited: false, mentions: nil))
+        try await sendRooms([.set(index: 0, value: room(text))], count: 1)
+        let after = try #require(roomSummaryProvider.roomListPublisher.value.first)
+        #expect(after.lastMessage?.string == opened)
+        #expect(after.lastMessageDate == before.lastMessageDate)
+        #expect(after.unreadMessagesCount == 2)
+    }
+    
+    @Test("It is a new message only while something is unread, and the row changes with that", arguments: [false, true])
+    func newMessageOnlyWhileUnread(isNotice: Bool) async throws {
+        setup()
+        let notice = MsgLikeKind.message(content: .init(msgType: .other(msgtype: WitlyNotice.typePrefix + "unsupported", body: ""),
+                                                        body: "", isEdited: false, mentions: nil))
+        func row(_ update: (RoomSDKMock) -> RoomListEntriesUpdate, _ change: (inout RoomInfo) -> Void) async throws -> String? {
+            let room = makeRoom(id: "!new:example.com", lastMessage: isNotice ? notice : .unableToDecrypt(msg: .unknown), from: "@whatsapp_447700900001:matrix.org")
+            var info = RoomInfo.mock(id: "!new:example.com", isDirect: true)
+            change(&info)
+            room.roomInfoReturnValue = info
+            try await sendRooms([update(room)], count: 1)
+            return roomSummaryProvider.roomListPublisher.value.first?.lastMessage?.string
+        }
+        
+        #expect(try await row({ .append(values: [$0]) }, { $0.numUnreadMessages = 1 }) == "New message")
+        #expect(try await row({ .set(index: 0, value: $0) }, { _ in }) == "Message", "It was read")
+        #expect(try await row({ .set(index: 0, value: $0) }, { $0.isMarkedUnread = true }) == "New message")
+        #expect(try await row({ .set(index: 0, value: $0) }, { $0.numUnreadNotifications = 1 }) == "New message")
     }
     
     @Test("A chat whose newest message comes from the bridge's bot names nobody, and keeps its time and its count")

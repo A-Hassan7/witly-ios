@@ -8,6 +8,25 @@ import SFSafeSymbols
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// "Show my code" in the question before a log-out opens the page Recovery code and shows the code there at once.
+@MainActor
+final class WitlyCodeShowing {
+    /// Only once. If Face ID is cancelled, the button of the page is there as usual.
+    private(set) var isAsked: Bool
+    /// "I've saved it" was tapped, whether the code showed at once or with the button.
+    let onKept: () -> Void
+    
+    init(isAsked: Bool, onKept: @escaping () -> Void) {
+        self.isAsked = isAsked
+        self.onKept = onKept
+    }
+    
+    func take() -> Bool {
+        defer { isAsked = false }
+        return isAsked
+    }
+}
+
 /// A deliberate, device-authenticated reveal. This does not sync, generate, rotate or log a code.
 struct WitlyRecoveryCodeRevealRow: View {
     /// When the code shows, for how long and after which question is the same in each.
@@ -22,6 +41,7 @@ struct WitlyRecoveryCodeRevealRow: View {
     let client: ClientProxyProtocol
     let look: Look
     private let reminder: WitlyCodeReminder?
+    private let showing: WitlyCodeShowing?
     @State private var reveal: WitlyRecoveryCodeReveal
     @Environment(\.scenePhase) private var scenePhase
     @State private var revealedCode: WitlyRecoveryCode?
@@ -41,9 +61,10 @@ struct WitlyRecoveryCodeRevealRow: View {
     #endif
     
     /// - Parameter reminder: nil for the one of `client`.
-    init(client: ClientProxyProtocol, look: Look = .today, reminder: WitlyCodeReminder? = nil) {
+    init(client: ClientProxyProtocol, look: Look = .today, reminder: WitlyCodeReminder? = nil, showing: WitlyCodeShowing? = nil) {
         self.client = client
         self.look = look
+        self.showing = showing
         self.reminder = reminder ?? client.witlyCodeReminder
         reveal = WitlyRecoveryCodeReveal(client: client, savedCode: WitlySavedRecoveryCode(clientProxy: client))
     }
@@ -80,6 +101,7 @@ struct WitlyRecoveryCodeRevealRow: View {
                 hideCode()
             }
             .onReceive(reminder.statuses) { keeping = $0 }
+            .task(id: isOffered && scenePhase == .active) { await showAtOnceIfAsked() }
     }
     
     private var isOffered: Bool {
@@ -195,7 +217,16 @@ struct WitlyRecoveryCodeRevealRow: View {
         return context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil) ? context.biometryType.systemSymbol : .lock
     }()
     
+    private func showAtOnceIfAsked() async {
+        guard showing?.isAsked == true, isOffered, scenePhase == .active else { return }
+        // The page is still coming in. If this row makes room for another one meanwhile, that one goes on.
+        try? await Task.sleep(for: .milliseconds(500))
+        guard !Task.isCancelled, showing?.take() == true else { return }
+        show()
+    }
+    
     private func show() {
+        _ = showing?.take() // After a tap it doesn't show by itself as well.
         request?.cancel()
         request = Task { await authenticateAndReveal() }
     }
@@ -205,6 +236,7 @@ struct WitlyRecoveryCodeRevealRow: View {
         hideCode()
         wasShown = false
         Task { [reminder] in await reminder?.codeWasKept() }
+        showing?.onKept()
     }
     
     /// This doesn't count as kept, as the copy is gone after two minutes.
@@ -239,10 +271,16 @@ struct WitlyRecoveryCodeRevealRow: View {
             }
             showCode(code)
         } catch {
-            if !Task.isCancelled {
+            if !Task.isCancelled, !Self.isCancelled(error) {
                 revealFailed = true
             }
         }
+    }
+    
+    /// Then nothing is wrong with the code, and the page stays as it was.
+    static func isCancelled(_ error: Error) -> Bool {
+        guard let code = (error as? LAError)?.code else { return false }
+        return [LAError.Code.userCancel, .appCancel, .systemCancel].contains(code)
     }
     
     private func showCode(_ code: WitlyRecoveryCode) {

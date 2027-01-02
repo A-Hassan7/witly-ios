@@ -265,6 +265,10 @@ Witly makes the code by itself, so the user hears of it once, from `WitlyCodeRem
 
 Each is the ID of the key that was the default one at the time (`m.secret_storage.default_key`). The homeserver has given out that ID itself, and nothing can be learned from it about the code. **The code, or anything made from it, never goes there.** A later code has another ID, so it starts over. The phone remembers the same in its `UserDefaults`, for the time without a connection: what couldn't be sent is sent with a later look. A log-out removes that part.
 
+## The server has lost the backup
+
+The code from before starts it again: the page Recovery code asks for it first, and the SDK makes a new backup that it opens, with every key of this phone. A backup that the server has is never deleted or replaced by a typed code. A right code that doesn't open the backup there says so. A new code starts the backup again too, but ends the old one, so the app asks before. See `Sources/Witly/AGENTS.md` §12.
+
 ## Checks before shipping
 
 - On a new account: on the first day Chats has no card. On the next day there is one, and after a tap on it none, also on a second phone. "Not saved yet" goes on both phones once one of them says "I've saved it".
@@ -276,7 +280,9 @@ Each is the ID of the key that was the default one at the time (`m.secret_storag
 - Close the app after the homeserver made the message backup and before the SDK stored its key. The next start replaces the backup and finishes the set-up. With a key in the backup, or after a reset that was begun and not finished, nothing is deleted.
 - Confirm healthy and failing Keychain cases on iOS, not just mocked persistence or local reads. On a verified iPhone, also after a new sign-in, open the Recovery code page, tap “Show Witly recovery code,” authenticate and check the app shows no code offline, and has no row for an outdated one, and verify the code disappears when leaving the screen, backgrounding the app, or after 30 seconds.
 - Log out and sign in again without typing the code, and read the older encrypted messages. Repeat without a saved code, and offline: the page has to offer a way on.
-- Get a new code and cut the connection right after the tap, so that the homeserver takes it and the answer gets lost. With the connection back the open page changes to "Save your new code" by itself. The same with the app closed in between: Chats has the card at once, and the code it leads to opens the older messages after a new sign-in.
+- Get a new code and cut the connection right after the tap, so that the homeserver takes it and the answer gets lost. The page says "We’re still checking your new code", and so does the page Recovery code, without a code to show. With the connection back the open page changes to "Save your new code" by itself. The same with the app closed in between: Chats has the card at once, and the code it leads to opens the older messages after a new sign-in.
+- Delete the backup on a test server. Chats and You say so. Type the old code on the page Recovery code: the page shows the usual state, the server has a backup again, and a second phone opens the older messages with the same code. A wrong code is called incorrect, and the server still has no backup.
+- With a new code that nobody has seen, tap "Log out" and "Show my code": Face ID, then the code. "I’ve saved it" leads back to Account. Once more, and cancel Face ID: the page stays with "Show my code". Nothing logs out.
 - Change the recovery key, log out and sign in again: the older messages can be read with nothing typed. The same after typing a key once. A wrong key leaves the saved code as it is.
 - Switch "Back up my chats" off, close the app and open it again, also in airplane mode and after an update: it stays off, and the server has no backup (`GET /room_keys/version` answers 404). Switch it on: it stays on after a restart. Switch it off, restart, get a new code: the server has a backup again. The same if the connection is lost during the first try and the second one works: after signing in again with that code the older messages can be read. A new account has one without doing anything.
 - Close the app right after the page confirmed the device, before the backup key arrived. Open it again: within half a minute the older messages can be read.

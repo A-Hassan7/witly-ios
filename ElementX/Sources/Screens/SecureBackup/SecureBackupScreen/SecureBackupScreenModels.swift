@@ -10,6 +10,7 @@ import Foundation
 
 enum SecureBackupScreenViewModelAction {
     case manageRecoveryKey
+    case witlyEnterRecoveryKey // WITLY SEAM (lost-backup)
     case disableKeyBackup
 }
 
@@ -17,8 +18,26 @@ struct SecureBackupScreenViewState: BindableState {
     let chatBackupDetailsURL: URL
     var recoveryState = SecureBackupRecoveryState.unknown
     var keyBackupState = SecureBackupKeyBackupState.unknown
-    var witlyIsBackupLost = false // WITLY SEAM (log-out question)
-    var witlyIsCodeUnclear = false // WITLY SEAM (new-code): nobody knows which one counts, so none is shown.
+    var witlyLostBackup: WitlyLostBackup? // WITLY SEAM (lost-backup)
+    var witlyUnclearCode: WitlyUnclearCode? // WITLY SEAM (new-code): nobody knows which one counts, so none is shown.
+    
+    /// WITLY SEAM (new-code): with an incomplete recovery only a code that somebody has helps, so that goes first, unless the backup is lost.
+    /// The recovery is unknown after a start without a connection.
+    var witlyIsStillChecking: Bool {
+        guard witlyUnclearCode != nil else { return false }
+        return [.enabled, .disabled, .unknown].contains(recoveryState) || (recoveryState == .incomplete && witlyLostBackup != nil)
+    }
+    
+    /// WITLY SEAM (lost-backup): no backup runs, and nobody can say that it is lost. The code from before may start it again all the same.
+    var witlyOffersBothCodes: Bool {
+        recoveryState == .enabled && keyBackupState == .unknown && witlyLostBackup == nil && !witlyIsStillChecking
+    }
+    
+    /// WITLY SEAM (lost-backup): nobody switches off a backup that is lost. It comes back with a code.
+    var witlyShowsBackupSwitch: Bool {
+        recoveryState != .incomplete && witlyLostBackup == nil && !(witlyIsStillChecking && recoveryState == .unknown)
+    }
+    
     var bindings: SecureBackupScreenViewStateBindings
     
     var keyStorageToggleDescription: String? {
@@ -34,4 +53,5 @@ struct SecureBackupScreenViewStateBindings {
 enum SecureBackupScreenViewAction {
     case recoveryKey
     case keyStorageToggled(Bool)
+    case witlyEnterCode // WITLY SEAM (lost-backup)
 }

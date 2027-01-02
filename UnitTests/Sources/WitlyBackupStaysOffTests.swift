@@ -501,11 +501,15 @@ struct WitlyBackupStaysOffTests {
         let app = try await openApp(ending: [.unknown])
         phone.reportRecovery(.incomplete)
         try await waitUntil { app.witlyIsBackupLost == true }
+        var saysThatItIsLost = true
+        let news = app.recoveryState.sink { [weak app] _ in saysThatItIsLost = app?.witlyIsBackupLost == true }
+        defer { news.cancel() }
         
         let isRight = isOnlyChecked ? await app.checkRecoveryKey("invented-code") : await app.confirmRecoveryKey("invented-code")
         #expect(isRight.isSuccess)
         try await waitUntil { app.keyBackupState.value == .enabled }
         #expect(app.witlyIsBackupLost == false)
+        try await waitUntil { !saysThatItIsLost } // The card in Chats and You look again then.
         // As above: it can't tell while the reports still come in, and never says that there is none.
         var isOnServer = await app.witlyIsBackupOnServer()
         for _ in 0..<300 where isOnServer == nil {

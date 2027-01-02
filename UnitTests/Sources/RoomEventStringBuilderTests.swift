@@ -75,7 +75,9 @@ struct RoomEventStringBuilderTests {
         #expect(text("pinned", from: priya, by: group) == "Priya pinned a message in WhatsApp")
         #expect(text("album", from: priya, by: group) == nil)
         #expect(text("not_delivered", from: WitlyMadeUp.whatsAppBot, by: group) == nil)
-        #expect(text("unsupported", from: priya, by: group.witlyPreviewBuilder(isDirect: true, platform: .whatsapp)) == "New message")
+        #expect(text("unsupported", from: priya, by: group.witlyPreviewBuilder(isDirect: true, platform: .whatsapp, isUnread: true)) == "New message")
+        #expect(text("unsupported", from: priya, by: group.witlyPreviewBuilder(isDirect: true, platform: .whatsapp)) == "Message", "Nothing is unread")
+        #expect(text("unsupported", from: priya, by: group.witlyPreviewBuilder(isDirect: false, platform: .whatsapp, isUnread: true)) == "Priya: New message")
     }
     
     /// For the user of the made-up chats, as only people on their own server are from one of their bridges.
@@ -183,7 +185,7 @@ struct RoomEventStringBuilderTests {
             message(.other(msgtype: WitlyNotice.typePrefix + name, body: ""))
         }
         #expect(botPreview(sentence("⚠️ Your message was not bridged: not logged in")) == "Message not sent")
-        #expect(botPreview(sentence("An error occurred while processing an incoming message")) == "New message")
+        #expect(botPreview(sentence("An error occurred while processing an incoming message")) == "Message")
         #expect(botPreview(kind("media_failed.photo")) == "Photo")
         #expect(botPreview(kind("pinned")) == "A message was pinned in WhatsApp")
         #expect(botPreview(kind("unpinned")) == "A message was unpinned in WhatsApp")
