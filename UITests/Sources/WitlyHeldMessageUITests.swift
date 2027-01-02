@@ -42,16 +42,14 @@ final class WitlyHeldMessageUITests: XCTestCase {
     
     func testATapBesideTheCardClosesIt() {
         let app = launch("theirs")
-        app.coordinate(withNormalizedOffset: .init(dx: 0.95, dy: 0.97)).tap()
-        XCTAssertTrue(message(in: app).waitForNonExistence(timeout: 5))
+        tapBesideTheCard(in: app)
         XCTAssertFalse(app.buttons["Reply"].exists)
     }
     
     func testOneFingerHoldsSlidesAndChooses() {
         let app = launch("theirs")
         let more = app.buttons["More"].frame
-        app.coordinate(withNormalizedOffset: .init(dx: 0.95, dy: 0.97)).tap()
-        XCTAssertTrue(message(in: app).waitForNonExistence(timeout: 5))
+        tapBesideTheCard(in: app)
         
         let held = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "telling him")).firstMatch
         let start = held.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
@@ -62,8 +60,7 @@ final class WitlyHeldMessageUITests: XCTestCase {
     
     func testAFingerThatOnlyHoldsLeavesTheCardOpen() {
         let app = launch("theirs")
-        app.coordinate(withNormalizedOffset: .init(dx: 0.95, dy: 0.97)).tap()
-        XCTAssertTrue(message(in: app).waitForNonExistence(timeout: 5))
+        tapBesideTheCard(in: app)
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "telling him")).firstMatch.press(forDuration: 1.2)
         XCTAssertTrue(app.buttons["Reply"].waitForExistence(timeout: 5))
         Thread.sleep(forTimeInterval: 1)
@@ -77,6 +74,16 @@ final class WitlyHeldMessageUITests: XCTestCase {
     }
     
     // MARK: - Helpers
+    
+    /// Not at the lower edge, where iOS waits for a swipe and can keep a tap to itself.
+    private func tapBesideTheCard(in app: XCUIApplication, line: UInt = #line) {
+        // If it stays, that makes the next ones act on another page, as a press on the message does while the menu is still there.
+        continueAfterFailure = false
+        let card = card(in: app).frame
+        XCTAssertLessThan(card.maxX, app.frame.width * 0.95 - 5, "There is room beside it", line: line)
+        app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: app.frame.width * 0.95, dy: card.midY)).tap()
+        XCTAssertTrue(message(in: app).waitForNonExistence(timeout: 5), line: line)
+    }
     
     private func message(in app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any)["witly-held_message"].firstMatch

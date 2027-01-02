@@ -165,14 +165,19 @@ struct WitlyHeldMessageLayer: View {
                     Color.black
                 }
             }
+            .accessibilityHidden(true)
+            .overlay {
+                // For VoiceOver a picture is as large as all of it, also where it is cut, and would lie over the reactions.
+                Color.clear
+                    .accessibilityElement()
+                    .accessibilityLabel(WitlyMessageMenu.spokenQuote(of: item))
+                    .accessibilityAction(named: L10n.actionClose, onClose)
+                    .accessibilityIdentifier("witly-held_message")
+            }
             .opacity(isShown || !reduceMotion ? 1 : 0)
             .offset(x: place.message.minX, y: end - height)
             .animation(WitlyTokens.Motion.cardRoom, value: isShown)
             .allowsHitTesting(false)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(WitlyMessageMenu.spokenQuote(of: item))
-            .accessibilityAction(named: L10n.actionClose, onClose)
-            .accessibilityIdentifier("witly-held_message")
     }
     
     private func growing(from anchor: Alignment) -> some ViewModifier {
