@@ -234,6 +234,29 @@ final class WitlyDubUITests: XCTestCase {
         attach(app, "dubGifsReply-Without-Quote")
     }
     
+    /// On its side the page opens, with the quote above Send. With the largest text it scrolls, so that Send can be reached.
+    func testGIFsForAHeldMessageOnItsSide() {
+        defer { XCUIDevice.shared.orientation = .portrait }
+        for (name, textSize) in [("Usual", "UICTContentSizeCategoryL"), ("Largest-Text", "UICTContentSizeCategoryAccessibilityXXXL")] {
+            XCUIDevice.shared.orientation = .landscapeLeft
+            let app = open("dubGifsReply", textSize: textSize)
+            let item = app.buttons["Preview On repeat"].firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: 20), name)
+            item.tap()
+            let send = app.buttons["witly-popular-send"]
+            XCTAssertTrue(send.waitForExistence(timeout: 10), name)
+            XCTAssertTrue(element("witly-popular-quote", in: app).exists, name)
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "dubGifsReply-Side-\(name)")
+            for _ in 0..<4 where !app.frame.contains(send.frame) {
+                app.swipe(.up)
+            }
+            XCTAssertTrue(app.frame.contains(send.frame), name)
+            XCTAssertTrue(send.isHittable, name)
+            attach(app, "dubGifsReply-Side-Send-\(name)")
+        }
+    }
+    
     /// One pill for both: it opens on the tab used last. Make and Suggestions still lead to their own rows, and Back from each to the same three.
     func testThePillOpensTheTabUsedLast() {
         let app = open("dubGifs")

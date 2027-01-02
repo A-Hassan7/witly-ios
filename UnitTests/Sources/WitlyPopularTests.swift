@@ -630,7 +630,7 @@ struct WitlyPopularTests {
         let sending = Sending(actions)
         choice.open(PopularFake.item("cat", kind: .gif), at: 0, foundWith: "")
         let opened = try #require(choice.opened)
-        let task = Task { try await choice.confirm(opened, to: "!a:b", replyingTo: chatOfMessage.flatMap(reply), through: actions) }
+        let task = Task { try await choice.confirm(opened, to: "!a:b", replyingTo: .init(reply: chatOfMessage.flatMap(reply)), through: actions) }
         try await waitUntil { sending.sent != nil }
         let file = try #require(sending.sent?.file)
         #expect(sending.sent?.roomID == "!a:b")
@@ -648,13 +648,18 @@ struct WitlyPopularTests {
         let sending = Sending(actions)
         choice.open(PopularFake.item("cat", kind: .gif), at: 0, foundWith: "")
         let opened = try #require(choice.opened)
+        let target = WitlyPopularTarget(reply: reply(in: "!a:b"))
         await klipy.fail(with: .noConnection)
-        await #expect(throws: WitlyKlipyError.noConnection) { try await choice.confirm(opened, to: "!a:b", replyingTo: reply(in: "!a:b"), through: actions) }
+        await #expect(throws: WitlyKlipyError.noConnection) { try await choice.confirm(opened, to: "!a:b", replyingTo: target, through: actions) }
         #expect(sending.sent == nil)
+        #expect(!target.isSending)
         #expect(choice.opened == opened)
         
         await klipy.fail(with: nil)
-        let task = Task { try await choice.confirm(opened, to: "!a:b", replyingTo: isTakenAway ? nil : reply(in: "!a:b"), through: actions) }
+        if isTakenAway {
+            target.removeReply()
+        }
+        let task = Task { try await choice.confirm(opened, to: "!a:b", replyingTo: target, through: actions) }
         try await waitUntil { sending.sent != nil }
         let file = try #require(sending.sent?.file)
         #expect(answered(by: file, in: "!a:b") == (isTakenAway ? nil : "$held"))
@@ -662,9 +667,69 @@ struct WitlyPopularTests {
         try await task.value
     }
     
+    @Test("While it is being sent the × does nothing, and the card opens for no other message")
+    func quoteWhileSending() async throws {
+        let choice = WitlyPopularChoice(popular: popular)
+        let sending = Sending(actions)
+        choice.open(PopularFake.item("cat", kind: .gif), at: 0, foundWith: "")
+        let opened = try #require(choice.opened)
+        let target = WitlyPopularTarget(reply: reply(in: "!a:b"))
+        let task = Task { try await choice.confirm(opened, to: "!a:b", replyingTo: target, through: actions) }
+        try await waitUntil { sending.sent != nil }
+        #expect(target.isSending)
+        target.removeReply()
+        #expect(!target.open(for: nil))
+        #expect(target.reply?.eventID == "$held")
+        let file = try #require(sending.sent?.file)
+        #expect(answered(by: file, in: "!a:b") == "$held")
+        WitlySendAtOnce.finish(file)
+        try await task.value
+        
+        #expect(!target.isSending)
+        target.removeReply()
+        #expect(target.reply == nil)
+    }
+    
+    @Test("When its message is deleted, before Send or during the download, nothing is sent and the user is told. The next tap sends it without a reply",
+          arguments: [true, false])
+    func messageIsDeleted(isDownloading: Bool) async throws {
+        let sending = Sending(actions)
+        let item = PopularFake.item("cat", kind: .gif)
+        let target = WitlyPopularTarget(reply: reply(in: "!a:b"))
+        let deleted = RedactedRoomTimelineItem(id: held.id, body: "", timestamp: .now, isOutgoing: false, isEditable: false, canBeRepliedTo: false, sender: held.sender)
+        if !isDownloading {
+            target.update(from: [deleted])
+            #expect(target.reply == nil)
+        }
+        await #expect(throws: WitlyKlipyError.failed) {
+            try await target.send { reply, check in
+                // As when the deletion arrives before the picture does.
+                target.update(from: [deleted])
+                try await popular.send(item, foundWith: "", to: "!a:b", replyingTo: reply?.eventID, check: check, through: actions)
+            }
+        }
+        #expect(sending.sent == nil)
+        #expect(target.reply == nil)
+        #expect(!target.isSending)
+        
+        let choice = WitlyPopularChoice(popular: popular)
+        choice.open(item, at: 0, foundWith: "")
+        let opened = try #require(choice.opened)
+        let task = Task { try await choice.confirm(opened, to: "!a:b", replyingTo: target, through: actions) }
+        try await waitUntil { sending.sent != nil }
+        let file = try #require(sending.sent?.file)
+        #expect(answered(by: file, in: "!a:b") == nil)
+        WitlySendAtOnce.finish(file)
+        try await task.value
+    }
+    
+    private var held: TextRoomTimelineItem {
+        .init(id: .event(uniqueID: .init("held"), eventOrTransactionID: .eventID("$held")), timestamp: .now, isOutgoing: false, isEditable: false,
+              canBeRepliedTo: true, sender: .init(id: "@sam:b"), content: .init(body: "One song?"))
+    }
+    
     private func reply(in roomID: String) -> WitlyPopularReply? {
-        .init(to: TextRoomTimelineItem(id: .event(uniqueID: .init("held"), eventOrTransactionID: .eventID("$held")), timestamp: .now, isOutgoing: false,
-                                       isEditable: false, canBeRepliedTo: true, sender: .init(id: "@sam:b"), content: .init(body: "One song?")), in: roomID)
+        .init(to: held, in: roomID)
     }
     
     /// The message that the chat sends the file as a reply to.

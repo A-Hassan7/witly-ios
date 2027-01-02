@@ -27,10 +27,72 @@ nonisolated struct WitlyPopularReply: Equatable {
     }
 }
 
+/// What is sent from the card and the page replies to: the message in the quote, or none.
+@Observable
+final class WitlyPopularTarget {
+    private(set) var reply: WitlyPopularReply?
+    /// From the tap on Send until it is in the chat or failed. It goes as what it was at the tap, so the quote can't be changed meanwhile.
+    private(set) var isSending = false
+    /// The message of the quote was deleted, and the user wasn't told yet.
+    @ObservationIgnored private var isReplyDeleted = false
+    
+    init(reply: WitlyPopularReply? = nil) {
+        self.reply = reply
+    }
+    
+    /// Each opening sets it, so that the one from before never stays.
+    /// - Returns: false while something is sent with another quote than this.
+    func open(for reply: WitlyPopularReply?) -> Bool {
+        guard !isSending || (self.reply == nil && reply == nil) else { return false }
+        self.reply = reply
+        isReplyDeleted = false
+        return true
+    }
+    
+    /// The × of the quote.
+    func removeReply() {
+        guard !isSending else { return }
+        reply = nil
+    }
+    
+    /// The quote goes when its message is deleted, and shows the new words of one that was edited.
+    func update(from items: [RoomTimelineItemProtocol]) {
+        guard let reply, let item = items.last(where: { $0.id.eventID == reply.eventID }) as? EventBasedTimelineItemProtocol else { return }
+        let new = WitlyPopularReply(to: item, in: reply.roomID)
+        if new != reply {
+            self.reply = new
+            isReplyDeleted = new == nil
+        }
+    }
+    
+    /// Fails once if the message was deleted, also during the download: the user chose it for that message, and has to see that it has gone.
+    /// - Parameter send: gets the message, and what it has to ask right before the chat gets the picture.
+    func send(_ send: @MainActor (_ reply: WitlyPopularReply?, _ check: @MainActor () throws -> Void) async throws -> Void) async throws {
+        try check()
+        isSending = true
+        defer {
+            isSending = false
+            isReplyDeleted = false
+        }
+        try await send(reply, check)
+    }
+    
+    private func check() throws {
+        guard isReplyDeleted else { return }
+        isReplyDeleted = false
+        throw WitlyKlipyError.failed
+    }
+}
+
 extension WitlyRoomSuggestionsViewModel {
-    /// Whether the menu of a held message has "GIFs & memes". Not while an edit or a voice message has the field, as the card can't open then.
+    var popularReply: WitlyPopularReply? {
+        popularTarget.reply
+    }
+    
+    /// Whether the menu of a held message has "GIFs & memes". Not while an edit or a voice message has the field or one is
+    /// being sent, as the card can't open then.
     func canOpenPopular(replyingTo item: any EventBasedTimelineItemProtocol) -> Bool {
-        hasPopularPill && !isOff && ideaCard?.canTakeIdea == true && item.witlyWasSent && WitlyPopularReply(to: item, in: roomID) != nil
+        hasPopularPill && !isOff && !popularTarget.isSending && ideaCard?.canTakeIdea == true && item.witlyWasSent && WitlyPopularReply(to: item, in: roomID) != nil
     }
     
     /// "GIFs & memes" in the menu of a held message: the card, with the message as the quote above it. What is chosen there goes as a reply to it.
@@ -43,7 +105,7 @@ extension WitlyRoomSuggestionsViewModel {
     
     /// The × of the quote. The card stays, and what is chosen goes without a reply.
     func removePopularReply() {
-        movePopular { popularReply = nil }
+        movePopular { popularTarget.removeReply() }
     }
 }
 

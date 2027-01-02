@@ -15,8 +15,7 @@ struct WitlyPopularSheet: View {
     /// Whether it opens with the cursor in the field.
     let isTyping: Bool
     /// What is sent replies to it. Its quote stands above Send.
-    let reply: WitlyPopularReply?
-    let onRemoveReply: () -> Void
+    let target: WitlyPopularTarget
     
     @State private var search: WitlyPopularSearch
     @State private var choice: WitlyPopularChoice
@@ -37,13 +36,12 @@ struct WitlyPopularSheet: View {
     }
     
     /// With a search of its own: from the card in a chat, which has chosen the tab, and for made-up screens.
-    init(assistant: WitlyAssistant, roomID: String?, search: WitlyPopularSearch, isTyping: Bool = false, reply: WitlyPopularReply? = nil,
-         onRemoveReply: @escaping () -> Void = { }) {
+    init(assistant: WitlyAssistant, roomID: String?, search: WitlyPopularSearch, isTyping: Bool = false,
+         target: WitlyPopularTarget = .init()) {
         self.assistant = assistant
         self.roomID = roomID
         self.isTyping = isTyping
-        self.reply = reply
-        self.onRemoveReply = onRemoveReply
+        self.target = target
         _search = State(initialValue: search)
         _choice = State(initialValue: .init(popular: assistant.popular))
         _isPulledUp = State(initialValue: isTyping)
@@ -59,7 +57,7 @@ struct WitlyPopularSheet: View {
                                 onClose: { dismiss() })
             if let opened {
                 WitlyPopularItemPage(popular: assistant.popular, item: opened.item, isFull: isFull,
-                                     sendTitle: opened.isReport ? nil : destination.sendTitle, reply: reply, onRemoveReply: onRemoveReply,
+                                     sendTitle: opened.isReport ? nil : destination.sendTitle, target: target,
                                      onBack: choice.close) { try await confirm(opened) }
             }
         }
@@ -111,7 +109,7 @@ struct WitlyPopularSheet: View {
             isChoosingChat = true
         } else {
             // Sending also closes the sheet, as every way out of one of Witly's sheets does.
-            try await choice.confirm(opened, to: roomID, replyingTo: reply, through: assistant.actions)
+            try await choice.confirm(opened, to: roomID, replyingTo: target, through: assistant.actions)
         }
     }
 }
@@ -123,6 +121,8 @@ nonisolated enum WitlyPopularLayout {
     static let gap: CGFloat = 8
     /// Between two results, both ways.
     static let tileGap: CGFloat = 4
+    /// Of the one that is open, where its page scrolls.
+    static let scrolledPictureHeight: CGFloat = 200
     /// Beside the results, and under the last ones.
     static let tileEdge: CGFloat = 8
     /// Of a result.
@@ -512,8 +512,7 @@ struct WitlyPopularItemPage: View {
     /// Nil to report it.
     let sendTitle: String?
     /// For the page only: the card has the quote above it.
-    var reply: WitlyPopularReply?
-    var onRemoveReply: () -> Void = { }
+    var target: WitlyPopularTarget?
     let onBack: () -> Void
     /// Pulling down its top line, on the card.
     var onPullDown: () -> Void = { }
@@ -531,12 +530,25 @@ struct WitlyPopularItemPage: View {
     @State private var rest = WitlyTapRest(stopsVoiceOver: false)
     @Environment(\.witlyPopularRestTime) private var restTime
     @AccessibilityFocusState private var isTitleFocused: Bool
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    
+    private var reply: WitlyPopularReply? {
+        sendTitle == nil ? nil : target?.reply
+    }
+    
+    /// With the quote and large text an iPhone on its side has no room for the picture and Send.
+    private var scrolls: Bool {
+        !isCard && reply != nil && dynamicTypeSize.isAccessibilitySize && verticalSizeClass == .compact
+    }
     
     var body: some View {
         ZStack {
             if isCard {
                 // As high as it needs, so that the card fits the picture.
                 content
+            } else if scrolls {
+                ScrollView { content }
             } else {
                 content.witlyPageTakesPulls(isFull)
             }
@@ -578,12 +590,14 @@ struct WitlyPopularItemPage: View {
                 .frame(minHeight: 48)
             }
             picture
+                .frame(height: scrolls ? WitlyPopularLayout.scrolledPictureHeight : nil)
                 .frame(maxWidth: .infinity, maxHeight: isCard ? nil : .infinity)
             if let problem {
                 note(WitlyPopularMessage.Content(error: problem, hasButton: !isLoaded))
             }
-            if let reply, sendTitle != nil {
-                WitlyPopularQuote(reply: reply, onRemove: onRemoveReply)
+            if let target, let reply {
+                WitlyPopularQuote(reply: reply, onRemove: target.removeReply)
+                    .disabled(target.isSending)
             }
             button
         }
@@ -682,6 +696,9 @@ struct WitlyPopularItemPage: View {
             } catch {
                 guard !Task.isCancelled else { return }
                 problem = error as? WitlyKlipyError ?? .failed
+                // It can fail at once, and the second of two quick taps would send it unseen.
+                rest.began()
+                rest.shown(for: restTime)
             }
             isBusy = false
         }

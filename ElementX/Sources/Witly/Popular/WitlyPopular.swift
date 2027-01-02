@@ -56,15 +56,17 @@ final class WitlyPopular {
     /// - Parameters:
     ///   - words: the search that found it. Empty if it was among the popular ones.
     ///   - eventID: the message of that chat that it replies to.
+    ///   - check: is asked once the picture is downloaded. Nothing is sent if it throws.
     ///   - onSent: is called once it is in the chat.
     func send(_ item: WitlyKlipyItem, foundWith words: String, to roomID: String, replyingTo eventID: String? = nil,
-              through actions: PassthroughSubject<WitlyAssistantAction, Never>, onSent: @escaping () -> Void = { }) async throws {
+              check: @MainActor () throws -> Void = { }, through actions: PassthroughSubject<WitlyAssistantAction, Never>, onSent: @escaping () -> Void = { }) async throws {
         guard let (file, format) = item.fileToSend else { throw WitlyKlipyError.failed }
         let round = files.round
         let picture = try await data(of: file)
         let copy = try files.keep(Self.write(picture, as: "\(item.kind == .gif ? "GIF" : "Meme").\(format.rawValue)", in: files.popular), from: round)
         // The user may have closed the page meanwhile.
         try Task.checkCancellation()
+        try check()
         WitlySentFiles.whenInItsChat(copy, onSent)
         WitlySentFiles.whenReallySent(copy, to: roomID) { [client] in
             Task { try? await client?.shared(item, foundWith: words.isEmpty ? nil : words) }

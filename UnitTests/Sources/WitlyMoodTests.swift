@@ -2101,7 +2101,7 @@ extension WitlyMoodTests {
         #expect(viewModel.popularReply.map { ComposerMode.reply(eventID: $0.eventID, replyDetails: $0.details, isThread: false) } == reply(to: "held"), "The quote of a normal reply")
         #expect(composer.state.composerMode == .default, "The message field has no quote")
         
-        viewModel.openPopularPage(.gif, isTyping: true, replyingTo: viewModel.popularReply)
+        viewModel.openPopularPage(.gif, isTyping: true, keepsReply: true)
         #expect(viewModel.popularReply?.eventID == "held")
         viewModel.isPopularPresented = false
         
