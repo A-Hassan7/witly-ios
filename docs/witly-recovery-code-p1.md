@@ -134,9 +134,9 @@ For somebody with no recovery code and no other device: the account gets a new i
 1. A challenge from Witly's server, then a new sign-in. The session from it is never installed or saved.
 2. Face ID, Touch ID or the passcode. A phone without a passcode refuses. `WitlyOwnerQuestion` is the one place that decides that.
 3. With a mark from before, it is compared with the homeserver first (below). If the user wants another device signed out, that comes now, and nothing else before the server confirmed it. A second try doesn't repeat it.
-4. The one-time pass. Only in memory, and never logged.
+4. The homeserver's clock is read, for `WitlyNewStart`. Then the one-time pass. Only in memory, and never logged.
 5. The mark `begun` is kept on the phone (`WitlyStartFreshMark`), then `resetIdentity()` and `reset(auth:)` with the pass where the password belongs. Without an answer the same handle and pass are repeated until the pass runs out. Only a refused pass and "signed out" (`M_UNKNOWN_TOKEN`) end it at once.
-6. The app asks the homeserver what it has. **What the SDK returns doesn't say it:** after a failure behind the upload, its next try reports success without having deleted the old backup.
+6. The app asks the homeserver what it has. **What the SDK returns doesn't say it:** after a failure behind the upload, its next try reports success without having deleted the old backup. Once the new identity is this phone's, the time goes into the account data (`com.witly.start_fresh`), and nothing waits for that.
 7. The old codes on the phone go, the mark becomes `accepted`, and the usual set-up of a first device makes the new code.
 8. The code is checked with the homeserver (`WitlyRecoveryCodeCheck`) before anybody sees it. Then the mark goes.
 
@@ -221,7 +221,8 @@ It calls the SDK's `recover`, which checks the key against the homeserver, impor
 | | What the user sees |
 |---|---|
 | It worked | The page loads for a moment and the app goes on |
-| Wrong or outdated code, a homeserver that can't be reached, or no result in 30 seconds | The page says that the saved code didn't work and offers "Try the saved code again", next to the usual ways |
+| The account's code, and the homeserver says that there is another one now | "Your recovery code has changed", with "Enter recovery code" first. The old one isn't offered again and stays saved until the new one has worked |
+| A code that didn't work for any other reason, a homeserver that can't be reached, or no result in 30 seconds | The page says that the saved code didn't work and offers "Try the saved code again", next to the usual ways |
 | A code can't be read now, as on a locked phone | The same, and the page tries by itself when the app becomes active |
 | No saved code | The page as in Element. One that iCloud Keychain brings later is tried when the app becomes active |
 

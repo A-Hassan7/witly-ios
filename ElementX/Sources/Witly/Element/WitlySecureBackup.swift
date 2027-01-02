@@ -23,6 +23,11 @@ extension SecureBackupController {
         }, witlyCheckCode: {
             guard let session = try? client.session() else { return .unknown }
             return await WitlyRecoveryCodeCheck.compare($0, for: session)
+        }, witlyIsReplaced: {
+            guard let session = try? client.session() else { return false }
+            let check = WitlyRecoveryCodeCheck(session: session)
+            return await WitlySavedRecoveryCode(account: .init(userID: session.userId, homeserverURL: client.homeserver()),
+                                                confirm: { _ in false }, check: { await check.check($0) }).isReplaced(typed: $0)
         }, witlyReportCode: { unseen in
             guard let userID = try? client.userId() else { return }
             if let unseen {

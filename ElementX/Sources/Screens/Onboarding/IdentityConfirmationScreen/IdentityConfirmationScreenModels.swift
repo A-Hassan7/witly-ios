@@ -39,6 +39,13 @@ struct IdentityConfirmationScreenViewState: BindableState {
     var witlySavedCode = WitlySavedCodeState.untried
     /// WITLY SEAM (saved-code): the homeserver said that it has another one by now. Otherwise it may still work.
     var witlyIsSavedCodeOutdated = false
+    /// WITLY SEAM (saved-code): that one was the account's, so the page can say that the code has changed.
+    var witlyIsSavedCodeReplaced = false
+    
+    var witlySaysCodeHasChanged: Bool {
+        witlySavedCode == .failed && witlyIsSavedCodeReplaced && availableActions?.contains(.recovery) == true
+    }
+    
     /// Until then only a loading indicator is shown, so the screen doesn't flash for sessions that turn out to be verified.
     var isUnverified: Bool
     let learnMoreURL: URL

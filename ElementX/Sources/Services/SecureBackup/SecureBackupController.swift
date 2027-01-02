@@ -20,6 +20,7 @@ class SecureBackupController: SecureBackupControllerProtocol {
     private let witlyStageCode: ((String) async -> Bool)?
     private let witlyStagedCodes: (() -> [String]?)?
     private let witlyCheckCode: ((String) async -> WitlyRecoveryCodeCheck.Result)?
+    private let witlyIsReplaced: ((String) async -> Bool)?
     private let witlyReportCode: ((_ unseen: WitlyUnclearCode?) async -> Void)?
     
     private let recoveryStateSubject = CurrentValueSubject<SecureBackupRecoveryState, Never>(.unknown)
@@ -51,7 +52,7 @@ class SecureBackupController: SecureBackupControllerProtocol {
     init(encryption: Encryption, witlyKeepCode: ((String) async -> Void)? = nil, witlyBackupIsCertain: (() -> Void)? = nil,
          witlyBackupChoice: WitlyBackupChoice? = nil, witlyStageCode: ((String) async -> Bool)? = nil,
          witlyStagedCodes: (() -> [String]?)? = nil, witlyCheckCode: ((String) async -> WitlyRecoveryCodeCheck.Result)? = nil,
-         witlyReportCode: ((_ unseen: WitlyUnclearCode?) async -> Void)? = nil) {
+         witlyIsReplaced: ((String) async -> Bool)? = nil, witlyReportCode: ((_ unseen: WitlyUnclearCode?) async -> Void)? = nil) {
         self.encryption = encryption
         self.witlyKeepCode = witlyKeepCode
         self.witlyBackupIsCertain = witlyBackupIsCertain
@@ -59,6 +60,7 @@ class SecureBackupController: SecureBackupControllerProtocol {
         self.witlyStageCode = witlyStageCode
         self.witlyStagedCodes = witlyStagedCodes
         self.witlyCheckCode = witlyCheckCode
+        self.witlyIsReplaced = witlyIsReplaced
         self.witlyReportCode = witlyReportCode
         witlyIsBackupSwitchedOff = witlyBackupChoice == nil ? nil : true
         
@@ -637,7 +639,7 @@ class SecureBackupController: SecureBackupControllerProtocol {
         if !isOpen {
             // The SDK also says no when the key of the backup is missing or doesn't fit. Only a code that is surely right goes on.
             let result = await witlyCheckCode?(key) ?? .outdated
-            guard result == .works else { return Self.witlyError(result) }
+            guard result == .works else { return await witlyError(result, for: key) }
         }
         
         switch await witlyRestoreBackup(with: key) {
@@ -726,12 +728,12 @@ class SecureBackupController: SecureBackupControllerProtocol {
     /// WITLY SEAM (new-code): the SDK reports a lost connection as it does a wrong key, at each of its steps. So a key is only wrong if the server's
     /// description of the right one says so.
     private func witlyWhyNot(_ key: String) async -> SecureBackupControllerError {
-        await Self.witlyError(witlyCheckCode?(key) ?? .outdated)
+        await witlyError(witlyCheckCode?(key) ?? .outdated, for: key)
     }
     
-    private static func witlyError(_ result: WitlyRecoveryCodeCheck.Result) -> SecureBackupControllerError {
+    private func witlyError(_ result: WitlyRecoveryCodeCheck.Result, for key: String) async -> SecureBackupControllerError {
         switch result {
-        case .outdated: .failedConfirmingRecoveryKey
+        case .outdated: await witlyIsReplaced?(key) == true ? .witlyCodeReplaced : .failedConfirmingRecoveryKey
         case .notConnected: .witlyNotConnected
         case .works, .unknown: .witlyCodeUnclear
         }

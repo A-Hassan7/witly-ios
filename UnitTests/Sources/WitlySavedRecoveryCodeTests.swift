@@ -22,6 +22,8 @@ final class WitlySavedRecoveryCodeTests {
     private let lockedCodes = LockableCodeStore()
     private let notificationCenter = NotificationCenter()
     private var tried = [String]()
+    /// Its context doesn't hold it.
+    private var shownPage: IdentityConfirmationScreenViewModel?
     
     deinit {
         for account in [account, otherAccount] {
@@ -175,6 +177,56 @@ final class WitlySavedRecoveryCodeTests {
         try await shown.fulfill()
         #expect(context.viewState.witlyLostCode == (isOffered ? .code : nil))
     }
+    
+    @Test("The page says that the code has changed only when the server has said so, and not without a connection",
+          arguments: [(WitlyRecoveryCodeCheck.Result.outdated, true), (.unknown, false), (.notConnected, false), (.works, false)])
+    func changedCode(check: WitlyRecoveryCodeCheck.Result, hasChanged: Bool) async throws {
+        try codes.saveCode(.init(rawValue: "old-code"), for: account)
+        let context = try await failedPage(check: check)
+        #expect(context.viewState.witlySaysCodeHasChanged == hasChanged)
+        
+        // It isn't offered again, and it stays until the new one has worked.
+        context.send(viewAction: .witlyRetrySavedCode)
+        #expect(context.viewState.witlySavedCode == (hasChanged ? .failed : .trying))
+        #expect(try codes.loadCode(for: account)?.rawValue == "old-code")
+    }
+    
+    @Test("A passphrase of a set-up that may never have counted isn't the account's code, so nothing is said about a change")
+    func changedPassphrase() async throws {
+        try stage("old-code", for: account, deviceID: "OLD")
+        #expect(try await !failedPage(check: .outdated).viewState.witlySaysCodeHasChanged)
+    }
+    
+    /// Once the saved code has failed and the ways on are there.
+    private func failedPage(check: WitlyRecoveryCodeCheck.Result) async throws -> IdentityConfirmationScreenViewModelType.Context {
+        let (viewModel, security) = makeViewModel(check: check)
+        shownPage = viewModel
+        let context = viewModel.context
+        let failed = deferFulfillment(context.observe(\.viewState.witlySavedCode)) { $0 == .failed }
+        let shown = deferFulfillment(context.observe(\.viewState.availableActions)) { $0 != nil }
+        security.send(.init(verificationState: .unverified, recoveryState: .incomplete))
+        try await failed.fulfill()
+        try await shown.fulfill()
+        return context
+    }
+    
+    // MARK: A typed code
+    
+    @Test("A typed code was replaced only if it is the saved one, whatever its spaces, and the server has another", arguments: [
+        ("old-code", WitlyRecoveryCodeCheck.Result.outdated, true), (" old -code\n", .outdated, true), ("old-cod", .outdated, false), ("old-codf", .outdated, false),
+        ("", .outdated, false), ("old-code", .unknown, false), ("old-code", .notConnected, false), ("old-code", .works, false)
+    ])
+    func replacedCode(typed: String, check: WitlyRecoveryCodeCheck.Result, isReplaced: Bool) async throws {
+        try codes.saveCode(.init(rawValue: "old-code"), for: account)
+        #expect(await savedCode(check: check).isReplaced(typed: typed) == isReplaced)
+    }
+    
+    @Test("On a phone without a saved code nobody can tell")
+    func replacedCodeWithoutASavedOne() async {
+        #expect(await !savedCode(check: .outdated).isReplaced(typed: "old-code"))
+    }
+    
+    // MARK: The page again
     
     @Test
     func thePageAsksAsBeforeWithoutACode() async throws {

@@ -1204,6 +1204,12 @@ class ClientProxy: ClientProxyProtocol {
             .sink { [weak self] _ in (self?.secureBackupController as? SecureBackupController)?.witlyConnectionIsBack() }
             .store(in: &cancellables)
         
+        // WITLY SEAM (locked-messages): another phone can have started fresh, and its time comes with a sync.
+        SecureBackupController.witlyAppIsActive
+            .merge(with: verificationStatePublisher.removeDuplicates().map { _ in }, actionsSubject.filter(\.isSyncUpdate).first().map { _ in })
+            .sink { [weak self] _ in Task { await self?.witlyLookForNewStart() } }
+            .store(in: &cancellables)
+        
         if canSubscribeToUserProfile {
             userProfileListenerTaskHandle = try? client.subscribeToOwnProfile(listener: SDKListener.onMainActor { [weak self] profile in
                 self?.userProfileSubject.send(.init(rustUserProfile: profile))

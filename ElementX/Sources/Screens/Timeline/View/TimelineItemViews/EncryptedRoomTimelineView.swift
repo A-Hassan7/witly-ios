@@ -34,9 +34,13 @@ struct EncryptedRoomTimelineView: View {
     
     var body: some View {
         TimelineStyler(timelineItem: timelineItem) {
-            Label(timelineItem.body, icon: icon, iconSize: .small, relativeTo: .compound.bodyLG)
-                .labelStyle(RoomTimelineViewPlaceholderLabelStyle())
-                .font(.compound.bodyLG)
+            if let locked = timelineItem.witlyLocked { // WITLY SEAM (locked-messages)
+                WitlyNoticeView(notice: locked)
+            } else {
+                Label(timelineItem.body, icon: icon, iconSize: .small, relativeTo: .compound.bodyLG)
+                    .labelStyle(RoomTimelineViewPlaceholderLabelStyle())
+                    .font(.compound.bodyLG)
+            }
         }
     }
 }
