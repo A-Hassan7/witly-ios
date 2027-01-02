@@ -80,12 +80,14 @@ enum WitlyMakeIdea: Identifiable, Equatable, Sendable {
 final class WitlyMakeSheetIdeas {
     /// The best first.
     private(set) var ideas: [WitlyIdea]
-    /// Whatever comes now is neither shown nor filled in, but for the idea that `waitingPlace` shows.
+    /// Whatever comes now is neither shown nor filled in, but for the first idea of the look for this sheet, which gets a picture.
     private(set) var isSettled = false
     /// Witly looks for an idea for this sheet, and nothing has come yet.
     private(set) var isLooking: Bool
     /// Witly looked when the sheet came up. What it finds often has two lines, so there is room for them from then on and the sheet keeps its height.
     let hasLooked: Bool
+    /// The look for this sheet has brought an idea.
+    private var hasFound = false
     /// Witly looked for this sheet and found no idea, whatever the reason, and the empty note says so.
     private(set) var saysNothingFound = false
     /// Once it was said, an idea that comes after all is only there to be tapped.
@@ -113,13 +115,14 @@ final class WitlyMakeSheetIdeas {
     }
     
     /// Fills only the places that Witly had no idea for. One that is there stays, also if it isn't among the latest any more.
-    /// - Parameter isLooking: Witly still looks for this sheet. What it finds takes the place that waits for it, also after a tap elsewhere.
-    ///   Once that is over it doesn't begin again, as the picture there could be under a finger.
+    /// - Parameter isLooking: Witly still looks for this sheet. The first that it finds gets a picture also after a tap or a letter, however
+    ///   late it comes, as it has been paid for. Once the place has stopped waiting it doesn't begin again.
     func take(_ latest: [WitlyIdea], isLooking isStillLooking: Bool = false) {
-        let places = isSettled ? (isLooking || saysNothingFound ? 1 : 0) : WitlyMakeIdea.count - ideas.count
+        let places = isSettled ? (hasLooked && !hasFound ? 1 : 0) : WitlyMakeIdea.count - ideas.count
         let new = latest.filter { idea in !ideas.contains { $0.id == idea.id } }.prefix(max(places, 0))
         if !new.isEmpty {
             ideas += new
+            hasFound = true
             saysNothingFound = false
         }
         if isLooking, !new.isEmpty || !isStillLooking {

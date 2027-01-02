@@ -550,7 +550,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         }
         let replyTo = replyTarget
         if latestRound.replyTo?.eventID == replyTo?.eventID {
-            cancelRound()
+            cancelRound(keepsSheetLooking: true)
         } else {
             leaveRound()
         }
@@ -1404,7 +1404,9 @@ extension WitlyRoomSuggestionsViewModel {
         ideaCard.sayCreditsAreLow()
     }
     
-    private func cancelRound() {
+    /// - Parameter keepsSheetLooking: an open Make sheet goes on saying "Looking…" until its time is over, as the look beside the next replies
+    ///   can still bring an idea. Else it would say after a moment that there is none.
+    private func cancelRound(keepsSheetLooking: Bool = false) {
         askedRound?.answer.cancel()
         forgetPaidRound()
         paidIdeas.values.forEach { $0.answer.cancel() }
@@ -1417,8 +1419,9 @@ extension WitlyRoomSuggestionsViewModel {
         ideaLook = nil
         makeSheetLookTask?.cancel()
         makeSheetLookTask = nil
-        makeSheetLookLimitTask?.cancel()
-        isLookingForMakeSheet = false
+        if !keepsSheetLooking || draftToMake == nil {
+            endMakeSheetLook()
+        }
         endOneMore()
     }
     
@@ -1454,6 +1457,10 @@ extension WitlyRoomSuggestionsViewModel {
     /// At once, also while the replies are still being made or Witly looks beside them: that can take half a minute. One look until there is a
     /// new message, and never a second one of these at the same time.
     private func lookForMakeSheet(_ kind: WitlyCreationKind) {
+        if makeSheetLookTask == nil {
+            // What an earlier sheet still said.
+            endMakeSheetLook()
+        }
         // Without credits the server doesn't look, and that must not count as having looked.
         guard hasPlaceForIdeasToMake, !assistant.credits.isUsedUp, state.phase == .generating || hasRoundForIdeas, ideaToFillIn(for: kind) == nil,
               ideasToMake.count < WitlyMakeIdea.count, makeSheetLookTask != nil || isLookingForIdeas || canLookForMakeSheet else { return }
@@ -1472,9 +1479,13 @@ extension WitlyRoomSuggestionsViewModel {
             }
             guard !Task.isCancelled, let self else { return }
             makeSheetLookTask = nil
-            makeSheetLookLimitTask?.cancel()
-            isLookingForMakeSheet = false
+            endMakeSheetLook()
         }
+    }
+    
+    private func endMakeSheetLook() {
+        makeSheetLookLimitTask?.cancel()
+        isLookingForMakeSheet = false
     }
     
     private func limitMakeSheetLook() {
@@ -1676,7 +1687,7 @@ extension WitlyRoomSuggestionsViewModel {
         if isDubShowing {
             cardWentAt = now()
         }
-        cancelRound()
+        cancelRound(keepsSheetLooking: true)
         latestRound = .idle
         ideaCard?.close()
     }

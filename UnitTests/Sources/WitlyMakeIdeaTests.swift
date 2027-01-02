@@ -104,8 +104,27 @@ struct WitlyMakeIdeaTests {
         settled.settle()
         settled.noteWasFilled()
         settled.take([], isLooking: false)
-        settled.take([.meme])
-        #expect(settled.ideas.isEmpty)
+        settled.take([.meme, .video])
+        #expect(settled.ideas == [.meme], "Paid for, so it gets a picture, however late")
+        #expect(!settled.canFillIn)
+        settled.take([.meme, .video])
+        #expect(settled.ideas == [.meme], "Only the first one")
+    }
+    
+    @Test("The first idea of a look gets a picture also when somebody taps after the look is over, but not once it has come")
+    func firstIdeaAfterATap() {
+        let tapped = WitlyMakeSheetIdeas([.video], isLooking: true)
+        tapped.take([.video], isLooking: false)
+        tapped.settle()
+        tapped.take([.video, .meme])
+        #expect(tapped.ideas == [.video, .meme])
+        #expect(!tapped.canFillIn)
+        
+        let found = WitlyMakeSheetIdeas([], isLooking: true)
+        found.take([.video], isLooking: true)
+        found.settle()
+        found.take([.video, .meme])
+        #expect(found.ideas == [.video])
     }
     
     @Test("The empty note says so when Witly has found nothing. A later idea only gets its picture, and the line is gone for good")

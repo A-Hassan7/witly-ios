@@ -1800,8 +1800,50 @@ extension WitlyIdeasTests {
         return viewModel
     }
     
-    @Test("A new message ends the look, and nothing late is filled in for what was said before")
+    @Test("A new message ends the look, and nothing late is filled in for what was said before. The sheet says that Witly looks until its time is over")
     func makeSheetLookEndsWithANewMessage() async throws {
+        let (viewModel, sendMessage) = try await lookWithATimeline()
+        viewModel.makeSheetLookLimit = .milliseconds(900)
+        viewModel.make(.meme)
+        #expect(viewModel.isLookingForMakeSheet)
+        try await waitUntil { IdeasURLProtocol.server.asked.count == 2 }
+        sendMessage()
+        #expect(viewModel.isLookingForMakeSheet)
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(viewModel.lateIdeaToFillIn(for: .meme) == nil)
+        try await waitUntil { !viewModel.isLookingForMakeSheet }
+        #expect(viewModel.lateIdeaToFillIn(for: .meme) == nil)
+        #expect(IdeasURLProtocol.server.asked.count == 2, "It doesn't ask again")
+        viewModel.stop()
+    }
+    
+    @Test("What Witly finds beside the replies to that new message still goes into the sheet")
+    func makeSheetTakesAnIdeaForANewMessage() async throws {
+        let (viewModel, sendMessage) = try await lookWithATimeline()
+        viewModel.make(.meme)
+        try await waitUntil { IdeasURLProtocol.server.asked.count == 2 }
+        sendMessage()
+        IdeasURLProtocol.server.ideas = [Self.meme("i2")]
+        viewModel.generate(isAutomatic: true)
+        #expect(viewModel.isLookingForMakeSheet)
+        try await waitUntil { viewModel.lateIdeaToFillIn(for: .meme)?.id == "i2" }
+        #expect(IdeasURLProtocol.server.asked.count == 3)
+        viewModel.stop()
+        #expect(!viewModel.isLookingForMakeSheet)
+    }
+    
+    @Test("Once the sheet is closed, a new message ends it at once")
+    func closedMakeSheetStopsLookingWithANewMessage() async throws {
+        let (viewModel, sendMessage) = try await lookWithATimeline()
+        viewModel.make(.meme)
+        viewModel.draftToMake = nil
+        sendMessage()
+        #expect(!viewModel.isLookingForMakeSheet)
+        viewModel.stop()
+    }
+    
+    /// The replies are there, Witly still looks beside them, and somebody else can write.
+    private func lookWithATimeline() async throws -> (WitlyRoomSuggestionsViewModel, sendMessage: () -> Void) {
         let old = message("$1", at: 50)
         let timeline = TimelineControllerMock(.init(timelineItems: [old]))
         let card = WitlyIdeaCard(composer: composer.context)
@@ -1811,13 +1853,7 @@ extension WitlyIdeasTests {
         IdeasURLProtocol.server.ideasDelay = 0.5
         viewModel.generate()
         try await waitUntil { viewModel.state.phase == .ready && IdeasURLProtocol.server.ideaStreams == 1 }
-        viewModel.make(.meme)
-        #expect(viewModel.isLookingForMakeSheet)
-        update(timeline, [old, message("$2", at: 100)])
-        #expect(!viewModel.isLookingForMakeSheet)
-        try await Task.sleep(for: .milliseconds(700))
-        #expect(viewModel.lateIdeaToFillIn(for: .meme) == nil)
-        viewModel.stop()
+        return (viewModel, { update(timeline, [old, message("$2", at: 100)]) })
     }
     
     @Test("Ideas beside a newer round that came to nothing don't join the older one that is brought back")
@@ -1882,6 +1918,12 @@ private final nonisolated class IdeasURLProtocol: URLProtocol {
         var rounds = 0
     }
     
+    private struct Answer {
+        let status: Int
+        let body: String
+        let isIdeaStream: Bool
+    }
+    
     private static let state = OSAllocatedUnfairLock(initialState: Server())
     
     static var server: Server {
@@ -1925,7 +1967,7 @@ private final nonisolated class IdeasURLProtocol: URLProtocol {
     
     /// All requests share one thread, so a late answer must not hold up the others.
     private func answer(_ status: Int, _ body: String, after delay: TimeInterval = 0, isIdeaStream: Bool = false) {
-        let answer = IdeasAnswer(status: status, body: body, isIdeaStream: isIdeaStream)
+        let answer = Answer(status: status, body: body, isIdeaStream: isIdeaStream)
         if delay > 0 {
             perform(#selector(send), with: answer, afterDelay: delay)
         } else {
@@ -1934,7 +1976,7 @@ private final nonisolated class IdeasURLProtocol: URLProtocol {
     }
     
     @objc private func send(_ answer: Any) {
-        guard let answer = answer as? IdeasAnswer, let url = request.url,
+        guard let answer = answer as? Answer, let url = request.url,
               let response = HTTPURLResponse(url: url, statusCode: answer.status, httpVersion: nil, headerFields: nil) else { return }
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(answer.body.utf8))
@@ -1956,17 +1998,5 @@ private final nonisolated class IdeasURLProtocol: URLProtocol {
         var buffer = [UInt8](repeating: 0, count: 1024)
         let count = stream.read(&buffer, maxLength: buffer.count)
         return Data(buffer.prefix(max(0, count)))
-    }
-}
-
-private final nonisolated class IdeasAnswer: NSObject {
-    let status: Int
-    let body: String
-    let isIdeaStream: Bool
-    
-    init(status: Int, body: String, isIdeaStream: Bool) {
-        self.status = status
-        self.body = body
-        self.isIdeaStream = isIdeaStream
     }
 }
