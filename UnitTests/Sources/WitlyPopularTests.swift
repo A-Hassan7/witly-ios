@@ -60,6 +60,23 @@ struct WitlyPopularTests {
         return UIHostingController(rootView: words).sizeThatFits(in: .init(width: width, height: 1000))
     }
     
+    @Test("The tab used last is kept by its name for each account, and goes when the account leaves the phone")
+    func tabUsedLast() throws {
+        let suite = "WitlyPopularTests.tabUsedLast"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        defer { defaults.removePersistentDomain(forName: suite) }
+        #expect(WitlyPopularTabMemory(userID: "@a:b", defaults: defaults).kind == .gif)
+        
+        WitlyPopularTabMemory(userID: "@a:b", defaults: defaults).kind = .meme
+        #expect(defaults.persistentDomain(forName: suite) as? [String: String] == ["witly.popular_tab.@a:b": "Memes"])
+        #expect(WitlyPopularTabMemory(userID: "@a:b", defaults: defaults).kind == .meme)
+        #expect(WitlyPopularTabMemory(userID: "@other:b", defaults: defaults).kind == .gif)
+        
+        WitlyPopularTabMemory.forget(userID: "@a:b", defaults: defaults)
+        #expect(WitlyPopularTabMemory(userID: "@a:b", defaults: defaults).kind == .gif)
+    }
+    
     // MARK: - The place in the list
     
     @Test("The place is used once, or the list jumps back to it after the chat's info")

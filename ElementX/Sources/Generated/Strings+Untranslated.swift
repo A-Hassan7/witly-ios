@@ -546,6 +546,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyDubNext: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_dub_next") }
     /// GIFs and memes
     internal static var screenWitlyDubPopular: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_dub_popular") }
+    /// GIFs & memes
+    internal static var screenWitlyDubPopularShort: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_dub_popular_short") }
     /// Previous reply
     internal static var screenWitlyDubPrevious: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_dub_previous") }
     /// Put %1$@ away

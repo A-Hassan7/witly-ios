@@ -34,7 +34,7 @@ class WitlyMadeUpDubScreen: WitlyMadeUpScreen {
         case swipeStill
         /// The credits were used up after the replies were made, and the user has asked for one more.
         case out
-        /// The card with popular memes and GIFs, from "GIFs" in the row.
+        /// The card with popular memes and GIFs, from "GIFs & memes" in the row.
         case gifsCard
     }
     
@@ -163,7 +163,7 @@ class WitlyMadeUpDubMakeScreen: WitlyMadeUpDubScreen {
     }
 }
 
-/// "GIFs" between Make and Suggestions, as the popular memes and GIFs are on.
+/// "GIFs & memes" between Make and Suggestions, as the popular memes and GIFs are on.
 class WitlyMadeUpDubGIFsScreen: WitlyMadeUpDubScreen {
     override class var name: String {
         "dubGifs"
@@ -199,7 +199,7 @@ final class WitlyMadeUpDubGIFsCardSlowScreen: WitlyMadeUpDubGIFsCardScreen {
     }
 }
 
-/// No credits and no reply, so the row has only "GIFs".
+/// No credits and no reply, so the row has only "GIFs & memes".
 final class WitlyMadeUpDubGIFsOutScreen: WitlyMadeUpDubGIFsScreen {
     override static var name: String {
         "dubGifsOut"
