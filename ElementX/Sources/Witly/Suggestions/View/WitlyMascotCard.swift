@@ -30,11 +30,16 @@ enum WitlyMascotCardRow: Hashable {
     var title: String {
         switch self {
         case .make: UntranslatedL10n.screenWitlyCreateMakeSomething
-        case .popular: UntranslatedL10n.screenWitlyCreateSheetPopular
+        case .popular: UntranslatedL10n.screenWitlyMessagePopular
         case .chat: UntranslatedL10n.screenWitlyOffSwitchTitle
         case .ask: UntranslatedL10n.screenWitlyAskTitle
         case .hint: UntranslatedL10n.screenWitlyShortcutsHint
         }
+    }
+    
+    /// What VoiceOver says.
+    var spokenTitle: String {
+        self == .popular ? UntranslatedL10n.screenWitlyDubPopular : title
     }
     
     fileprivate var icon: WitlyMenuItem<Self>.Icon {
@@ -76,7 +81,7 @@ extension WitlyRoomSuggestionsViewModel {
         }
         switch row {
         case .make: isMakePresented = true
-        case .popular: openPopularPage()
+        case .popular: openPopular()
         case .chat: onMenuItem?(.witly)
         case .ask: onMenuItem?(.ask)
         case .hint: ideaCard.isHintFocused = true
@@ -106,7 +111,7 @@ struct WitlyMascotCard: View {
         // The stack is there without the menu too, so that it can unfold.
         VStack(spacing: 0) {
             if card.isMenuShown, !viewModel.isOff {
-                WitlyMenuCard(items: viewModel.mascotCardRows.map { .init(id: $0, icon: $0.icon, title: $0.title) },
+                WitlyMenuCard(items: viewModel.mascotCardRows.map { .init(id: $0, icon: $0.icon, title: $0.title, spokenTitle: $0.spokenTitle) },
                               slide: card.menuSlide,
                               tip: .down(x: card.mascotX),
                               maxHeight: card.maxMenuHeight,

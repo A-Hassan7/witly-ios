@@ -47,7 +47,7 @@ nonisolated struct WitlyPopularColumns: Layout {
     }
 }
 
-/// The results beside and below each other, on the page and on the card. Only those in and near the part that can be seen are drawn, as a
+/// The results beside and below each other. Only those in and near the part that can be seen are drawn, as a
 /// `LazyVGrid` can't have columns like these. Coming near the end asks for more.
 struct WitlyPopularGrid: View {
     /// The part that can be seen, in steps, so that not every point of a scroll draws the results again.
@@ -89,7 +89,6 @@ struct WitlyPopularGrid: View {
     let popular: WitlyPopular
     let search: WitlyPopularSearch
     let columns: Int
-    let canMove: Bool
     let finger: WitlyFinger
     let focusedIndex: AccessibilityFocusState<Int?>.Binding
     /// With its place among the results.
@@ -106,7 +105,7 @@ struct WitlyPopularGrid: View {
             // By their place: KLIPY can send the same one twice, and none is taken out.
             ForEach(places.indices.filter { seen.isNear(places[$0]) }, id: \.self) { index in
                 let item = items[index]
-                WitlyPopularTile(popular: popular, item: item, canMove: canMove, finger: finger,
+                WitlyPopularTile(popular: popular, item: item, finger: finger,
                                  onOpen: { onOpen(item, index) }, onReport: { onReport(item, index) })
                     .accessibilityFocused(focusedIndex, equals: index)
                     .accessibilitySortPriority(-Double(index))
@@ -135,7 +134,6 @@ private struct WitlyPopularTile: View {
     
     let popular: WitlyPopular
     let item: WitlyKlipyItem
-    let canMove: Bool
     let finger: WitlyFinger
     let onOpen: () -> Void
     let onReport: () -> Void
@@ -146,8 +144,7 @@ private struct WitlyPopularTile: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: WitlyPopularLayout.tileRadius)
         Button(action: finger.pressing(onOpen)) {
-            WitlyPopularPicture(popular: popular, file: item.fileForList, isMoving: item.kind == .gif && canMove && isVisible,
-                                ground: .init(WitlyTokens.soft), triesAgain: true)
+            WitlyPopularPicture(popular: popular, file: item.fileForList, isMoving: item.kind == .gif && isVisible, triesAgain: true)
                 .id(item.id)
                 .clipShape(shape)
                 .contentShape(shape)

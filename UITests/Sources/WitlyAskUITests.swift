@@ -950,7 +950,7 @@ final class WitlyAskUITests: XCTestCase {
     private func checkMakeSheet(in app: XCUIApplication, _ name: String) -> (gap: CGFloat, top: CGFloat) {
         let price = app.buttons["witly-make-price"].firstMatch
         XCTAssertTrue(price.waitForExistence(timeout: 20), name)
-        XCTAssertTrue(app.buttons["Popular memes and GIFs"].firstMatch.waitForExistence(timeout: 10), name)
+        XCTAssertTrue(app.buttons["GIFs and memes"].firstMatch.waitForExistence(timeout: 10), name)
         // Until it has come up and checked its height.
         Thread.sleep(forTimeInterval: 2.5)
         attach(app, name)

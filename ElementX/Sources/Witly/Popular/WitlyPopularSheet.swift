@@ -6,69 +6,47 @@
 import Compound
 import SwiftUI
 
-/// "Popular memes and GIFs": three beside each other from KLIPY, more with the iPhone on its side, with a search. A tap shows
-/// one whole before it is sent, and a hold reports it. All in one sheet, so that the way back leads to the same place among the results.
+/// GIFs and memes from KLIPY, with a search. A tap shows one whole before it is sent, and a hold reports it. All in one sheet, so that the way back
+/// leads to the same place among the results. Over a chat it floats, see `WitlyPopularOverChat`. Anywhere else it is a page, `WitlyPopularPage`.
 struct WitlyPopularSheet: View {
     let assistant: WitlyAssistant
     /// The chat it goes to. Without one the user picks it.
     let roomID: String?
-    /// Whether it opens with the cursor in the field.
-    let isTyping: Bool
-    /// What is sent replies to it. Its quote stands above Send.
-    let target: WitlyPopularTarget
+    var roomName: String?
+    let search: WitlyPopularSearch
+    /// The held message whose quote is in the sheet, which what is sent replies to.
+    var target = WitlyPopularTarget()
+    let choice: WitlyPopularChoice
+    let place: WitlyPopularPlace
+    /// Whether iOS presents it, as a sheet of full height.
+    var isPage = false
+    let isFull: Bool
+    /// Nil where it has only one height.
+    var onGrip: (() -> Void)?
+    /// The cursor is in the field, and the keyboard needs the room.
+    var onSearching: () -> Void = { }
+    let onClose: () -> Void
     
-    @State private var search: WitlyPopularSearch
-    @State private var choice: WitlyPopularChoice
     /// The chat that the user picked for the one that is open, where there was none.
     @State private var chosenChat: WitlyAssistant.Destination?
     @State private var isChoosingChat = false
-    /// To its full height, by the user or for a search.
-    @State private var isPulledUp = false
     /// The place of the result that VoiceOver is on.
     @AccessibilityFocusState private var focusedIndex: Int?
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @Environment(\.verticalSizeClass) private var verticalSizeClass
-    
-    /// Opens with what is popular now and an empty field: no word that Witly chose goes to KLIPY.
-    init(assistant: WitlyAssistant, roomID: String?) {
-        self.init(assistant: assistant, roomID: roomID, search: .init(popular: assistant.popular))
-    }
-    
-    /// With a search of its own: from the card in a chat, which has chosen the tab, and for made-up screens.
-    init(assistant: WitlyAssistant, roomID: String?, search: WitlyPopularSearch, isTyping: Bool = false,
-         target: WitlyPopularTarget = .init()) {
-        self.assistant = assistant
-        self.roomID = roomID
-        self.isTyping = isTyping
-        self.target = target
-        _search = State(initialValue: search)
-        _choice = State(initialValue: .init(popular: assistant.popular))
-        _isPulledUp = State(initialValue: isTyping)
-    }
     
     var body: some View {
-        let opened = choice.opened
+        let grip = WitlyPopularGrip(isFull: isFull, onTap: onGrip)
         ZStack(alignment: .top) {
-            WitlyPopularResults(popular: assistant.popular, search: search, isCovered: opened != nil, isFull: isFull, isTyping: isTyping,
-                                notice: choice.notice, focusedIndex: $focusedIndex, onHandle: isAlwaysFull ? nil : { isPulledUp = !isFull },
-                                onOpen: { choice.open($0, at: $1, foundWith: search.searchedWords) },
-                                onReport: { choice.open($0, at: $1, foundWith: search.searchedWords, isReport: true) }, onSearching: { isPulledUp = true },
-                                onClose: { dismiss() })
-            if let opened {
-                WitlyPopularItemPage(popular: assistant.popular, item: opened.item, isFull: isFull,
-                                     sendTitle: opened.isReport ? nil : destination.sendTitle, target: target,
-                                     onBack: choice.close) { try await confirm(opened) }
+            if let opened = choice.opened {
+                WitlyPopularItemPage(popular: assistant.popular, item: opened.item, sendTitle: opened.isReport ? nil : destination.sendTitle, target: target,
+                                     isPage: isPage, grip: grip, onBack: choice.close) { try await confirm(opened) }
+            } else {
+                WitlyPopularResults(popular: assistant.popular, search: search, target: target, choice: choice, place: place, isPage: isPage, isFull: isFull,
+                                    grip: grip, focusedIndex: $focusedIndex, onSearching: onSearching, onClose: onClose)
             }
         }
-        .background(WitlyTokens.input)
-        .witlySheetHeight(nil, or: isAlwaysFull ? [.large] : [lowDetent, .large], selection: .init { isFull ? .large : lowDetent } set: { isPulledUp = $0 == .large })
-        // The results scroll in the low sheet too. The handle and what is around it pull the sheet, at its full height only down.
-        .presentationContentInteraction(.scrolls)
-        // The page has its own, with a name for VoiceOver.
-        .presentationDragIndicator(.hidden)
-        .presentationCornerRadius(isFull ? 22 : WitlyTokens.Radius.sheet)
-        .presentationBackground(WitlyTokens.input)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("witly-popular-sheet")
         .witlyChoosesChat(isPresented: $isChoosingChat, assistant: assistant) { chosenChat = $0 }
         .onAppear { search.start() }
         .onDisappear { search.stop() }
@@ -87,20 +65,8 @@ struct WitlyPopularSheet: View {
     
     // MARK: - Private
     
-    private var isAlwaysFull: Bool {
-        WitlyPopularLayout.isAlwaysFull(windowSize: WitlyPopularLayout.windowSize, textSize: dynamicTypeSize, isOnItsSide: verticalSizeClass == .compact)
-    }
-    
-    private var isFull: Bool {
-        isAlwaysFull || isPulledUp
-    }
-    
-    private var lowDetent: PresentationDetent {
-        .height(WitlyPopularLayout.lowHeight(windowSize: WitlyPopularLayout.windowSize))
-    }
-    
     private var destination: WitlyAssistant.Destination {
-        chosenChat ?? .init(roomID: roomID, name: roomID.flatMap { assistant.sources.roomName(for: $0) })
+        chosenChat ?? .init(roomID: roomID, name: roomID.flatMap { assistant.sources.roomName(for: $0) } ?? roomName)
     }
     
     private func confirm(_ opened: WitlyPopularChoice.Opened) async throws {
@@ -114,11 +80,54 @@ struct WitlyPopularSheet: View {
     }
 }
 
-/// The sizes of the page.
+private extension EnvironmentValues {
+    /// Of what can be tapped in the sheet. iOS draws a sheet of its own a little smaller, and 44 would be less than 44 there.
+    @Entry var witlyPopularTapSize = WitlyTokens.tapSize
+}
+
+/// The same as a page, where there is no message field to float over.
+struct WitlyPopularPage: View {
+    let assistant: WitlyAssistant
+    let roomID: String?
+    
+    @State private var search: WitlyPopularSearch
+    @State private var choice: WitlyPopularChoice
+    @State private var place = WitlyPopularPlace()
+    @Environment(\.dismiss) private var dismiss
+    
+    /// Opens with what is popular now and an empty field: no word that Witly chose goes to KLIPY.
+    init(assistant: WitlyAssistant, roomID: String?) {
+        self.init(assistant: assistant, roomID: roomID, search: .init(popular: assistant.popular, kind: .gif))
+    }
+    
+    /// With a search of its own, for made-up screens.
+    init(assistant: WitlyAssistant, roomID: String?, search: WitlyPopularSearch) {
+        self.assistant = assistant
+        self.roomID = roomID
+        _search = State(initialValue: search)
+        _choice = State(initialValue: .init(popular: assistant.popular))
+    }
+    
+    var body: some View {
+        WitlyPopularSheet(assistant: assistant, roomID: roomID, search: search, choice: choice, place: place, isPage: true, isFull: true) { dismiss() }
+            .environment(\.witlyPopularTapSize, 46)
+            .background(WitlyTokens.paper)
+            .witlySheetHeight(nil, or: [.large])
+            .presentationContentInteraction(.scrolls)
+            .presentationDragIndicator(.hidden)
+            .presentationCornerRadius(WitlyPopularPlacement.corner)
+            .presentationBackground(WitlyTokens.paper)
+    }
+}
+
+/// The sizes of the sheet.
 nonisolated enum WitlyPopularLayout {
+    /// Beside all that is above the results.
     static let edge: CGFloat = 12
     /// Between the parts above the results.
     static let gap: CGFloat = 8
+    /// The grip with what is around it.
+    static let gripHeight: CGFloat = 20
     /// Between two results, both ways.
     static let tileGap: CGFloat = 4
     /// Of the one that is open, where its page scrolls.
@@ -130,27 +139,9 @@ nonisolated enum WitlyPopularLayout {
     /// Of one that is open.
     static let pictureRadius: CGFloat = 22
     
-    /// Of the phone, whichever way it is held.
-    @MainActor static var windowSize: CGSize {
-        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
-        return (windows.first(where: \.isKeyWindow) ?? windows.first)?.bounds.size ?? .zero
-    }
-    
-    /// A low sheet would leave the results too little room on a short phone, on its side and with large text.
-    static func isAlwaysFull(windowSize: CGSize, textSize: DynamicTypeSize, isOnItsSide: Bool) -> Bool {
-        let height = max(windowSize.width, windowSize.height)
-        return isOnItsSide || textSize >= .xxxLarge || (height > 0 && height < 716)
-    }
-    
-    /// Room for four usual results below each other and the start of a fifth, so that it shows that there are more. Without the room for the home indicator, which iOS adds.
-    static func lowHeight(windowSize: CGSize) -> CGFloat {
-        // The field and the tabs, with what is around them.
-        let header: CGFloat = 127
-        let startOfFifth: CGFloat = 21
-        let homeIndicator: CGFloat = 34
-        // While the phone is turned back, its window can still be the wide one.
-        let row = usualTileHeight(inWidth: min(windowSize.width, windowSize.height)) + gap
-        return header + 4 * row + startOfFifth - homeIndicator
+    /// Floating it would leave the results too little room.
+    static func isAlwaysFull(textSize: DynamicTypeSize, isOnItsSide: Bool) -> Bool {
+        isOnItsSide || textSize.isAccessibilitySize
     }
     
     /// Three, or two with the largest text. On its side as many as fit with 104 or more each, so that they don't get wider instead.
@@ -164,82 +155,6 @@ nonisolated enum WitlyPopularLayout {
     static func tileHeight(of ratio: CGFloat, inWidth width: CGFloat) -> CGFloat {
         max(44, min(width / ratio, 2 * width))
     }
-    
-    private static func usualTileHeight(inWidth width: CGFloat) -> CGFloat {
-        min(max(width * 0.3, 94), 116)
-    }
-}
-
-extension EnvironmentValues {
-    /// Whether popular memes and GIFs stand on `WitlyTokens.paper`, in their card over the message field, and not in the sheet.
-    @Entry var witlyIsPopularCard = false
-}
-
-/// Behind the field, the tabs and the round buttons, and where a picture is still loading. In dark the sheet is lighter than a page, and
-/// these are as dark as one.
-nonisolated struct WitlyPopularWell: ShapeStyle {
-    /// Handed over, as `witlyIsPopularCard` can only be read on the main actor.
-    var isCard = false
-    
-    func resolve(in environment: EnvironmentValues) -> Color {
-        environment.colorScheme == .dark && !isCard ? WitlyTokens.paper : WitlyTokens.soft
-    }
-}
-
-// MARK: - Tabs
-
-/// "GIFs" and "Memes", in this order everywhere, whichever is chosen at the start. Always with the same letter size and the same height. When one of them doesn't fit, both get smaller.
-struct WitlyPopularTabs: View {
-    private struct Tab {
-        let kind: WitlyKlipyKind
-        let title: String
-    }
-    
-    /// Both fit at the last one on every phone.
-    private static let largestSizes: [DynamicTypeSize] = [.accessibility5, .accessibility4, .accessibility3, .accessibility2, .accessibility1, .xxxLarge]
-    private static let tabs = [Tab(kind: .gif, title: UntranslatedL10n.screenWitlyPopularGifs), Tab(kind: .meme, title: UntranslatedL10n.screenWitlyPopularMemes)]
-    
-    let chosen: WitlyKlipyKind
-    let onChoose: (WitlyKlipyKind) -> Void
-    
-    @Environment(\.witlyAccent) private var accent
-    @Environment(\.witlyIsPopularCard) private var isCard
-    
-    /// On the card only the chosen one has a ground.
-    private var ground: AnyShapeStyle {
-        isCard ? AnyShapeStyle(.clear) : AnyShapeStyle(WitlyPopularWell())
-    }
-    
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            ForEach(Self.largestSizes, id: \.self) { size in
-                HStack(spacing: WitlyPopularLayout.gap) {
-                    ForEach(Self.tabs, id: \.kind, content: button)
-                }
-                .dynamicTypeSize(...size)
-            }
-        }
-    }
-    
-    private func button(for tab: Tab) -> some View {
-        let isChosen = tab.kind == chosen
-        return WitlySteadyButton { onChoose(tab.kind) } label: {
-            ZStack {
-                // Each needs the width of the wider one, as the two share the row equally.
-                ForEach(Self.tabs, id: \.kind) { Text($0.title).hidden() }
-                Text(tab.title)
-            }
-            .font(WitlyTokens.Fonts.heading)
-            .foregroundStyle(isChosen ? accent.text : WitlyTokens.ink)
-            .lineLimit(1)
-            .padding(5)
-            .frame(maxWidth: .infinity, minHeight: WitlyTokens.tapSize)
-            .background(isChosen ? AnyShapeStyle(accent.tint) : ground, in: .rect(cornerRadius: 24))
-            .contentShape(.rect(cornerRadius: 24))
-        }
-        .buttonStyle(WitlyBoardPressedStyle())
-        .accessibilityAddTraits(isChosen ? .isSelected : [])
-    }
 }
 
 // MARK: - Results
@@ -247,45 +162,80 @@ struct WitlyPopularTabs: View {
 private struct WitlyPopularResults: View {
     let popular: WitlyPopular
     @Bindable var search: WitlyPopularSearch
-    /// One of them is open in its place. Nothing of this is there then, but what was typed and the place in the list stay.
-    let isCovered: Bool
-    /// Whether the sheet is at its full height.
+    let target: WitlyPopularTarget
+    let choice: WitlyPopularChoice
+    let place: WitlyPopularPlace
+    let isPage: Bool
     let isFull: Bool
-    /// Whether the cursor is in the field from the start.
-    let isTyping: Bool
-    /// What came of a report.
-    let notice: String?
+    let grip: WitlyPopularGrip
     let focusedIndex: AccessibilityFocusState<Int?>.Binding
-    /// Nil where the sheet has only one height.
-    let onHandle: (() -> Void)?
-    /// With its place among the results, as are those that are reported.
-    let onOpen: (WitlyKlipyItem, Int) -> Void
-    let onReport: (WitlyKlipyItem, Int) -> Void
-    /// The cursor is in the field, and the keyboard takes its room.
     let onSearching: () -> Void
     let onClose: () -> Void
     
-    @State private var place = WitlyPopularPlace()
     @State private var finger = WitlyFinger()
     @State private var width: CGFloat = 375
-    @State private var hasAppeared = false
+    /// Of the place of the results, on the screen.
+    @State private var end: CGFloat = 0
+    @State private var keyboardTop = CGFloat.infinity
     @FocusState private var isSearching: Bool
+    @AccessibilityFocusState private var isCloseFocused: Bool
     @Environment(\.witlyAccent) private var accent
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.witlyPopularTapSize) private var tapSize
     
     var body: some View {
-        ZStack {
-            if !isCovered {
-                page
+        VStack(spacing: 0) {
+            if !isLargestText {
+                if isPage {
+                    header.witlyTakesPulls()
+                } else {
+                    // precheck:ignore takes-pulls: this one is no sheet of iOS, and a pull here moves it, see `WitlyPopularPull`.
+                    header
+                }
             }
+            // To the edges of the sheet, which cut off the results that go on below.
+            ScrollView {
+                VStack(spacing: 0) {
+                    // It would leave them no room.
+                    if isLargestText {
+                        header
+                    }
+                    results
+                }
+                // A scroll view is only as wide as what is in it, and what stands over it too.
+                .frame(maxWidth: .infinity)
+                // Or a slow scroll also opens the one it starts on: Apple's FB18927179, see `WitlyMessageMenu`.
+                .simultaneousGesture(TapGesture())
+            }
+            .witlyComesBack(to: place, among: "\(search.kind) \(search.searchedWords)")
+            .scrollDismissesKeyboard(.immediately)
+            .overlay {
+                if !isLargestText, search.feed.items.isEmpty, let message {
+                    messageView(message)
+                        .frame(maxHeight: .infinity)
+                        .padding(.bottom, coveredHeight)
+                }
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { end = $0 }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
+                keyboardTop = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.minY ?? .infinity
+            }
+            // A finger on it pulls at the results behind it.
+            .overlay(alignment: .bottom) { noticeAtEnd.allowsHitTesting(false) }
         }
-        .background { WitlyFingerMoveWatch(finger: finger) }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .background { WitlyFingerMoveWatch(finger: finger).allowsHitTesting(false) }
         .environment(\.witlyFinger, finger)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(UntranslatedL10n.screenWitlyDubPopular)
+        .accessibilityAction(.escape, onClose)
         .onAppear {
-            guard !hasAppeared else { return }
-            hasAppeared = true
-            isSearching = isTyping
+            // Not on the way back from one of them, which VoiceOver goes to.
+            if place.isAtStart {
+                isCloseFocused = true
+            }
         }
         .onChange(of: search.words) { search.wordsChanged() }
         .onChange(of: isSearching) {
@@ -293,8 +243,14 @@ private struct WitlyPopularResults: View {
                 onSearching()
             }
         }
+        .onChange(of: isFull) {
+            // The keyboard would cover the floating sheet.
+            if !isFull {
+                isSearching = false
+            }
+        }
         .onChange(of: status) { _, status in
-            if let status, !isCovered {
+            if let status {
                 AccessibilityNotification.Announcement(status).post()
             }
         }
@@ -306,72 +262,38 @@ private struct WitlyPopularResults: View {
         dynamicTypeSize.isAccessibilitySize
     }
     
-    private var page: some View {
-        VStack(spacing: 0) {
-            // The low sheet is pulled up by it.
-            header.witlyTakesPulls(isFull)
-            ScrollView {
-                results
-                    // Or a slow scroll also opens the one it starts on: Apple's FB18927179, see `WitlyMessageMenu`.
-                    .simultaneousGesture(TapGesture())
-            }
-            .witlyComesBack(to: place, among: "\(search.kind) \(search.searchedWords)")
-            // A finger on it pulls at the results behind it.
-            .overlay(alignment: .bottom) { noticeAtEnd.allowsHitTesting(false) }
-        }
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .scrollDismissesKeyboard(.immediately)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(UntranslatedL10n.screenWitlyCreateSheetPopular)
-        .accessibilityAction(.escape, onClose)
+    /// By the keyboard, which lies over the sheet in a chat. The page has given it that room already.
+    private var coveredHeight: CGFloat {
+        isSearching ? max(0, end - keyboardTop) : 0
+    }
+    
+    private var columns: Int {
+        WitlyPopularLayout.columns(inWidth: width, isOnItsSide: verticalSizeClass == .compact, isLargestText: isLargestText)
     }
     
     private var header: some View {
-        VStack(alignment: .leading, spacing: WitlyPopularLayout.gap) {
+        VStack(spacing: WitlyPopularLayout.gap) {
+            if let reply = target.reply {
+                WitlyPopularQuote(reply: reply, target: target)
+            }
             if isLargestText {
                 // KLIPY's rules ask for the whole words in the field, which need the width.
                 field
                 HStack(spacing: WitlyPopularLayout.gap) {
-                    tabs
-                    WitlyPopularCloseButton(title: L10n.actionClose, action: onClose)
+                    kinds
+                    closeButton
                 }
             } else {
                 HStack(spacing: WitlyPopularLayout.gap) {
                     field
-                    WitlyPopularCloseButton(title: L10n.actionClose, action: onClose)
+                    closeButton
                 }
-                HStack(spacing: 0) {
-                    tabs
-                        .frame(width: max(0, width - 2 * WitlyPopularLayout.edge) * 0.74)
-                    Spacer(minLength: 0)
-                    WitlyMascotView(.idea, size: 40)
-                }
+                kinds
             }
         }
         .padding(.horizontal, WitlyPopularLayout.edge)
-        .padding(.top, 22)
-        .padding(.bottom, 9)
-        // Behind the field, which covers its lower half.
-        .background(alignment: .top) { handle }
-    }
-    
-    @ViewBuilder
-    private var handle: some View {
-        let bar = Capsule()
-            .fill(WitlyTokens.muted)
-            .frame(width: 38, height: 5)
-            .padding(.top, 9)
-            .frame(width: 78, height: WitlyTokens.tapSize, alignment: .top)
-            .contentShape(.rect)
-        if let onHandle {
-            // A pull at it moves the sheet, and must not count as a tap as well.
-            WitlySteadyButton(action: onHandle) { bar }
-                .buttonStyle(.plain)
-                .accessibilityLabel(isFull ? UntranslatedL10n.screenWitlyPopularCollapse : UntranslatedL10n.screenWitlyPopularExpand)
-                .accessibilityIdentifier("witly-popular-handle")
-        } else {
-            bar.accessibilityHidden(true)
-        }
+        .padding(.bottom, WitlyPopularLayout.gap)
+        .witlyBelowGrip(grip)
     }
     
     private var field: some View {
@@ -381,7 +303,7 @@ private struct WitlyPopularResults: View {
                     .foregroundStyle(WitlyTokens.muted)
                     .accessibilityHidden(true)
             }
-            // KLIPY's rules ask for these words. They are its only mark on the page.
+            // KLIPY's rules ask for these words. They are its only mark on the sheet.
             TextField(text: $search.words, prompt: Text(UntranslatedL10n.screenWitlyPopularSearch).foregroundStyle(WitlyTokens.muted)) {
                 Text(UntranslatedL10n.screenWitlyPopularSearch)
             }
@@ -390,32 +312,32 @@ private struct WitlyPopularResults: View {
             .focused($isSearching)
             .submitLabel(.search)
             .onSubmit(startSearch)
-            .frame(minHeight: WitlyTokens.tapSize)
+            .frame(minHeight: tapSize)
             .accessibilityIdentifier("witly-popular-field")
-            HStack(spacing: 0) {
-                if isSearching, !search.words.isEmpty {
-                    fieldButton(\.close, title: L10n.actionClear, color: WitlyTokens.ink) { search.words = "" }
+            if !search.words.isEmpty {
+                HStack(spacing: 0) {
+                    if isSearching {
+                        clearButton
+                    }
+                    searchButton
                 }
-                searchButton
             }
         }
         .padding(.leading, 13)
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-        .background(WitlyPopularWell(), in: .rect(cornerRadius: 24))
-        .contentShape(.rect(cornerRadius: 24))
+        .background(WitlyTokens.field, in: .rect(cornerRadius: 22))
+        .contentShape(.rect(cornerRadius: 22))
         .onTapGesture { isSearching = true }
     }
     
-    /// Typing alone searches nothing. It is filled once there is something to search for, as the key on the keyboard can be overlooked.
+    /// Typing alone searches nothing, and the key on the keyboard can be overlooked.
     private var searchButton: some View {
-        let hasWords = !search.words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        return WitlySteadyButton(action: startSearch) {
+        WitlySteadyButton(action: startSearch) {
             CompoundIcon(\.chevronRight, size: .small, relativeTo: WitlyTokens.Fonts.body)
-                .foregroundStyle(hasWords ? accent.onFill : accent.text)
-                // Also without the fill, or the field would grow with the first letter at the largest text.
+                .foregroundStyle(accent.onFill)
                 .padding(6)
-                .background(hasWords ? accent.fill : .clear, in: .circle)
-                .frame(minWidth: WitlyTokens.tapSize, minHeight: WitlyTokens.tapSize)
+                .background(accent.fill, in: .circle)
+                .frame(minWidth: tapSize, minHeight: tapSize)
                 .contentShape(.rect)
         }
         .buttonStyle(WitlyBoardPressedStyle())
@@ -423,46 +345,91 @@ private struct WitlyPopularResults: View {
         .accessibilityIdentifier("witly-popular-search")
     }
     
-    private func fieldButton(_ icon: KeyPath<CompoundIcons, Image>, title: String, color: Color, action: @escaping () -> Void) -> some View {
-        WitlySteadyButton(action: action) {
-            CompoundIcon(icon, size: .small, relativeTo: WitlyTokens.Fonts.body)
-                .foregroundStyle(color)
-                .frame(minWidth: WitlyTokens.tapSize, minHeight: WitlyTokens.tapSize)
+    private var clearButton: some View {
+        WitlySteadyButton { search.words = "" } label: {
+            CompoundIcon(\.close, size: .small, relativeTo: WitlyTokens.Fonts.body)
+                .foregroundStyle(WitlyTokens.ink)
+                .frame(minWidth: tapSize, minHeight: tapSize)
                 .contentShape(.rect)
         }
         .buttonStyle(WitlyBoardPressedStyle())
-        .accessibilityLabel(title)
+        .accessibilityLabel(L10n.actionClear)
     }
     
-    private var tabs: some View {
-        WitlyPopularTabs(chosen: search.kind) { search.show($0) }
+    private var closeButton: some View {
+        WitlySteadyButton(action: onClose) {
+            Image.compound.close
+                .resizable()
+                // The sign fills about half of it: 11, and 20 with the largest text.
+                .frame(width: isLargestText ? 38 : 21, height: isLargestText ? 38 : 21)
+                .foregroundStyle(WitlyTokens.ink)
+                .frame(width: tapSize, height: tapSize)
+                .background(WitlyTokens.field, in: .circle)
+                .contentShape(.circle)
+        }
+        .buttonStyle(WitlyBoardPressedStyle())
+        .accessibilityLabel(L10n.actionClose)
+        .accessibilityFocused($isCloseFocused)
+        .accessibilityIdentifier("witly-popular-close")
     }
     
+    @ViewBuilder
+    private var kinds: some View {
+        if isLargestText {
+            ViewThatFits(in: .horizontal) {
+                slider
+                WitlyChoiceList(choices: Self.choices, selection: search.kind, label: UntranslatedL10n.screenWitlyDubPopular, identifier: "witly-popular-kind",
+                                track: WitlyTokens.field, fill: fill, onChoose: search.show)
+            }
+        } else {
+            slider
+        }
+    }
+    
+    private var slider: some View {
+        WitlyChoiceSlider(choices: Self.choices, selection: search.kind, label: UntranslatedL10n.screenWitlyDubPopular, identifier: "witly-popular-kind",
+                          track: WitlyTokens.field, fill: fill, leastHeight: tapSize, onChoose: search.show)
+    }
+    
+    private static let choices: [WitlyChoice<WitlyKlipyKind>] = [.init(id: .gif, name: UntranslatedL10n.screenWitlyPopularGifs),
+                                                                 .init(id: .meme, name: UntranslatedL10n.screenWitlyPopularMemes)]
+    
+    /// In dark the sheet is darker than the track, and the tint stands out instead.
+    private var fill: Color? {
+        colorScheme == .dark ? nil : WitlyTokens.paper
+    }
+    
+    private var message: WitlyPopularMessage.Content? {
+        WitlyPopularMessage.Content(feed: search.feed, isSearch: !search.searchedWords.isEmpty)
+    }
+    
+    @ViewBuilder
     private var results: some View {
         let feed = search.feed
-        let columns = WitlyPopularLayout.columns(inWidth: width, isOnItsSide: verticalSizeClass == .compact, isLargestText: isLargestText)
-        return VStack(spacing: 0) {
-            WitlyPopularGrid(popular: popular, search: search, columns: columns, canMove: true,
-                             finger: finger, focusedIndex: focusedIndex, onOpen: open, onReport: report)
-                .padding(.horizontal, WitlyPopularLayout.tileEdge)
-            if let message = WitlyPopularMessage.Content(feed: feed, isSearch: !search.searchedWords.isEmpty) {
-                WitlyPopularMessage(content: message, onButton: press)
-                    .padding(.horizontal, WitlyPopularLayout.edge)
-                    .padding(.top, feed.items.isEmpty ? width * 0.17 : 18)
-            } else if feed.phase == .loadingMore {
-                Text(UntranslatedL10n.screenWitlyPopularLoadingMore)
-                    .font(WitlyTokens.Fonts.note)
-                    .foregroundStyle(WitlyTokens.muted)
-                    .padding(.top, 12)
-            }
+        if !feed.items.isEmpty {
+            WitlyPopularGrid(popular: popular, search: search, columns: columns, finger: finger, focusedIndex: focusedIndex,
+                             onOpen: { open($0, at: $1) }, onReport: { open($0, at: $1, isReport: true) })
+                .padding([.horizontal, .bottom], WitlyPopularLayout.tileEdge)
         }
-        .frame(maxWidth: .infinity)
-        .padding(.bottom, 21)
+        if let message, isLargestText || !feed.items.isEmpty {
+            messageView(message)
+                .padding(.bottom, WitlyPopularLayout.edge)
+        } else if feed.phase == .loadingMore {
+            Text(UntranslatedL10n.screenWitlyPopularLoadingMore)
+                .font(WitlyTokens.Fonts.note)
+                .foregroundStyle(WitlyTokens.muted)
+                .padding(.bottom, WitlyPopularLayout.edge)
+        }
+    }
+    
+    private func messageView(_ message: WitlyPopularMessage.Content) -> some View {
+        WitlyPopularMessage(content: message, onButton: press)
+            .padding(.horizontal, WitlyPopularLayout.edge)
     }
     
     @ViewBuilder
     private var noticeAtEnd: some View {
-        if let notice {
+        if let notice = choice.notice {
             WitlyUndoNotice(text: notice)
                 .padding(.bottom, WitlyFoot.room)
                 .transition(.opacity)
@@ -476,8 +443,6 @@ private struct WitlyPopularResults: View {
     
     private func startSearch() {
         isSearching = false
-        // The arrow is there while the sheet is low too.
-        onSearching()
         search.search()
     }
     
@@ -488,16 +453,10 @@ private struct WitlyPopularResults: View {
         }
     }
     
-    private func open(_ item: WitlyKlipyItem, at index: Int) {
+    private func open(_ item: WitlyKlipyItem, at index: Int, isReport: Bool = false) {
         isSearching = false
         place.leave()
-        onOpen(item, index)
-    }
-    
-    private func report(_ item: WitlyKlipyItem, at index: Int) {
-        isSearching = false
-        place.leave()
-        onReport(item, index)
+        choice.open(item, at: index, foundWith: search.searchedWords, isReport: isReport)
     }
 }
 
@@ -507,18 +466,14 @@ private struct WitlyPopularResults: View {
 struct WitlyPopularItemPage: View {
     let popular: WitlyPopular
     let item: WitlyKlipyItem
-    /// Whether the sheet is at its full height.
-    let isFull: Bool
     /// Nil to report it.
     let sendTitle: String?
-    /// For the page only: the card has the quote above it.
-    var target: WitlyPopularTarget?
+    var target = WitlyPopularTarget()
+    var isPage = false
+    var grip = WitlyPopularGrip(isFull: false)
     let onBack: () -> Void
-    /// Pulling down its top line, on the card.
-    var onPullDown: () -> Void = { }
     let onConfirm: () async throws -> Void
     
-    @Environment(\.witlyIsPopularCard) private var isCard
     @State private var isLoaded = false
     @State private var isBusy = false
     @State private var problem: WitlyKlipyError?
@@ -530,30 +485,26 @@ struct WitlyPopularItemPage: View {
     @State private var rest = WitlyTapRest(stopsVoiceOver: false)
     @Environment(\.witlyPopularRestTime) private var restTime
     @AccessibilityFocusState private var isTitleFocused: Bool
+    @Environment(\.witlyAccent) private var accent
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.verticalSizeClass) private var verticalSizeClass
-    
-    private var reply: WitlyPopularReply? {
-        sendTitle == nil ? nil : target?.reply
-    }
+    @Environment(\.witlyPopularTapSize) private var tapSize
     
     /// With the quote and large text an iPhone on its side has no room for the picture and Send.
     private var scrolls: Bool {
-        !isCard && reply != nil && dynamicTypeSize.isAccessibilitySize && verticalSizeClass == .compact
+        target.reply != nil && dynamicTypeSize.isAccessibilitySize && verticalSizeClass == .compact
     }
     
     var body: some View {
         ZStack {
-            if isCard {
-                // As high as it needs, so that the card fits the picture.
-                content
-            } else if scrolls {
+            if scrolls {
                 ScrollView { content }
+            } else if isPage {
+                content.witlyPageTakesPulls()
             } else {
-                content.witlyPageTakesPulls(isFull)
+                content
             }
         }
-        .background(isCard ? WitlyTokens.paper : WitlyTokens.input)
         .accessibilityElement(children: .contain)
         .accessibilityAction(.escape, onBack)
         .onAppear {
@@ -578,54 +529,49 @@ struct WitlyPopularItemPage: View {
     // MARK: - Private
     
     private var content: some View {
-        VStack(spacing: isCard ? WitlyPopularLayout.gap : 12) {
-            if isCard {
-                cardTopLine
-            } else {
-                HStack(spacing: WitlyPopularLayout.gap) {
-                    titleText(WitlyTokens.Fonts.message)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    WitlyPopularCloseButton(title: L10n.actionBack, action: onBack)
-                }
-                .frame(minHeight: 48)
+        VStack(spacing: WitlyPopularLayout.gap) {
+            if let reply = target.reply {
+                WitlyPopularQuote(reply: reply, target: target)
+                    .padding(.horizontal, WitlyPopularLayout.edge - WitlyPopularLayout.tileEdge)
             }
+            topLine
             picture
                 .frame(height: scrolls ? WitlyPopularLayout.scrolledPictureHeight : nil)
-                .frame(maxWidth: .infinity, maxHeight: isCard ? nil : .infinity)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             if let problem {
                 note(WitlyPopularMessage.Content(error: problem, hasButton: !isLoaded))
             }
-            if let target, let reply {
-                WitlyPopularQuote(reply: reply, onRemove: target.removeReply)
-                    .disabled(target.isSending)
-            }
             button
         }
-        .padding(.horizontal, isCard ? WitlyPopularLayout.tileEdge : WitlyPopularLayout.edge)
-        .padding(.top, isCard ? WitlyPopularCard.edge : 9)
-        .padding(.bottom, isCard ? WitlyPopularCard.edge : 6)
+        .padding(.horizontal, WitlyPopularLayout.tileEdge)
+        .padding(.bottom, 10)
+        .witlyBelowGrip(grip)
         // A finger drawn slowly along Send would otherwise send.
         .witlySteadyButtons()
     }
     
     /// The way back, and what it is in the middle.
-    private var cardTopLine: some View {
+    private var topLine: some View {
         HStack(spacing: 0) {
-            WitlyPopularBackButton(title: L10n.actionBack, action: onBack)
-            titleText(WitlyTokens.Fonts.barTitle)
+            WitlySteadyButton(action: onBack) {
+                Image(systemName: "arrow.backward")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(accent.text)
+                    .frame(width: tapSize, height: tapSize)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(WitlyBoardPressedStyle())
+            .accessibilityLabel(L10n.actionBack)
+            .accessibilityIdentifier("witly-popular-back")
+            Text(title)
+                .font(WitlyTokens.Fonts.barTitle)
+                .foregroundStyle(WitlyTokens.ink)
+                .minimumScaleFactor(0.6)
+                .accessibilityAddTraits(.isHeader)
+                .accessibilityFocused($isTitleFocused)
                 .frame(maxWidth: .infinity)
-            Color.clear.frame(width: WitlyTokens.tapSize, height: 1)
+            Color.clear.frame(width: tapSize, height: 1)
         }
-        .witlyPullsCardDown(onPullDown)
-    }
-    
-    private func titleText(_ font: Font) -> some View {
-        Text(title)
-            .font(font)
-            .foregroundStyle(WitlyTokens.ink)
-            .minimumScaleFactor(0.6)
-            .accessibilityAddTraits(.isHeader)
-            .accessibilityFocused($isTitleFocused)
     }
     
     private var title: String {
@@ -707,24 +653,37 @@ struct WitlyPopularItemPage: View {
 
 // MARK: - Parts
 
-/// The round × at the top right.
-private struct WitlyPopularCloseButton: View {
-    let title: String
-    let action: () -> Void
+/// At the top of the sheet. Pulling it is up to the sheet.
+struct WitlyPopularGrip: View {
+    let isFull: Bool
+    /// Nil where the sheet has only one height.
+    var onTap: (() -> Void)?
     
     var body: some View {
-        WitlySteadyButton(action: action) {
-            Image.compound.close
-                .resizable()
-                .frame(width: 21, height: 21)
-                .foregroundStyle(WitlyTokens.ink)
-                .frame(width: WitlyTokens.tapSize, height: WitlyTokens.tapSize)
-                .background(WitlyPopularWell(), in: .circle)
-                .contentShape(.circle)
+        let bar = Capsule()
+            .fill(WitlyTokens.muted)
+            .frame(width: 38, height: 5)
+            .padding(.top, 8)
+            .frame(width: 78, height: WitlyTokens.tapSize, alignment: .top)
+            .contentShape(.rect)
+        if let onTap {
+            // A pull at it moves the sheet, and must not count as a tap as well.
+            WitlySteadyButton(action: onTap) { bar }
+                .buttonStyle(.plain)
+                .accessibilityLabel(isFull ? UntranslatedL10n.screenWitlyPopularCollapse : UntranslatedL10n.screenWitlyPopularExpand)
+                .accessibilityIdentifier("witly-popular-handle")
+        } else {
+            bar.accessibilityHidden(true)
         }
-        .buttonStyle(WitlyBoardPressedStyle())
-        .accessibilityLabel(title)
-        .accessibilityIdentifier("witly-popular-close")
+    }
+}
+
+private extension View {
+    /// Its lower half lies behind what comes below it.
+    func witlyBelowGrip(_ grip: WitlyPopularGrip) -> some View {
+        padding(.top, WitlyPopularLayout.gripHeight)
+            .frame(maxWidth: .infinity)
+            .background(alignment: .top) { grip }
     }
 }
 
@@ -747,21 +706,32 @@ struct WitlyPopularMessage: View {
     let onButton: (Content.Button) -> Void
     
     @Environment(\.witlyAccent) private var accent
-    @Environment(\.witlyIsPopularCard) private var isCard
+    @Environment(\.witlyPopularTapSize) private var tapSize
     
     var body: some View {
-        VStack(spacing: 0) {
+        // Under the keyboard there can be too little room for both.
+        ViewThatFits(in: .vertical) {
             if let mascot = content.mascot {
-                WitlyMascotView(mascot, size: 82, isAnimated: mascot == .think)
-                    .padding(.bottom, 12)
+                VStack(spacing: 12) {
+                    WitlyMascotView(mascot, size: 82, isAnimated: mascot == .think)
+                    words
+                }
             }
+            words
+        }
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .contain)
+    }
+    
+    private var words: some View {
+        VStack(spacing: 0) {
             Text(content.title)
-                .font(isCard ? WitlyTokens.Fonts.barTitle : content.mascot == nil ? WitlyTokens.Fonts.bodyStrong : WitlyTokens.Fonts.message)
+                .font(WitlyTokens.Fonts.barTitle)
                 .foregroundStyle(WitlyTokens.ink)
                 .accessibilityAddTraits(.isHeader)
             if let message = content.message {
                 Text(message)
-                    .font(isCard ? WitlyTokens.Fonts.preview : WitlyTokens.Fonts.body)
+                    .font(WitlyTokens.Fonts.preview)
                     .foregroundStyle(WitlyTokens.muted)
                     .padding(.top, 8)
             }
@@ -772,7 +742,7 @@ struct WitlyPopularMessage: View {
                         .foregroundStyle(accent.text)
                         .padding(.horizontal, 20)
                         .padding(.vertical, 5)
-                        .frame(minHeight: WitlyTokens.tapSize)
+                        .frame(minHeight: tapSize)
                         .background(accent.tint, in: .rect(cornerRadius: 23))
                         .contentShape(.rect(cornerRadius: 23))
                 }
@@ -781,8 +751,6 @@ struct WitlyPopularMessage: View {
             }
         }
         .multilineTextAlignment(.center)
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .contain)
     }
 }
 

@@ -86,18 +86,15 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         didSet { sheetsChanged() }
     }
     
-    /// The page for popular memes and GIFs, from the menu of the mascot or from their card. Opened by `openPopularPage(_:isTyping:)`.
-    @Published var isPopularPresented = false {
-        didSet { sheetsChanged() }
-    }
-    
-    /// How that page opens.
-    var popularPage = (kind: WitlyKlipyKind.meme, isTyping: false)
-    /// What the card with popular memes and GIFs shows. It opens on the tab of `WitlyPopularTabMemory`.
+    /// What the sheet with GIFs and memes shows.
     private(set) lazy var popularSearch = WitlyPopularSearch(popular: assistant.popular, kind: .gif)
     
-    /// The held message that the card or the page was opened for.
+    /// The held message that the sheet was opened for.
     let popularTarget = WitlyPopularTarget()
+    /// Where the sheet stands, and what is open in it.
+    private(set) lazy var popularSpot = WitlyPopularSpot(popular: assistant.popular)
+    /// GIFs and memes were tapped in the Make sheet, which is on its way out.
+    var opensPopularAfterMake = false
     
     /// Making something for this chat, from the menu of the mascot.
     @Published var isMakePresented = false {
@@ -356,10 +353,10 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
                 isPanelPresented = false
                 isMascotMenuPresented = false
                 mascotMenuChoice = nil
+                opensPopularAfterMake = false
                 photoToMakeFrom = nil
                 ideaToMake = nil
                 draftToMake = nil
-                isPopularPresented = false
                 isMakePresented = false
                 closeMenus()
                 if case .openMessage(roomID, _) = action {
@@ -386,13 +383,15 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         isMascotMenuPresented = false
         // The sheet can go away after this, and an idea would cost credits.
         mascotMenuChoice = nil
+        opensPopularAfterMake = false
         photoToMakeFrom = nil
         ideaToMake = nil
         draftToMake = nil
-        isPopularPresented = false
         moodsTask?.cancel()
         isMakePresented = false
         closeMenus()
+        // At once, also when all of the app changes, as at a sign-out.
+        WitlyPopularLayer.shared.remove(self)
         ideaIsGoneTask?.cancel()
         replacedDraftTask?.cancel()
         if !isMakingWayForSource || assistant.openedSource?.isInOpenChat == true {
@@ -892,6 +891,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     /// The Make sheet is off the screen, and only now can the user see what changes in the chat. If its idea is still there, the
     /// other one comes to the front.
     func ideaSheetClosed() {
+        defer { makeSheetClosed() }
         guard let closed = ideaInSheet else { return }
         ideaInSheet = nil
         if hasIdeaInSheetGone {
@@ -1675,7 +1675,7 @@ extension WitlyRoomSuggestionsViewModel {
     }
     
     private func sheetsChanged() {
-        assistant.isPanelPresented = isPanelPresented || isMascotMenuPresented || photoToMakeFrom != nil || ideaToMake != nil || draftToMake != nil || isPopularPresented
+        assistant.isPanelPresented = isPanelPresented || isMascotMenuPresented || photoToMakeFrom != nil || ideaToMake != nil || draftToMake != nil
             || isMakePresented || isCreationPresented
         guard assistant.isPanelPresented else { return }
         // Something can be made for this chat from here.

@@ -201,6 +201,8 @@ final class WitlyMakeForm {
     @ObservationIgnored private var preparing: Task<WitlyCreationOrder, Error>?
     @ObservationIgnored private var starting: Task<WitlyCreation?, Never>?
     
+    /// What it was opened with.
+    @ObservationIgnored private let firstContent: Content
     @ObservationIgnored private let store: WitlyCreationStore
     @ObservationIgnored private let credits: WitlyCredits
     @ObservationIgnored private let retryDelay: Duration
@@ -227,6 +229,7 @@ final class WitlyMakeForm {
         ideaPrompt = draft.idea == nil ? nil : draft.prompt
         content = .init(kind: draft.kind, prompt: draft.prompt, lettering: draft.lettering, photos: draft.photos,
                         aspectRatio: draft.aspectRatio, seconds: draft.seconds)
+        firstContent = content
         self.store = store
         self.credits = credits
         self.retryDelay = retryDelay
@@ -502,6 +505,16 @@ final class WitlyMakeForm {
         guard text(of: .prompt) == Self.trimmed(choice.prompt) else { return false }
         guard kind?.id == .meme else { return !choice.prompt.isEmpty }
         return choice.lettering.map { text(of: .lettering) == Self.trimmed($0) } ?? false
+    }
+    
+    /// Nothing would be lost without the sheet: it is empty, or an idea is filled in as it was. Also what the kind that is chosen doesn't show counts.
+    var isUntouched: Bool {
+        guard !isLocked, !isReadingPhoto, content.photos.isEmpty,
+              content.aspectRatio == firstContent.aspectRatio, content.seconds == firstContent.seconds else { return false }
+        let (prompt, lettering) = (text(of: .prompt), text(of: .lettering))
+        let ideas: [WitlyMakeIdea] = [.cat, .snail] + [idea].compactMap(\.self).map(WitlyMakeIdea.witly)
+        return (prompt.isEmpty || ideas.contains { Self.trimmed($0.prompt) == prompt })
+            && (lettering.isEmpty || ideas.contains { Self.trimmed($0.lettering ?? "") == lettering })
     }
     
     // MARK: - Photos

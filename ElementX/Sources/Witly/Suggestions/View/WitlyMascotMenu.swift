@@ -28,7 +28,7 @@ enum WitlyMascotMenuRow: CaseIterable, Identifiable {
     fileprivate func title(hasIdea: Bool) -> String {
         switch self {
         case .idea: hasIdea ? UntranslatedL10n.screenWitlyIdeasRefresh : UntranslatedL10n.screenWitlyIdeasGet
-        case .popular: UntranslatedL10n.screenWitlyCreateSheetPopular
+        case .popular: UntranslatedL10n.screenWitlyMessagePopular
         case .chat: UntranslatedL10n.screenWitlyOffSwitchTitle
         case .ask: UntranslatedL10n.screenWitlyAskTitle
         }
@@ -84,7 +84,7 @@ extension WitlyRoomSuggestionsViewModel {
             } else {
                 getIdea()
             }
-        case .row(.popular): openPopularPage()
+        case .row(.popular): openPopular()
         case .row(.chat): onMenuItem?(.witly)
         case .row(.ask): onMenuItem?(.ask)
         case .hint(let hint): giveHint(hint)
@@ -192,9 +192,15 @@ private struct WitlyMascotMenuButton: View {
             .accessibilityHidden(true)
     }
     
+    @ViewBuilder
     private var words: some View {
-        WitlyRowText(title: row.title(hasIdea: hasIdea), subtitle: row.subtitle(hasNoCredits: hasNoCredits))
+        let text = WitlyRowText(title: row.title(hasIdea: hasIdea), subtitle: row.subtitle(hasNoCredits: hasNoCredits))
             .foregroundStyle(WitlyTokens.ink)
+        if row == .popular {
+            text.accessibilityElement(children: .ignore).accessibilityLabel(UntranslatedL10n.screenWitlyDubPopular)
+        } else {
+            text
+        }
     }
     
     @ViewBuilder

@@ -219,6 +219,39 @@ struct WitlyMakeIdeaTests {
         #expect(await service.ideaOrders.isEmpty)
     }
     
+    @Test("The sheet can go for GIFs and memes while it has nothing of the user's own")
+    func untouched() async {
+        let form = await emptyForm(.meme)
+        #expect(form.isUntouched)
+        form.choose(.cat)
+        #expect(form.isUntouched)
+        form.choose(.witly(.meme))
+        #expect(form.isUntouched)
+        form.content.lettering = "My own words"
+        #expect(!form.isUntouched)
+        form.content.prompt = ""
+        #expect(!form.isUntouched)
+        form.content.lettering = " "
+        #expect(form.isUntouched)
+        
+        for kind in [WitlyCreationKind.image, .video] {
+            form.choose(.witly(.meme))
+            form.content.kind = .meme
+            form.content.lettering = "My own words"
+            form.content.kind = kind
+            #expect(!form.isUntouched, "The words on the meme are still there, only not to be seen")
+            form.content.lettering = ""
+            #expect(form.isUntouched)
+        }
+        form.content.seconds = 5
+        #expect(!form.isUntouched)
+        form.content.seconds = nil
+        form.content.aspectRatio = "9:16"
+        #expect(!form.isUntouched)
+        form.content.aspectRatio = nil
+        #expect(form.isUntouched)
+    }
+    
     @Test("A kind from the row in the chat is filled in as if its idea was tapped, before the server has said what it makes")
     func chooseIdeaBeforeKinds() async {
         let store = WitlyCreationStore(service: service)

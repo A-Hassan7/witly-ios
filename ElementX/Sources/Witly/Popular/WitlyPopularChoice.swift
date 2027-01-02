@@ -6,7 +6,7 @@
 import Combine
 import SwiftUI
 
-/// The popular meme or GIF that is open, whole, before it is sent or reported, and what came of a report. The same on the page and on the card.
+/// The popular meme or GIF that is open, whole, before it is sent or reported, and what came of a report.
 @Observable
 final class WitlyPopularChoice {
     nonisolated struct Opened: Equatable {
@@ -79,6 +79,11 @@ final class WitlyPopularPlace {
     var now: CGFloat = 0
     fileprivate var isMoving = false
     private var left: CGFloat?
+    
+    /// Nothing was left further down.
+    var isAtStart: Bool {
+        left == nil && now == 0
+    }
     
     /// Right before one is opened.
     func leave() {

@@ -53,11 +53,10 @@ struct WitlyTakesPullsTests {
         #expect(abs(frame(of: part).minY - before.minY) < 1)
     }
     
-    @Test("On popular memes and GIFs a finger finds something that scrolls and bounces everywhere, also on the field")
+    @Test("On the page with GIFs and memes a finger finds something that scrolls and bounces everywhere, also on the field")
     func popular() async throws {
         defer { window.isHidden = true }
-        // With this text the sheet only has its full height, on every iPhone.
-        try await show(WitlyPopularSheet(assistant: .preview(), roomID: nil).dynamicTypeSize(.xxxLarge))
+        try await show(WitlyPopularPage(assistant: .preview(), roomID: nil))
         // The field, and the results below it.
         try await waitUntil { scrollViews(in: window).count { $0.isScrollEnabled && $0.bounds.height > 0 } >= 2 }
         let area = frame(of: sheet)

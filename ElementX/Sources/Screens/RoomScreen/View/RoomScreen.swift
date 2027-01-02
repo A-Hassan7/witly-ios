@@ -148,7 +148,6 @@ struct RoomScreen: View {
                     // WITLY SEAM: the suggestion bar and what belongs to it. The composer below remains Element's own.
                     WitlyMessageFieldArea(viewModel: witlySuggestionsViewModel, isRoomEncrypted: composerToolbar.context.viewState.isRoomEncrypted)
                         .witlyIsFoot() // WITLY SEAM (real block)
-                        .environment(\.timelineContext, timelineContext) // WITLY SEAM (send-at-once): for the quote above the card with GIFs.
                     
                     composer
                         .witlyIsFoot(!isMessageSelectionActive) // WITLY SEAM (real block)

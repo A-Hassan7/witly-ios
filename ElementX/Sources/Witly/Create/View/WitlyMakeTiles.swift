@@ -54,10 +54,10 @@ struct WitlyMakeTiles: View {
             }
         }
         if let onPopular {
-            tile(UntranslatedL10n.screenWitlyCreateSheetPopularShort, pictureID: "popular", action: onPopular) {
+            tile(UntranslatedL10n.screenWitlyMessagePopular, pictureID: "popular", action: onPopular) {
                 drawing(Asset.witlyPrintCup, saturation: 0.42)
             }
-            .accessibilityLabel(UntranslatedL10n.screenWitlyCreateSheetPopular)
+            .accessibilityLabel(UntranslatedL10n.screenWitlyDubPopular)
         }
     }
     

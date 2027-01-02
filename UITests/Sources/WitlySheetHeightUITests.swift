@@ -102,7 +102,7 @@ final class WitlySheetHeightUITests: XCTestCase {
     /// The Make sheet stopped here at the usual size, as the drag starts on its foot. Nobody saw the others stop, but each had what stopped the
     /// menu of a message and a creation. The size at which the content just fits differs, so each has two.
     func testSlowDragsInOurOtherSheets() {
-        checkItAnswersAfterSlowDrags([.init(screen: "make-picture", button: "Popular memes and GIFs", environment: ["WITLY_MAKE": "1"]),
+        checkItAnswersAfterSlowDrags([.init(screen: "make-picture", button: "GIFs and memes", environment: ["WITLY_MAKE": "1"]),
                                       .init(screen: "plus-own", button: "File"),
                                       .init(screen: "chat-menu", button: "Chat info"),
                                       .init(screen: "inbox_apps", button: "WhatsApp")])
@@ -111,7 +111,7 @@ final class WitlySheetHeightUITests: XCTestCase {
     /// A finger on the kinds at the top or on the foot isn't on the form, and pulled at the sheet itself. That stopped it.
     func testSlowDragsAtWhatStaysInTheMakeSheet() {
         executionTimeAllowance = 600
-        let sheet = Sheet(screen: "make-picture", button: "Popular memes and GIFs", environment: ["WITLY_MAKE": "1"])
+        let sheet = Sheet(screen: "make-picture", button: "GIFs and memes", environment: ["WITLY_MAKE": "1"])
         for size in [Size.usual, .extraExtraExtraLarge] {
             let app = open(sheet, size: size)
             let title = app.descendants(matching: .any)["witly-make-kind"].firstMatch
@@ -140,7 +140,7 @@ final class WitlySheetHeightUITests: XCTestCase {
     
     /// What stays in its place scrolls for iOS, and a pull down at it still closes the sheet.
     func testPullingDownTheTitleOfTheMakeSheetClosesIt() {
-        let app = open(.init(screen: "make-picture", button: "Popular memes and GIFs", environment: ["WITLY_MAKE": "1"]), size: .usual)
+        let app = open(.init(screen: "make-picture", button: "GIFs and memes", environment: ["WITLY_MAKE": "1"]), size: .usual)
         let title = app.descendants(matching: .any)["witly-make-kind"].firstMatch
         let start = title.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
         // Far enough for a sheet of full height.
@@ -149,20 +149,19 @@ final class WitlySheetHeightUITests: XCTestCase {
     }
     
     /// The field, the tabs and the handle aren't on the pictures, and one slow pull at the field stopped the app.
-    func testSlowDragsInThePopularSheet() {
+    func testSlowDragsInThePopularPage() {
         executionTimeAllowance = 600
         for size in [Size.usual, .extraExtraExtraLarge] {
             let app = open(popular, size: size)
             let field = app.textFields["witly-popular-field"].firstMatch
             let item = app.buttons["Preview Just one song"].firstMatch
-            // On a larger iPhone the first pull brings a low sheet to its full height.
             pullSlowly(at: field, in: app)
             checkAnswers(app, "\(size): the field")
             // Once the field has the finger, what scrolls around it doesn't get it back. A quick one can be too early for that.
             pullSlowly(at: field, after: 0.4, in: app)
             checkAnswers(app, "\(size): the field, after a rest")
             let places = [field.frame, item.frame]
-            // The handle is no button on a small iPhone. It is just above the field.
+            // The handle is just above the field, and no button here.
             pullSlowly(at: field, above: 10, in: app)
             pullSlowly(at: app.buttons["GIFs"].firstMatch, in: app)
             checkAnswers(app, "\(size): the field, the handle and the tabs")
@@ -200,7 +199,7 @@ final class WitlySheetHeightUITests: XCTestCase {
         }
     }
     
-    func testPullingDownTheFieldOfThePopularSheetClosesIt() {
+    func testPullingDownTheFieldOfThePopularPageClosesIt() {
         let app = open(popular, size: .usual)
         let field = app.textFields["witly-popular-field"].firstMatch
         let start = field.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
@@ -209,13 +208,13 @@ final class WitlySheetHeightUITests: XCTestCase {
     }
     
     /// The field is in something that scrolls, and must not go with it when the keyboard opens.
-    func testTheFieldOfThePopularSheetShowsAboveTheKeyboard() throws {
+    func testTheFieldOfThePopularPageShowsAboveTheKeyboard() throws {
         let app = open(popular, size: .usual)
         let field = app.textFields["witly-popular-field"].firstMatch
         let keyboard = app.keyboards.firstMatch
         field.tap()
         try XCTSkipUnless(shows(keyboard, in: app), "The simulator has to show its own keyboard.")
-        // Until a low sheet is at its full height.
+        // Until the sheet rests.
         Thread.sleep(forTimeInterval: 1)
         let place = field.frame
         XCTAssertLessThanOrEqual(place.maxY, keyboard.frame.minY + 0.5)
@@ -709,7 +708,7 @@ final class WitlySheetHeightUITests: XCTestCase {
     }
     
     func testMakeSheet() {
-        checkSwipes(.init(screen: "make-picture", button: "Popular memes and GIFs", environment: ["WITLY_MAKE": "1"]), size: .largest)
+        checkSwipes(.init(screen: "make-picture", button: "GIFs and memes", environment: ["WITLY_MAKE": "1"]), size: .largest)
     }
     
     func testPlusMenu() {

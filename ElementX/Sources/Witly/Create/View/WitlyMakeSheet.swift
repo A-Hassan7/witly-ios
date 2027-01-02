@@ -71,6 +71,7 @@ struct WitlyMakeSheet: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @Environment(\.witlyAccent) private var accent
+    @Environment(\.witlyOpensPopularInChat) private var opensPopularInChat
     
     /// - Parameters:
     ///   - draft: what is filled in already.
@@ -145,7 +146,7 @@ struct WitlyMakeSheet: View {
                 WitlyMakePageSheet(start: start, assistant: assistant, place: .init(roomID: form.scope.roomID)) { openedMaking = nil }
             }
             .sheet(isPresented: $showsPopular) {
-                WitlyPopularSheet(assistant: assistant, roomID: form.scope.roomID)
+                WitlyPopularPage(assistant: assistant, roomID: form.scope.roomID)
             }
             .sheet(isPresented: $showsPhotoUse) { WitlyPhotoUseView() }
             .witlyPhotosPicker(isPresented: $isPickerPresented, limit: form.remainingPhotos) { form.readPhotos($0) }
@@ -299,7 +300,7 @@ struct WitlyMakeSheet: View {
                 if focus == nil {
                     // The keyboard leaves no room for them.
                     WitlyMakeTiles(ideas: starts, waitingPlace: ideas.waitingPlace, hasTwoLines: ideas.hasLooked, isChosen: form.isChosen, onChoose: choose,
-                                   onPopular: assistant.popular.isAvailable ? { showsPopular = true } : nil, isLocked: form.isLocked)
+                                   onPopular: assistant.popular.isAvailable ? { openPopular() } : nil, isLocked: form.isLocked)
                         .padding(.top, 16)
                         .padding(.bottom, room.isShort ? 0 : 8)
                 }
@@ -492,6 +493,12 @@ struct WitlyMakeSheet: View {
     private func show(_ page: Page) {
         focus = nil
         self.page = page
+    }
+    
+    /// In a chat the sheet that floats there takes the place of this one. Not when something is written here, which would be lost.
+    private func openPopular() {
+        if form.isUntouched, opensPopularInChat?() == true { return }
+        showsPopular = true
     }
     
     private func showForm() {

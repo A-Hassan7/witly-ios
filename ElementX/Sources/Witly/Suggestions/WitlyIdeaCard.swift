@@ -187,8 +187,19 @@ final class WitlyIdeaCard {
     /// `witlyRoomForCard(_:)`. It doesn't change with what stands in it, even where that doesn't fit.
     var roomHeight: CGFloat? {
         willSet { waitWithoutRoom() }
-        didSet { changed(from: oldValue, to: roomHeight) }
+        didSet {
+            if hasRoom {
+                isRoomTakenByPopular = false
+            } else if isPopularShown {
+                isRoomTakenByPopular = true
+            }
+            changed(from: oldValue, to: roomHeight)
+        }
     }
+    
+    /// The keyboard for the search in the sheet with GIFs and memes took the room, and not one for the message field. The reply stays as it was
+    /// then, also if the sheet goes before the keyboard.
+    @ObservationIgnored private var isRoomTakenByPopular = false
     
     /// Of the message field. Set by `witlyMessageField(_:hasField:isShown:)`. On an iPhone on its side with large text the field
     /// takes what the card leaves, two lines or one. That can't go back and forth: a lower field only allows a higher card, which
@@ -238,12 +249,7 @@ final class WitlyIdeaCard {
     
     /// An iPhone on its side, where the keyboard leaves no room for anything but the message field. Set by `WitlyIdeaCardArea` too.
     var isOnSide = false {
-        didSet {
-            if isOnSide {
-                closePopular()
-            }
-            changed(from: oldValue, to: isOnSide)
-        }
+        didSet { changed(from: oldValue, to: isOnSide) }
     }
     
     /// A long idea gets at most 60% of the room above the field and about a sixth of the screen, so that some of the chat stays in sight. On
@@ -358,19 +364,11 @@ final class WitlyIdeaCard {
         roomWithoutNote.map { $0 - Self.spaceAboveMenu - Self.spaceBelowMenu }
     }
     
-    /// The card with popular memes and GIFs is never lower.
-    private static let leastPopularHeight: CGFloat = 250
-    
-    /// Around the card with popular memes and GIFs.
-    static let spaceAroundPopular: CGFloat = 10
-    
-    /// Of the card with popular memes and GIFs: 40% of the screen, with some of the chat above it. With the largest text it goes up to the top bar.
-    /// - Parameter quoteHeight: Of the message above it that it was opened for.
-    func popularHeight(below quoteHeight: CGFloat = 0) -> CGFloat {
-        guard let roomWithoutNote else { return Self.leastPopularHeight }
-        let room = roomWithoutNote - 2 * Self.spaceAroundPopular - quoteHeight
-        guard !hasLargestText, let phoneHeight else { return max(Self.leastPopularHeight, room) }
-        return max(Self.leastPopularHeight, min(phoneHeight * 0.4, room - Self.chatAboveMenu))
+    /// Of the floating sheet with GIFs and memes: 62% of the screen, with 80 of the chat above it. Never so low that no result would show.
+    var popularHeight: CGFloat {
+        let least: CGFloat = 200
+        guard let phoneHeight, let roomWithoutNote else { return least }
+        return max(least, min(phoneHeight * 0.62, roomWithoutNote - 80))
     }
     
     /// Whether the row fits under the note that stands in place of a reply.
@@ -487,7 +485,7 @@ final class WitlyIdeaCard {
         didSet { changed(from: oldValue, to: isMenuShown) }
     }
     
-    /// Whether popular memes and GIFs stand in place of the card, the row and a note. Those stay as they are behind it, for the way back.
+    /// Whether the sheet with GIFs and memes stands in place of the card, the row and a note. Those stay as they are behind it, for the way back.
     private(set) var isPopularShown = false {
         didSet { changed(from: oldValue, to: isPopularShown) }
     }
@@ -611,6 +609,7 @@ final class WitlyIdeaCard {
                     isFieldFocused = state.bindings.composerFocused
                     if isFieldFocused {
                         keyboardPutAwayAt = nil
+                        isRoomTakenByPopular = false
                         lively.somethingHappened()
                         // For a reply, for example. A hint that has the place of the field gives it back, or the field could never take the cursor.
                         isRowHintFocused = false
@@ -1132,7 +1131,7 @@ final class WitlyIdeaCard {
     /// after the user has typed. Not after a tap on the mascot, which put the keyboard away for the card.
     private func waitWithoutRoom() {
         // The field for a hint opens a keyboard of its own.
-        if isOpen, !isThinking, row != .hint, !hasRoom, !field.isEmpty, keyboardPutAwayAt == nil {
+        if isOpen, !isThinking, row != .hint, !hasRoom, !isPopularShown, !isRoomTakenByPopular, !field.isEmpty, keyboardPutAwayAt == nil {
             waitForTap()
         }
     }

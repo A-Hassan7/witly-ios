@@ -5,7 +5,7 @@
 
 import SwiftUI
 
-/// What the page for popular memes and GIFs shows: the results of the last search, or what is popular now. KLIPY is asked when the user
+/// What the sheet with GIFs and memes shows: the results of the last search, or what is popular now. KLIPY is asked when the user
 /// taps Search, and not at every letter: it only answers so many requests an hour.
 @Observable
 final class WitlyPopularSearch {
@@ -30,8 +30,6 @@ final class WitlyPopularSearch {
     private(set) var kind: WitlyKlipyKind
     /// What the results are for. Empty for what is popular now.
     private(set) var searchedWords = ""
-    /// The quick word that was tapped, if the results are for one. The field stays empty then.
-    private(set) var quickWord: WitlyPopularQuickWord?
     private var feeds: [WitlyKlipyKind: Feed] = [:]
     
     @ObservationIgnored private let popular: WitlyPopular
@@ -44,14 +42,14 @@ final class WitlyPopularSearch {
     }
     
     /// - Parameter words: what to search for at once, only for tests and made-up screens. The app opens with what is popular now.
-    init(popular: WitlyPopular, kind: WitlyKlipyKind = .meme, words: String = "") {
+    init(popular: WitlyPopular, kind: WitlyKlipyKind, words: String = "") {
         self.popular = popular
         self.kind = kind
         self.words = words
         searchedWords = Self.trimmed(words)
     }
     
-    /// The page came up.
+    /// The sheet came up.
     func start() {
         guard feeds[kind] == nil else { return }
         load()
@@ -59,15 +57,7 @@ final class WitlyPopularSearch {
     
     /// The user tapped Search. A second tap for the same words doesn't ask again, unless they had no answer.
     func search() {
-        quickWord = nil
         ask(for: Self.trimmed(words))
-    }
-    
-    /// A tap on a quick word. On the chosen one it brings back what is popular.
-    func tap(_ word: WitlyPopularQuickWord) {
-        words = ""
-        quickWord = word == quickWord ? nil : word
-        ask(for: quickWord?.title ?? "")
     }
     
     /// Back to what is popular, with an empty field.
@@ -76,13 +66,9 @@ final class WitlyPopularSearch {
         search()
     }
     
-    /// An empty field brings back what is popular, without a tap on Search. Once something is typed no quick word is chosen any more.
+    /// An empty field brings back what is popular, without a tap on Search.
     func wordsChanged() {
-        guard Self.trimmed(words).isEmpty else {
-            quickWord = nil
-            return
-        }
-        guard quickWord == nil, !searchedWords.isEmpty else { return }
+        guard Self.trimmed(words).isEmpty, !searchedWords.isEmpty else { return }
         search()
     }
     
@@ -92,7 +78,7 @@ final class WitlyPopularSearch {
         start()
     }
     
-    /// What is popular of this kind, whatever was searched for or tapped before.
+    /// What is popular of this kind, whatever was searched for before.
     func showPopular(_ kind: WitlyKlipyKind) {
         // First, or the other kind would be asked for.
         self.kind = kind
@@ -111,7 +97,7 @@ final class WitlyPopularSearch {
         load()
     }
     
-    /// What was still loading is asked for again when the page comes back. It didn't fail.
+    /// What was still loading is asked for again when the sheet comes back. It didn't fail.
     func stop() {
         round += 1
         tasks.values.forEach { $0.cancel() }
