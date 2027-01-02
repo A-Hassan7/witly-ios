@@ -11,7 +11,7 @@ import SwiftUI
 
 /// A chat with the menu of its last message open. `WITLY_MESSAGE=<case>` says which message. It takes `WITLY_MESSAGE_MENU=1`, and
 /// `WITLY_MAKE=1` for "Make something" from words. Without them it shows today's menu.
-final class WitlyMadeUpMessageScreen: WitlyMadeUpScreen {
+class WitlyMadeUpMessageScreen: WitlyMadeUpScreen {
     enum Case: String {
         /// Somebody else's words.
         case theirs
@@ -43,6 +43,11 @@ final class WitlyMadeUpMessageScreen: WitlyMadeUpScreen {
         case top
         case long
         case more
+        /// Somebody's words in a group, where the name stands above them.
+        case group
+        /// Somebody's words with a link, and with code.
+        case link
+        case code
         /// Witly is off in the chat.
         case off
         /// "Seen by", in a group.
@@ -55,14 +60,14 @@ final class WitlyMadeUpMessageScreen: WitlyMadeUpScreen {
             switch self {
             case .instagram, .edited, .editedOut, .ownPhotoInstagram: WitlyMadeUp.chats[2]
             case .slack: WitlyMadeUp.chats[5]
-            case .seen: WitlyMadeUp.chats[1]
+            case .seen, .group: WitlyMadeUp.chats[1]
             default: WitlyMadeUp.chats[0]
             }
         }
         
         var isOwn: Bool {
             switch self {
-            case .theirs, .reacted, .photo, .off, .make, .makePhoto, .voice, .top, .long, .more: false
+            case .theirs, .reacted, .photo, .off, .make, .makePhoto, .voice, .top, .long, .more, .group, .link, .code: false
             default: true
             }
         }
@@ -89,15 +94,74 @@ final class WitlyMadeUpMessageScreen: WitlyMadeUpScreen {
         }
     }
     
-    private let shown = ProcessInfo.witlySetting("WITLY_MESSAGE").flatMap(Case.init) ?? .theirs
+    var shown: Case {
+        ProcessInfo.witlySetting("WITLY_MESSAGE").flatMap(Case.init) ?? .theirs
+    }
     
     override class var name: String {
         "message"
     }
     
+    /// "GIFs & memes" is only in the card over the chat and in the menu that stands in for it.
+    override var answers: [String: WitlyMadeUpAnswer] {
+        WitlyRedesign.showsHeldMessage ? super.answers.merging(WitlyMadeUp.popularAnswers) { $1 } : super.answers
+    }
+    
     override var view: AnyView {
         WitlyMakeSomething.isAvailable = true
         return AnyView(WitlyMadeUpMessageView(shown: shown))
+    }
+}
+
+// Names that `scripts/cloud-pictures.py` of AGChat can take, as it sets no `WITLY_MESSAGE`.
+
+final class WitlyMadeUpMessageGroupScreen: WitlyMadeUpMessageScreen {
+    override static var name: String {
+        "message-group"
+    }
+    
+    override var shown: Case {
+        .group
+    }
+}
+
+final class WitlyMadeUpMessagePhotoScreen: WitlyMadeUpMessageScreen {
+    override static var name: String {
+        "message-photo"
+    }
+    
+    override var shown: Case {
+        .photo
+    }
+}
+
+final class WitlyMadeUpMessageLongScreen: WitlyMadeUpMessageScreen {
+    override static var name: String {
+        "message-long"
+    }
+    
+    override var shown: Case {
+        .long
+    }
+}
+
+final class WitlyMadeUpMessageMoreScreen: WitlyMadeUpMessageScreen {
+    override static var name: String {
+        "message-more"
+    }
+    
+    override var shown: Case {
+        .more
+    }
+}
+
+final class WitlyMadeUpMessageOwnScreen: WitlyMadeUpMessageScreen {
+    override static var name: String {
+        "message-own"
+    }
+    
+    override var shown: Case {
+        .own
     }
 }
 
@@ -171,6 +235,7 @@ private struct WitlyMadeUpMessageView: View {
             .navigationBarTitleDisplayMode(.inline)
         }
         .environment(\.witlyOpensMore, chat.shown == .more)
+        .environment(\.witlyHeldMessageChat, chat.suggestions)
         .task { await chat.open() }
     }
 }
@@ -181,6 +246,7 @@ private final class HeldChat {
     let timeline: TimelineViewModel
     let suggestions: WitlyRoomSuggestionsViewModel
     private let held: EventBasedTimelineItemProtocol
+    private let composer = ComposerToolbarViewModel.mock()
     private var cancellables = Set<AnyCancellable>()
     
     init(shown: WitlyMadeUpMessageScreen.Case) {
@@ -233,6 +299,9 @@ private final class HeldChat {
                                                     styleControlsStore: assistant.styleControls,
                                                     assistant: assistant,
                                                     mediaProvider: userSession.mediaProvider)
+        if WitlyRedesign.showsHeldMessage {
+            suggestions.ideaCard = .init(composer: composer.context)
+        }
         if shown == .off {
             assistant.knows.loader.chatsOff.changed(chat.id, isOff: true)
         }
@@ -248,6 +317,7 @@ private final class HeldChat {
     }
     
     func open() async {
+        await suggestions.assistant.popular.refresh()
         // The menu comes up over the chat, not with it.
         try? await Task.sleep(for: .milliseconds(600))
         switch shown {
@@ -307,7 +377,7 @@ private final class HeldChat {
     private static func heldItem(_ shown: WitlyMadeUpMessageScreen.Case) -> EventBasedTimelineItemProtocol {
         let id = TimelineItemIdentifier.event(uniqueID: .init("held"), eventOrTransactionID: shown == .failed ? .transactionID("held") : .eventID("$held"))
         let sentAt = Date.now.addingTimeInterval(-shown.age)
-        let person = shown.isOwn ? WitlyMadeUp.me : WitlyMadeUp.priya
+        let person = shown.isOwn ? WitlyMadeUp.me : shown == .group ? WitlyMadeUp.tess : WitlyMadeUp.priya
         let sender = TimelineItemSender(id: person.id, displayName: person.name)
         var properties = RoomTimelineItemProperties(isEdited: shown.editCount > 0)
         if shown == .failed {
@@ -335,11 +405,18 @@ private final class HeldChat {
         }
         let words = switch shown {
         case .long: Array(repeating: "ok so the whole karaoke story, from the start", count: 60).joined(separator: "\n")
+        case .group: "whoever took my oat milk, i know"
         case _ where shown.isOwn: "too late, i already told him"
         default: "ok but who's telling him 😭"
         }
+        let html: String? = switch shown {
+        case .link: #"<a href="https://example.com/karaoke">example.com/karaoke</a>"#
+        case .code: "<pre><code>sing(louder: true)</code></pre>"
+        default: nil
+        }
+        let formatted = html.flatMap { AttributedStringBuilder(cacheKey: "WitlyMadeUp", mentionBuilder: MentionBuilder(), permalinkBuilder: .mock).fromHTML($0) }
         return TextRoomTimelineItem(id: id, timestamp: sentAt, isOutgoing: shown.isOwn, isEditable: shown.isOwn, canBeRepliedTo: shown != .failed, sender: sender,
-                                    content: .init(body: words), properties: properties)
+                                    content: .init(body: formatted.map { String($0.characters) } ?? words, formattedBody: formatted), properties: properties)
     }
     
     private static func event() -> TimelineEventSDKMock {

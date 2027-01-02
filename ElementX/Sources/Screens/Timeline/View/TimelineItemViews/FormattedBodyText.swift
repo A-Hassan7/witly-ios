@@ -94,7 +94,7 @@ struct FormattedBodyText: View {
                 case .codeBlock:
                     CodeBlockView(attributedString: component.attributedString, mode: .rendering)
                         .timelineBubbleLayoutSize(.bubbleWidth(mode: .rendering))
-                        .contextMenu {
+                        .witlyContextMenu(isOn: !WitlyRedesign.opensHeldMessage(in: timelineContext)) { // WITLY SEAM (held message)
                             Button(L10n.actionCopy) {
                                 UIPasteboard.general.string = component.attributedString.string
                                 timelineContext?.send(viewAction: .witlyCopied) // WITLY SEAM (copied)

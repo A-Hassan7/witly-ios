@@ -169,6 +169,48 @@ struct WitlyHeldMessagePlanTests {
         #expect(held.moves(to: moving))
     }
     
+    @Test("The card keeps its upper edge for the rows behind More if they have room, and else moves up with the message just enough for them")
+    func moreRows() throws {
+        let held = held(window: .init(width: 393, height: 852), y: 500)
+        let main = try #require(place(of: held, cardHeight: 277))
+        #expect(place(of: held, cardHeight: 277, moreHeight: 290) == main)
+        
+        let more = try #require(place(of: held, cardHeight: 277, moreHeight: 336))
+        #expect(more.card.height == 336)
+        #expect(more.card.maxY == 844)
+        #expect(more.card.minY == main.card.minY - 40)
+        #expect(more.message.minY == main.message.minY - 40)
+        
+        // More than there is room for: they scroll.
+        let most = try #require(place(of: held, cardHeight: 277, moreHeight: 2000))
+        #expect(most.reactions?.minY == 8)
+        #expect(most.card.maxY == 844)
+    }
+    
+    @Test("A long message fades out below the reactions, with a gap between them and without their shadow")
+    func longMessage() async throws {
+        let size = CGSize(width: 393, height: 852)
+        let held = WitlyHeldMessage(frame: .init(x: 20, y: -500, width: 120, height: 1200), picture: picture(of: .white, size: .init(width: 120, height: 852)),
+                                    background: picture(of: .gray, size: size), ground: nil, window: .init(size: size))
+        let window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.overrideUserInterfaceStyle = .light
+        defer { window.isHidden = true }
+        try show(held, slide: WitlyMenuSlide(), in: window)
+        
+        // The row ends at 58 and the message begins at 66. Both are white.
+        try await waitUntil { brightness(at: .init(x: 150, y: 12), in: window) > 240 && brightness(at: .init(x: 80, y: 96), in: window) > 240 }
+        // Until everything stands.
+        try await Task.sleep(for: .milliseconds(700))
+        let behind = brightness(at: .init(x: 385, y: 62), in: window)
+        try #require(behind < 150)
+        #expect(abs(brightness(at: .init(x: 80, y: 62), in: window) - behind) < 5, "The gap has no shadow")
+        let fade = [67, 78, 88].map { brightness(at: .init(x: 80, y: $0), in: window) }
+        #expect(fade[0] >= behind - 5)
+        #expect(fade[0] < behind + 30)
+        #expect(fade[1] > fade[0] + 20)
+        #expect(fade[2] > fade[1] + 20)
+    }
+    
     @Test("Without the held message the picture of a cell shows only what is behind it")
     func behindCell() async throws {
         let places = WitlyMenuPlaces()
@@ -216,24 +258,6 @@ struct WitlyHeldMessagePlanTests {
         try await waitUntil { slide.onChoose == nil && picture == nil }
     }
     
-    @Test("Only on a link the menu of a message waits for the one of iOS")
-    func link() throws {
-        let text = MessageTextView(usingTextLayoutManager: false)
-        text.textContainerInset = .zero
-        text.textContainer.lineFragmentPadding = 0
-        text.frame = .init(x: 0, y: 0, width: 350, height: 100)
-        let words = NSMutableAttributedString(string: "the place from before is example.com", attributes: [.font: UIFont.systemFont(ofSize: 17)])
-        let link = (words.string as NSString).range(of: "example.com")
-        try words.addAttribute(.link, value: #require(URL(string: "https://example.com")), range: link)
-        text.attributedText = words
-        text.layoutManager.ensureLayout(for: text.textContainer)
-        
-        let place = text.layoutManager.boundingRect(forGlyphRange: link, in: text.textContainer)
-        #expect(text.witlyHasLink(at: .init(x: place.midX, y: place.midY)))
-        #expect(!text.witlyHasLink(at: .init(x: 5, y: 10)))
-        #expect(!text.witlyHasLink(at: .init(x: place.midX, y: 90)), "Below the text")
-    }
-    
     // MARK: - Helpers
     
     /// The menu over an invented chat. Nothing here keeps the picture that it returns.
@@ -241,12 +265,38 @@ struct WitlyHeldMessagePlanTests {
         let picture = UIGraphicsImageRenderer(size: .init(width: 120, height: 40)).image { _ in }
         let held = WitlyHeldMessage(frame: .init(x: 20, y: 200, width: 120, height: 40), picture: picture, background: nil, ground: nil,
                                     window: .init(size: .init(width: 393, height: 852)))
+        try show(held, slide: slide, in: window)
+        return picture
+    }
+    
+    private func show(_ held: WitlyHeldMessage, slide: WitlyMenuSlide, in window: UIWindow) throws {
         let actions = try #require(TimelineItemMenuActions(isReactable: true, actions: [Self.reply, .copy], secondaryActions: [],
                                                            emojiProvider: EmojiProvider(userSettings: .mock())))
         let layer = WitlyHeldMessageLayer(item: text(), actions: actions, held: held, hasPopular: true, slide: slide) { _ in } onClose: { }
         window.rootViewController = UIHostingController(rootView: layer.environmentObject(TimelineViewModel.mock(timelineKind: .live).context))
         window.isHidden = false
-        return picture
+    }
+    
+    private func picture(of color: UIColor, size: CGSize) -> UIImage {
+        UIGraphicsImageRenderer(size: size).image { renderer in
+            color.setFill()
+            renderer.fill(.init(origin: .zero, size: size))
+        }
+    }
+    
+    /// Up to 255.
+    private func brightness(at point: CGPoint, in window: UIWindow) -> CGFloat {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let shown = UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        var pixel: UInt8 = 0
+        guard let cut = shown.cgImage?.cropping(to: .init(origin: point, size: .init(width: 1, height: 1))),
+              let context = CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 1, space: CGColorSpaceCreateDeviceGray(),
+                                      bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return 0 }
+        context.draw(cut, in: .init(x: 0, y: 0, width: 1, height: 1))
+        return CGFloat(pixel)
     }
     
     /// A green list with red rows of 80 points from 100 down, all with the same message. `rows` has to stay as long as the list does.
@@ -305,8 +355,8 @@ struct WitlyHeldMessagePlanTests {
         return view.subviews.contains { hasMessage($0) }
     }
     
-    private func place(of held: WitlyHeldMessage, cardHeight: CGFloat) -> WitlyHeldMessagePlace? {
-        held.place(cardHeight: cardHeight, hasReactions: true, isOutgoing: false, isRightToLeft: false, isLargestText: false)
+    private func place(of held: WitlyHeldMessage, cardHeight: CGFloat, moreHeight: CGFloat? = nil) -> WitlyHeldMessagePlace? {
+        held.place(cardHeight: cardHeight, moreHeight: moreHeight, hasReactions: true, isOutgoing: false, isRightToLeft: false, isLargestText: false)
     }
     
     private func isGreen(_ image: CGImage) throws -> Bool {
@@ -328,7 +378,7 @@ struct WitlyHeldMessagePlanTests {
         return try .init(actions: #require(offered), item: item, canEdit: canEdit, canDelete: canDelete, hasPopular: hasPopular)
     }
     
-    private func held(window: CGSize) -> WitlyHeldMessage {
-        .init(frame: .init(x: 20, y: 200, width: 120, height: 40), picture: UIImage(), background: nil, ground: nil, window: .init(size: window))
+    private func held(window: CGSize, y: CGFloat = 200) -> WitlyHeldMessage {
+        .init(frame: .init(x: 20, y: y, width: 120, height: 40), picture: UIImage(), background: nil, ground: nil, window: .init(size: window))
     }
 }

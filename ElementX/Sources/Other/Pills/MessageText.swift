@@ -294,6 +294,10 @@ struct MessageText: UIViewRepresentable {
         func textView(_ textView: UITextView, menuConfigurationFor textItem: UITextItem, defaultMenu: UIMenu) -> UITextItem.MenuConfiguration? {
             switch textItem.content {
             case let .link(url):
+                // WITLY SEAM (held message): holding a link opens the card of the message, as everywhere else on it.
+                if WitlyRedesign.opensHeldMessage(in: (textView as? MessageTextView)?.timelineContext) {
+                    return nil
+                }
                 guard !url.requiresConfirmation else {
                     return nil
                 }

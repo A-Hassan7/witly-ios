@@ -9,7 +9,7 @@ import XCTest
 @MainActor
 final class WitlyHeldMessageUITests: XCTestCase {
     func testEveryKindOfMessageHasItsPlace() {
-        for message in ["theirs", "own", "photo", "voice", "top", "long", "more", "failed"] {
+        for message in ["theirs", "own", "photo", "voice", "top", "long", "more", "group", "failed"] {
             let app = launch(message)
             attach(app, message)
             checkPlaces(in: app, message)
@@ -17,7 +17,9 @@ final class WitlyHeldMessageUITests: XCTestCase {
     }
     
     func testDarkAndLargerText() {
-        attach(launch("own", isDark: true), "own-dark")
+        for message in ["own", "theirs", "photo", "group"] {
+            attach(launch(message, isDark: true), "\(message)-dark")
+        }
         let app = launch("own", textSize: "UICTContentSizeCategoryXXXL")
         attach(app, "own-XXXL")
         checkPlaces(in: app, "own-XXXL")
@@ -27,6 +29,18 @@ final class WitlyHeldMessageUITests: XCTestCase {
         let app = launch("own", textSize: "UICTContentSizeCategoryAccessibilityXXXL")
         attach(app, "own-largest")
         XCTAssertFalse(message(in: app).exists)
+        let places = ["Suggest", "Make", "GIFs and memes", "Reply"].map { card(in: app).buttons[$0].frame.minY }
+        XCTAssertEqual(places, places.sorted(), "What Witly does comes first")
+        XCTAssertFalse(places.contains(0), "All four are there")
+        let edit = card(in: app).buttons[A11yIdentifiers.roomScreen.timelineItemActionMenuAction.edit]
+        XCTAssertTrue(edit.label.contains("min left"), edit.label)
+    }
+    
+    func testAGroupHasThreeTiles() {
+        let app = launch("group")
+        let tiles = ["Suggest", "Make", "GIFs and memes"].map { card(in: app).buttons[$0] }
+        XCTAssertTrue(tiles.allSatisfy(\.isHittable))
+        XCTAssertEqual(Set(tiles.map { $0.frame.minY.rounded() }).count, 1, "They stand beside each other")
     }
     
     func testAPhotoHasSaveInPlaceOfCopy() {
@@ -43,9 +57,17 @@ final class WitlyHeldMessageUITests: XCTestCase {
         app.buttons["More"].tap()
         XCTAssertTrue(app.buttons["Report message"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Reply"].exists)
-        XCTAssertEqual(card(in: app).frame.minY, top, accuracy: 1, "The card keeps its upper edge")
+        XCTAssertTrue(app.buttons["View source"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        attach(app, "theirs-more")
+        // The last row stands on the card with all of its height, so nothing is cut off.
+        XCTAssertLessThanOrEqual(app.buttons["View source"].frame.maxY, card(in: app).frame.maxY + 0.5)
+        XCTAssertLessThanOrEqual(card(in: app).frame.maxY, app.frame.maxY + 0.5)
+        XCTAssertLessThanOrEqual(card(in: app).frame.minY, top + 1, "It only moves up")
         app.buttons["More"].tap()
         XCTAssertTrue(app.buttons["Reply"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(card(in: app).frame.minY, top, accuracy: 1, "It is back where it was")
     }
     
     func testATapBesideTheCardClosesIt() {
@@ -73,6 +95,21 @@ final class WitlyHeldMessageUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Reply"].waitForExistence(timeout: 5))
         Thread.sleep(forTimeInterval: 1)
         XCTAssertTrue(app.buttons["Reply"].exists)
+    }
+    
+    func testHoldingALinkOrCodeOpensOnlyTheCard() {
+        for (message, words) in [("link", "example.com/karaoke"), ("code", "sing(louder: true)")] {
+            let app = launch(message)
+            tapBesideTheCard(in: app)
+            app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch.press(forDuration: 1.5)
+            XCTAssertTrue(app.buttons["Reply"].waitForExistence(timeout: 5), "\(message): the card")
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "\(message)-held")
+            XCTAssertEqual(app.state, .runningForeground, "\(message): lifting the finger opens no page")
+            XCTAssertTrue(self.message(in: app).exists, message)
+            XCTAssertFalse(app.buttons["Open Link"].exists, "\(message): the menu of iOS")
+            XCTAssertEqual(app.buttons.matching(identifier: "Copy").count, 1, "\(message): only Copy of the card")
+        }
     }
     
     func testDeleteAsksFirst() {

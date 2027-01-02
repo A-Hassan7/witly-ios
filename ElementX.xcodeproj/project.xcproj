@@ -4131,7 +4131,6 @@
                     { "path": "WitlyHeldMessage.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyHeldMessagePlace.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyHeldMessagePlan.swift", "target-membership": [ "ElementX/compile-sources" ] },
-                    { "path": "WitlyLinkUnderFinger.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyMediaSaver.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyMessageChat.swift", "target-membership": [ "ElementX/compile-sources" ] },
                     { "path": "WitlyMessageMenuPlan.swift", "target-membership": [ "ElementX/compile-sources" ] },

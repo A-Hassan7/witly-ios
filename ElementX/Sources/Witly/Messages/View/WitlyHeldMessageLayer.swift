@@ -22,9 +22,16 @@ struct WitlyHeldMessage {
         place.isMessageCut || abs(place.message.minY - frame.minY) > 0.5
     }
     
-    /// - Parameter cardHeight: with all its rows.
-    func place(cardHeight: CGFloat, hasReactions: Bool, isOutgoing: Bool, isRightToLeft: Bool, isLargestText: Bool) -> WitlyHeldMessagePlace? {
+    /// - Parameters:
+    ///   - cardHeight: with all its rows.
+    ///   - moreHeight: the same for the rows behind "More", while they show. The card keeps its upper edge for them if they have room there.
+    func place(cardHeight: CGFloat, moreHeight: CGFloat? = nil, hasReactions: Bool, isOutgoing: Bool, isRightToLeft: Bool, isLargestText: Bool) -> WitlyHeldMessagePlace? {
         let metrics = WitlyHeldMessageCardMetrics(windowWidth: window.size.width)
+        if let moreHeight {
+            let main = place(cardHeight: cardHeight, hasReactions: hasReactions, isOutgoing: isOutgoing, isRightToLeft: isRightToLeft, isLargestText: isLargestText)
+            guard let main, main.card.minY + moreHeight > window.size.height - window.bottom - metrics.measures.endMargin else { return main }
+            return place(cardHeight: moreHeight, hasReactions: hasReactions, isOutgoing: isOutgoing, isRightToLeft: isRightToLeft, isLargestText: isLargestText) ?? main
+        }
         return .init(message: frame, reactionsWidth: hasReactions ? metrics.reactionsWidth : nil,
                      card: .init(width: WitlyHeldMessageCardMetrics.width, height: cardHeight, leastHeight: metrics.leastHeight),
                      isOutgoing: isOutgoing, isRightToLeft: isRightToLeft, isLargestText: isLargestText, measures: metrics.measures, window: window)
@@ -51,6 +58,8 @@ struct WitlyHeldMessageLayer: View {
     @State private var editCount: Int?
     /// Nil until it is measured.
     @State private var cardHeight: CGFloat?
+    @State private var moreHeight: CGFloat?
+    @State private var page = WitlyHeldMessageCard.Page.main
     
     private var metrics: WitlyHeldMessageCardMetrics {
         .init(windowWidth: held.window.size.width)
@@ -96,7 +105,9 @@ struct WitlyHeldMessageLayer: View {
         let plan = WitlyHeldMessagePlan(actions: actions, item: item, canEdit: limit == nil || left != nil,
                                         canDelete: WitlyDeleteLimit.allowsDeleting(item, on: platform, at: date), hasPopular: hasPopular)
         let rows = cardRows(of: plan, left: left)
-        let place = held.place(cardHeight: cardHeight ?? metrics.height(tiles: plan.tiles.count, rows: rows.count), hasReactions: !actions.reactions.isEmpty,
+        let place = held.place(cardHeight: cardHeight ?? metrics.height(tiles: plan.tiles.count, rows: rows.count),
+                               moreHeight: page == .more ? moreHeight ?? metrics.height(tiles: 0, rows: plan.more.count + 1) : nil,
+                               hasReactions: !actions.reactions.isEmpty,
                                isOutgoing: item.isOutgoing, isRightToLeft: layoutDirection == .rightToLeft, isLargestText: false)
         
         ZStack(alignment: .topLeading) {
@@ -104,7 +115,7 @@ struct WitlyHeldMessageLayer: View {
             backdrop
             if let place {
                 if let reactions = place.reactions {
-                    WitlyHeldMessageReactions(item: item, onChoose: onChoose)
+                    WitlyHeldMessageReactions(item: item, hasShadow: !place.isMessageCut, onChoose: onChoose)
                         .frame(width: reactions.width, height: reactions.height)
                         .environment(\.layoutDirection, layoutDirection)
                         .modifier(growing(from: .init(horizontal: side, vertical: .bottom)))
@@ -112,7 +123,7 @@ struct WitlyHeldMessageLayer: View {
                 }
                 message(place)
                 WitlyHeldMessageCard(plan: plan, rows: rows, more: plan.more.map { row($0, left: left) }, metrics: metrics, slide: slide,
-                                     maxHeight: { maxHeight(of: $0, at: place) }, height: $cardHeight, onChoose: onChoose)
+                                     maxHeight: { maxHeight(of: $0, at: place) }, page: $page, height: $cardHeight, moreHeight: $moreHeight, onChoose: onChoose)
                     .environment(\.layoutDirection, layoutDirection)
                     .modifier(growing(from: .init(horizontal: side, vertical: .top)))
                     .offset(x: place.card.minX, y: place.card.minY)
@@ -186,7 +197,7 @@ struct WitlyHeldMessageLayer: View {
                                reduceMotion: reduceMotion)
     }
     
-    /// The card keeps its upper edge when the rows behind "More" need more room.
+    /// The card keeps its upper edge when the rows behind "More" need more room, or has moved up for them.
     private func maxHeight(of page: WitlyHeldMessageCard.Page, at place: WitlyHeldMessagePlace) -> CGFloat {
         switch page {
         case .main: place.card.height
@@ -242,6 +253,8 @@ private struct WitlyHeldMessageReactions: View {
     @Environment(\.witlyAccent) private var accent
     
     let item: EventBasedTimelineItemProtocol
+    /// A cut message fades out right below it, and the shadow would show through as a dark band.
+    let hasShadow: Bool
     let onChoose: (WitlyHeldMessageChoice) -> Void
     
     var body: some View {
@@ -264,7 +277,7 @@ private struct WitlyHeldMessageReactions: View {
         .padding(.horizontal, 4)
         .frame(maxHeight: .infinity)
         .dynamicTypeSize(.large)
-        .background { WitlyMenuSurface(radius: 25) }
+        .background { WitlyMenuSurface(radius: 25, hasShadow: hasShadow) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("witly-held_message-reactions")
     }
