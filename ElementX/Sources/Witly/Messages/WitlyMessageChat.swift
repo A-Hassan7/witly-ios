@@ -17,6 +17,7 @@ struct WitlyMessageChat {
     let resend: (_ undelivered: WitlyUndelivered, _ original: String?, _ latestEdit: String?) async -> Bool
     /// Whether that was done before, so that it isn't offered once more.
     let wasSentAgain: (_ undelivered: WitlyUndelivered) -> Bool
+    let videoPermission: WitlyVideoPermission
 }
 
 extension WitlyMessageChat {
@@ -36,6 +37,7 @@ extension WitlyMessageChat {
                 return nil
             }
         }
+        videoPermission = WitlyVideoPermission(roomID: roomID, clientProxy: clientProxy)
         let resender = WitlyResender(roomID: roomID, clientProxy: clientProxy)
         resend = { await resender.resend($0, original: $1, latestEdit: $2) }
         wasSentAgain = { resender.sentAgain.contains($0.failedEventID) }

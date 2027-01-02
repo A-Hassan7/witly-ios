@@ -27,7 +27,7 @@ struct VideoRoomTimelineView: View {
                                     mediaSource: timelineItem.content.videoInfo.source,
                                     thumbnailSource: timelineItem.content.thumbnailSource) {
                     thumbnail
-                        .timelineMediaFrame(size: timelineItem.content.thumbnailInfo?.size)
+                        .timelineMediaFrame(size: timelineItem.content.witlyFrameSize) // WITLY SEAM (video-picture)
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(L10n.commonVideo)
                         // This clip shape is distinct from the one in the styler as that one
@@ -39,7 +39,7 @@ struct VideoRoomTimelineView: View {
                 } scanningContent: {
                     placeholder
                         .overlay { ProgressView() }
-                        .timelineMediaFrame(size: timelineItem.content.thumbnailInfo?.size)
+                        .timelineMediaFrame(size: timelineItem.content.witlyFrameSize) // WITLY SEAM (video-picture)
                 } unsafeContent: { failure in
                     ContentScanningFailureView(failure: failure)
                 }
@@ -72,7 +72,7 @@ struct VideoRoomTimelineView: View {
                 placeholder
             }
         } else {
-            playIcon
+            WitlyVideoArea(timelineItem: timelineItem, playIcon: playIcon) // WITLY SEAM (video-picture)
         }
     }
     

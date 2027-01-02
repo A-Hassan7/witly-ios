@@ -1039,6 +1039,7 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
     private func buildTimelineViews(timelineItems: [RoomTimelineItemProtocol], isSwitchingTimelines: Bool = false) {
         var timelineItemsDictionary = OrderedDictionary<TimelineItemIdentifier.UniqueID, RoomTimelineItemViewState>()
         
+        WitlyVideoPictures.shared.forgetDeleted(in: timelineItems) // WITLY SEAM (video-picture)
         timelineItems.filter { $0 is RedactedRoomTimelineItem }.forEach { timelineItem in
             // Stops the audio player when a voice message is redacted.
             guard let playerState = mediaPlayerProvider.playerState(for: .timelineItemIdentifier(timelineItem.id)) else {

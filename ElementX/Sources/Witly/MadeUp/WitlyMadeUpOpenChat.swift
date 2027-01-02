@@ -116,6 +116,13 @@ final class WitlyMadeUpOpenChat {
         }
     }
     
+    /// Loads this file in place of every one, or none.
+    func loadFiles(_ url: URL?) {
+        mediaProvider?.loadFileFromSourceFilenameClosure = { _, _ in
+            url.map { .success(.unmanaged(url: $0)) } ?? .failure(.failedRetrievingFile)
+        }
+    }
+    
     /// As a tap on what stands in place of the time of a message, such as "Edit not sent".
     func tapSendInfo(of itemID: TimelineItemIdentifier) {
         timeline.context.send(viewAction: .itemSendInfoTapped(itemID: itemID))
