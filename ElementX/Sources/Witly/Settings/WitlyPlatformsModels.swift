@@ -189,19 +189,27 @@ nonisolated enum WitlyPlatformStatus: Equatable, Sendable {
 /// Kept in memory only: it is forgotten when the app closes. A page that asks changes as soon as an app is connected.
 @Observable
 final class WitlyRecentConnections {
-    static let shared = WitlyRecentConnections()
+    static let shared = WitlyRecentConnections(defaults: .standard)
     /// How long after connecting an app is shown as syncing, whatever the backend says about importing.
     static let syncingWindow: TimeInterval = 120
     
     private var connectedAt: [WitlyPlatform: Date] = [:]
     @ObservationIgnored private let now: () -> Date
+    @ObservationIgnored private let defaults: UserDefaults?
     
-    init(now: @escaping () -> Date = Date.init) {
+    /// - Parameters:
+    ///   - now: the time.
+    ///   - defaults: where `WitlyReadMarksModel` keeps which apps have followed its switch, nil for nowhere.
+    init(now: @escaping () -> Date = Date.init, defaults: UserDefaults? = nil) {
         self.now = now
+        self.defaults = defaults
     }
     
     func record(_ platform: WitlyPlatform) {
         connectedAt[platform] = now()
+        if let defaults {
+            WitlyReadMarksModel.forgetOff(in: platform, defaults: defaults)
+        }
     }
     
     func forget(_ platform: WitlyPlatform) {

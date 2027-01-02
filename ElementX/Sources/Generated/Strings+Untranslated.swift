@@ -3468,6 +3468,34 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyPrivacyAnalyticsNote: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_privacy_analytics_note") }
     /// With your questions, share where you are to about a kilometre for local results. Witly doesn’t save it.
     internal static var screenWitlyPrivacyAreaFoot: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_privacy_area_foot") }
+    /// What others see
+    internal static var screenWitlyPrivacyOthersTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_privacy_others_title") }
+    /// That didn’t work. Nothing has changed. Try again.
+    internal static var screenWitlyPrivacyReadsFailed: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_privacy_reads_failed") }
+    /// From now on, people don’t see when you’ve read their messages or when you’re typing. This goes for all your chat apps and devices.
+    internal static var screenWitlyPrivacyReadsOff: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_privacy_reads_off") }
+    /// Chats you read here stay unread in the Instagram app.
+    internal static var screenWitlyPrivacyReadsOffInstagram: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_privacy_reads_off_instagram") }
+    /// You can change this once Witly is connected.
+    internal static var screenWitlyPrivacyReadsOffline: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_privacy_reads_offline") }
+    /// People can see when you’ve read their messages and when you’re typing, if their app shows it. This goes for all your chat apps and devices.
+    internal static var screenWitlyPrivacyReadsOn: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_privacy_reads_on") }
+    /// On Instagram, this can include older messages you read while it was off.
+    internal static var screenWitlyPrivacyReadsOnInstagram: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_privacy_reads_on_instagram") }
+    /// Switching off…
+    internal static var screenWitlyPrivacyReadsSendingOff: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_privacy_reads_sending_off") }
+    /// Switching on…
+    internal static var screenWitlyPrivacyReadsSendingOn: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_privacy_reads_sending_on") }
+    /// Still switching off in %1$@. This can take 5 minutes, and until then people may still see it.
+    internal static func screenWitlyPrivacyReadsSwitchingOff(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_privacy_reads_switching_off", String(describing: p1))
+    }
+    /// Still switching on in %1$@.
+    internal static func screenWitlyPrivacyReadsSwitchingOn(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_privacy_reads_switching_on", String(describing: p1))
+    }
+    /// Show when I read and type
+    internal static var screenWitlyPrivacyReadsTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_privacy_reads_title") }
     /// Data sharing
     internal static var screenWitlyPrivacySecurityDataSharingSectionTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_privacy_security_data_sharing_section_title") }
     /// Recovery code

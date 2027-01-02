@@ -28,6 +28,8 @@ struct WitlyBoardCoordinatorParameters {
     var recoveryStorage: WitlyRecoveryStoragePendingIndicating = WitlyRecoveryStoragePendingIndicatorStore()
     var showsAskPage = WitlyRedesign.showsAskPage
     var checkSavedCopy: (ClientProxyProtocol) async -> WitlySavedRecoveryCode.Copy = { await WitlySavedRecoveryCode.copy(for: $0) }
+    var readMarksService: WitlyReadMarksService = AGChatAPIClient(session: WitlySession())
+    var readMarksDefaults: UserDefaults? = .standard
     var lateTaps = WitlyLateTaps.shared
 }
 
@@ -48,7 +50,7 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
         actionsSubject.eraseToAnyPublisher()
     }
     
-    /// Those that this build doesn't have, or that Developer options hide.
+    /// Those that this build doesn't have, that Developer options hide, or that aren't on their page.
     var hiddenSettings: Set<WitlySetting> {
         var hidden = Set<WitlySetting>()
         if !parameters.isBugReportServiceEnabled {
@@ -59,6 +61,9 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
         }
         if !parameters.showsWitlyInChat || !parameters.assistant.styleControls.showsFlirting {
             hidden.insert(.flirting)
+        }
+        if pages.readMarks.isMissing || model.hasNoApps {
+            hidden.insert(.reads)
         }
         return hidden
     }
@@ -98,7 +103,7 @@ final class WitlyBoardCoordinator: CoordinatorProtocol {
         case .knows: actionsSubject.send(.witlyKnows)
         case .connectedApps, .slack, .whatsapp, .instagram: actionsSubject.send(.witlyPlatforms())
         case .look: actionsSubject.send(.witlyAppearance)
-        case .privacy: actionsSubject.send(.witlyPrivacySecurity)
+        case .privacy, .reads: actionsSubject.send(.witlyPrivacySecurity)
         case .blocked: actionsSubject.send(.blockedUsers)
         case .lock: actionsSubject.send(.appLock)
         case .recovery: actionsSubject.send(.secureBackup)

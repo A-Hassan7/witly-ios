@@ -15,7 +15,7 @@ enum WitlySetting: String, CaseIterable, Identifiable {
     case rules, flirting, knows
     case connectedApps, slack, whatsapp, instagram
     case look
-    case privacy, blocked, lock, recovery
+    case privacy, blocked, lock, recovery, reads
     case credits
     case account, devices, deleteAccount
     case profile, status
@@ -43,6 +43,7 @@ enum WitlySetting: String, CaseIterable, Identifiable {
         case .blocked: UntranslatedL10n.screenWitlySettingsBlockedPeople
         case .lock: UntranslatedL10n.screenWitlySettingsLock
         case .recovery: UntranslatedL10n.screenWitlyPrivacySecurityRecoveryCode
+        case .reads: UntranslatedL10n.screenWitlyPrivacyReadsTitle
         case .credits: UntranslatedL10n.screenWitlyCreditsTitle
         case .account: UntranslatedL10n.screenWitlyAccountTitle
         case .devices: UntranslatedL10n.screenWitlyDevicesTitle
@@ -65,7 +66,7 @@ enum WitlySetting: String, CaseIterable, Identifiable {
         case .flirting: UntranslatedL10n.screenWitlyChatFlirtingChoose
         case .sound, .allChats: Self.notifications.title
         case .slack, .whatsapp, .instagram: Self.connectedApps.title
-        case .blocked, .lock, .recovery: Self.privacy.title
+        case .blocked, .lock, .recovery, .reads: Self.privacy.title
         case .profile, .devices, .deleteAccount: Self.account.title
         case .status: Self.profile.title
         case .report, .developerOptions: Self.help.title
@@ -90,6 +91,7 @@ enum WitlySetting: String, CaseIterable, Identifiable {
         case .privacy: .system(.checkmarkShield)
         case .blocked: .compound(\.block)
         case .recovery: .compound(\.key)
+        case .reads: .compound(\.visibilityOn)
         case .credits: .system(.boltCircle)
         case .account: .compound(\.user)
         case .devices: .compound(\.mobile)
@@ -155,6 +157,7 @@ enum WitlySetting: String, CaseIterable, Identifiable {
         case .blocked: "copy users person contacts unblock block"
         case .lock: "choose confirm remove forgot screen face touch id pin passcode security code"
         case .recovery: "security key encryption encrypted backup back up key storage restore old chats save show get enter"
+        case .reads: "read seen blue ticks receipts typing"
         case .credits: "balance renewal left remaining used tokens reply ideas ask"
         case .account: "logged sign-in sign in google apple email phone details method log out logout password"
         case .devices: "ai access all devices signed sign out logout sessions other this phone tablet ipad iphone"

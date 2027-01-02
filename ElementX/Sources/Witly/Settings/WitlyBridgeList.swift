@@ -92,6 +92,8 @@ nonisolated struct WitlyBridgeRow: Sendable, Equatable {
     let statusStale: Bool?
     /// The server saw older messages being imported recently. `false` when unknown or not reported.
     var backfilling = false
+    /// `nil` when it isn't reported.
+    var id: String?
     
     /// The server can show no account was ever linked: a linked bridge leaves `NOT_PROVISIONED` for good.
     var isNeverLinked: Bool {
@@ -106,16 +108,18 @@ nonisolated struct WitlyBridgeRow: Sendable, Equatable {
         case remoteState = "remote_state"
         case statusStale = "status_stale"
         case backfilling
+        case id = "bridge_id"
     }
     
     init(deploy: Deploy, registration: Registration, login: Login, remote: BridgeRemoteState, statusStale: Bool?,
-         backfilling: Bool = false) {
+         backfilling: Bool = false, id: String? = nil) {
         self.deploy = deploy
         self.registration = registration
         self.login = login
         self.remote = remote
         self.statusStale = statusStale
         self.backfilling = backfilling
+        self.id = id
     }
     
     init?(container: KeyedDecodingContainer<CodingKeys>) {
@@ -131,7 +135,8 @@ nonisolated struct WitlyBridgeRow: Sendable, Equatable {
                   login: login,
                   remote: remote,
                   statusStale: try? container.decodeIfPresent(Bool.self, forKey: .statusStale),
-                  backfilling: (try? container.decodeIfPresent(Bool.self, forKey: .backfilling)) ?? false)
+                  backfilling: (try? container.decodeIfPresent(Bool.self, forKey: .backfilling)) ?? false,
+                  id: try? container.decodeIfPresent(String.self, forKey: .id))
     }
 }
 
@@ -157,6 +162,15 @@ extension WitlyBridgeList {
             result[platform] = status
         }
         return result
+    }
+    
+    /// The ID of each app's bridge, for apps with exactly one.
+    func bridgeIDs() -> [WitlyPlatform: String] {
+        var rows: [WitlyPlatform: [WitlyBridgeRow?]] = [:]
+        for case .platform(let platform, let row) in entries {
+            rows[platform, default: []].append(row)
+        }
+        return rows.compactMapValues { $0.count == 1 ? $0[0]?.id : nil }
     }
     
     /// Apps that are disconnected or whose setup did not finish. Anything unknown is not counted.

@@ -56,6 +56,8 @@ final class WitlyBoardModel {
     /// What the server said last.
     private var answeredApps = Apps.checking
     private var neverLinkedApps: Set<WitlyPlatform> = []
+    /// Of the apps in the last answer. An app that is removed and connected anew gets another.
+    private(set) var bridgeIDs: [WitlyPlatform: String] = [:]
     private var appsWithChats: Set<WitlyPlatformIdentity> = []
     private(set) var notifications = Notifications.on
     private(set) var mutedCount = 0
@@ -319,8 +321,24 @@ final class WitlyBoardModel {
         guard !Task.isCancelled else { return }
         answeredApps = list.map { .known(statuses(in: $0)) } ?? .unavailable
         neverLinkedApps = list?.neverLinkedPlatforms() ?? []
+        bridgeIDs = list?.bridgeIDs() ?? [:]
         deviceCount = count
         await copyChecked
+    }
+    
+    /// Without an answer the last one stays.
+    func refreshApps() async {
+        let list = try? await platformsService.bridgeList()
+        guard !Task.isCancelled else { return }
+        guard let list else {
+            if answeredApps == .checking {
+                answeredApps = .unavailable
+            }
+            return
+        }
+        answeredApps = .known(statuses(in: list))
+        neverLinkedApps = list.neverLinkedPlatforms()
+        bridgeIDs = list.bridgeIDs()
     }
     
     func refreshSavedCopy() async {
@@ -369,13 +387,6 @@ final class WitlyBoardModel {
         case .notDetermined: .off
         default: .on
         }
-    }
-    
-    /// Without an answer the last one stays.
-    private func refreshApps() async {
-        guard let list = try? await platformsService.bridgeList(), !Task.isCancelled else { return }
-        answeredApps = .known(statuses(in: list))
-        neverLinkedApps = list.neverLinkedPlatforms()
     }
     
     private var isAnAppUnknown: Bool {

@@ -161,8 +161,15 @@ struct WitlySettingSearchTests {
         }
     }
     
+    @Test("The switch for reading and typing is found by what people call it", arguments: ["read", "seen", "blue ticks", "receipts", "typing"])
+    func readMarks(words: String) {
+        #expect(WitlySetting.matching(words) == [.reads])
+        #expect(WitlySetting.matching(words, hidden: [.reads]).isEmpty)
+    }
+    
     @Test
     func thePlaceUnderAResult() {
+        #expect(WitlySetting.reads.place == "Privacy and lock")
         #expect(WitlySetting.lock.place == "Privacy and lock")
         #expect(WitlySetting.devices.place == "Account")
         #expect(WitlySetting.profile.place == "Account")

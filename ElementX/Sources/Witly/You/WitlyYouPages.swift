@@ -11,6 +11,8 @@ final class WitlyYouPages {
     private let parameters: WitlyBoardCoordinatorParameters
     private let model: WitlyBoardModel
     private let onOpen: (WitlySetting) -> Void
+    /// Kept after its page is closed, as a choice may still be on its way to the server.
+    let readMarks: WitlyReadMarksModel
     
     private lazy var rules = WitlyNotificationRules(clientProxy: parameters.userSession.clientProxy)
     private lazy var notifications = NotificationSettingsScreenViewModel(userSettings: parameters.userSession.userSettings,
@@ -31,6 +33,8 @@ final class WitlyYouPages {
         self.parameters = parameters
         self.model = model
         self.onOpen = onOpen
+        readMarks = WitlyReadMarksModel(userID: parameters.userSession.clientProxy.userID, service: parameters.readMarksService,
+                                        defaults: parameters.readMarksDefaults)
         settings = SettingsScreenViewModel(userSession: parameters.userSession,
                                            availableSessionsPublisher: .init([.init(userSession: parameters.userSession)]),
                                            isInSecondaryWindow: false, userIndicatorController: parameters.userIndicatorController)
@@ -38,6 +42,8 @@ final class WitlyYouPages {
     
     /// False for a page that isn't here.
     func open(_ setting: WitlySetting) -> Bool {
+        // It has no page of its own.
+        let setting = setting == .reads ? .privacy : setting
         // A second quick tap. The page needs the view models that are kept here, and a new page would replace them.
         guard setting != .privacy || !isOpen(.privacy) else { return true }
         guard let page = page(for: setting) else { return false }
@@ -88,7 +94,7 @@ final class WitlyYouPages {
         self.privacy = privacy
         self.analytics = analytics
         return WitlyPrivacyScreen(context: privacy.context, analytics: analytics.context,
-                                  model: model, onOpen: onOpen)
+                                  model: model, readMarks: readMarks, onOpen: onOpen)
     }
     
     /// Element's page for the rule of one chat.

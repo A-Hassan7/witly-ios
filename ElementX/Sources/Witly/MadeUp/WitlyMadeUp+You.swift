@@ -30,7 +30,8 @@ extension WitlyMadeUp {
                      userIndicatorController: UserIndicatorControllerMock(),
                      notificationCenter: notificationCenter,
                      recoveryStorage: RecoveryStorage(isPending: !isCodeConfirmed),
-                     checkSavedCopy: { _ in savedCopy })
+                     checkSavedCopy: { _ in savedCopy },
+                     readMarksDefaults: nil)
     }
     
     /// In place of the keychain, which a simulator may not let the app read.
