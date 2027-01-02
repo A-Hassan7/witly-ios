@@ -72,7 +72,7 @@ struct WitlyMakingPillContainer: View {
         VStack(spacing: 0) {
             if let content {
                 WitlyMakingPill(content: content, status: assistant.making, store: store, isFull: pillPlace.isFull,
-                                canPutAway: pillPlace.canPutAway && leaving == nil, onPutAway: putAway,
+                                canPutAway: pillPlace.canPutAway && leaving == nil, isLeaving: leaving != nil, onPutAway: putAway,
                                 onOpen: open, onOpenAll: { sheet = .everything }, onTryAgain: tryAgain)
                     // What it lies over may have no height to give.
                     .fixedSize(horizontal: false, vertical: true)
@@ -80,6 +80,7 @@ struct WitlyMakingPillContainer: View {
                         pillSize = size
                         measuredSize.wrappedValue = size
                     }
+                    .geometryGroup()
                     .scaleEffect(scale)
                     .offset(way)
                     // What travels from Make is a copy until it is here.
@@ -154,8 +155,8 @@ struct WitlyMakingPillContainer: View {
             // precheck:ignore own-tap-rest: no rest against taps, only until the sign has been laid out
             try? await Task.sleep(for: .milliseconds(40))
             if let way = pillPlace.wayToSmall(from: pillSize) {
-                let duration = WitlyTokens.Pill.shrinks
-                let end = WitlyTokens.Pill.smallComes
+                let duration = WitlyTokens.Pill.shrinks * WitlyPillTravel.slowness
+                let end = WitlyTokens.Pill.smallComes * WitlyPillTravel.slowness
                 withAnimation(.easeInOut(duration: duration)) {
                     self.way = way
                     scale = WitlyMakingSign.inTitleLine / WitlyMakingPill.height
