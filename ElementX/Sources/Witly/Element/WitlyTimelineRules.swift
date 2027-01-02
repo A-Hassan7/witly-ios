@@ -86,7 +86,7 @@ nonisolated struct WitlyTimelineRules {
             isOwnBridgeBot(senderID)
         case .message(let content):
             switch content.msgType {
-            case .other(let type, _): WitlyNotice.hasNoRow(type: type)
+            case .other(let type, _): WitlyNotice.hasNoRow(type: type) || isOwnBridgeBot(senderID) && WitlyNotice.kind(of: type) == nil
             case .notice: WitlyNotice(content.msgType, from: senderID, ownUserID: ownUserID, roomPlatform: .unknown)?.kind == .album
             default: false
             }
@@ -132,5 +132,15 @@ nonisolated struct WitlyTimelineRules {
     
     private func isOnOwnServer(_ userID: String) -> Bool {
         WitlyBridgeIdentity.isOnOwnServer(userID, ownUserID: ownUserID)
+    }
+}
+
+nonisolated extension TimelineItemContent {
+    /// Whether this is a change of the chat or of who is in it, whose sentence starts with who did it.
+    var witlyIsAboutTheChat: Bool {
+        switch self {
+        case .state, .roomMembership, .profileChange: true
+        default: false
+        }
     }
 }

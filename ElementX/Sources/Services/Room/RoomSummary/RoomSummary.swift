@@ -61,6 +61,8 @@ nonisolated struct RoomSummary {
     var platform: WitlyPlatformIdentity = .unknown
     /// Witly: non-nil for homeserver/bridge infrastructure rooms, which customer-facing lists hide.
     var serviceRoom: WitlyServiceRoomKind?
+    /// WITLY SEAM (no bot): the user's own bridge invited them, which isn't a person to name.
+    var witlyIsInvitedByBot = false
     
     var hasUnreadMessages: Bool {
         unreadMessagesCount > 0

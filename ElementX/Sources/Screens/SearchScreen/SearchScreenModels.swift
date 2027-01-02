@@ -121,20 +121,21 @@ struct SearchScreenMessage: Identifiable, Equatable {
     let content: TimelineEventContent
     let timestamp: Date
     
-    init(_ result: SearchServiceResult, roomSummary: RoomSummary?, isOutgoing: Bool) {
+    init(_ result: SearchServiceResult, roomSummary: RoomSummary?, isOutgoing: Bool, isFromBot: Bool = false) {
         id = result.eventID
         roomID = result.roomID
         roomName = roomSummary?.name ?? result.roomID
         roomAvatar = roomSummary?.avatar ?? .room(id: result.roomID, name: roomSummary?.name, avatarURL: nil)
         let sender = result.sender.witlyNamed(in: roomSummary?.platform ?? .unknown) // WITLY SEAM (person names)
-        senderName = isOutgoing ? L10n.commonYou : sender.disambiguatedDisplayName ?? sender.id
+        // WITLY SEAM (no bot): empty for a bridge's bot, which isn't named.
+        senderName = isFromBot ? "" : isOutgoing ? L10n.commonYou : sender.disambiguatedDisplayName ?? sender.id
         content = result.content
         timestamp = result.timestamp
     }
     
     var preview: String? {
         guard let messageBody else { return nil }
-        return "\(senderName): \(messageBody)"
+        return senderName.isEmpty ? messageBody : "\(senderName): \(messageBody)"
     }
     
     private var messageBody: String? {

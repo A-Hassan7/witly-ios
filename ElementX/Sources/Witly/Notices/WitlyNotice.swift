@@ -216,6 +216,10 @@ nonisolated extension WitlyNotice {
     
     /// In the inbox and in a quote: what the person wrote, else what it is, and never a reason.
     func shortText(by name: String) -> String? {
+        // The bot is nobody, and there are no words for these without a name.
+        if isFromBot, kind.namesWhoDidIt {
+            return nil
+        }
         if kind == .album {
             return UntranslatedL10n.screenWitlyNoticeAlbum
         }
@@ -321,6 +325,24 @@ nonisolated extension WitlyNotice {
             .second
         }
         return formatter.string(from: TimeInterval(seconds))
+    }
+}
+
+private nonisolated extension WitlyNotice.Kind {
+    /// Whether its line says who did it. The timer has other words for the bot.
+    var namesWhoDidIt: Bool {
+        switch self {
+        case .pinned, .unpinned, .kept, .unkept, .statusMention: true
+        default: false
+        }
+    }
+}
+
+nonisolated extension MessageType {
+    /// The same message in a form whose text doesn't name who wrote it: an emote is "* Name waves", and becomes "waves".
+    var witlyWithoutSender: MessageType {
+        guard case .emote(let content) = self else { return self }
+        return .text(content: .init(body: content.body, formatted: content.formatted))
     }
 }
 

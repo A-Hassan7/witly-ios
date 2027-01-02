@@ -226,6 +226,37 @@ final class RoomSummaryProviderTests {
         #expect(summaries.last?.lastMessage != nil)
     }
     
+    @Test("A chat whose newest message comes from the bridge's bot names nobody, and keeps its time and its count")
+    func lastMessageFromTheBot() async throws {
+        setup()
+        let text = MsgLikeKind.message(content: .init(msgType: .text(content: .init(body: "Hello", formatted: nil)), body: "Hello", isEdited: false, mentions: nil))
+        let room = makeRoom(id: "!bot:example.com", lastMessage: text, from: "@whatsappbot:matrix.org")
+        var info = RoomInfo.mock(id: "!bot:example.com")
+        info.numUnreadMessages = 3
+        room.roomInfoReturnValue = info
+        
+        try await sendRooms([.append(values: [room])], count: 1)
+        
+        let summary = try #require(roomSummaryProvider.roomListPublisher.value.first)
+        #expect(summary.lastMessage?.string == "Hello")
+        #expect(summary.lastMessageDate == Date(timeIntervalSince1970: 1000))
+        #expect(summary.unreadMessagesCount == 3)
+    }
+    
+    @Test("An invitation from the bridge's bot doesn't say who invited the user, and one from a person does", arguments: [
+        ("@whatsappbot:example.com", true), ("@whatsappbot:elsewhere.com", false), ("@whatsapp_447700900001:example.com", false)
+    ])
+    func invitationFromTheBot(inviterID: String, isBot: Bool) async throws {
+        setup()
+        let room = makeRoom(id: "!invitation:example.com", lastMessage: .redacted)
+        room.latestEventReturnValue = .remoteInvite(inviter: inviterID, inviterProfile: .ready(displayName: "Somebody", displayNameAmbiguous: false, avatarUrl: nil,
+                                                                                               status: nil, call: nil))
+        
+        try await sendRooms([.append(values: [room])], count: 1)
+        
+        #expect(roomSummaryProvider.roomListPublisher.value.first?.lastMessage?.string == (isBot ? nil : L10n.stateEventRoomInviteYou("Somebody")))
+    }
+    
     @Test("The list shows before it is known what the last message was missing, and that row changes later")
     func missingMediaDoesNotHoldBackTheList() async throws {
         setup()
@@ -320,12 +351,12 @@ final class RoomSummaryProviderTests {
         return room
     }
     
-    private func makeRoom(id: String, lastMessage: MsgLikeKind) -> RoomSDKMock {
+    private func makeRoom(id: String, lastMessage: MsgLikeKind, from sender: String = "@alice:example.com") -> RoomSDKMock {
         let room = RoomSDKMock(.init())
         room.idReturnValue = id
         room.ownUserIdReturnValue = "@me:example.com"
         room.roomInfoReturnValue = .mock(id: id)
-        room.latestEventReturnValue = .remote(timestamp: 1_000_000, sender: "@alice:example.com", isOwn: false, profile: .pending,
+        room.latestEventReturnValue = .remote(timestamp: 1_000_000, sender: sender, isOwn: false, profile: .pending,
                                               content: .msgLike(content: .init(kind: lastMessage, inReplyTo: nil, threadRoot: nil, threadSummary: nil)))
         return room
     }
