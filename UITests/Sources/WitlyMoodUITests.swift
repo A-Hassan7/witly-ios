@@ -167,6 +167,38 @@ final class WitlyMoodUITests: XCTestCase {
         }
     }
     
+    /// While the hint has the place of the message field, VoiceOver must not find the field. It comes back with what was typed.
+    func testTheMessageFieldIsNotFoundWhileAHintHasItsPlace() {
+        let app = launch(moods: 5)
+        XCUIDevice.shared.orientation = .landscapeLeft
+        XCTAssertTrue(idea(1, of: 5, in: app).waitForExistence(timeout: 20))
+        // While the phone turns.
+        Thread.sleep(forTimeInterval: 1.5)
+        app.buttons["Put Dub away"].tap()
+        XCTAssertTrue(idea(1, of: 5, in: app).waitForNonExistence(timeout: 5))
+        openKeyboard(in: app)
+        field(in: app).typeText("ok")
+        
+        app.buttons["Dub, show reply ideas"].press(forDuration: 1)
+        let hint = app.textFields["witly-shortcuts-hint"].firstMatch
+        XCTAssertTrue(hint.waitForExistence(timeout: 5))
+        hint.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the simulator needs its own keyboard, without a hardware one")
+        hint.typeText("keep it kind")
+        Thread.sleep(forTimeInterval: 1)
+        let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        picture.name = "hint-in-place-of-field"
+        picture.lifetime = .keepAlways
+        add(picture)
+        XCTAssertFalse(field(in: app).exists)
+        XCTAssertFalse(app.buttons[A11yIdentifiers.roomScreen.composerToolbar.openComposeOptions].exists)
+        
+        app.buttons["Get ideas with this hint"].firstMatch.tap()
+        XCTAssertTrue(hint.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(field(in: app).waitForExistence(timeout: 5), "it is back")
+        XCTAssertEqual((field(in: app).value as? String)?.lowercased(), "ok", "what was typed stays")
+    }
+    
     /// The same for the hint in the row under the card. The message field gives way to it, and is back afterwards.
     func testTheHintInTheRowOnItsSide() {
         for isSent in [false, true] {

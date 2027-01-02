@@ -189,8 +189,7 @@ struct WitlyChatMediaScreen: View {
             }
             ProgressView()
                 .padding()
-                .opacity(state.canBackPaginate ? 1 : 0)
-                .accessibilityHidden(!state.canBackPaginate)
+                .witlyKeepsPlace(when: !state.canBackPaginate)
             Color.clear
                 .frame(height: 1)
                 .onAppear { context.send(viewAction: .oldestItemDidAppear) }

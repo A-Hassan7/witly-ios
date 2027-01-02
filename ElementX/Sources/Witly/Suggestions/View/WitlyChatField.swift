@@ -52,11 +52,19 @@ extension View {
 }
 
 /// A view of its own, so that the chat isn't built anew for it.
+///
+/// The field is taken out, as VoiceOver could still find one that is only transparent. The hint has the keyboard then, and what was typed is in
+/// the view model.
 private struct WitlyFieldGivesWay: ViewModifier {
     let card: WitlyIdeaCard
     
     func body(content: Content) -> some View {
-        content.collapsedInPlace(card.isHintInPlaceOfField)
+        if card.isHintInPlaceOfField {
+            // Without any view here, the colour behind the field would go too.
+            Color.clear.frame(height: 0)
+        } else {
+            content
+        }
     }
 }
 
@@ -179,6 +187,7 @@ private struct WitlyChatField<Header: View, Content: View>: View {
                                 .foregroundStyle(WitlyTokens.muted)
                                 .allowsHitTesting(false)
                                 .accessibilityHidden(true)
+                                .witlyGivesWayToVoiceBar()
                         }
                         text.tint(accent.text)
                     }
@@ -284,6 +293,11 @@ struct WitlyFieldMascotButton: View {
                 if !card.isMenuShown, !card.isFieldFocused {
                     isFocused = true
                 }
+            }
+            .onAppear {
+                guard card.takesMascotToFocus() else { return }
+                // VoiceOver doesn't know it yet.
+                Task { isFocused = true }
             }
     }
     

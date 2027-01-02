@@ -497,6 +497,8 @@ final class WitlyIdeaCard {
     /// What is in the field of the menu. It goes with the menu, unlike `hint`.
     var menuHint = ""
     var isHintFocused = false
+    /// The menu has closed while its hint had the place of the message field, so the mascot in that field is a new one.
+    @ObservationIgnored private var hasMascotToFocus = false
     
     /// The card comes up, by itself or after a tap.
     @ObservationIgnored var onOpen: (() -> Void)?
@@ -609,6 +611,8 @@ final class WitlyIdeaCard {
                     if isFieldFocused {
                         keyboardPutAwayAt = nil
                         lively.somethingHappened()
+                        // For a reply, for example. A hint that has the place of the field gives it back, or the field could never take the cursor.
+                        isRowHintFocused = false
                         closeMenu()
                         closePopular()
                     }
@@ -896,6 +900,7 @@ final class WitlyIdeaCard {
         closePopular()
         close()
         menuHint = ""
+        hasMascotToFocus = false
         if isFieldFocused, let menuRoom, menuRoom < Self.leastMenuHeight {
             putKeyboardAway()
         }
@@ -905,8 +910,15 @@ final class WitlyIdeaCard {
     /// Without a movement.
     func closeMenu() {
         guard isMenuShown else { return }
+        hasMascotToFocus = isHintInPlaceOfField
         isMenuShown = false
         isHintFocused = false
+    }
+    
+    /// Whether VoiceOver goes to the mascot that has just appeared, as it does to one that was there when the menu closed. Only once.
+    func takesMascotToFocus() -> Bool {
+        defer { hasMascotToFocus = false }
+        return hasMascotToFocus && !isFieldFocused
     }
     
     /// The keyboard goes, and what the user has typed stays.

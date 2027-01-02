@@ -40,8 +40,7 @@ struct WitlyMainButtonLabel: View {
     var body: some View {
         WitlyMainButtonWords(title: title, icon: icon, isCompact: isCompact)
             .frame(maxWidth: isCompact ? nil : .infinity)
-            .opacity(isBusy ? 0 : 1)
-            .accessibilityHidden(isBusy)
+            .witlyKeepsPlace(when: isBusy)
             .overlay {
                 if isBusy {
                     WitlyMainButtonWords(title: title, icon: icon, isBusy: true, isCompact: isCompact)

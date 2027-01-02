@@ -121,6 +121,14 @@ custom_rules:
     included: "ElementX/Sources/.*\\.swift"
     excluded: ".*/Generated/.*"
 
+  witly_hidden_is_no_element: # WITLY SEAM (hidden elements)
+    regex: "\\.opacity\\((?:0|[^()\\n]*\\? *(?:0 *: *1|1 *: *0))\\)[^\\n]*(?:\\n[ \\t]*(?://[^\\n]*|\\.(?!accessibilityHidden)[^\\n]*)?)*\\n[ \\t]*\\.accessibilityHidden\\((?!true\\))"
+    message: "VoiceOver and tests can still find this on iOS 27.0. Take it out with an if, and keep its space with witlyKeepsPlace()."
+    severity: error
+    included: "ElementX/Sources/.*\\.swift"
+    # Element's.
+    excluded: "(CollapsedInPlaceModifier|TimelineScrollButton|SecureBackupRecoveryKeyScreen)\\.swift"
+
   witly_sheet_bounce: # WITLY SEAM (sheet height)
     regex: "\\.basedOnSize\\b(?!,\\s*axes:\\s*\\.horizontal\\s*\\))"
     excluded_match_kinds: [comment, doccomment]

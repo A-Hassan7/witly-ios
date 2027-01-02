@@ -561,6 +561,41 @@ struct WitlyPlusMenuTests {
         #expect(WitlyVoiceReviewTrack.progress(at: 230, width: 200) == 1)
     }
     
+    @Test(arguments: [true, false])
+    func theCursorComesBackAfterTheBarIfItWasThere(hadCursor: Bool) {
+        let composer = ComposerToolbarViewModel.mock(focused: hadCursor, message: "Typed before")
+        composer.process(timelineAction: .setMode(mode: recording))
+        // The bar takes the field out.
+        composer.context.composerFocused = false
+        composer.process(timelineAction: .setMode(mode: review()))
+        composer.process(timelineAction: .setMode(mode: review(isUploading: true)))
+        composer.process(timelineAction: .setMode(mode: .default))
+        
+        #expect(composer.state.witlyHasCursorAfterVoiceBar == hadCursor)
+        #expect(composer.context.plainComposerText.string == "Typed before")
+    }
+    
+    @Test
+    func anEditNeedsTheCursorAfterTheBarAndACoveredPageDoesNot() {
+        let composer = ComposerToolbarViewModel.mock()
+        composer.process(timelineAction: .setMode(mode: recording))
+        composer.process(timelineAction: .setMode(mode: .edit(originalEventOrTransactionID: .eventID("$edited"), type: .default)))
+        #expect(composer.state.witlyHasCursorAfterVoiceBar)
+        
+        composer.process(timelineAction: .setMode(mode: recording))
+        composer.process(timelineAction: .removeFocus)
+        composer.process(timelineAction: .setMode(mode: .default))
+        #expect(!composer.state.witlyHasCursorAfterVoiceBar)
+    }
+    
+    @Test
+    func theCursorGoesBackOnlyIntoTheSameText() {
+        let before = WitlyCursorBeforeVoiceBar(text: "See you 👋 soon", range: .init(location: 7, length: 0))
+        #expect(before.range(in: "See you 👋 soon") == .init(location: 7, length: 0))
+        #expect(before.range(in: "A message that is edited") == nil)
+        #expect(WitlyCursorBeforeVoiceBar(text: "ok", range: .init(location: 2, length: 1)).range(in: "ok") == nil)
+    }
+    
     /// As large as the real buttons and the real time are with this text size.
     private func realParts(_ textSize: DynamicTypeSize) -> [WitlyVoiceBarPart: CGSize] {
         func size(of view: some View) -> CGSize {

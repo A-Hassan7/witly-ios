@@ -20,6 +20,15 @@ final class WitlyBackupUITests: XCTestCase {
         executionTimeAllowance = 600
     }
     
+    /// The page keeps the room of "Code saved" while it can't tell whether that is true. Nobody may hear it then.
+    func testNothingSaysThatTheCodeIsSavedWhileNobodyKnows() {
+        let app = launch("recoveryNoAnswer", .redesign)
+        XCTAssertTrue(text(containing: "Use it to open old messages", in: app).waitForExistence(timeout: 20))
+        Thread.sleep(forTimeInterval: 1)
+        attach(app, "recovery-no-answer")
+        XCTAssertFalse(text(containing: "Code saved", in: app).exists)
+    }
+    
     /// A code would switch it on again.
     func testNothingOffersACodeWhileTheBackupIsSwitchedOff() {
         for look in Look.allCases {
