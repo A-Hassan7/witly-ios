@@ -398,6 +398,22 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyChatPageLocked: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_page_locked") }
     /// Applies to new ideas.
     internal static var screenWitlyChatPageNewIdeas: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_page_new_ideas") }
+    /// %1$@ is no longer in the channel
+    internal static func screenWitlyChatPersonGoneChannel(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_person_gone_channel", String(describing: p1))
+    }
+    /// %1$@ is no longer in the group
+    internal static func screenWitlyChatPersonGoneGroup(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_person_gone_group", String(describing: p1))
+    }
+    /// %1$@ is now in the channel
+    internal static func screenWitlyChatPersonHereChannel(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_person_here_channel", String(describing: p1))
+    }
+    /// %1$@ is now in the group
+    internal static func screenWitlyChatPersonHereGroup(_ p1: Any) -> String {
+      return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_person_here_group", String(describing: p1))
+    }
     /// Allow photo access in iPhone Settings, then try again.
     internal static var screenWitlyChatPhotosOffMessage: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_photos_off_message") }
     /// Photos are off
@@ -488,6 +504,14 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyChatVoiceStop: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_voice_stop") }
     /// This message will be sent once you send or remove the earlier one that wasn't sent.
     internal static var screenWitlyChatWaitingMessage: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_waiting_message") }
+    /// You’re no longer in the channel
+    internal static var screenWitlyChatYouGoneChannel: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_you_gone_channel") }
+    /// You’re no longer in the group
+    internal static var screenWitlyChatYouGoneGroup: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_you_gone_group") }
+    /// You’re now in the channel
+    internal static var screenWitlyChatYouHereChannel: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_you_here_channel") }
+    /// You’re now in the group
+    internal static var screenWitlyChatYouHereGroup: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_chat_you_here_group") }
     /// Add description
     internal static var screenWitlyDetailsAddDescription: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_details_add_description") }
     /// Add topic

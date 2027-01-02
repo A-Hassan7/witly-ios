@@ -275,6 +275,15 @@ struct WitlyBridgeSentenceTests {
         #expect(row(WitlyMadeUp.sentence("Something else", id: "$1", from: instagram))?.content.witlyNotice?.title == "Something new in Instagram")
     }
     
+    @Test("The words of a business that the bot passed on stay, without who")
+    func businessThroughBot() throws {
+        let words = "Your table is booked for Friday"
+        let row = try #require(row(WitlyMadeUp.sentence(words, id: "$1", from: WitlyMadeUp.whatsAppBot, extra: ["fi.mau.whatsapp.business_message_type": "template"])))
+        #expect(row.body == words)
+        #expect(row.content.witlyNotice == nil)
+        #expect(row.sender.witlyIsBot)
+    }
+    
     @Test("One that it knows stands for what a person sent or did, without who")
     func knownSentenceOfBot() throws {
         let photo = try #require(row(WitlyMadeUp.sentence(Self.photo, id: "$1", from: WitlyMadeUp.whatsAppBot)))

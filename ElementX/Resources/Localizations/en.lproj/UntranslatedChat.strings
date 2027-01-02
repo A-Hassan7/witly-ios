@@ -325,6 +325,20 @@
 "screen_witly_notice_timer_on" = "Disappearing messages are on";
 "screen_witly_notice_timer_changed" = "Disappearing messages changed";
 
+/* One small line in the middle of the chat, when the other app doesn't say who did it. The last ones are about the user. */
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_chat_person_gone_channel" = "%1$@ is no longer in the channel";
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_chat_person_gone_group" = "%1$@ is no longer in the group";
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_chat_person_here_channel" = "%1$@ is now in the channel";
+/* Localazy: change %x$@ -> %x$s */
+"screen_witly_chat_person_here_group" = "%1$@ is now in the group";
+"screen_witly_chat_you_gone_channel" = "You’re no longer in the channel";
+"screen_witly_chat_you_gone_group" = "You’re no longer in the group";
+"screen_witly_chat_you_here_channel" = "You’re now in the channel";
+"screen_witly_chat_you_here_group" = "You’re now in the group";
+
 /* On the user's own message, in the place of the time, when the other app didn't get it. "Not sent" is `screen_witly_chat_not_sent`. */
 "screen_witly_undelivered_maybe" = "Might not have sent";
 "screen_witly_undelivered_edit" = "Edit not sent";

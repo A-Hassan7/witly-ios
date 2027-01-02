@@ -19,6 +19,37 @@ struct RoomStateEventStringBuilderTests {
         stringBuilder = RoomStateEventStringBuilder(userID: userID)
     }
     
+    // MARK: - The bridge's bot
+    
+    @Test("What a bridge's bot did to somebody is said without who did it")
+    func changesByBot() {
+        let whatsApp = "@whatsappbot:matrix.org", slack = "@slackbot:matrix.org"
+        #expect(words(.invited, by: whatsApp) == "Leila is now in the group")
+        #expect(words(.invited, by: whatsApp, ofYou: true) == "You’re now in the group")
+        #expect(words(.invited, by: slack) == "Leila is now in the channel")
+        #expect(words(.invited, by: slack, ofYou: true) == "You’re now in the channel")
+        for change in [MembershipChange.kicked, .banned, .kickedAndBanned] {
+            #expect(words(change, by: whatsApp) == "Leila is no longer in the group")
+            #expect(words(change, by: whatsApp, ofYou: true) == "You’re no longer in the group")
+            #expect(words(change, by: slack) == "Leila is no longer in the channel")
+            #expect(words(change, by: slack, ofYou: true) == "You’re no longer in the channel")
+        }
+        #expect(words(.unbanned, by: whatsApp) == nil)
+        #expect(words(.invitationRevoked, by: whatsApp) == nil)
+    }
+    
+    @Test("A person who did it keeps their name, also one with a bot's name on another server", arguments: ["@whatsapp_1:matrix.org", "@whatsappbot:elsewhere.com"])
+    func changesByPerson(senderID: String) {
+        #expect(words(.invited, by: senderID) == L10n.stateEventRoomInvite("Jonah", "Leila"))
+        #expect(words(.kicked, by: senderID) == L10n.stateEventRoomRemove("Jonah", "Leila"))
+        #expect(words(.banned, by: senderID) == L10n.stateEventRoomBan("Jonah", "Leila"))
+    }
+    
+    private func words(_ change: MembershipChange, by senderID: String, ofYou: Bool = false) -> String? {
+        stringBuilder.buildString(for: change, reason: nil, memberUserID: ofYou ? userID : "@whatsapp_2:matrix.org", memberDisplayName: ofYou ? "Alice" : "Leila",
+                                  sender: .init(id: senderID, displayName: "Jonah"), isOutgoing: false)
+    }
+    
     // MARK: - User Profiles
     
     @Test
