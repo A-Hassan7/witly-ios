@@ -251,6 +251,7 @@ struct SessionVerificationViewModelTests {
         }
         
         #expect(viewModel.context.viewState.verificationState == .requestingVerification)
+        #expect(viewModel.context.viewState.witlyAsksItself, "Any device may answer, so the one that asked before isn't named")
         #expect(sessionVerificationController.requestDeviceVerificationCallsCount == (isForDevice ? 1 : 0))
         #expect(sessionVerificationController.requestUserVerificationCallsCount == (isForDevice ? 0 : 1))
         #expect(!sessionVerificationController.acceptVerificationRequestCalled)
@@ -439,7 +440,169 @@ struct SessionVerificationViewModelTests {
         #expect(!sessionVerificationController.acknowledgeVerificationRequestDetailsReceivedInvocations.contains(request))
     }
     
+    @Test("A late answer to ending a verification is ignored once another page has started the next one",
+          arguments: [true, false], [true, false])
+    func lateAnswerOnCoveredPage(isDeclined: Bool, isSuccess: Bool) async throws {
+        let (answers, answer) = AsyncStream<Void>.makeStream()
+        sessionVerificationController.cancelVerificationClosure = {
+            for await _ in answers {
+                break
+            }
+            return isSuccess ? .success(()) : .failure(.failedCancellingVerification)
+        }
+        sessionVerificationController.declineVerificationClosure = {
+            for await _ in answers {
+                break
+            }
+            return isSuccess ? .success(()) : .failure(.failedDecliningVerification)
+        }
+        let viewModel = makeViewModel(flow: .deviceInitiator,
+                                      verificationState: isDeclined ? .showingChallenge(emojis: SessionVerificationControllerProxyMock.emojis) : .verificationRequestAccepted)
+        
+        // Given a page whose verification has ended, without an answer yet
+        let deferredEnd = deferFulfillment(viewModel.context.$viewState) { $0.verificationState == .cancelled }
+        if isDeclined {
+            viewModel.context.send(viewAction: .decline)
+        } else {
+            sessionVerificationController.actions.send(.failed)
+        }
+        sessionVerificationController.actions.send(.cancelled)
+        try await deferredEnd.fulfill()
+        
+        // When the page over it starts the next one
+        let deferredStart = deferFulfillment(viewModel.context.$viewState) { $0.verificationState == .sasVerificationStarted }
+        sessionVerificationController.actions.send(.startedSasVerification)
+        try await deferredStart.fulfill()
+        
+        // Then the late answer cancels nothing
+        let deferredFailure = deferFailure(viewModel.context.$viewState, timeout: .milliseconds(300)) { $0.verificationState != .sasVerificationStarted }
+        answer.yield()
+        try await deferredFailure.fulfill()
+        #expect(sessionVerificationController.declineVerificationCallsCount == (isDeclined ? 1 : 0))
+        #expect(sessionVerificationController.cancelVerificationCallsCount == (isDeclined ? 0 : 1))
+    }
+    
+    @Test("A closed page leaves the next request to the page that opens for it")
+    func nextRequestAfterClosing() async throws {
+        sessionVerificationController.cancelVerificationClosure = { .success(()) }
+        let viewModel = makeViewModel(flow: .userInitiator(userID: "@bob:matrix.org"), verificationState: .verificationRequestAccepted)
+        
+        let deferred = deferFulfillment(viewModel.context.$viewState) { $0.verificationState == .cancelled }
+        viewModel.stop()
+        try await deferred.fulfill()
+        
+        let deferredFailure = deferFailure(viewModel.context.$viewState, timeout: .milliseconds(300)) { $0.verificationState != .cancelled }
+        sessionVerificationController.actions.send(.receivedVerificationRequest(details: requestDetails))
+        sessionVerificationController.actions.send(.startedSasVerification)
+        try await deferredFailure.fulfill()
+        #expect(!sessionVerificationController.acknowledgeVerificationRequestDetailsCalled)
+        #expect(sessionVerificationController.cancelVerificationCallsCount == 1)
+        #expect(viewModel.context.viewState.verificationState == .cancelled)
+    }
+    
+    @Test("Cancelling waits until the request was sent, and leaves the SDK alone if it couldn't be", arguments: [true, false])
+    func cancellingWhileTheRequestIsSent(isSent: Bool) async throws {
+        let (answers, answer) = AsyncStream<Void>.makeStream()
+        sessionVerificationController.requestDeviceVerificationClosure = {
+            for await _ in answers {
+                break
+            }
+            return isSent ? .success(()) : .failure(.failedRequestingVerification)
+        }
+        sessionVerificationController.cancelVerificationClosure = { .success(()) }
+        let viewModel = makeViewModel(flow: .deviceResponder(requestDetails: requestDetails), verificationState: .cancelled)
+        viewModel.context.send(viewAction: .witlyTryAgain)
+        
+        let deferredFailure = deferFailure(viewModel.context.$viewState, timeout: .milliseconds(300)) { $0.verificationState == .cancelled }
+        viewModel.context.send(viewAction: .cancel)
+        try await deferredFailure.fulfill()
+        #expect(viewModel.context.viewState.verificationState == .cancelling)
+        #expect(!sessionVerificationController.cancelVerificationCalled)
+        
+        let deferred = deferFulfillment(viewModel.context.$viewState) { $0.verificationState == .cancelled }
+        answer.yield()
+        try await deferred.fulfill()
+        #expect(sessionVerificationController.cancelVerificationCallsCount == (isSent ? 1 : 0))
+    }
+    
+    @Test("The device that was asked can cancel whenever it waits")
+    func cancelButtonWhileWaiting() {
+        let emojis = SessionVerificationControllerProxyMock.emojis
+        let waiting: [SessionVerificationScreenStateMachine.State] = [.acceptingVerificationRequest, .requestingVerification, .verificationRequestAccepted, .startingSasVerification,
+                                                                      .sasVerificationStarted, .acceptingChallenge(emojis: emojis), .decliningChallenge(emojis: emojis), .cancelling]
+        for state in waiting {
+            #expect(makeViewModel(flow: .deviceResponder(requestDetails: requestDetails), verificationState: state).context.viewState.witlyShowsCancelButton, "\(state)")
+        }
+        // These have other buttons.
+        for state: SessionVerificationScreenStateMachine.State in [.initial, .showingChallenge(emojis: emojis), .cancelled] {
+            #expect(!makeViewModel(flow: .deviceResponder(requestDetails: requestDetails), verificationState: state).context.viewState.witlyShowsCancelButton, "\(state)")
+        }
+    }
+    
+    @Test("The warning about the emojis stays when a request comes, which \"Try again\" then shows",
+          arguments: [Flow.deviceResponder, .userInitiator, .userResponder])
+    func nextRequestAfterMismatch(flow: Flow) async throws {
+        let viewModel = makeViewModel(flow: screenFlow(flow), verificationState: .showingChallenge(emojis: SessionVerificationControllerProxyMock.emojis))
+        let request = try await receiveRequestAfterMismatch(on: viewModel, flow: flow)
+        
+        viewModel.context.send(viewAction: .witlyTryAgain)
+        
+        #expect(viewModel.context.viewState.verificationState == .initial)
+        #expect(!viewModel.context.viewState.witlyAsksItself)
+        switch viewModel.context.viewState.flow {
+        case .deviceResponder(let details), .userResponder(let details):
+            #expect(details == request)
+        default:
+            Issue.record("The page doesn't show the request.")
+        }
+        #expect(!sessionVerificationController.acceptVerificationRequestCalled)
+        #expect(!sessionVerificationController.requestDeviceVerificationCalled)
+        #expect(!sessionVerificationController.requestUserVerificationCalled)
+    }
+    
+    @Test("If the request behind the warning has ended or the SDK doesn't take it, \"Try again\" sends a new one", arguments: [true, false])
+    func lostRequestAfterMismatch(isTaken: Bool) async throws {
+        sessionVerificationController.requestDeviceVerificationClosure = { .success(()) }
+        let viewModel = makeViewModel(flow: .deviceResponder(requestDetails: requestDetails), verificationState: .showingChallenge(emojis: SessionVerificationControllerProxyMock.emojis))
+        let deferredAction = deferFailure(viewModel.actions, timeout: .milliseconds(600)) { $0 == .finished }
+        
+        // The page's first request has been taken before.
+        try await receiveRequestAfterMismatch(on: viewModel, flow: .deviceResponder) {
+            if !isTaken {
+                sessionVerificationController.acknowledgeVerificationRequestDetailsClosure = { _ in .failure(.failedAcknowledgingVerificationRequest) }
+            }
+        }
+        if isTaken {
+            sessionVerificationController.actions.send(.cancelled)
+        }
+        try await deferredAction.fulfill()
+        #expect(viewModel.context.viewState.title == "The emoji didn’t match")
+        
+        viewModel.context.send(viewAction: .witlyTryAgain)
+        #expect(viewModel.context.viewState.verificationState == .requestingVerification)
+    }
+    
     // MARK: - Private
+    
+    /// Taps that the emojis don't match, and expects that the warning stays when the next request comes.
+    @discardableResult
+    private func receiveRequestAfterMismatch(on viewModel: SessionVerificationScreenViewModel,
+                                             flow: Flow,
+                                             beforeRequest: () -> Void = { }) async throws -> SessionVerificationRequestDetails {
+        sessionVerificationController.declineVerificationClosure = { .success(()) }
+        let deferred = deferFulfillment(viewModel.context.$viewState) { $0.verificationState == .cancelled }
+        viewModel.context.send(viewAction: .decline)
+        try await deferred.fulfill()
+        #expect(viewModel.context.viewState.title == "The emoji didn’t match")
+        beforeRequest()
+        
+        let request = requestDetails(from: flow == .deviceResponder ? viewModel.context.viewState.ownProfile.id : "@bob:matrix.org", flowID: "456")
+        let deferredFailure = deferFailure(viewModel.context.$viewState, timeout: .milliseconds(300)) { $0.title != "The emoji didn’t match" }
+        sessionVerificationController.actions.send(.receivedVerificationRequest(details: request))
+        try await deferredFailure.fulfill()
+        #expect(sessionVerificationController.acknowledgeVerificationRequestDetailsReceivedDetails == request)
+        return request
+    }
     
     enum Flow {
         case deviceInitiator, deviceResponder, userInitiator, userResponder

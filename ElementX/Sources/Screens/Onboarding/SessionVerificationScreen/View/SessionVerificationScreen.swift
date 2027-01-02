@@ -80,7 +80,7 @@ struct SessionVerificationScreen: View {
         switch context.viewState.verificationState {
         case .initial, .acceptingVerificationRequest, .requestingVerification, .verificationRequestAccepted, .startingSasVerification, .sasVerificationStarted:
             switch context.viewState.flow {
-            case .deviceResponder(let details):
+            case .deviceResponder(let details) where !context.viewState.witlyAsksItself: // WITLY SEAM (emoji check)
                 SessionVerificationRequestDetailsView(details: details,
                                                       ownProfile: context.viewState.ownProfile,
                                                       isUserVerification: false,

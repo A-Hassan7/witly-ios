@@ -35,6 +35,8 @@ struct SessionVerificationScreenViewState: BindableState {
     
     /// WITLY SEAM (emoji check): whether somebody tapped on this device that the emojis don't match. What happened on the other one isn't known.
     var witlyEmojisDiffer = false
+    /// WITLY SEAM (emoji check): whether the request is this device's own. It goes to all the others, so a device that asked before isn't named.
+    var witlyAsksItself = false
     
     var headerIcon: (keyPath: KeyPath<CompoundIcons, Image>, style: BigIcon.Style) {
         switch verificationState {
@@ -143,11 +145,11 @@ struct SessionVerificationScreenViewState: BindableState {
         }
     }
     
-    /// WITLY SEAM (emoji check): the way out while this device, which was asked before, waits for an answer to its own request.
+    /// WITLY SEAM (emoji check): the way out of a sheet while it waits. The page that isn't in one has the back button.
     var witlyShowsCancelButton: Bool {
         switch flow {
         case .deviceInitiator: false
-        case .deviceResponder: verificationState == .requestingVerification
+        case .deviceResponder: isWaiting
         case .userInitiator, .userResponder: true
         }
     }
