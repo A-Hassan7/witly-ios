@@ -35,6 +35,7 @@ final class WitlyStartFreshTests {
     private var beforePass: () -> Void = { }
     /// Nil asks the code on this phone.
     private var codeOnPhone: WitlySavedRecoveryCode.Copy?
+    private var isCodeOfAnotherIdentity = false
     
     init() throws {
         codes = WitlyRecoveryCodeStore(service: "tests.\(id)")
@@ -283,6 +284,19 @@ final class WitlyStartFreshTests {
         #expect(await run(startFresh) == .nothingChanged(.changed))
         #expect(calls.isEmpty)
         #expect(server.resetCalls == 0)
+    }
+    
+    @Test("A code of an identity that the account doesn't have any more is no way back, and one that may still confirm the phone is", arguments: [true, false])
+    func codeOfAnotherIdentity(isOfAnother: Bool) async throws {
+        turnUp(.codeWorks)
+        isCodeOfAnotherIdentity = isOfAnother
+        let outcome = await run(makeStartFresh())
+        if isOfAnother {
+            #expect(try outcome == .done(#require(newCode)))
+        } else {
+            #expect(outcome == .nothingChanged(.wayBack))
+        }
+        #expect(server.resetCalls == (isOfAnother ? 1 : 0))
     }
     
     @Test("If there was only no answer, the next try goes on with the account as it was when the pages opened")
@@ -722,7 +736,8 @@ final class WitlyStartFreshTests {
     private func makeStartFresh(controller: SecureBackupController? = nil) -> WitlyStartFresh {
         let recovery = WitlyFirstDeviceRecovery(encryption: server.encryption(), session: session, stores: stores)
         let savedCode = WitlySavedRecoveryCode(account: account, recoveryCodes: codes, stagedPassphrases: stores.passphrases, confirm: { _ in false },
-                                               check: { [server] in $0.rawValue == server.passphrase ? .works : .outdated })
+                                               check: { [server] in $0.rawValue == server.passphrase ? .works : .outdated },
+                                               isOfAnotherIdentity: { [unowned self] _ in isCodeOfAnotherIdentity })
         let owner = WitlyOwnerQuestion { [unowned self] in
             let context = LAContextMock()
             context.canEvaluatePolicyReturnValue = hasPasscode
@@ -746,7 +761,7 @@ final class WitlyStartFreshTests {
                                    return code
                                }, codeOnPhone: { [unowned self] in
                                    if let codeOnPhone { return codeOnPhone }
-                                   return await savedCode.copy()
+                                   return await savedCode.copyToConfirm()
                                }, background: { [unowned self] in
                                    background = (background.begun + 1, true)
                                    return { [unowned self] in background.isOpen = false }

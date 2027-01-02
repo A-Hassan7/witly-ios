@@ -46,6 +46,7 @@ final class WitlySavedRecoveryCode {
     private let stagedPassphrases: WitlyRecoveryPassphraseStagingStore
     private let confirm: (WitlyRecoveryCode) async -> Bool
     private let check: (WitlyRecoveryCode) async -> WitlyRecoveryCodeCheck.Result
+    private let isOfAnotherIdentity: (WitlyRecoveryCode) async -> Bool
     /// Only tells a code that wasn't tried yet from the others.
     private var triedHashes = Set<Int>()
     
@@ -53,12 +54,14 @@ final class WitlySavedRecoveryCode {
          recoveryCodes: WitlyRecoveryCodeStoring = WitlyRecoveryCodeStore(),
          stagedPassphrases: WitlyRecoveryPassphraseStagingStore = .init(),
          confirm: @escaping (WitlyRecoveryCode) async -> Bool,
-         check: @escaping (WitlyRecoveryCode) async -> WitlyRecoveryCodeCheck.Result = { _ in .unknown }) {
+         check: @escaping (WitlyRecoveryCode) async -> WitlyRecoveryCodeCheck.Result = { _ in .unknown },
+         isOfAnotherIdentity: @escaping (WitlyRecoveryCode) async -> Bool = { _ in false }) {
         self.account = account
         self.recoveryCodes = recoveryCodes
         self.stagedPassphrases = stagedPassphrases
         self.confirm = confirm
         self.check = check
+        self.isOfAnotherIdentity = isOfAnotherIdentity
     }
     
     var hasCode: Bool {
@@ -102,8 +105,26 @@ final class WitlySavedRecoveryCode {
         return await WitlySavedRecoveryCode(clientProxy: clientProxy)?.copy() ?? .unknown
     }
     
+    /// As `current()`, but also `.outdated` if the code clearly opens the recovery of another identity than the account has now. That is so
+    /// from the new identity of a fresh start until its recovery is there. Such a code opens something, and can't confirm this device.
+    func currentToConfirm() async -> Current {
+        let answer = await current()
+        guard case .works(let code) = answer, await isOfAnotherIdentity(code) else { return answer }
+        WitlyLog.warning("The saved recovery code belongs to an identity that the account doesn't have any more")
+        return .outdated
+    }
+    
     /// What a page may say about the code on this phone.
     func copy() async -> Copy {
+        await copy { await current() }
+    }
+    
+    /// Whether a code on this phone may still confirm it.
+    func copyToConfirm() async -> Copy {
+        await copy { await currentToConfirm() }
+    }
+    
+    private func copy(_ current: () async -> Current) async -> Copy {
         let (codes, isUnreadable) = savedCodes()
         guard !codes.isEmpty else { return isUnreadable ? .unknown : .missing }
         return switch await current() {
@@ -175,6 +196,7 @@ extension WitlySavedRecoveryCode {
         let codeCheck = (clientProxy as? ClientProxy)?.witlyRecoveryCodeCheck
         self.init(account: WitlyCanonicalAccount(userID: clientProxy.userID, homeserverURL: clientProxy.homeserver),
                   confirm: { await controller.confirmDevice(withWitlyCode: $0) },
-                  check: { await codeCheck?.check($0) ?? .unknown })
+                  check: { await codeCheck?.check($0) ?? .unknown },
+                  isOfAnotherIdentity: { await codeCheck?.isOfAnotherIdentity($0) ?? false })
     }
 }

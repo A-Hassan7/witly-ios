@@ -347,6 +347,42 @@ final class WitlyRecoveryCodeKeptTests {
         #expect(await WitlyRecoveryCodeCheck { _ in Data("{}".utf8) }.check(.init(rawValue: Self.key)) == .unknown)
     }
     
+    /// What the recovery of `withoutPassphrase` holds as the identity: the private key of `identity`, 32 times the byte 7.
+    private nonisolated static let storedIdentity = """
+    {"encrypted":{"KEYID":{"iv":"AAECAwQFBgcICQoLDA0ODw","ciphertext":"/Ky03ufFz2cnnYLTdeds0xkC8US9YH/2fntZiksbtIg4r5BDxP7CKtOqkg",
+     "mac":"1cjuuSQA+Q+gz1zLRsjrz7HkPEImqyUjDR9w63566C4"}}}
+    """
+    /// The same with something in it that is no key.
+    private nonisolated static let storedText = """
+    {"encrypted":{"KEYID":{"iv":"AAECAwQFBgcICQoLDA0ODw","ciphertext":"3Lbupuz16UgE2Leu","mac":"UmYxuWPKZwtVwRsVQXyZ68gqQezgvn4J/UboX3ogXzI"}}}
+    """
+    private nonisolated static let identity = "6kpsY+KcUgq+9VB7Ey7F+ZVHdq6+vnuSQh7qaRRG0iw"
+    private nonisolated static let anotherIdentity = "E5j2LG0aRXxRumpLXz29L2n8qTIWIY3ImX5Ba9F9k8o"
+    
+    @Test("A code is only of another identity if its recovery can be read and the account clearly has another one",
+          arguments: [(key, storedIdentity, anotherIdentity, true),
+                      (key, storedIdentity, identity, false),
+                      (key, storedIdentity, identity + "=", false),
+                      (key, storedIdentity, "", false),
+                      (key, storedIdentity, "not a key", false),
+                      (key, "", anotherIdentity, false),
+                      (key, "{}", anotherIdentity, false),
+                      (key, storedText, anotherIdentity, false),
+                      (key, storedIdentity.replacingOccurrences(of: "KEYID", with: "ANOTHER"), anotherIdentity, false),
+                      (key, storedIdentity.replacingOccurrences(of: "1cju", with: "2cju"), anotherIdentity, false),
+                      (passphrase, storedIdentity, anotherIdentity, false)])
+    func aCodeOfAnotherIdentity(code: String, stored: String, account: String, isAnother: Bool) async {
+        let check = WitlyRecoveryCodeCheck(accountData: { type in
+            switch type {
+            case "m.secret_storage.default_key": Data(#"{"key":"KEYID"}"#.utf8)
+            case "m.secret_storage.key.KEYID": Data(Self.withoutPassphrase.utf8)
+            case "m.cross_signing.master": stored.isEmpty ? nil : Data(stored.utf8)
+            default: nil
+            }
+        }, accountIdentityKey: { account.isEmpty ? nil : account })
+        #expect(await check.isOfAnotherIdentity(.init(rawValue: code)) == isAnother)
+    }
+    
     // MARK: What a page may call saved
     
     @Test

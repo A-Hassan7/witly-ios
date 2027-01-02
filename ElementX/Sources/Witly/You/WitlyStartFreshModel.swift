@@ -79,6 +79,8 @@ final class WitlyStartFreshModel {
     private(set) var isCopied = false
     /// From the last tap until an answer. Nothing may close the pages.
     private(set) var isStarting = false
+    /// The page said "Nothing has changed" since the last sign-in.
+    private var hasFailed = false
     /// "Try again" leads back to the page that offers the code or the other device then.
     private var isAccountChanged = false
     var secret = ""
@@ -374,6 +376,7 @@ final class WitlyStartFreshModel {
             task = nil
         }
         (challenge, credential) = (nil, nil)
+        hasFailed = false
         secret = ""
         signIn = .init(isWorking: !stopsTask && signIn.isWorking)
     }
@@ -459,8 +462,13 @@ final class WitlyStartFreshModel {
             isAccountChanged = true
             show(.failed)
         case .nothingChanged(let reason):
+            let hadFailed = hasFailed
             if reason == .signInAgain || reason == .startOver {
                 forgetSignIn()
+                // The first try can have used the sign-in up without an answer. "Try again" goes on then instead of failing once more.
+                guard !hadFailed else { return show(.check, isBack: true) }
+            } else {
+                hasFailed = true
             }
             show(.failed)
         case .unfinished where startFresh.state == nil:

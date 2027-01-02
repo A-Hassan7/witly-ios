@@ -106,6 +106,6 @@ extension WitlyStartFresh {
                                  workingCode: {
                                      guard case .works(let code) = await savedCode.current() else { return nil }
                                      return code
-                                 }, codeOnPhone: { await savedCode.copy() }))
+                                 }, codeOnPhone: { await savedCode.copyToConfirm() }))
     }
 }

@@ -84,7 +84,7 @@ final class WitlyStartFresh: WitlyStartingFresh {
         var requestPass: (WitlyFreshCredential, WitlyDeletionChallenge) async -> Result<WitlyResetPass, Reason>
         /// The code on this phone, if the homeserver says that it opens the account's recovery.
         var workingCode: () async -> WitlyRecoveryCode?
-        /// Whether there is one, or nobody can tell.
+        /// Whether there is one that may still confirm this phone, or nobody can tell.
         var codeOnPhone: () async -> WitlySavedRecoveryCode.Copy
         /// Asks iOS for time if the phone is locked or the app is left meanwhile. What it returns gives that back.
         var background: () -> () -> Void = {

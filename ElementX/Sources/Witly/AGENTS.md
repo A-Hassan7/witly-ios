@@ -909,7 +909,9 @@ Whatever isn't clear leaves the page as it was, and so does a build that can't d
 either" or "I don’t have another device" (`WitlyLostCode`). An old phone that is lost still counts as confirmed, so the page can't
 know. It opens a page of its own (`WitlyLostCodeScreen`), which says where to look first, leads there, and offers "Start fresh" and "Delete account".
 The tap asks for another device once more; without an answer the page names both. Not in a build that can't delete accounts, and
-not while the code saved on this phone failed but may still work: only once the homeserver says that it is outdated.
+not while the code saved on this phone failed but may still work: only once the homeserver says that it is outdated, or what the code
+opens there is clearly another identity than the account has now (`WitlySavedRecoveryCode.currentToConfirm()`). In the second case the
+page doesn't say that the code has changed, as there may be no newer one yet.
 
 **Starting fresh** (`WitlyStartFresh`) is Witly's own reset: a new identity, backup and code after a new sign-in and Face ID or the
 passcode. Its pages are `You/WitlyStartFreshScreen.swift`, and `WitlyStartFreshModel` says which one comes: what changes, "Set a passcode first"
