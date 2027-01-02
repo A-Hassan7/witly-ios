@@ -481,7 +481,7 @@ final class WitlyPopularUITests: XCTestCase {
         // A second tap must not send it twice.
         send.doubleTap()
         XCTAssertTrue(send.waitForNonExistence(timeout: 10))
-        XCTAssertTrue(app.buttons["witly-make-kind"].waitForNonExistence(timeout: 5), "The Make sheet goes too.")
+        XCTAssertTrue(app.descendants(matching: .any)["witly-make-kind"].firstMatch.waitForNonExistence(timeout: 5), "The Make sheet goes too.")
     }
     
     /// From the idea for a meme to make.
@@ -493,7 +493,7 @@ final class WitlyPopularUITests: XCTestCase {
             assertBecomesTrue { button.isHittable }
             button.tap()
         }
-        let title = app.buttons["witly-make-kind"]
+        let title = app.descendants(matching: .any)["witly-make-kind"].firstMatch
         XCTAssertTrue(title.waitForExistence(timeout: 10))
         // The sheet takes no tap for 0.7 seconds once it opens.
         Thread.sleep(forTimeInterval: 0.8)

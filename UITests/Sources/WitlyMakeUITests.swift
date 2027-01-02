@@ -18,13 +18,10 @@ final class WitlyMakeUITests: XCTestCase {
     func testTheHintIsNeverCutWithTheLargestText() throws {
         for kind in ["meme", "picture", "video"] {
             let app = open("make-empty")
-            let title = app.buttons["witly-make-kind"].firstMatch
-            XCTAssertTrue(title.waitForExistence(timeout: 10))
+            let other = kinds(in: app).buttons[kind.capitalized].firstMatch
+            XCTAssertTrue(other.waitForExistence(timeout: 10), kind)
             if kind != "meme" {
                 waitForRest()
-                title.tap()
-                let other = app.buttons[kind.capitalized].firstMatch
-                XCTAssertTrue(other.waitForExistence(timeout: 5), kind)
                 other.tap()
             }
             let scene = app.textFields["witly-make-prompt"].firstMatch
@@ -109,36 +106,127 @@ final class WitlyMakeUITests: XCTestCase {
         attach(app, "Make-Idea-Chosen")
     }
     
-    /// What was written for a meme is still there after a look at a picture.
+    /// What was written for a meme is still there after a look at a picture, and the price is that of the kind after every change.
     func testChangingTheKindKeepsTheWords() {
         let app = open("make", textSize: usual)
-        let title = app.buttons["witly-make-kind"].firstMatch
-        XCTAssertTrue(title.waitForExistence(timeout: 10))
-        XCTAssertEqual(title.label, "Make a meme, change type")
+        let kinds = kinds(in: app)
+        let (meme, picture, video) = (kinds.buttons["Meme"].firstMatch, kinds.buttons["Picture"].firstMatch, kinds.buttons["Video"].firstMatch)
+        XCTAssertTrue(meme.waitForExistence(timeout: 10))
+        XCTAssertEqual(kinds.label, "What to make")
+        XCTAssertTrue(meme.isSelected)
+        XCTAssertFalse(picture.isSelected)
+        XCTAssertLessThan(meme.frame.maxX, picture.frame.midX)
+        XCTAssertLessThan(picture.frame.maxX, video.frame.midX)
+        XCTAssertLessThanOrEqual(kinds.frame.maxX, app.buttons["witly-make-close"].frame.minX + 0.5)
         let words = app.textFields["witly-make-lettering"].firstMatch
         XCTAssertEqual(words.value as? String, "JUST ONE SONG…")
+        let price = app.buttons["witly-make-price"].firstMatch
+        let priceOfMeme = price.label
+        attach(app, "Make-Kind-Meme")
         
         waitForRest()
-        title.tap()
-        let picture = app.buttons["Picture"].firstMatch
-        XCTAssertTrue(picture.waitForExistence(timeout: 5))
-        attach(app, "Make-Kinds")
         picture.tap()
         XCTAssertTrue(words.waitForNonExistence(timeout: 5))
         XCTAssertTrue(app.buttons["witly-make-photo"].exists)
-        assertBecomesTrue { title.label == "Make a picture, change type" }
+        assertBecomesTrue { picture.isSelected && !meme.isSelected }
+        attach(app, "Make-Kind-Picture")
         
-        title.tap()
-        app.buttons["Meme"].firstMatch.tap()
+        video.tap()
+        assertBecomesTrue { video.isSelected && price.label != priceOfMeme }
+        attach(app, "Make-Kind-Video")
+        
+        // A drag along it goes back, and moves nothing else.
+        let close = app.buttons["witly-make-close"]
+        let start = video.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.2, thenDragTo: meme.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.2)
         XCTAssertTrue(words.waitForExistence(timeout: 5))
+        XCTAssertTrue(meme.isSelected)
         XCTAssertEqual(words.value as? String, "JUST ONE SONG…")
+        assertBecomesTrue { price.label == priceOfMeme }
+        XCTAssertTrue(close.exists)
+        XCTAssertFalse(app.descendants(matching: .any)["witly-make-news"].firstMatch.exists, "Nothing was ordered.")
+    }
+    
+    /// Every change counts, not only the first: by quick taps, by taps that are held for a moment, and by drags. The page and the price go along.
+    func testTheKindChangesManyTimesInARow() {
+        let app = open("make", textSize: usual)
+        let kinds = kinds(in: app)
+        let (meme, picture, video) = (kinds.buttons["Meme"].firstMatch, kinds.buttons["Picture"].firstMatch, kinds.buttons["Video"].firstMatch)
+        XCTAssertTrue(meme.waitForExistence(timeout: 10))
+        let scene = app.textFields["witly-make-prompt"].firstMatch
+        let price = app.buttons["witly-make-price"].firstMatch
+        let priceOfMeme = price.label
+        func check(_ kind: XCUIElement, _ name: String, _ step: String) {
+            assertBecomesTrue { kind.isSelected && scene.label == "Describe the \(name)" && (price.label == priceOfMeme) == (name != "video") }
+            XCTAssertEqual([meme, picture, video].filter(\.isSelected).count, 1, step)
+        }
+        func drag(from start: XCUIElement, to end: XCUIElement) {
+            let middle = CGVector(dx: 0.5, dy: 0.5)
+            start.coordinate(withNormalizedOffset: middle).press(forDuration: 0.1, thenDragTo: end.coordinate(withNormalizedOffset: middle),
+                                                                 withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
         
-        // A tap beside the menu only closes it.
-        title.tap()
-        XCTAssertTrue(picture.waitForExistence(timeout: 5))
-        app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: app.frame.maxX - 30, dy: title.frame.maxY + 60)).tap()
-        XCTAssertTrue(picture.waitForNonExistence(timeout: 5))
-        XCTAssertTrue(words.exists)
+        waitForRest()
+        for (kind, name) in [(picture, "picture"), (video, "video"), (meme, "meme"), (video, "video")] {
+            kind.tap()
+            check(kind, name, "a tap on \(name)")
+        }
+        for (kind, name, time) in [(picture, "picture", 0.1), (meme, "meme", 0.3), (video, "video", 0.5)] {
+            kind.press(forDuration: time)
+            check(kind, name, "a tap on \(name) for \(time) s")
+        }
+        for (start, end, name) in [(video, picture, "picture"), (picture, meme, "meme"), (meme, video, "video"), (video, meme, "meme")] {
+            drag(from: start, to: end)
+            check(end, name, "a drag to \(name)")
+        }
+        attach(app, "Make-Kind-Many-Times")
+        XCTAssertFalse(app.descendants(matching: .any)["witly-make-news"].firstMatch.exists, "Nothing was ordered.")
+    }
+    
+    /// A finger that stays at one height reaches every kind. The sheet of a picture was lower, so the next tap landed above it and closed it.
+    func testTheKindsStayInTheirPlace() {
+        for screen in ["make", "make-empty", "make-picture"] {
+            let app = open(screen, textSize: usual)
+            let kinds = kinds(in: app)
+            let (meme, picture, video) = (kinds.buttons["Meme"].firstMatch, kinds.buttons["Picture"].firstMatch, kinds.buttons["Video"].firstMatch)
+            XCTAssertTrue(meme.waitForExistence(timeout: 10), screen)
+            waitForRest()
+            // Until the sheet has come up and checked its height.
+            Thread.sleep(forTimeInterval: 1)
+            let (place, make) = (kinds.frame, app.buttons["witly-make-order"].firstMatch.frame)
+            let spot = app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: meme.frame.midX, dy: meme.frame.midY))
+            for kind in [picture, video, meme, video, picture] {
+                kind.tap()
+                assertBecomesTrue { kind.isSelected }
+                Thread.sleep(forTimeInterval: 0.6)
+                XCTAssertEqual(kinds.frame.minY, place.minY, accuracy: 1, "\(screen): \(kind.label)")
+                XCTAssertEqual(kinds.frame.height, place.height, accuracy: 1, "\(screen): \(kind.label)")
+                XCTAssertEqual(app.buttons["witly-make-order"].firstMatch.frame.minY, make.minY, accuracy: 1, "\(screen): \(kind.label)")
+            }
+            attach(app, "\(screen)-Kinds-Stay")
+            
+            // Where Meme was before any change.
+            spot.tap()
+            assertBecomesTrue { meme.exists && meme.isSelected }
+            XCTAssertTrue(app.buttons["witly-make-close"].exists, "\(screen): the sheet is still open")
+        }
+    }
+    
+    /// With the largest text they stand below each other under the ×, each of them whole.
+    func testTheKindsStandBelowEachOtherWithTheLargestText() {
+        let app = open("make")
+        let kinds = kinds(in: app)
+        let buttons = ["Meme", "Picture", "Video"].map { kinds.buttons[$0].firstMatch }
+        XCTAssertTrue(buttons[0].waitForExistence(timeout: 10))
+        attach(app, "Largest-Kinds")
+        XCTAssertGreaterThanOrEqual(buttons[0].frame.minY, app.buttons["witly-make-close"].frame.maxY - 0.5)
+        for (upper, lower) in zip(buttons, buttons.dropFirst()) {
+            XCTAssertGreaterThanOrEqual(lower.frame.minY, upper.frame.maxY - 0.5)
+        }
+        XCTAssertTrue(buttons[0].isSelected)
+        waitForRest()
+        buttons[2].tap()
+        assertBecomesTrue { buttons[2].isSelected && !buttons[0].isSelected }
     }
     
     /// A picture has no words on it, so the cursor goes to the description, and the keyboard stays.
@@ -150,10 +238,7 @@ final class WitlyMakeUITests: XCTestCase {
         words.tap()
         try skipWithoutKeyboard(app, in: words)
         assertBecomesTrue { self.hasCursor(words) }
-        app.buttons["witly-make-kind"].firstMatch.tap()
-        let picture = app.buttons["Picture"].firstMatch
-        XCTAssertTrue(picture.waitForExistence(timeout: 5))
-        picture.tap()
+        kinds(in: app).buttons["Picture"].firstMatch.tap()
         XCTAssertTrue(words.waitForNonExistence(timeout: 5))
         let scene = app.textFields["witly-make-prompt"].firstMatch
         assertBecomesTrue { self.hasCursor(scene) }
@@ -315,7 +400,7 @@ final class WitlyMakeUITests: XCTestCase {
         XCTAssertEqual(app.buttons["witly-make-order"].label, "Try again")
         XCTAssertTrue(app.buttons["witly-make-order"].isEnabled)
         XCTAssertTrue(app.textFields["witly-make-prompt"].isEnabled)
-        XCTAssertTrue(app.buttons["witly-make-kind"].isEnabled)
+        XCTAssertTrue(kinds(in: app).buttons["Picture"].firstMatch.isEnabled)
         attach(app, "Make-No-Signal")
     }
     
@@ -338,10 +423,7 @@ final class WitlyMakeUITests: XCTestCase {
             XCTAssertTrue(app.buttons["witly-make-order"].isEnabled, screen)
             
             guard screen == "make-photo-missing" else { continue }
-            app.buttons["witly-make-kind"].firstMatch.tap()
-            let meme = app.buttons["Meme"].firstMatch
-            XCTAssertTrue(meme.waitForExistence(timeout: 5))
-            meme.tap()
+            kinds(in: app).buttons["Meme"].firstMatch.tap()
             XCTAssertTrue(app.textFields["witly-make-lettering"].firstMatch.waitForExistence(timeout: 5))
             XCTAssertEqual(line.label, words, "A meme takes a photo too.")
         }
@@ -492,7 +574,7 @@ final class WitlyMakeUITests: XCTestCase {
         // A field that goes past the edge of the screen can be cut there for a test, and on an iPhone SE that is just above the form. So what moves
         // is seen on the price below the field and on the title above it, which scroll with it.
         let price = app.buttons["witly-make-price"].firstMatch
-        let title = app.buttons["witly-make-kind"].firstMatch
+        let title = kinds(in: app)
         // The first key only puts the simulator's own keyboard away, in Apple's apps too. There is no line below for the cursor.
         scene.typeKey(.downArrow, modifierFlags: [])
         _ = becomesTrue { !app.keyboards.firstMatch.exists }
@@ -632,6 +714,11 @@ final class WitlyMakeUITests: XCTestCase {
         guard !app.keyboards.firstMatch.waitForExistence(timeout: 10) else { return }
         XCTAssertTrue(hasCursor(field), "The tap on the field did nothing.", line: line)
         throw XCTSkip("The simulator has to show its own keyboard.")
+    }
+    
+    /// The slider, and with the largest text the kinds below each other.
+    private func kinds(in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any)["witly-make-kind"].firstMatch
     }
     
     private func open(_ screen: String, textSize: String = "UICTContentSizeCategoryAccessibilityXXXL", settings: [String: String] = [:]) -> XCUIApplication {

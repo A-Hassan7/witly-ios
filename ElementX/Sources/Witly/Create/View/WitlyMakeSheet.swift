@@ -53,12 +53,13 @@ struct WitlyMakeSheet: View {
     @State private var openedAt = Date.now
     @State private var page: Page
     @State private var photos: WitlyMakePhotos
-    @State private var isKindMenuOpen = false
     @State private var isPickerPresented = false
     @State private var showsPhotoUse = false
     @State private var openedMaking: WitlyMakePage.Start?
     @State private var showsPopular = false
     @State private var height = WitlyMakeSheet.startHeight(in: .current)
+    /// Another kind never makes the sheet lower, or the next tap on the kinds would land above it. Nil until one is chosen.
+    @State private var leastHeight: CGFloat?
     @State private var room = WitlyMakeRoom.current
     @State private var pillSheet = WitlyPillSheet()
     @FocusState private var focus: WitlyMakeKind.Box.Field?
@@ -90,7 +91,7 @@ struct WitlyMakeSheet: View {
     
     init(assistant: WitlyAssistant, form: WitlyMakeForm, lateIdea: WitlyIdea? = nil, isLooking: Bool = false, ideas: [WitlyIdea] = [], quote: String? = nil,
          author: WitlyMakeAuthor? = nil,
-         page: Page = .form, isKindMenuOpen: Bool = false, library: WitlyPhotoLibraryProtocol = WitlyPhotoLibrary(),
+         page: Page = .form, library: WitlyPhotoLibraryProtocol = WitlyPhotoLibrary(),
          onIdeaGone: @escaping () -> Void = { }, onIdeaOver: @escaping (WitlyIdea.ID) -> Void = { _ in },
          onMade: @escaping (WitlyCreation) -> Void) {
         self.assistant = assistant
@@ -106,7 +107,6 @@ struct WitlyMakeSheet: View {
         _ideas = State(initialValue: .init(ideas, isLooking: isLooking))
         _page = State(initialValue: page)
         _photos = State(initialValue: .init(library: library))
-        _isKindMenuOpen = State(initialValue: isKindMenuOpen)
     }
     
     /// That of an empty meme with the usual text size, until the page is measured.
@@ -116,7 +116,13 @@ struct WitlyMakeSheet: View {
     
     /// That it needs all of the height is known before anything is measured, so it asks for that from the start.
     private var askedHeight: CGFloat {
-        room.isShort || WitlyMakeRoom.scrollsWhole(dynamicTypeSize, verticalSizeClass) ? .infinity : height
+        guard !hasAllHeight else { return .infinity }
+        return page == .form ? max(height, leastHeight ?? 0) : height
+    }
+    
+    /// Then the kinds stay in their place by themselves.
+    private var hasAllHeight: Bool {
+        room.isShort || WitlyMakeRoom.scrollsWhole(dynamicTypeSize, verticalSizeClass)
     }
     
     var body: some View {
@@ -185,6 +191,10 @@ struct WitlyMakeSheet: View {
                     announce([texts.title, texts.message].compactMap(\.self).joined(separator: ". "))
                 }
             }
+            // The keyboard, a turned iPhone and another text size change all of it anyway.
+            .onChange(of: focus == nil) { leastHeight = nil }
+            .onChange(of: hasAllHeight) { leastHeight = nil }
+            .onChange(of: dynamicTypeSize) { leastHeight = nil }
             .onChange(of: page) { AccessibilityNotification.ScreenChanged().post() }
     }
     
@@ -266,20 +276,13 @@ struct WitlyMakeSheet: View {
     
     /// Whether the user has begun with something here.
     private var isInUse: Bool {
-        focus != nil || page != .form || isKindMenuOpen || isPickerPresented || showsPopular || showsPhotoUse || openedMaking != nil
+        focus != nil || page != .form || isPickerPresented || showsPopular || showsPhotoUse || openedMaking != nil
             || form.content.isAgreed || form.hasTried || form.isLocked
     }
     
     private func formPage(_ kind: WitlyMakeKind) -> some View {
         WitlyMakeFrame(isEditing: focus != nil, hasKeyboard: keyboard.isOnScreen) { height = $0 } head: {
-            WitlyMakeHead(onDone: focus == nil ? nil : { focus = nil }, onClose: close) {
-                if form.offeredKinds.count > 1 {
-                    WitlyMakeKindTitle(kind: kind, isOpen: isKindMenuOpen) { isKindMenuOpen.toggle() }
-                        .disabled(form.isLocked)
-                } else {
-                    WitlyMakeTitle(text: UntranslatedL10n.screenWitlyCreateSheetTitle(kind.name.lowercased()))
-                }
-            }
+            head(kind)
         } content: {
             VStack(alignment: .leading, spacing: 0) {
                 if saysMissingPhotosFirst {
@@ -296,34 +299,68 @@ struct WitlyMakeSheet: View {
                         .padding(.top, 16)
                         .padding(.bottom, room.isShort ? 0 : 8)
                 }
-                WitlyMakeNote(form: form, kind: kind, isTextComing: isTextComing, isWaiting: isWaitingForIdea, saysNothingFound: ideas.saysNothingFound,
-                              keepsHintRoom: keepsHintRoom, focus: $focus,
-                              onAddPhoto: { isPickerPresented = true }, onOptions: { show(.options) })
-                    .padding(.top, focus == nil || quote != nil ? 16 : 10)
-                if !saysMissingPhotosFirst {
-                    missingPhotosLine
+                WitlyMakeNoteLayout {
+                    WitlyMakeNote(form: form, kind: kind, isTextComing: isTextComing, isWaiting: isWaitingForIdea, saysNothingFound: ideas.saysNothingFound,
+                                  keepsHintRoom: keepsHintRoom, focus: $focus,
+                                  onAddPhoto: { isPickerPresented = true }, onOptions: { show(.options) })
+                        .padding(.top, notePadding)
+                    belowNote(kind)
+                    if let highest = kindWithHighestNote(besides: kind) {
+                        WitlyMakeNoteRoom(form: form, kind: highest, isWaiting: isWaitingForIdea, saysNothingFound: ideas.saysNothingFound,
+                                          keepsHintRoom: keepsHintRoom)
+                            .padding(.top, notePadding)
+                    }
                 }
-                if !form.usedPhotos.isEmpty {
-                    WitlyMakePhotoTick(form: form)
-                        .accessibilityFocused($isTickFocused)
-                        .disabled(form.isLocked)
-                        .padding(.top, 8)
-                }
-                if let line = form.quietLine {
-                    quiet(line)
-                        .accessibilityIdentifier("witly-make-line")
-                        .modifier(WitlyMakeComesIntoView(value: line))
-                }
-                WitlyMakeFormNotice(form: form, kind: kind)
-                    .padding(.top, WitlyMakeFormNotice.notice(of: form) == nil ? 0 : 12)
             }
         } foot: {
             WitlyMakeFoot(form: form, kind: kind, onTap: { focus = nil }, onGap: go, onMake: make, onFindOut: findOut,
                           onBill: { show(.bill) }, onCredits: showCredits, onMaking: showMaking, onPhotoUse: showPhotoUse)
         }
-        .overlay {
-            if isKindMenuOpen {
-                WitlyMakeKindMenu(kinds: form.offeredKinds, selection: kind.id, onChoose: choose) { isKindMenuOpen = false }
+        // The kinds are its top, so it has no title for VoiceOver to read.
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(UntranslatedL10n.screenWitlyCreateSheetMake)
+    }
+    
+    private var notePadding: CGFloat {
+        focus == nil || quote != nil ? 16 : 10
+    }
+    
+    /// Only a meme has words on it besides the scene, so its note is the highest. Nil where the sheet has all of the height anyway.
+    private func kindWithHighestNote(besides kind: WitlyMakeKind) -> WitlyMakeKind? {
+        guard !hasAllHeight, !kind.hasLettering else { return nil }
+        return form.offeredKinds.first(where: \.hasLettering)
+    }
+    
+    private func belowNote(_ kind: WitlyMakeKind) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if !saysMissingPhotosFirst {
+                missingPhotosLine
+            }
+            if !form.usedPhotos.isEmpty {
+                WitlyMakePhotoTick(form: form)
+                    .accessibilityFocused($isTickFocused)
+                    .disabled(form.isLocked)
+                    .padding(.top, 8)
+            }
+            if let line = form.quietLine {
+                quiet(line)
+                    .accessibilityIdentifier("witly-make-line")
+                    .modifier(WitlyMakeComesIntoView(value: line))
+            }
+            WitlyMakeFormNotice(form: form, kind: kind)
+                .padding(.top, WitlyMakeFormNotice.notice(of: form) == nil ? 0 : 12)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    
+    @ViewBuilder
+    private func head(_ kind: WitlyMakeKind) -> some View {
+        let onDone: (() -> Void)? = focus == nil ? nil : { focus = nil }
+        if form.offeredKinds.count > 1 {
+            WitlyMakeKindHead(kinds: form.offeredKinds, selection: kind.id, isLocked: form.isLocked, onDone: onDone, onClose: close, onChoose: choose)
+        } else {
+            WitlyMakeHead(onDone: onDone, onClose: close) {
+                WitlyMakeTitle(text: UntranslatedL10n.screenWitlyCreateSheetTitle(kind.name.lowercased()))
             }
         }
     }
@@ -419,9 +456,12 @@ struct WitlyMakeSheet: View {
     }
     
     private func choose(_ kind: WitlyCreationKind) {
-        isKindMenuOpen = false
+        guard !form.isLocked else { return }
+        if !hasAllHeight, height.isFinite {
+            leastHeight = max(height, leastHeight ?? 0)
+        }
         withAnimation(reduceMotion ? nil : WitlyTokens.Make.kindChange) {
-            form.content.kind = kind
+            form.change(to: kind, beside: ideas)
         }
         if focus == .lettering, form.kind?.boxes.contains(where: { $0.id == .lettering }) != true {
             focus = .prompt
@@ -441,7 +481,6 @@ struct WitlyMakeSheet: View {
     
     private func show(_ page: Page) {
         focus = nil
-        isKindMenuOpen = false
         self.page = page
     }
     
@@ -558,6 +597,90 @@ private struct WitlyMakeTextFade: ViewModifier {
         content
             .opacity(isTextComing ? 0 : 1)
             .animation(isTextComing ? nil : WitlyTokens.Make.ideasCome, value: isTextComing)
+    }
+}
+
+private extension WitlyMakeKind {
+    var hasLettering: Bool {
+        boxes.contains { $0.id == .lettering }
+    }
+}
+
+/// The note, what stands right below it, and the unseen `WitlyMakeNoteRoom` if there is one. All of it is as high as with the higher of the two
+/// notes, so that the sheet keeps its height with every kind. What is free is at the end, above the price.
+private nonisolated struct WitlyMakeNoteLayout: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let sizes = subviews.map { $0.sizeThatFits(.init(width: proposal.width, height: nil)) }
+        guard sizes.count > 1 else { return sizes.first ?? .zero }
+        let note = max(sizes[0].height, sizes.count > 2 ? sizes[2].height : 0)
+        return .init(width: proposal.width ?? sizes.map(\.width).max() ?? 0, height: note + sizes[1].height)
+    }
+    
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let proposal = ProposedViewSize(width: bounds.width, height: nil)
+        for (index, subview) in subviews.enumerated() {
+            let y = index == 1 ? subviews[0].sizeThatFits(proposal).height : 0
+            subview.place(at: .init(x: bounds.minX, y: bounds.minY + y), proposal: proposal)
+        }
+    }
+}
+
+/// As high as `WitlyMakeNote` of another kind with what is filled in now, and never seen. Its fields are real ones, as a text has other heights.
+private struct WitlyMakeNoteRoom: View {
+    let form: WitlyMakeForm
+    let kind: WitlyMakeKind
+    let isWaiting: Bool
+    let saysNothingFound: Bool
+    let keepsHintRoom: Bool
+    
+    @Environment(\.witlyMakeRoom) private var room
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ZStack(alignment: .topLeading) {
+                if form.content.prompt.isEmpty {
+                    ForEach(hints, id: \.self) { hint in
+                        Text(hint)
+                            .fontWeight(.medium)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                TextField("", text: .constant(form.content.prompt), axis: .vertical)
+                    .lineLimit(2...2)
+            }
+            .font(WitlyTokens.Fonts.bodyStrong)
+            .frame(maxWidth: .infinity, minHeight: 48, alignment: .topLeading)
+            ZStack(alignment: .topLeading) {
+                if form.content.lettering.isEmpty {
+                    Text(UntranslatedL10n.screenWitlyCreateSheetLettering)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                TextField("", text: .constant(form.content.lettering), axis: .vertical)
+                    .lineLimit(1...1000)
+            }
+            .font(WitlyTokens.Fonts.body)
+            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+            if kind.takesPhotos {
+                // The button for a photo.
+                Color.clear.frame(height: WitlyTokens.tapSize)
+            }
+        }
+        .padding(.top, 16)
+        .padding(.horizontal, room.isNarrow ? 12 : 16)
+        .padding(.bottom, 10)
+        .disabled(true)
+        .hidden()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+    
+    private var hints: [String] {
+        let name = kind.name.lowercased()
+        let waiting = UntranslatedL10n.screenWitlyCreateSheetDescribeOrWait(name)
+        let usual = kind.takesPhotos && !form.usedPhotos.isEmpty ? UntranslatedL10n.screenWitlyCreateSheetSceneOrKeepPhoto
+            : UntranslatedL10n.screenWitlyCreateSheetDescribePlaceholder(name)
+        let shown = isWaiting ? waiting : saysNothingFound ? UntranslatedL10n.screenWitlyCreateSheetNothingFound : usual
+        return keepsHintRoom && shown != waiting ? [shown, waiting] : [shown]
     }
 }
 

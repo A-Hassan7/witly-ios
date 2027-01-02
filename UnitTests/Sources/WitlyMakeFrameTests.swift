@@ -153,6 +153,48 @@ struct WitlyMakeFrameTests {
     }
     #endif
     
+    // MARK: - The kinds
+    
+    @Test("The names of the kinds are never cut beside each other: the letters get smaller first, and never larger than the user's",
+          arguments: [["Meme", "Picture", "Video"], ["Meme", "Afbeelding", "Video"]], [DynamicTypeSize.xSmall, .large, .xxxLarge])
+    func kindNamesFit(names: [String], size: DynamicTypeSize) {
+        // An iPhone SE, with "Done" beside them, and the narrowest iPhone with the ×.
+        for width in [248, 232] as [CGFloat] {
+            let shown = WitlyMakeKindWords.size(of: names, in: width, upTo: size)
+            #expect(shown <= size)
+            #expect(WitlyMakeKindWords.width(of: names, at: shown) <= width)
+        }
+        // With room for all of it nothing gets smaller.
+        #expect(WitlyMakeKindWords.size(of: names, in: 1000, upTo: size) == size)
+    }
+    
+    @Test("At the usual text size the kinds are equally wide on an iPhone SE, and the largest text has no room for them beside each other")
+    func kindWidths() {
+        let names = ["Meme", "Picture", "Video"]
+        #expect(WitlyMakeKindWords.size(of: names, in: 287, upTo: .large) == .large)
+        let widths = WitlyMakeKindWords.widths(of: names, in: 287, at: .large)
+        #expect(widths.allSatisfy { abs($0 - widths[0]) < 0.5 })
+        #expect(WitlyMakeKindWords.height(at: .large) == 44)
+        #expect(WitlyMakeKindWords.width(of: names, at: .accessibility5) > 400)
+    }
+    
+    @Test("The filled part goes along with the finger, never leaves the track, and ends on the kind that its middle is on",
+          arguments: [(0, 0, 0), (0, 49, 0), (0, 51, 1), (0, 260, 2), (0, -80, 0), (2, -40, 2), (2, -60, 1), (2, -500, 0), (1, 90, 2)] as [(Int, CGFloat, Int)])
+    func drawnAlongTheKinds(from: Int, distance: CGFloat, to: Int) {
+        let track = WitlyMakeKindTrack(widths: [100, 100, 100])
+        #expect(track.index(from: from, drawnBy: distance) == to)
+        #expect((0...200).contains(track.start(of: from, drawnBy: distance)))
+    }
+    
+    @Test("The kinds fill the whole slider, also where a longer name needs more room than the others")
+    func kindsFillTheTrack() {
+        for names in [["Meme", "Picture", "Video"], ["Meme", "Afbeelding", "Video"]] {
+            let widths = WitlyMakeKindWords.widths(of: names, in: 250, at: .large)
+            #expect(abs(widths.reduce(0, +) - 250) < 0.5)
+            #expect(WitlyMakeKindTrack(widths: widths).start(of: 2) == widths[0] + widths[1])
+        }
+    }
+    
     @Test("What comes into view a single time doesn't do so again as a new view, and all else does", arguments: [true, false])
     func comesIntoViewOnce(isOnce: Bool) async throws {
         defer { window.isHidden = true }

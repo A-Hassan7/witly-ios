@@ -2444,10 +2444,6 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyCreateSheetTitle(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_title", String(describing: p1))
     }
-    /// Make a %1$@, change type
-    internal static func screenWitlyCreateSheetTitleChange(_ p1: Any) -> String {
-      return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_title_change", String(describing: p1))
-    }
     /// Pictures and videos can’t be made at the moment. Try again later.
     internal static var screenWitlyCreateSheetUnavailableMessage: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_create_sheet_unavailable_message") }
     /// Who gets my photos?
