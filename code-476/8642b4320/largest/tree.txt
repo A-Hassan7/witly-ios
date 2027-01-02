@@ -1,0 +1,78 @@
+send (12.0, 750.3333333333334, 378.0, 83.66666666666652), enabled true, window (0.0, 0.0, 402.0, 874.0), hittable false
+Attributes: Application, 0x10748abc0, pid: 41190, label: 'Witly'
+Element subtree:
+ →Application, 0x10748abc0, pid: 41190, label: 'Witly'
+    Window, 0x10748ad00, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x107488a00, {{0.0, 0.0}, {402.0, 874.0}}
+        Other, 0x107489cc0, {{0.0, 0.0}, {402.0, 874.0}}
+          Other, 0x10748a580, {{0.0, 0.0}, {402.0, 874.0}}
+            Other, 0x10748a300, {{0.0, 0.0}, {402.0, 874.0}}
+    Window (Main), 0x10748a6c0, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x10748a940, {{0.0, 0.0}, {402.0, 874.0}}
+        Other, 0x10748aa80, {{0.0, 0.0}, {402.0, 874.0}}
+          Other, 0x10748a800, {{-402.0, -874.0}, {1206.0, 2622.0}}
+          Other, 0x10748be80, {{0.0, 0.0}, {402.0, 874.0}}
+            Other, 0x10748bc00, {{0.0, 0.0}, {402.0, 874.0}}
+              Other, 0x107488640, {{0.0, 0.0}, {402.0, 874.0}}
+              Other, 0x1074888c0, {{0.0, 62.0}, {402.0, 778.0}}
+              Other, 0x10465b0c0, {{201.0, 451.0}, {0.0, 0.0}}
+      Other, 0x10465b480, {{0.0, 0.0}, {402.0, 874.0}}
+        Other, 0x10465b700, {{-402.0, -874.0}, {1206.0, 2622.0}}
+        Other, 0x10465b840, {{0.0, 62.0}, {402.0, 812.0}}
+          Other, 0x10465b980, {{0.0, 62.0}, {402.0, 812.0}}
+          Other, 0x10465bc00, {{0.0, 62.0}, {402.0, 812.0}}
+            Other, 0x10465bd40, {{0.0, 62.0}, {402.0, 812.0}}
+              Other, 0x10465bac0, {{0.0, 62.0}, {402.0, 812.0}}
+                Other, 0x1046592c0, {{0.0, 62.0}, {402.0, 778.0}}
+                ScrollView, 0x104659400, {{0.0, 62.0}, {402.0, 812.0}}
+                  Other, 0x107f50000, {{0.0, 62.0}, {402.0, 778.0}}
+                    StaticText, 0x107f50140, {{12.0, 71.0}, {160.0, 67.0}}, label: 'Meme'
+                    Button, 0x107f50280, {{346.0, 82.7}, {44.0, 44.0}}, identifier: 'witly-popular-close', label: 'Back'
+                    Image, 0x107f503c0, {{12.0, 302.3}, {378.0, 283.7}}, label: 'Just one song'
+                      Image, 0x107f50500, {{12.0, 302.3}, {378.0, 283.7}}
+                    Button, 0x107f50640, {{12.0, 750.3}, {378.0, 83.7}}, identifier: 'witly-popular-send', label: 'Send to Priya'
+                    Other, 0x107f50780, {{0.0, 62.0}, {402.0, 778.0}}
+                  Other, 0x107f508c0, {{369.0, 84.0}, {30.0, 728.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                    Other, 0x107f50a00, {{396.0, 87.0}, {3.0, 722.0}}
+                  Other, 0x107f50b40, {{369.0, 84.0}, {30.0, 728.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                    Other, 0x107f50c80, {{396.0, 87.0}, {3.0, 722.0}}
+                Other, 0x107f50dc0, {{0.0, 62.0}, {402.0, 812.0}}
+                  Other, 0x107f50f00, {{0.0, 62.0}, {402.0, 812.0}}, label: 'Popular memes and GIFs'
+                    ScrollView, 0x107f51040, {{0.0, 62.0}, {402.0, 143.3}}
+                      Other, 0x107f51180, {{0.0, 62.0}, {402.0, 143.3}}
+                        TextField, 0x107f512c0, {{25.0, 86.0}, {313.0, 40.0}}, identifier: 'witly-popular-field', placeholderValue: 'Search KLIPY'
+                        Button, 0x107f51400, {{346.0, 84.0}, {44.0, 44.0}}, identifier: 'witly-popular-search', label: 'Search'
+                        Button, 0x107f51540, {{12.0, 136.0}, {159.0, 60.3}}, label: 'Memes', Selected
+                        Button, 0x107f51680, {{179.0, 136.0}, {159.0, 60.3}}, label: 'GIFs'
+                        Button, 0x107f517c0, {{346.0, 144.3}, {44.0, 44.0}}, identifier: 'witly-popular-close', label: 'Close'
+                      Other, 0x107f51900, {{369.0, 84.0}, {30.0, 121.3}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                      Other, 0x107f51a40, {{369.0, 84.0}, {30.0, 121.3}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                    Other, 0x107f51b80, {{0.0, 62.0}, {402.0, 778.0}}
+                    ScrollView, 0x107f51cc0, {{0.0, 205.3}, {402.0, 668.7}}
+                      Other, 0x107f51e00, {{0.0, 205.3}, {402.0, 757.0}}
+                        Other, 0x107f51f40, {{12.0, 205.3}, {378.0, 736.0}}
+                          Button, 0x107f52080, {{12.0, 205.3}, {120.7, 116.0}}, identifier: 'witly-popular-item', label: 'Preview Just one song'
+                          Button, 0x107f521c0, {{140.7, 205.3}, {120.7, 116.0}}, identifier: 'witly-popular-item', label: 'Preview Plot twist'
+                          Button, 0x107f52300, {{269.3, 205.3}, {120.7, 116.0}}, identifier: 'witly-popular-item', label: 'Preview Me at 6 am'
+                          Button, 0x107f52440, {{12.0, 329.3}, {120.7, 116.0}}, identifier: 'witly-popular-item', label: 'Preview One last episode'
+                          Button, 0x107f52580, {{140.7, 329.3}, {120.7, 116.0}}, identifier: 'witly-popular-item', label: 'Preview Nailed it'
+                          Button, 0x107f526c0, {{269.3, 329.3}, {120.7, 116.0}}, identifier: 'witly-popular-item', label: 'Preview My out of office'
+                          Button, 0x107f52800, {{12.0, 453.3}, {120.7, 116.0}}, identifier: 'witly-popular-item', label: 'Preview Play it again'
+                          Button, 0x107f52940, {{140.7, 453.3}, {120.7, 116.0}}, identifier: 'witly-popular-item', label: 'Preview See you there'
+                          Button, 0x107f52a80, {{269.3, 453.3}, {120.7, 116.0}}, identifier: 'witly-popular-item', label: 'Preview See you there'
+                          Button, 0x107f52bc0, {{12.0, 577.3}, {120.7, 116.0}}, identifier: 'witly-popular-item', label: 'Preview Play it again'
+                          Button, 0x107f52d00, {{140.7, 577.3}, {120.7, 116.0}}, identifier: 'witly-popular-item', label: 'Preview My out of office'
+                          Button, 0x107f52e40, {{269.3, 577.3}, {120.7, 116.0}}, identifier: 'witly-popular-item', label: 'Preview Nailed it'
+                          Button, 0x107f52f80, {{12.0, 701.3}, {120.7, 116.0}}, identifier: 'witly-popular-item', label: 'Preview One last episode'
+                          Button, 0x107f530c0, {{140.7, 701.3}, {120.7, 116.0}}, identifier: 'witly-popular-item', label: 'Preview Me at 6 am'
+                          Button, 0x107f53200, {{269.3, 701.3}, {120.7, 116.0}}, identifier: 'witly-popular-item', label: 'Preview Plot twist'
+                          Button, 0x107f53340, {{12.0, 825.3}, {120.7, 116.0}}, identifier: 'witly-popular-item', label: 'Preview Just one song'
+                      Other, 0x107f53480, {{369.0, 205.3}, {30.0, 606.7}}, label: 'Vertical scroll bar, 2 pages', value: 0%
+                      Other, 0x107f535c0, {{369.0, 205.3}, {30.0, 606.7}}, label: 'Vertical scroll bar, 2 pages', value: 0%
+Path to element:
+ →Application, 0x10748abc0, pid: 41190, label: 'Witly'
+Query chain:
+ →Find: Target Application 'uk.agchat.witly'
+  Output: {
+    Application, 0x107f53700, pid: 41190, label: 'Witly'
+  }
