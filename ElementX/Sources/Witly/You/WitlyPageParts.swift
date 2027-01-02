@@ -25,6 +25,8 @@ struct WitlyPage<Content: View>: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .background { WitlyTokens.paper.ignoresSafeArea() }
+        // 12 below it, 6 of them the page's own.
+        .witlyMakesRoomForConnectionNotice(on: WitlyTokens.paper, space: 6)
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
     }
