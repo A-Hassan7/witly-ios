@@ -218,7 +218,8 @@ struct TimelineControllerTests {
         roomProxy.ownUserID = "@alice:matrix.org"
         func membership(_ id: String, _ change: MembershipChange, from sender: String) -> TimelineItemProxy {
             let content = TimelineItemContent.roomMembership(userId: "@whatsapp_2:matrix.org", userDisplayName: "Leila", change: change, reason: nil)
-            return .event(.init(item: .init(configuration: .init(eventID: id, sender: sender, content: content)), uniqueID: .init(id)))
+            return .event(.init(item: .init(configuration: .init(eventID: id, sender: sender, latestJSON: #"{"content":{"membership":"invite","fi.mau.will_auto_accept":true}}"#,
+                                                                 content: content)), uniqueID: .init(id)))
         }
         let timeline = makeTimeline(itemProxies: [WitlyMadeUp.text("hi", id: "$hi", from: WitlyMadeUp.priyaOnWhatsApp),
                                                   membership("$invited", .invited, from: "@whatsappbot:matrix.org"),

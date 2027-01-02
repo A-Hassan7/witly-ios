@@ -362,7 +362,7 @@ final nonisolated class WitlyMissingMediaLookup: Sendable {
 }
 
 /// What the bridges put into an event beside the message itself.
-private nonisolated struct WitlyBridgeEvent {
+nonisolated struct WitlyBridgeEvent {
     private let content: [String: Any]
     /// In milliseconds since 1970.
     let timestamp: UInt64?
@@ -387,6 +387,23 @@ private nonisolated struct WitlyBridgeEvent {
     /// Of a business in WhatsApp. When its picture didn't load, the bridge writes its words as a notice.
     var isFromBusiness: Bool {
         content["fi.mau.whatsapp.business_message_type"] != nil
+    }
+    
+    /// Whether an invitation from the bot says that somebody came into the chat. The bridge also invites whoever wrote a message and isn't
+    /// in the chat any more, or never was, such as an integration in Slack. That invitation lacks the first mark, or for the user the name.
+    func saysWasAdded(isYou: Bool) -> Bool {
+        content["fi.mau.will_auto_accept"] as? Bool == true && !isFromSync && (!isYou || content["displayname"] is String)
+    }
+    
+    /// Whether a removal by the bot says that somebody left the chat or was removed there.
+    var saysIsGone: Bool {
+        content["membership"] != nil && !isFromSync
+    }
+    
+    /// The bridge compared its list of people with that of the app. Then it also takes out the old ID of somebody who has a new one in
+    /// WhatsApp, and integrations in Slack that only wrote a message.
+    private var isFromSync: Bool {
+        content["com.beeper.exclude_from_timeline"] as? Bool == true || content["reason"] as? String == "User is not in remote chat"
     }
     
     var isCall: Bool {

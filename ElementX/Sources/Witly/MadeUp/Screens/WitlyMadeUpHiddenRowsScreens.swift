@@ -50,7 +50,7 @@ private extension WitlyMadeUp {
             day("yesterday", .now.addingTimeInterval(-86400)),
             event(1, bot, .state(stateKey: "", content: .roomCreate(federate: true)), "09:00", hidesRows),
             event(2, bot, membership(.joined, of: bot), "09:00", hidesRows),
-            hidesRows ? nil : event(3, bot, membership(.invited, of: me), "09:00", hidesRows), // As `hiddenArrivals` does it.
+            hidesRows ? nil : event(3, bot, membership(.invited, of: me), "09:00", hidesRows), // As `hiddenChangesByBot` does it.
             event(4, me, membership(.joined, of: me), "09:00", hidesRows),
             day("today", .now),
             message(5, jonah, "bins are out", "18:02"),

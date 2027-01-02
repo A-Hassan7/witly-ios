@@ -54,10 +54,11 @@ nonisolated struct WitlyTimelineRules {
         }?.id.eventID
     }
     
-    /// Those of the bridge's changes of people that have no row because of what is around them. The bridge's bot invites everybody and then
-    /// they join, which is one line. While a chat is first brought into Witly, nobody was added to it.
+    /// Those of the bridge's changes of people that have no row because of what is around them or in them. The bridge's bot invites everybody
+    /// and then they join, which is one line. While a chat is first brought into Witly, nobody was added to it. And where the bridge only
+    /// puts its own list in order, a line could be untrue.
     /// - Parameter itemProxies: The oldest first.
-    func hiddenArrivals(in itemProxies: [TimelineItemProxy]) -> Set<String> {
+    func hiddenChangesByBot(in itemProxies: [TimelineItemProxy]) -> Set<String> {
         var hidden = Set<String>()
         var invitedByBot = Set<String>()
         var createdAt: Date?
@@ -67,6 +68,8 @@ nonisolated struct WitlyTimelineRules {
             switch event.content {
             case .state(_, .roomCreate):
                 createdAt = event.timestamp
+                // An import puts old messages before it.
+                isSettingUp = true
             case .roomMembership(let memberID, _, let change, _):
                 switch change {
                 case .invited, .knockAccepted:
@@ -79,11 +82,14 @@ nonisolated struct WitlyTimelineRules {
                     if let createdAt, event.timestamp.timeIntervalSince(createdAt) > Self.setUpLimit {
                         isSettingUp = false
                     }
-                    if isSettingUp, let eventID = event.id.eventID { hidden.insert(eventID) }
+                    if isSettingUp || !WitlyBridgeEvent(json: event.item.lazyProvider.latestJson()).saysWasAdded(isYou: memberID == ownUserID),
+                       let eventID = event.id.eventID { hidden.insert(eventID) }
                 case .joined, .invitationAccepted:
                     if invitedByBot.remove(memberID) != nil, let eventID = event.id.eventID { hidden.insert(eventID) }
                 default:
                     invitedByBot.remove(memberID)
+                    if isOwnBridgeBot(event.sender.id), change?.witlyWithoutActor == .gone,
+                       !WitlyBridgeEvent(json: event.item.lazyProvider.latestJson()).saysIsGone, let eventID = event.id.eventID { hidden.insert(eventID) }
                 }
             case .msgLike, .failedToParseMessageLike, .callInvite, .rtcNotification:
                 if !isOwnBridgeBot(event.sender.id) { isSettingUp = false }
@@ -207,12 +213,6 @@ nonisolated extension MembershipChange {
 }
 
 nonisolated extension TimelineItemContent {
-    /// Whether the bridge's bot took somebody out of the chat. Only this has words in the list of chats: whether somebody was added, or only
-    /// came in with a new chat, can't be told from one event.
-    var witlyIsRemoval: Bool {
-        if case .roomMembership(_, _, let change, _) = self { change?.witlyWithoutActor == .gone } else { false }
-    }
-    
     /// Whether this is a change of the chat or of who is in it, whose sentence starts with who did it.
     var witlyIsAboutTheChat: Bool {
         switch self {

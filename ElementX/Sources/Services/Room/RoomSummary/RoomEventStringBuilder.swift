@@ -17,8 +17,6 @@ nonisolated struct RoomEventStringBuilder {
     var witlyPlatform = WitlyPlatformIdentity.unknown
     /// WITLY SEAM (bridge notices): what is missing in the message, if the message itself doesn't say.
     var witlyMedium: WitlyNotice.Medium?
-    /// WITLY SEAM (no bot): whether this is a chat with one person.
-    var witlyIsDM = false
     
     func buildAttributedString(for eventItemProxy: EventTimelineItemProxy) -> AttributedString? {
         buildAttributedString(for: eventItemProxy.content,
@@ -28,13 +26,13 @@ nonisolated struct RoomEventStringBuilder {
     
     func buildAttributedString(for content: TimelineItemContent, sender: TimelineItemSender, isOutgoing: Bool) -> AttributedString? {
         // WITLY SEAM (hidden rows)
-        if WitlyTimelineRules(ownUserID: stateEventStringBuilder.userID).hides(content, from: sender.id, isDM: witlyIsDM) {
+        if WitlyTimelineRules(ownUserID: stateEventStringBuilder.userID).hides(content, from: sender.id) {
             return nil
         }
         
         // WITLY SEAM (no bot): what a bridge's bot writes stands without a name.
         let isFromBot = WitlyBridgeIdentity.isOwnBridgeBot(sender.id, ownUserID: stateEventStringBuilder.userID)
-        if isFromBot, content.witlyIsAboutTheChat, !content.witlyIsRemoval {
+        if isFromBot, content.witlyIsAboutTheChat {
             return nil
         }
         let messageBuilder = isFromBot ? messageEventStringBuilder.witlyWithoutSender : messageEventStringBuilder

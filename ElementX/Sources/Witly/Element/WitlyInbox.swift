@@ -79,7 +79,6 @@ extension RoomEventStringBuilder {
                                       messageEventStringBuilder: .init(attributedStringBuilder: messageEventStringBuilder.attributedStringBuilder,
                                                                        style: .plain),
                                       shouldPrefixSenderName: false,
-                                      witlyPlatform: platform,
-                                      witlyIsDM: true)
+                                      witlyPlatform: platform)
     }
 }

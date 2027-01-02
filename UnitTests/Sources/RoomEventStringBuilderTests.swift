@@ -196,17 +196,9 @@ struct RoomEventStringBuilderTests {
     func botEventsWithoutPreview() {
         #expect(botPreview(msgLike(.redacted)) == nil)
         #expect(botPreview(message(.other(msgtype: "com.example.status", body: "connected"))) == nil)
-        #expect(botPreview(.roomMembership(userId: WitlyMadeUp.priyaOnWhatsApp.id, userDisplayName: "Priya", change: .invited, reason: nil)) == nil,
-                "One event doesn't say whether the chat is only being brought in")
+        #expect(botPreview(.roomMembership(userId: WitlyMadeUp.priyaOnWhatsApp.id, userDisplayName: "Priya", change: .kicked, reason: nil)) == nil)
         #expect(botPreview(.state(stateKey: "", content: .roomPinnedEvents(change: .added))) == nil)
         #expect(botPreview(.profileChange(displayName: "Bridge", prevDisplayName: "Bot", avatarUrl: nil, prevAvatarUrl: nil)) == nil)
-    }
-    
-    @Test("Whom the bot took out of a group is the preview in the same words, but not in a chat with one person")
-    func botRemovesSomebody() {
-        let removal = TimelineItemContent.roomMembership(userId: WitlyMadeUp.priyaOnWhatsApp.id, userDisplayName: "Priya", change: .kicked, reason: nil)
-        #expect(botPreview(removal) == "Priya is no longer in the group")
-        #expect(botPreview(removal, isDirect: true) == nil)
     }
     
     @Test("A person who has a bot's name on another server keeps it, so that nobody can write without a name")
