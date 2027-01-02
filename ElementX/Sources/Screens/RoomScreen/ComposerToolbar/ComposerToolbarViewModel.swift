@@ -330,6 +330,7 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
             state.bindings.composerFocused = true
         case .removeFocus:
             state.bindings.composerFocused = false
+            state.witlyHasCursorAfterVoiceBar = false // WITLY SEAM (plus menu)
         case .clear:
             if let draft = draftService.loadVolatileDraft() {
                 handleLoadDraft(draft)
@@ -715,6 +716,11 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
         
         guard mode != state.composerMode else { return }
         
+        // WITLY SEAM (plus menu): before the field is taken out, which takes the cursor too.
+        if !mode.isTextEditingEnabled, !state.isVoiceMessageModeActivated {
+            state.witlyHasCursorAfterVoiceBar = state.bindings.composerFocused
+        }
+        
         switch (state.composerMode, mode) {
         case (.reply, .recordVoiceMessage):
             state.voiceMessageReply = state.composerMode.reply
@@ -745,6 +751,7 @@ final class ComposerToolbarViewModel: ComposerToolbarViewModelType, ComposerTool
         case .edit, .reply:
             // Focus composer when switching to reply/edit
             state.bindings.composerFocused = true
+            state.witlyHasCursorAfterVoiceBar = true // WITLY SEAM (plus menu)
         }
     }
     

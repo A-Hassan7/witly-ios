@@ -14,8 +14,8 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// Puts the new bar for a voice message in place of Element's. Element's text stays below, unseen, for what was typed and the cursor: the
-    /// keyboard goes while the bar shows, and is there again after it.
+    /// Puts the new bar for a voice message in place of Element's. Element's field is taken out meanwhile, and with it the
+    /// keyboard. What was typed is in the view model, and it all comes back after the bar.
     func witlyVoiceBar(_ context: ComposerToolbarViewModel.Context) -> some View {
         modifier(WitlyVoiceBarModifier(context: context))
     }
@@ -23,6 +23,43 @@ extension View {
     /// On each part beside Element's text: only its place is left under our bar, or VoiceOver could find it there.
     func witlyGivesWayToVoiceBar() -> some View {
         modifier(WitlyGivesWayToVoiceBar())
+    }
+    
+    /// Gives the cursor, and so the keyboard, back to Element's field, which is a new one after our bar.
+    /// - Parameters:
+    ///   - cursor: Of the field.
+    ///   - comesBack: Whether the field had the cursor before the bar, or needs it now for a reply or an edit.
+    func witlyCursorAfterVoiceBar(_ cursor: FocusState<Bool>.Binding, comesBack: Bool) -> some View {
+        modifier(WitlyCursorAfterVoiceBar(cursor: cursor, comesBack: comesBack))
+    }
+}
+
+/// Where the cursor was before our bar took the place of the field.
+nonisolated struct WitlyCursorBeforeVoiceBar: Equatable {
+    let text: String
+    let range: NSRange
+    
+    /// Nil for another text, such as that of a message that is edited now. The cursor belongs at its end.
+    func range(in newText: String) -> NSRange? {
+        newText == text && NSMaxRange(range) <= (newText as NSString).length ? range : nil
+    }
+}
+
+private struct WitlyCursorAfterVoiceBar: ViewModifier {
+    @Environment(\.witlyIsUnderVoiceBar) private var isUnderVoiceBar
+    
+    let cursor: FocusState<Bool>.Binding
+    let comesBack: Bool
+    
+    func body(content: Content) -> some View {
+        content.onChange(of: isUnderVoiceBar) {
+            if isUnderVoiceBar {
+                cursor.wrappedValue = false
+            } else if comesBack {
+                // The new field isn't on the screen yet.
+                Task { cursor.wrappedValue = true }
+            }
+        }
     }
 }
 
@@ -43,7 +80,7 @@ private struct WitlyVoiceBarModifier: ViewModifier {
         if isNew {
             let isShown = context.viewState.isVoiceMessageModeActivated
             WitlyVoiceBarPlace {
-                // Its parts take themselves from VoiceOver. Only the text stays, as it has the cursor again after the bar.
+                // Its parts take themselves out, or VoiceOver could find them.
                 content
                     .environment(\.witlyIsUnderVoiceBar, isShown)
                     .opacity(isShown ? 0 : 1)

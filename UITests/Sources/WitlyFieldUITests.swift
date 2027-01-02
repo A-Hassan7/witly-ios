@@ -29,7 +29,7 @@ final class WitlyFieldUITests: XCTestCase {
         checkClose("reply", orientation: .landscapeLeft)
     }
     
-    /// Element's field lies under our bar. VoiceOver must not find it there, nor the buttons beside it. After the bin the keyboard is there again, and the
+    /// Our bar stands in place of Element's field. VoiceOver must not find that, nor the buttons beside it. After the bin the keyboard is there again, and the
     /// text is kept.
     func testNothingIsFoundUnderTheBarForAVoiceMessage() {
         checkVoiceBar(over: "ok")
@@ -40,9 +40,14 @@ final class WitlyFieldUITests: XCTestCase {
         checkVoiceBar(over: "")
     }
     
+    /// What was typed isn't part of the voice message.
+    func testTheTextAndTheKeyboardAreBackAfterAVoiceMessageIsSent() {
+        checkVoiceBar(over: "ok", endsWith: "witly-voice-send")
+    }
+    
     // MARK: - Helpers
     
-    private func checkVoiceBar(over text: String) {
+    private func checkVoiceBar(over text: String, endsWith end: String = "witly-voice-discard") {
         continueAfterFailure = false
         let app = XCUIApplication()
         // The recorder needs five seconds, so that there is time to write something.
@@ -76,7 +81,7 @@ final class WitlyFieldUITests: XCTestCase {
         let hints = app.descendants(matching: .any).matching(NSPredicate(format: "label IN {'Message', 'Message…'}"))
         XCTAssertEqual(hints.count, 0, "what an empty field says")
         
-        discard.tap()
+        app.buttons[end].firstMatch.tap()
         XCTAssertTrue(discard.waitForNonExistence(timeout: 5))
         XCTAssertTrue(field.waitForExistence(timeout: 5), "it is back")
         XCTAssertEqual((field.value as? String)?.lowercased(), text, "what was typed stays")
@@ -85,7 +90,7 @@ final class WitlyFieldUITests: XCTestCase {
         // Without a tap, so the cursor is there again too.
         field.typeText("ay")
         XCTAssertEqual((field.value as? String)?.lowercased(), text + "ay")
-        attach("voice-bar-\(name)-discarded")
+        attach("voice-bar-\(name)-after-\(end)")
     }
     
     /// Taps close to each corner of the area, each time in a new start of the app.

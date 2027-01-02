@@ -21,19 +21,39 @@ struct MessageComposerTextField: View {
     // WITLY SEAM (message field): it has the hint itself, which needs more room at large text sizes.
     @Environment(\.witlyMessageField) private var witlyMessageField
     @Environment(\.witlyFieldTextHeight) private var witlyFieldTextHeight // WITLY SEAM (large text)
-    @Environment(\.witlyIsUnderVoiceBar) private var witlyIsUnderVoiceBar // WITLY SEAM (plus menu)
+    // WITLY SEAM (plus menu)
+    @Environment(\.witlyIsUnderVoiceBar) private var witlyIsUnderVoiceBar
+    @State private var witlyHeight: CGFloat = 0
+    @State private var witlyCursor: WitlyCursorBeforeVoiceBar?
     
     var body: some View {
+        // WITLY SEAM (plus menu): under our bar only the height is left, as a test found the text view even switched off for accessibility. `text` keeps the words.
+        ZStack {
+            if witlyIsUnderVoiceBar {
+                Color.clear.frame(height: witlyHeight)
+            } else {
+                textView
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { witlyHeight = $0 }
+            }
+        }
+        .onChange(of: witlyIsUnderVoiceBar) {
+            if witlyIsUnderVoiceBar {
+                witlyCursor = .init(text: text.string, range: selectedRange)
+            }
+        }
+    }
+    
+    private var textView: some View {
         UITextViewWrapper(text: $text,
                           presendCallback: $presendCallback,
                           selectedRange: $selectedRange,
                           maxHeight: witlyFieldTextHeight ?? maxHeight,
                           keyHandler: keyHandler,
-                          pasteHandler: pasteHandler)
+                          pasteHandler: pasteHandler,
+                          witlyCursor: witlyCursor) // WITLY SEAM (plus menu)
             .accessibilityLabel(placeholder)
-            .accessibilityHidden(witlyIsUnderVoiceBar) // WITLY SEAM (plus menu): together with `witlyIsUnderVoiceBar` of the text view.
-            .background(placeholderView.witlyGivesWayToVoiceBar(), alignment: .topLeading) // WITLY SEAM (plus menu)
-            .background { keyboardShortcuts.witlyGivesWayToVoiceBar() } // WITLY SEAM (plus menu)
+            .background(placeholderView, alignment: .topLeading)
+            .background { keyboardShortcuts }
     }
     
     @ViewBuilder
@@ -66,6 +86,7 @@ private struct UITextViewWrapper: UIViewRepresentable {
     
     let keyHandler: GenericKeyHandler
     let pasteHandler: PasteHandler
+    let witlyCursor: WitlyCursorBeforeVoiceBar? // WITLY SEAM (plus menu)
     
     private let font = UIFont.preferredFont(forTextStyle: .body)
     
@@ -73,6 +94,7 @@ private struct UITextViewWrapper: UIViewRepresentable {
         // Need to use TextKit 1 for mentions
         let textView = ElementTextView(timelineContext: timelineContext,
                                        presendCallback: $presendCallback)
+        textView.witlyCursor = witlyCursor // WITLY SEAM (plus menu)
         
         textView.delegate = context.coordinator
         textView.elementDelegate = context.coordinator
@@ -110,7 +132,6 @@ private struct UITextViewWrapper: UIViewRepresentable {
     
     func updateUIView(_ textView: UITextView, context: UIViewRepresentableContext<UITextViewWrapper>) {
         (textView as? ElementTextView)?.witlyShowsWholeLines = context.environment.witlyShowsWholeLines // WITLY SEAM (large text)
-        (textView as? ElementTextView)?.witlyIsUnderVoiceBar = context.environment.witlyIsUnderVoiceBar // WITLY SEAM (plus menu)
         
         // Prevent the textView from inheriting attributes from mention pills, keeping the current paragraph's direction.
         textView.typingAttributes = [.font: font,
@@ -156,6 +177,7 @@ private struct UITextViewWrapper: UIViewRepresentable {
                     textView.selectedRange = selectedRange
                 }
             }
+            (textView as? ElementTextView)?.witlyPutCursorBack() // WITLY SEAM (plus menu)
         }
     }
     
@@ -256,13 +278,14 @@ private class ElementTextView: UITextView, TextAttachmentViewProviderDelegate {
         }
     }
     
-    /// WITLY SEAM (plus menu): this view stays there, as it has the cursor again after the bar. So it says itself that nobody is to find it.
-    var witlyIsUnderVoiceBar = false {
-        didSet {
-            guard witlyIsUnderVoiceBar != oldValue else { return }
-            isAccessibilityElement = !witlyIsUnderVoiceBar
-            accessibilityElementsHidden = witlyIsUnderVoiceBar
+    /// WITLY SEAM (plus menu): only for the first text of this view.
+    var witlyCursor: WitlyCursorBeforeVoiceBar?
+    
+    func witlyPutCursorBack() {
+        if let range = witlyCursor?.range(in: attributedText.string) {
+            selectedRange = range
         }
+        witlyCursor = nil
     }
     
     private var witlyHeight: CGFloat = 0

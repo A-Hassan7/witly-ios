@@ -249,6 +249,7 @@ struct ComposerToolbar: View {
         .onAppear {
             composerFocused = context.composerFocused
         }
+        .witlyCursorAfterVoiceBar($composerFocused, comesBack: context.viewState.witlyHasCursorAfterVoiceBar) // WITLY SEAM (plus menu)
     }
     
     private func sendMessage() {

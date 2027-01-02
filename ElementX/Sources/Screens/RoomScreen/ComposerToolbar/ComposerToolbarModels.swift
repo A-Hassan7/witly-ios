@@ -74,6 +74,8 @@ struct ComposerToolbarViewState: BindableState {
     var composerMode: ComposerMode = .default
     /// The message that the voice message being recorded replies to.
     var voiceMessageReply: ComposerReply?
+    /// WITLY SEAM (plus menu): whether the message field gets the cursor once our bar for a voice message is gone.
+    var witlyHasCursorAfterVoiceBar = false
     var composerEmpty = true
     /// Could be false if sending is disabled in the room
     var canSend = true
