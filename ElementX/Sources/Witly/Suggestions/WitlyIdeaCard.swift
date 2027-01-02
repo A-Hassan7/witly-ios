@@ -238,12 +238,7 @@ final class WitlyIdeaCard {
     
     /// An iPhone on its side, where the keyboard leaves no room for anything but the message field. Set by `WitlyIdeaCardArea` too.
     var isOnSide = false {
-        didSet {
-            if isOnSide {
-                closePopular()
-            }
-            changed(from: oldValue, to: isOnSide)
-        }
+        didSet { changed(from: oldValue, to: isOnSide) }
     }
     
     /// A long idea gets at most 60% of the room above the field and about a sixth of the screen, so that some of the chat stays in sight. On
@@ -358,19 +353,11 @@ final class WitlyIdeaCard {
         roomWithoutNote.map { $0 - Self.spaceAboveMenu - Self.spaceBelowMenu }
     }
     
-    /// The card with popular memes and GIFs is never lower.
-    private static let leastPopularHeight: CGFloat = 250
-    
-    /// Around the card with popular memes and GIFs.
-    static let spaceAroundPopular: CGFloat = 10
-    
-    /// Of the card with popular memes and GIFs: 40% of the screen, with some of the chat above it. With the largest text it goes up to the top bar.
-    /// - Parameter quoteHeight: Of the message above it that it was opened for.
-    func popularHeight(below quoteHeight: CGFloat = 0) -> CGFloat {
-        guard let roomWithoutNote else { return Self.leastPopularHeight }
-        let room = roomWithoutNote - 2 * Self.spaceAroundPopular - quoteHeight
-        guard !hasLargestText, let phoneHeight else { return max(Self.leastPopularHeight, room) }
-        return max(Self.leastPopularHeight, min(phoneHeight * 0.4, room - Self.chatAboveMenu))
+    /// Of the floating sheet with GIFs and memes: 62% of the screen, with 80 of the chat above it. Never so low that no result would show.
+    var popularHeight: CGFloat {
+        let least: CGFloat = 200
+        guard let phoneHeight, let roomWithoutNote else { return least }
+        return max(least, min(phoneHeight * 0.62, roomWithoutNote - 80))
     }
     
     /// Whether the row fits under the note that stands in place of a reply.
@@ -487,7 +474,7 @@ final class WitlyIdeaCard {
         didSet { changed(from: oldValue, to: isMenuShown) }
     }
     
-    /// Whether popular memes and GIFs stand in place of the card, the row and a note. Those stay as they are behind it, for the way back.
+    /// Whether the sheet with GIFs and memes stands in place of the card, the row and a note. Those stay as they are behind it, for the way back.
     private(set) var isPopularShown = false {
         didSet { changed(from: oldValue, to: isPopularShown) }
     }

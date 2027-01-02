@@ -90,7 +90,6 @@ final class WitlySignOutCleanup {
         WitlyAnsweredMessages.forget(userID: departure.account.userID, defaults: defaults)
         WitlyLowCreditsMemory.forget(userID: departure.account.userID, defaults: defaults)
         WitlySwipeHintMemory.forget(userID: departure.account.userID, defaults: defaults)
-        WitlyPopularTabMemory.forget(userID: departure.account.userID, defaults: defaults)
         WitlyCodeReminder.forget(userID: departure.account.userID, defaults: defaults)
         WitlyNewStart.forget(userID: departure.account.userID, defaults: defaults)
         WitlyLeftLogins.forget(defaults: defaults)

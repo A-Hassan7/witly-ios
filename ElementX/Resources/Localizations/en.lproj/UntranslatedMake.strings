@@ -278,18 +278,9 @@
 /* Over a whole one, and for one without a title */
 "screen_witly_popular_gif" = "GIF";
 "screen_witly_popular_search" = "Search KLIPY";
-/* These eight stand beside the field, and a tap on one searches for it */
-"screen_witly_popular_quick_haha" = "Haha";
-"screen_witly_popular_quick_yes" = "Yes";
-"screen_witly_popular_quick_no" = "No";
-"screen_witly_popular_quick_love" = "Love";
-"screen_witly_popular_quick_thanks" = "Thanks";
-"screen_witly_popular_quick_wow" = "Wow";
-"screen_witly_popular_quick_sad" = "Sad";
-"screen_witly_popular_quick_hi" = "Hi";
 /* For VoiceOver: the bar at the top of the sheet */
-"screen_witly_popular_expand" = "Expand";
-"screen_witly_popular_collapse" = "Collapse";
+"screen_witly_popular_expand" = "Show more";
+"screen_witly_popular_collapse" = "Show less";
 "screen_witly_popular_searching" = "Searching…";
 "screen_witly_popular_none_title" = "Nothing found";
 "screen_witly_popular_none_message" = "Try different words or clear the search.";

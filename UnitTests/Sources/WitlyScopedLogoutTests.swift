@@ -702,7 +702,6 @@ final class WitlySignOutCleanupTests {
             let swipeHint = WitlySwipeHintMemory(userID: userID, defaults: defaults)
             swipeHint.shown()
             swipeHint.swiped()
-            WitlyPopularTabMemory(userID: userID, defaults: defaults).kind = .meme
         }
         WitlyCreationMemory(userID: account.userID, defaults: defaults).asked(for: "creation")
         WitlyLeftLogins(defaults: defaults).started("login", service: .whatsapp)
@@ -725,7 +724,6 @@ final class WitlySignOutCleanupTests {
         #expect(WitlyLowCreditsMemory(userID: account.userID, defaults: defaults).take(now: .now), sourceLocation: sourceLocation)
         let swipeHint = WitlySwipeHintMemory(userID: account.userID, defaults: defaults)
         #expect(swipeHint.count == 0 && !swipeHint.hasSwiped, sourceLocation: sourceLocation)
-        #expect(WitlyPopularTabMemory(userID: account.userID, defaults: defaults).kind == .gif, sourceLocation: sourceLocation)
         #expect(WitlyAIDeviceStore(userID: account.userID, defaults: defaults).record == nil, sourceLocation: sourceLocation)
         #expect(defaults.data(forKey: WitlyLeftLogins.key) == nil, sourceLocation: sourceLocation)
         #expect(WitlyUnfinishedSetup(defaults: defaults).userID == nil, sourceLocation: sourceLocation)
@@ -754,7 +752,6 @@ final class WitlySignOutCleanupTests {
         #expect(WitlyAskDrafts(userID: otherAccount.userID, directory: directory).text(for: .inbox) == "Who is in?", sourceLocation: sourceLocation)
         #expect(!WitlyLowCreditsMemory(userID: otherAccount.userID, defaults: defaults).take(now: .now), sourceLocation: sourceLocation)
         #expect(WitlySwipeHintMemory(userID: otherAccount.userID, defaults: defaults).hasSwiped, sourceLocation: sourceLocation)
-        #expect(WitlyPopularTabMemory(userID: otherAccount.userID, defaults: defaults).kind == .meme, sourceLocation: sourceLocation)
         #expect(WitlyAIDeviceStore(userID: otherAccount.userID, defaults: defaults).record != nil, sourceLocation: sourceLocation)
         #expect(try staged.stagedPassphrase(for: otherAccount, deviceID: otherDeviceID) == code, sourceLocation: sourceLocation)
         #expect(pending.isStoragePending(for: otherAccount.userID, deviceID: otherDeviceID), sourceLocation: sourceLocation)

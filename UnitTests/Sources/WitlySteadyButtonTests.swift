@@ -351,13 +351,12 @@ struct WitlySteadyButtonTests {
         }
     }
     
-    @Test("Below a popular GIF that has just opened VoiceOver sends at once, on the page and on the card", arguments: [true, false])
-    func popularPictureDoesNotHoldVoiceOver(isCard: Bool) async throws {
+    @Test("Below a popular GIF that has just opened VoiceOver sends at once, on the page and over a chat", arguments: [true, false])
+    func popularPictureDoesNotHoldVoiceOver(isPage: Bool) async throws {
         let klipy = PopularFake()
         await klipy.draw(UIGraphicsImageRenderer(size: .init(width: 40, height: 30)).pngData { $0.fill(.init(x: 0, y: 0, width: 40, height: 30)) })
-        let page = WitlyPopularItemPage(popular: .init(client: klipy), item: PopularFake.item("cat", kind: .gif), isFull: true, sendTitle: "Send to Priya",
+        let page = WitlyPopularItemPage(popular: .init(client: klipy), item: PopularFake.item("cat", kind: .gif), sendTitle: "Send to Priya", isPage: isPage,
                                         onBack: { }, onConfirm: { presses.count += 1 })
-            .environment(\.witlyIsPopularCard, isCard)
             .environment(\.witlyPopularRestTime, .seconds(60))
         try await withWindow(showing: page) { window in
             try await waitUntil { window.accessibleButton("Send to Priya")?.accessibilityTraits.contains(.notEnabled) == false }

@@ -6,7 +6,7 @@
 #if DEBUG
 import SwiftUI
 
-/// Popular memes over a chat. Scrolling brings a second page, and only "karaoke" finds something. The subclasses show its other states.
+/// The page with memes. Scrolling brings a second page, and only "karaoke" finds something. The subclasses show its other states.
 class WitlyMadeUpPopularScreen: WitlyMadeUpScreen {
     override class var name: String {
         "popular"
@@ -214,8 +214,8 @@ private struct WitlyMadeUpPopularView: View {
                 isPresented = true
             }
             .sheet(isPresented: $isPresented) {
-                WitlyPopularSheet(assistant: assistant, roomID: screen.roomID,
-                                  search: .init(popular: assistant.popular, kind: screen.kind, words: screen.words))
+                WitlyPopularPage(assistant: assistant, roomID: screen.roomID,
+                                 search: .init(popular: assistant.popular, kind: screen.kind, words: screen.words))
                     // Its end, for a picture of large text and of the row at the end.
                     .defaultScrollAnchor(WitlyRedesign.isOn("WITLY_END") ? .bottom : nil)
             }

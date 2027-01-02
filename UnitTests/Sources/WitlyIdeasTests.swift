@@ -1171,24 +1171,6 @@ extension WitlyIdeasTests {
         #expect(viewModel.state.ideas.map(\.id) == ["i1"])
     }
     
-    @Test("The menu of the mascot opens popular memes and GIFs, which close like the other sheets")
-    func popularFromMenu() {
-        let viewModel = makeViewModel()
-        viewModel.openMascotMenu()
-        viewModel.choose(.row(.popular))
-        #expect(!viewModel.isPopularPresented, "Not while the menu is still there")
-        viewModel.mascotMenuClosed()
-        #expect(viewModel.isPopularPresented)
-        #expect(viewModel.popularPage.kind == .meme, "GIFs only stand first")
-        #expect(viewModel.assistant.isPanelPresented)
-        
-        viewModel.assistant.actions.send(.showCredits)
-        #expect(!viewModel.isPopularPresented)
-        viewModel.isPopularPresented = true
-        viewModel.stop()
-        #expect(!viewModel.isPopularPresented)
-    }
-    
     @Test("Without an answer at the start, opening the menu of the held mascot asks again what can be made, and only until it is known")
     func makeSomethingAfterStartingOffline() async throws {
         let server = MakingServer()

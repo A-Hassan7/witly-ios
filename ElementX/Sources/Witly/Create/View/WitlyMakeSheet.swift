@@ -142,7 +142,7 @@ struct WitlyMakeSheet: View {
                 WitlyMakePageSheet(start: start, assistant: assistant, place: .init(roomID: form.scope.roomID)) { openedMaking = nil }
             }
             .sheet(isPresented: $showsPopular) {
-                WitlyPopularSheet(assistant: assistant, roomID: form.scope.roomID)
+                WitlyPopularPage(assistant: assistant, roomID: form.scope.roomID)
             }
             .sheet(isPresented: $showsPhotoUse) { WitlyPhotoUseView() }
             .witlyPhotosPicker(isPresented: $isPickerPresented, limit: form.remainingPhotos) { form.readPhotos($0) }

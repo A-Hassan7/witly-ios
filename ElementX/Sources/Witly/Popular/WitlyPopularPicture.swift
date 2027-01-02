@@ -12,8 +12,6 @@ struct WitlyPopularPicture: View {
     let file: WitlyKlipyItem.File?
     /// Whether it is a GIF that may move now. With Reduce Motion it is still anyway.
     let isMoving: Bool
-    /// Until it is there, and around one whose frame has another shape. Nil for `WitlyPopularWell`.
-    var ground: AnyShapeStyle?
     /// Whether it asks again by itself, later each time, while it is in view and didn't load.
     var triesAgain = false
     /// Is called once with nil when it is there, or with what went wrong.
@@ -23,11 +21,10 @@ struct WitlyPopularPicture: View {
     @State private var still: UIImage?
     @State private var hasFailed = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.witlyIsPopularCard) private var isCard
     
     var body: some View {
         Rectangle()
-            .fill(ground ?? AnyShapeStyle(WitlyPopularWell(isCard: isCard)))
+            .fill(WitlyTokens.soft)
             .overlay {
                 if let still, let data, let file {
                     Color.clear

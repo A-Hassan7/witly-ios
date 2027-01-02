@@ -10,7 +10,7 @@ import UniformTypeIdentifiers
 
 /// Invented popular memes and GIFs in different shapes, as KLIPY would send them. Nothing here comes from KLIPY, and its real servers are never asked.
 extension WitlyMadeUp {
-    /// Two pages of what is popular, and one each for the search "karaoke" and for "Haha". Anything else finds nothing.
+    /// Two pages of what is popular, and one for the search "karaoke". Anything else finds nothing.
     static let popularAnswers: [String: WitlyMadeUpAnswer] = {
         var answers: [String: WitlyMadeUpAnswer] = [
             "GET /klipy": #"{"enabled": true, "api_key": "made-up", "content_filter": "high"}"#
@@ -22,7 +22,6 @@ extension WitlyMadeUp {
             answers["GET \(path)/trending?page=2&content_filter=high"] = popularPage(titles.reversed(), of: kind)
             answers["GET \(path)/search"] = popularPage([], of: kind)
             answers["GET \(path)/search?q=karaoke&page=1&content_filter=high"] = popularPage(Array(titles.prefix(4)), of: kind)
-            answers["GET \(path)/search?q=Haha&page=1&content_filter=high"] = popularPage(Array(titles.suffix(4)), of: kind)
             for title in titles {
                 answers["POST \(path)/share/\(title.slug)"] = #"{"result": true}"#
                 answers["POST \(path)/report/\(title.slug)"] = #"{"result": true}"#
