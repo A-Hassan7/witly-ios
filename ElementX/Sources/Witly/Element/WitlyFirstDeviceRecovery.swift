@@ -62,6 +62,8 @@ struct WitlyFirstDeviceRecovery {
         // Once the device is verified, the SDK makes a message backup by itself. Until it has the key of that backup,
         // `enableRecovery` takes it for somebody else's and refuses.
         await encryption.waitForE2eeInitializationTasks()
+        // That can take long, and the user may have logged out meanwhile.
+        guard !Task.isCancelled else { return false }
         // A cut-off sign-up has its identity. Only a repair that was begun before still has a backup to make.
         if isCutOffSignUp ? missingIdentity.isUnfinished : isUnfinished {
             _ = await missingIdentity.run()
@@ -255,16 +257,25 @@ struct WitlyFirstDeviceRecovery {
 }
 
 /// Goes on with an unfinished set-up as soon as the device is verified, for as long as the session lives. An unfinished repair
-/// of a missing identity doesn't wait for that.
+/// of a missing identity doesn't wait for that. It begins with the sign-up, behind "Connect your first app", and the chats take it over.
 @MainActor
 final class WitlyRecoverySetup {
     private let isUnfinished: () -> Bool
     private let isRepairUnfinished: () -> Bool
     private let attempt: () async -> Bool
+    private let isPossible: () -> Bool
     private let delay: Duration
-    private var triesLeft = 5
+    private static let maxTries = 5
+    private var triesLeft = WitlyRecoverySetup.maxTries
     private var cancellable: AnyCancellable?
     @CancellableTask private var task: Task<Void, Never>?
+    
+    private struct HandedOver {
+        weak var userSession: AnyObject?
+        let setup: WitlyRecoverySetup
+    }
+    
+    private static var handedOver: HandedOver?
     
     /// `WitlyUnfinishedRecovery` waits meanwhile.
     private(set) var isRunning = false
@@ -283,12 +294,13 @@ final class WitlyRecoverySetup {
         self.isRepairUnfinished = isRepairUnfinished
         self.attempt = attempt
         self.delay = delay
+        isPossible = { (securityState.value.verificationState == .verified || isRepairUnfinished()) && reachability.value == .reachable }
         
         let becameActive = notificationCenter.publisher(for: UIApplication.didBecomeActiveNotification).map { _ in () }.prepend(())
         cancellable = securityState.combineLatest(reachability, becameActive)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
-                self?.goOn { (securityState.value.verificationState == .verified || isRepairUnfinished()) && reachability.value == .reachable }
+                self?.goOn()
             }
     }
     
@@ -306,11 +318,45 @@ final class WitlyRecoverySetup {
                   reachability: clientProxy.homeserverReachabilityPublisher)
     }
     
-    private func goOn(isPossible: @escaping () -> Bool) {
+    // MARK: From the sign-up to the chats
+    
+    /// For the chats of this session, which are about to open. A second one beside this would try at the same time.
+    func handOver(with userSession: UserSessionProtocol) {
+        Self.handedOver = .init(userSession: userSession as AnyObject, setup: self)
+    }
+    
+    /// The one that runs since the sign-up, with all its tries again, or a new one.
+    static func forChats(of userSession: UserSessionProtocol) -> WitlyRecoverySetup? {
+        guard let handedOver, handedOver.userSession === (userSession as AnyObject) else { return WitlyRecoverySetup(userSession: userSession) }
+        self.handedOver = nil
+        handedOver.setup.startAgain()
+        return handedOver.setup
+    }
+    
+    private func startAgain() {
+        triesLeft = Self.maxTries
+        guard !isRunning else { return }
+        task = nil // It may be in a long pause.
+        goOn()
+    }
+    
+    /// For a log-out.
+    /// - Returns: What has begun and can't be broken off. Nobody else should go on with the account before it has ended.
+    func stop() -> Task<Void, Never>? {
+        let running = task
+        cancellable = nil
+        triesLeft = 0
+        task = nil
+        return running
+    }
+    
+    // MARK: - Private
+    
+    private func goOn() {
         guard task == nil, triesLeft > 0, isPossible(), isUnfinished() || isRepairUnfinished() else { return }
         task = Task { [weak self, delay] in
             var delay = delay
-            while await self?.tryOnce(isPossible: isPossible) == false {
+            while await self?.tryOnce() == false {
                 try? await Task.sleep(for: delay)
                 delay *= 3
                 guard !Task.isCancelled else { return }
@@ -320,7 +366,7 @@ final class WitlyRecoverySetup {
     }
     
     /// - Returns: `nil` if there is nothing to do now, or no more tries.
-    private func tryOnce(isPossible: () -> Bool) async -> Bool? {
+    private func tryOnce() async -> Bool? {
         guard triesLeft > 0, isPossible(), isUnfinished() || isRepairUnfinished() else { return nil }
         triesLeft -= 1
         isRunning = true
