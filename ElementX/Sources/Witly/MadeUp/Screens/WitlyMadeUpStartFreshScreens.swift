@@ -42,13 +42,16 @@ private extension WitlyMadeUp {
         private var hasPasscodeNow: Bool
         /// How often Face ID isn't right.
         private var refusals: Int
+        private let isBackupMissing: Bool
         /// How the first tries end.
         private var outcomes: [WitlyStartFresh.Outcome]
         
-        init(state: WitlyStartFreshMark.State? = nil, hasPasscode: Bool = true, refusals: Int = 0, outcomes: [WitlyStartFresh.Outcome] = []) {
+        init(state: WitlyStartFreshMark.State? = nil, hasPasscode: Bool = true, refusals: Int = 0, isBackupMissing: Bool = false,
+             outcomes: [WitlyStartFresh.Outcome] = []) {
             self.state = state
             hasPasscodeNow = hasPasscode
             self.refusals = refusals
+            self.isBackupMissing = isBackupMissing
             self.outcomes = outcomes
         }
         
@@ -56,6 +59,24 @@ private extension WitlyMadeUp {
         var hasPasscode: Bool {
             defer { hasPasscodeNow = true }
             return hasPasscodeNow
+        }
+        
+        func pagesOpened() { }
+        
+        func rememberAccount() async -> Bool {
+            true
+        }
+        
+        func stop() -> Bool {
+            state == nil
+        }
+        
+        func wasStartedElsewhere() async -> Bool {
+            false
+        }
+        
+        func isWithoutBackup() async -> Bool {
+            isBackupMissing
         }
         
         func lookAgain() async -> WitlyStartFresh.Reason? {
@@ -184,6 +205,61 @@ final class WitlyMadeUpStartFreshCutScreen: WitlyMadeUpScreen {
     
     override var view: AnyView {
         WitlyMadeUp.startFresh(.init(outcomes: [.unfinished(.connection)]))
+    }
+}
+
+/// No backup runs for the account, so the first page says that one comes on.
+final class WitlyMadeUpStartFreshWithoutBackupScreen: WitlyMadeUpScreen {
+    override static var name: String {
+        "startFreshWithoutBackup"
+    }
+    
+    override var view: AnyView {
+        WitlyMadeUp.startFresh(.init(isBackupMissing: true))
+    }
+}
+
+/// Another device has started fresh since the pages opened.
+final class WitlyMadeUpStartFreshElsewhereScreen: WitlyMadeUpScreen {
+    override static var name: String {
+        "startFreshElsewhere"
+    }
+    
+    override var view: AnyView {
+        WitlyMadeUp.startFresh(.init(outcomes: [.nothingChanged(.startedElsewhere)]))
+    }
+}
+
+/// An interrupted one that the server can't finish right now, the first time.
+final class WitlyMadeUpStartFreshNotNowScreen: WitlyMadeUpScreen {
+    override static var name: String {
+        "startFreshNotNow"
+    }
+    
+    override var view: AnyView {
+        WitlyMadeUp.startFresh(.init(state: .begun, outcomes: [.unfinished(.later)]))
+    }
+}
+
+/// An interrupted one that this phone can't finish.
+final class WitlyMadeUpStartFreshCannotFinishScreen: WitlyMadeUpScreen {
+    override static var name: String {
+        "startFreshCannotFinish"
+    }
+    
+    override var view: AnyView {
+        WitlyMadeUp.startFresh(.init(state: .begun, outcomes: [.unfinished(.signedOut)]))
+    }
+}
+
+/// An interrupted one of an account that is being deleted.
+final class WitlyMadeUpStartFreshBeingDeletedScreen: WitlyMadeUpScreen {
+    override static var name: String {
+        "startFreshBeingDeleted"
+    }
+    
+    override var view: AnyView {
+        WitlyMadeUp.startFresh(.init(state: .begun, outcomes: [.unfinished(.beingDeleted)]))
     }
 }
 

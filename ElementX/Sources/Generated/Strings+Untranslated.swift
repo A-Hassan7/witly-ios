@@ -3892,6 +3892,16 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlySettingsYou: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_settings_you") }
     /// You were signed out from another device.
     internal static var screenWitlySignedOutElsewhere: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_signed_out_elsewhere") }
+    /// Starting fresh also turns on the backup of your messages. You can turn it off again in Privacy and lock.
+    internal static var screenWitlyStartFreshBackupOn: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_backup_on") }
+    /// There’s nothing left to finish here.
+    internal static var screenWitlyStartFreshBeingDeletedMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_being_deleted_message") }
+    /// This account is being deleted
+    internal static var screenWitlyStartFreshBeingDeletedTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_being_deleted_title") }
+    /// Log out and sign in again to carry on.
+    internal static var screenWitlyStartFreshCannotFinishMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_cannot_finish_message") }
+    /// This can’t be finished on this phone
+    internal static var screenWitlyStartFreshCannotFinishTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_cannot_finish_title") }
     /// Sign in again to carry on. Nothing has changed yet.
     internal static var screenWitlyStartFreshCheckMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_check_message") }
     /// Start fresh now?
@@ -3902,6 +3912,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyStartFreshDoneMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_done_message") }
     /// You’ve started fresh
     internal static var screenWitlyStartFreshDoneTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_done_title") }
+    /// This account was started fresh on another device. Nothing was changed on this phone.
+    internal static var screenWitlyStartFreshElsewhereMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_elsewhere_message") }
+    /// Already started fresh
+    internal static var screenWitlyStartFreshElsewhereTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_elsewhere_title") }
     /// Nothing has changed.
     internal static var screenWitlyStartFreshFailedMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_failed_message") }
     /// That didn’t work
@@ -3920,6 +3934,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyStartFreshNotConfirmed: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_not_confirmed") }
     /// That didn’t work. Try again.
     internal static var screenWitlyStartFreshNotConfirmedFinishing: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_not_confirmed_finishing") }
+    /// Witly can’t finish this right now. Try again in a few minutes.
+    internal static var screenWitlyStartFreshNotNow: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_not_now") }
     /// Nothing has changed yet.
     internal static var screenWitlyStartFreshNothingChangedYet: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_nothing_changed_yet") }
     /// Set a passcode first
@@ -3946,6 +3962,8 @@ internal nonisolated enum UntranslatedL10n {
     }
     /// What stays
     internal static var screenWitlyStartFreshStaysHeader: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_stays_header") }
+    /// What Witly knows, and your questions to Ask Witly.
+    internal static var screenWitlyStartFreshStaysKnown: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_stays_known") }
     /// Start fresh
     internal static var screenWitlyStartFreshTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_title") }
     /// Sign in again, and Witly does the rest. Your account, your AI credits and your connected apps stay.

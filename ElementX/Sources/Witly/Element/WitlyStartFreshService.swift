@@ -65,8 +65,8 @@ final class WitlyStartFreshService {
         case "fresh_auth_required": .failure(.signInAgain)
         case "challenge_required", "challenge_invalid", "invalid_session_claims": .failure(.startOver)
         case "homeserver_unavailable", "reauth_unavailable": .failure(.connection)
-        case "homeserver_not_ready": .failure(.later)
-        case "reset_unavailable": .failure(.unavailable)
+        case "homeserver_not_ready", "reset_unavailable", "reset_unsupported": .failure(.later)
+        case "deletion_pending": .failure(.beingDeleted)
         default: .failure(status >= 500 || status == 429 ? .connection : status == 401 ? .startOver : .unavailable)
         }
     }
@@ -104,6 +104,6 @@ extension WitlyStartFresh {
                                  workingCode: {
                                      guard case .works(let code) = await savedCode.current() else { return nil }
                                      return code
-                                 }))
+                                 }, codeOnPhone: { await savedCode.copy() }))
     }
 }

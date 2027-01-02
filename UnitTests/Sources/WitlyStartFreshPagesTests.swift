@@ -11,7 +11,7 @@ import Testing
 final class WitlyStartFreshPagesTests {
     private let start = Start()
     private let signIn = SignIn()
-    private let account = Account()
+    private var account = Account()
     private var time = Date(timeIntervalSince1970: 1_800_000_000)
     private var ends = [WitlyStartFreshModel.End]()
     private var isOwner = true
@@ -134,11 +134,128 @@ final class WitlyStartFreshPagesTests {
         #expect(model.problem == nil)
     }
     
+    // MARK: A way back turns up
+    
+    @Test("If the phone is confirmed on any page before the start, the pages close at once",
+          arguments: [WitlyStartFreshModel.Page.whatChanges, .passcode, .check, .confirm])
+    func phoneConfirmed(page: WitlyStartFreshModel.Page) async {
+        start.hasPasscode = page != .passcode
+        let model = makeModel()
+        if page == .confirm {
+            await goToTheLastStep(model)
+        } else if page != .whatChanges {
+            model.goOn()
+        }
+        #expect(model.page == page)
+        model.phoneWasConfirmed()
+        model.phoneWasConfirmed()
+        #expect(ends == [.wayBack])
+        #expect(start.stops == 1)
+        #expect(start.runs == 0)
+        #expect(!model.isSignedIn)
+    }
+    
+    @Test("Also while Face ID is asked, and what comes of it changes nothing more")
+    func phoneConfirmedDuringFaceID() async {
+        let model = makeModel()
+        await goToTheLastStep(model)
+        start.beforeFaceID = { model.phoneWasConfirmed() }
+        await confirm(model)
+        #expect(start.stops == 1, "So the start knows, whatever Face ID says")
+        #expect(ends == [.wayBack])
+        #expect(model.page == .confirm)
+        #expect(model.code == nil)
+    }
+    
+    @Test("A start confirms the phone itself, and the pages stay until the new code was shown")
+    func phoneConfirmedByTheStart() async {
+        let model = makeModel()
+        await goToTheLastStep(model)
+        start.whileItRuns = { [unowned self] in
+            start.canStop = false
+            model.phoneWasConfirmed()
+            #expect(model.page == .running)
+        }
+        await confirm(model)
+        model.phoneWasConfirmed()
+        #expect(model.page == .done)
+        #expect(ends.isEmpty)
+    }
+    
+    @Test("An interrupted one stays when the phone is confirmed")
+    func phoneConfirmedWhileUnfinished() {
+        start.state = .begun
+        start.canStop = false
+        let model = makeModel()
+        model.phoneWasConfirmed()
+        #expect(model.page == .unfinished)
+        #expect(ends.isEmpty)
+    }
+    
+    @Test("A way back that only the start finds closes the pages too")
+    func startFindsWayBack() async {
+        let model = makeModel()
+        await goToTheLastStep(model)
+        start.outcomes = [.nothingChanged(.wayBack)]
+        await confirm(model)
+        #expect(ends == [.wayBack])
+    }
+    
+    @Test("If another device started fresh, the page says so, and only leads on")
+    func startedElsewhere() async {
+        let model = makeModel()
+        await goToTheLastStep(model)
+        start.outcomes = [.nothingChanged(.startedElsewhere)]
+        await confirm(model)
+        #expect(model.page == .startedElsewhere)
+        #expect(!model.canClose && !model.canGoBack)
+        #expect(!model.isSignedIn)
+        #expect(ends.isEmpty)
+        model.goOn()
+        #expect(ends == [.startedElsewhere])
+        #expect(start.runs == 1)
+    }
+    
+    @Test("If nobody can say whether there is a way back, the last step stays and can be tried again", arguments: [true, false])
+    func unclear(hasConnection: Bool) async {
+        let model = makeModel()
+        await goToTheLastStep(model)
+        isReachable = hasConnection
+        start.outcomes = [.nothingChanged(.unclear)]
+        await confirm(model)
+        #expect(model.page == .confirm)
+        #expect(model.problem == (hasConnection ? .notConfirmed : .noConnection))
+        #expect(!model.isFinishing)
+        #expect(model.canClose)
+        
+        isReachable = true
+        await confirm(model)
+        #expect(model.page == .done)
+        #expect(signIn.calls == ["challenge", "sign in"])
+    }
+    
+    @Test("The account is looked at as the pages open, and without an answer nobody signs in for nothing")
+    func accountNotRemembered() async {
+        start.canRemember = false
+        let model = makeModel()
+        #expect(start.opens == 1)
+        model.goOn()
+        model.begin()
+        await model.task?.value
+        #expect(model.page == .check)
+        #expect(model.problem == .noConnection)
+        #expect(signIn.calls.isEmpty)
+        
+        start.canRemember = true
+        await goThroughSignIn(on: model)
+        #expect(model.page == .confirm)
+    }
+    
     // MARK: The sign-in
     
     @Test("Apple and Google sign in like the others", arguments: [("google", WitlyReauthMethod.google), ("apple", .apple), ("azure", .microsoft)])
     func otherAccounts(provider: String, method: WitlyReauthMethod) async {
-        account.provider = provider
+        account = Account(provider: provider)
         let model = makeModel()
         model.goOn()
         model.begin()
@@ -153,7 +270,7 @@ final class WitlyStartFreshPagesTests {
     
     @Test("With an email address it is the password or a code, and the field is emptied")
     func email() async {
-        account.provider = "email"
+        account = Account(provider: "email")
         let model = makeModel()
         model.goOn()
         model.begin()
@@ -311,7 +428,7 @@ final class WitlyStartFreshPagesTests {
     }
     
     @Test("What may have begun never says that nothing has changed, and can't be closed",
-          arguments: [WitlyStartFresh.Reason.connection, .startOver, .signedOut, .keychain, .later, .signInAgain])
+          arguments: [WitlyStartFresh.Reason.connection, .startOver, .keychain, .signInAgain])
     func cut(reason: WitlyStartFresh.Reason) async {
         let model = makeModel()
         await goToTheLastStep(model)
@@ -320,10 +437,52 @@ final class WitlyStartFreshPagesTests {
         await confirm(model)
         #expect(model.page == .unfinished)
         #expect(model.isFinishing)
+        #expect(model.problem == nil)
         #expect(!model.isSignedIn)
         #expect(!model.canClose && !model.canGoBack)
         model.close()
         #expect(ends.isEmpty)
+    }
+    
+    @Test("If the server can't finish it right now, the page says so, and \"Finish\" asks again")
+    func notNow() async {
+        start.state = .begun
+        start.outcomes = [.unfinished(.later)]
+        start.stateAfterRun = .begun
+        let model = makeModel()
+        await goThroughSignIn(on: model)
+        await model.run?.value
+        #expect(model.page == .unfinished)
+        #expect(model.problem == .later)
+        #expect(!model.canClose && !model.canGoBack)
+        
+        model.begin()
+        await model.run?.value
+        #expect(model.page == .done)
+        #expect(signIn.calls == ["challenge", "sign in"])
+    }
+    
+    @Test("If it can't be finished here at all, the page says why, and only \"Log out\" is left, without a question",
+          arguments: [(WitlyStartFresh.Reason.unavailable, WitlyStartFreshModel.Page.cannotFinish), (.signedOut, .cannotFinish), (.beingDeleted, .beingDeleted)])
+    func notPossible(reason: WitlyStartFresh.Reason, page: WitlyStartFreshModel.Page) async {
+        let model = makeModel()
+        await goToTheLastStep(model)
+        start.outcomes = [.unfinished(reason)]
+        start.stateAfterRun = .begun
+        await confirm(model)
+        #expect(model.page == page)
+        #expect(!model.isSignedIn)
+        #expect(!model.canClose && !model.canGoBack)
+        model.close()
+        model.goBack()
+        model.begin()
+        model.goOn()
+        #expect(model.page == page)
+        #expect(ends.isEmpty)
+        
+        model.logOut()
+        #expect(ends == [.loggedOut])
+        #expect(model.alertInfo == nil)
     }
     
     @Test("When only the code is missing it goes on by itself, without a new sign-in")
@@ -527,10 +686,33 @@ final class WitlyStartFreshPagesTests {
         model.showCode()
         await model.task?.value
         #expect(model.isCodeHidden)
+        #expect(model.isCodeSeen == !isStillRunning)
         isOwner = true
         model.showCode()
         await model.task?.value
         #expect(!model.isCodeHidden)
+        #expect(model.isCodeSeen)
+    }
+    
+    @Test("Nobody can have saved a code that never showed, but \"Later\" always works", arguments: [true, false])
+    func codeNeverShown(isShownLater: Bool) async {
+        let model = makeModel()
+        await goToTheLastStep(model)
+        start.whileItRuns = { model.appWasLeft() }
+        await confirm(model)
+        #expect(!model.isCodeSeen)
+        model.finish(isCodeKept: true)
+        #expect(ends.isEmpty)
+        #expect(model.code != nil)
+        
+        if isShownLater {
+            model.showCode()
+            await model.task?.value
+            model.appWasLeft()
+            #expect(model.isCodeSeen, "It was there once")
+        }
+        model.finish(isCodeKept: isShownLater)
+        #expect(ends == [.done(isCodeKept: isShownLater)])
     }
     
     // MARK: The words
@@ -545,6 +727,15 @@ final class WitlyStartFreshPagesTests {
         let model = makeModel()
         await model.loadApps()
         #expect(model.apps == [.whatsapp])
+    }
+    
+    @Test("That the backup comes on is only said where none runs", arguments: [false, true])
+    func backup(isMissing: Bool) async {
+        start.isBackupMissing = isMissing
+        let model = makeModel()
+        #expect(!model.isWithoutBackup)
+        await model.loadBackup()
+        #expect(model.isWithoutBackup == isMissing)
     }
     
     // MARK: - Private
@@ -595,10 +786,37 @@ private final class Start: WitlyStartingFresh {
     var stateAfterLook: WitlyStartFreshMark.State??
     var beforeFaceID: () -> Void = { }
     var whileItRuns: () -> Void = { }
+    /// False once a start has begun.
+    var canStop = true
+    var canRemember = true
+    var isBackupMissing = false
+    private(set) var opens = 0
+    private(set) var stops = 0
     private(set) var runs = 0
     private(set) var goneOn = 0
     private(set) var hasLookedAgain = false
     private(set) var credential: WitlyFreshCredential?
+    
+    func pagesOpened() {
+        opens += 1
+    }
+    
+    func rememberAccount() async -> Bool {
+        canRemember
+    }
+    
+    func stop() -> Bool {
+        stops += canStop ? 1 : 0
+        return canStop
+    }
+    
+    func wasStartedElsewhere() async -> Bool {
+        false
+    }
+    
+    func isWithoutBackup() async -> Bool {
+        isBackupMissing
+    }
     
     func lookAgain() async -> WitlyStartFresh.Reason? {
         hasLookedAgain = true
@@ -613,6 +831,7 @@ private final class Start: WitlyStartingFresh {
         runs += 1
         self.credential = credential
         beforeFaceID()
+        guard stops == 0 else { return .nothingChanged(.wayBack) }
         switch outcomes.first {
         case .nothingChanged(.notConfirmed), .unfinished(.notConfirmed): break
         default:
@@ -680,7 +899,11 @@ private final class SignIn: WitlyAccountDeletionServiceProtocol {
 }
 
 private final class Account: WitlyAccountServiceProtocol {
-    var provider = "google"
+    private let provider: String
+    
+    init(provider: String = "google") {
+        self.provider = provider
+    }
     
     func identity() async throws -> WitlyAccountIdentity {
         .init(user: .init(id: "user", email: "sam@example.com", phone: nil, emailConfirmedAt: "2026-01-01T00:00:00Z",

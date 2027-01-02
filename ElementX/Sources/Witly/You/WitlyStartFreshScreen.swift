@@ -23,6 +23,9 @@ struct WitlyStartFreshScreen: View {
                 case .failed: failed
                 case .unfinished: unfinished
                 case .done: done
+                case .startedElsewhere: startedElsewhere
+                case .cannotFinish: end(UntranslatedL10n.screenWitlyStartFreshCannotFinishTitle, UntranslatedL10n.screenWitlyStartFreshCannotFinishMessage)
+                case .beingDeleted: end(UntranslatedL10n.screenWitlyStartFreshBeingDeletedTitle, UntranslatedL10n.screenWitlyStartFreshBeingDeletedMessage)
                 }
             }
             .id(model.page)
@@ -79,8 +82,15 @@ struct WitlyStartFreshScreen: View {
             WitlyStepPoint(text: UntranslatedL10n.screenWitlyStartFreshGoesDevices)
             header(UntranslatedL10n.screenWitlyStartFreshStaysHeader)
             WitlyStepPoint(text: UntranslatedL10n.screenWitlyStartFreshStaysAccount)
+            WitlyStepPoint(text: UntranslatedL10n.screenWitlyStartFreshStaysKnown)
             if let apps = Self.staying(model.apps ?? []) {
                 WitlyStepPoint(text: apps)
+            }
+            if model.isWithoutBackup {
+                Text(UntranslatedL10n.screenWitlyStartFreshBackupOn)
+                    .font(WitlyTokens.Fonts.note)
+                    .foregroundStyle(WitlyTokens.muted)
+                    .padding(.top, 10)
             }
         } buttons: {
             WitlyMainButton(title: L10n.actionContinue) { model.goOn() }
@@ -89,6 +99,7 @@ struct WitlyStartFreshScreen: View {
             model.close()
         }
         .task { await model.loadApps() }
+        .task { await model.loadBackup() }
     }
     
     private var passcode: some View {
@@ -196,8 +207,27 @@ struct WitlyStartFreshScreen: View {
                     .padding(.top, 18)
             }
         } buttons: {
-            WitlyMainButton(title: UntranslatedL10n.screenWitlySecurityCodeKept) { model.finish(isCodeKept: true) }
+            if model.isCodeSeen {
+                WitlyMainButton(title: UntranslatedL10n.screenWitlySecurityCodeKept) { model.finish(isCodeKept: true) }
+            }
             WitlyTextButton(title: UntranslatedL10n.screenWitlyStartFreshLater) { model.finish(isCodeKept: false) }
+        }
+    }
+    
+    private var startedElsewhere: some View {
+        WitlyStepPage(title: UntranslatedL10n.screenWitlyStartFreshElsewhereTitle) {
+            Text(UntranslatedL10n.screenWitlyStartFreshElsewhereMessage)
+        } buttons: {
+            WitlyMainButton(title: L10n.actionContinue) { model.goOn() }
+        }
+    }
+    
+    /// Nothing but the log-out is left.
+    private func end(_ title: String, _ message: String) -> some View {
+        WitlyStepPage(title: title) {
+            Text(message)
+        } buttons: {
+            WitlyMainButton(title: UntranslatedL10n.screenWitlyAccountLogoutTitle) { model.logOut() }
         }
     }
     
@@ -245,6 +275,7 @@ struct WitlyStartFreshScreen: View {
         switch problem {
         case .noConnection: model.isFinishing ? UntranslatedL10n.screenWitlyLockedAccountNoAnswer : UntranslatedL10n.screenWitlyAccountDeletionErrorNetwork
         case .notSignedIn: UntranslatedL10n.screenWitlyAccountDeletionErrorReauthFailed
+        case .later: UntranslatedL10n.screenWitlyStartFreshNotNow
         case .notConfirmed: model.isFinishing ? UntranslatedL10n.screenWitlyStartFreshNotConfirmedFinishing : UntranslatedL10n.screenWitlyStartFreshNotConfirmed
         }
     }
