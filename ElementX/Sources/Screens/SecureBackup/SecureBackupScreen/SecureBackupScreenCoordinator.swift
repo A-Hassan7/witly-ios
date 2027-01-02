@@ -14,6 +14,7 @@ struct SecureBackupScreenCoordinatorParameters {
     let clientProxy: ClientProxyProtocol
     let userIndicatorController: UserIndicatorControllerProtocol
     var witlyShowsCode = false // WITLY SEAM (new-code): at once, after Face ID or the passcode.
+    var witlyNetwork: CurrentValuePublisher<NetworkMonitorReachability, Never> = .init(.reachable) // WITLY SEAM (lost-backup)
 }
 
 enum SecureBackupScreenCoordinatorAction {
@@ -43,6 +44,8 @@ final class SecureBackupScreenCoordinator: CoordinatorProtocol {
         viewModel = SecureBackupScreenViewModel(secureBackupController: parameters.clientProxy.secureBackupController,
                                                 userIndicatorController: parameters.userIndicatorController,
                                                 chatBackupDetailsURL: parameters.userSettings.app.chatBackupDetailsURL,
+                                                witlyNetwork: parameters.witlyNetwork, // WITLY SEAM (lost-backup)
+                                                witlyServer: parameters.clientProxy.homeserverReachabilityPublisher,
                                                 witlyIsCodeCertain: { [clientProxy] in
                                                     WitlyRecoverySaveCheck(clientProxy: clientProxy).isCodeCertain // WITLY SEAM (new-code)
                                                 },

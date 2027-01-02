@@ -224,6 +224,24 @@ final class WitlyRecoveryCodeKeptTests {
         #expect(await reveal.codeToShow()?.rawValue == "changed-code")
     }
     
+    @Test("The row with a shown code stays without an answer, and goes once the server says that another phone has made a new one")
+    func codeReplacedWhilePageIsOpen() async throws {
+        try codes.saveCode(.init(rawValue: "first-code"), for: account)
+        let recoveryState = CurrentValueSubject<SecureBackupRecoveryState, Never>(.enabled)
+        let reveal = makeReveal(recoveryState: recoveryState)
+        #expect(await reveal.codeToShow()?.rawValue == "first-code")
+        
+        isOffline = true
+        currentKey = "changed-elsewhere"
+        await reveal.refresh()
+        #expect(reveal.isOffered)
+        
+        // The sync brings the news, and the SDK says again how the recovery is.
+        isOffline = false
+        recoveryState.send(.enabled)
+        try await waitUntil { !reveal.isOffered }
+    }
+    
     /// Asking about the old code can take longer than asking about the new one.
     @Test
     func aLateAnswerAboutTheOldCodeDoesNotHideTheNewOne() async throws {

@@ -51,7 +51,7 @@ private extension WitlyMadeUp {
     static func recovery(_ state: SecureBackupRecoveryState, backup: SecureBackupKeyBackupState = .enabled, isCodeConfirmed: Bool = true,
                          savedCopy: WitlySavedRecoveryCode.Copy = .works, isBackupLost: Bool? = false, codeReminder: WitlyCodeReminder? = nil,
                          isToday: Bool = false, unclearCode: WitlyUnclearCode? = nil, isOnServer: Bool? = nil,
-                         isOnlyDevice: Bool = false) -> AnyView {
+                         isOnlyDevice: Bool = false, hasAnswer: Bool = true) -> AnyView {
         let controller = SecureBackupControllerMock()
         controller.witlyIsBackupLost = isBackupLost
         controller.witlyUnclearCode = unclearCode
@@ -59,6 +59,9 @@ private extension WitlyMadeUp {
             controller.witlyIsBackupSwitchedOff = false
             controller.witlyIsBackupOnServerReturnValue = isOnServer
             controller.witlyHasBackupOnServer = isOnServer
+        } else if hasAnswer, backup == .enabled {
+            controller.witlyIsBackupOnServerReturnValue = true
+            controller.witlyHasBackupOnServer = true
         }
         controller.keyBackupState = CurrentValueSubject<SecureBackupKeyBackupState, Never>(backup).asCurrentValuePublisher()
         controller.recoveryState = CurrentValueSubject<SecureBackupRecoveryState, Never>(state).asCurrentValuePublisher()
@@ -551,7 +554,7 @@ final class WitlyMadeUpRecoveryMissingScreen: WitlyMadeUpScreen {
 /// `WITLY_CODE=unsure` nobody can tell whether there is one that works, and with `none` there never was one. With `unknown`
 /// the server doesn't answer, and with `unused` the server has one that this phone doesn't use.
 /// With `unusedOnly` no other device is signed in then. With `offline` the app was started without a connection, so nobody has noticed
-/// anything yet. Also in today's look.
+/// anything yet, and with `reconnected` the recovery is known again, but the server hasn't said anything about the backup. Also in today's look.
 final class WitlyMadeUpRecoveryBackupGoneScreen: WitlyMadeUpScreen {
     override static var name: String {
         "recoveryBackupGone"
@@ -559,8 +562,8 @@ final class WitlyMadeUpRecoveryBackupGoneScreen: WitlyMadeUpScreen {
     
     override var view: AnyView {
         let code = ProcessInfo.witlySetting("WITLY_CODE")
-        guard code != "offline" else {
-            return WitlyMadeUp.recovery(.unknown, backup: .enabled, isBackupLost: nil, isToday: !WitlyRedesign.showsBoard)
+        guard code != "offline", code != "reconnected" else {
+            return WitlyMadeUp.recovery(code == "offline" ? .unknown : .enabled, isBackupLost: nil, isToday: !WitlyRedesign.showsBoard, hasAnswer: false)
         }
         let isUnused = code == "unused" || code == "unusedOnly"
         guard code != "unknown", !isUnused else {
@@ -691,6 +694,76 @@ final class WitlyMadeUpRecoveryNotKeptTodayScreen: WitlyMadeUpRecoveryNotKeptScr
     override var view: AnyView {
         WitlyMadeUp.startKeepingCode()
         return WitlyMadeUp.recovery(.enabled, isToday: true)
+    }
+}
+
+/// Three seconds after "Show my code" the connection comes back. The server is asked for three seconds without an answer, and four seconds later it
+/// gives the one of `WITLY_ANSWER`: `yes`, `gone` (it has no backup) or `outdated` (the code has been replaced, and nothing about the backup).
+/// Without the setting it never does. With `WITLY_KEPT=0` the user hasn't kept the code yet. Also in today's look.
+final class WitlyMadeUpRecoveryReconnectsScreen: WitlyMadeUpScreen {
+    override static var name: String {
+        "recoveryReconnects"
+    }
+    
+    override var view: AnyView {
+        WitlyMadeUp.startKeepingCode()
+        if ProcessInfo.witlySetting("WITLY_KEPT") != "0" {
+            WitlyCodeReminder.madeUp = nil
+        }
+        return WitlyMadeUp.recoveryThatReconnects(answer: ProcessInfo.witlySetting("WITLY_ANSWER"), isToday: !WitlyRedesign.showsBoard)
+    }
+}
+
+private extension WitlyMadeUp {
+    static func recoveryThatReconnects(answer: String?, isToday: Bool) -> AnyView {
+        let recoveryState = CurrentValueSubject<SecureBackupRecoveryState, Never>(.enabled)
+        let keyBackupState = CurrentValueSubject<SecureBackupKeyBackupState, Never>(.enabled)
+        let network = CurrentValueSubject<NetworkMonitorReachability, Never>(.reachable)
+        let savedCopy = CurrentValueSubject<WitlySavedRecoveryCode.Copy, Never>(.works)
+        let controller = SecureBackupControllerMock(.init(witlyIsBackupLost: false))
+        controller.recoveryState = recoveryState.asCurrentValuePublisher()
+        controller.keyBackupState = keyBackupState.asCurrentValuePublisher()
+        controller.witlyHasBackupOnServer = true
+        let clientProxy = clientProxy
+        clientProxy.secureBackupController = controller
+        let viewModel = SecureBackupScreenViewModel(secureBackupController: controller, userIndicatorController: UserIndicatorControllerMock(),
+                                                    chatBackupDetailsURL: AppSettings.volatile().chatBackupDetailsURL,
+                                                    witlyAskAgainTime: .seconds(1), witlyAnswerTime: .seconds(3),
+                                                    witlyNetwork: network.asCurrentValuePublisher())
+        Task {
+            while !viewModel.context.witlyIsCodeShown {
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            try? await Task.sleep(for: .seconds(3))
+            controller.witlyIsBackupOnServerClosure = {
+                try? await Task.sleep(for: .seconds(60))
+                return nil
+            }
+            network.send(.unreachable)
+            network.send(.reachable)
+            try? await Task.sleep(for: .seconds(7))
+            switch answer {
+            case "yes":
+                controller.witlyIsBackupOnServerClosure = { true }
+            case "gone":
+                controller.witlyIsBackupOnServerClosure = {
+                    controller.witlyHasBackupOnServer = false
+                    controller.witlyIsBackupLost = true
+                    keyBackupState.send(.unknown)
+                    return false
+                }
+            case "outdated":
+                savedCopy.send(.missing)
+                recoveryState.send(.enabled) // As after the sync that brings the news of another code.
+            default:
+                break
+            }
+        }
+        if isToday {
+            return page(SecureBackupScreen(context: viewModel.context, recoveryCodeClient: clientProxy), keeping: viewModel)
+        }
+        return page(WitlyRecoveryScreen(context: viewModel.context, clientProxy: clientProxy, recoveryStorage: RecoveryStorage(isPending: false)) { _ in savedCopy.value },
+                    keeping: viewModel)
     }
 }
 

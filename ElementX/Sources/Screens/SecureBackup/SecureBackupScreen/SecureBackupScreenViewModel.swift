@@ -12,7 +12,7 @@ import SwiftUI
 typealias SecureBackupScreenViewModelType = StateStoreViewModelV2<SecureBackupScreenViewState, SecureBackupScreenViewAction>
 
 class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackupScreenViewModelProtocol {
-    private let secureBackupController: SecureBackupControllerProtocol
+    private var secureBackupController: SecureBackupControllerProtocol
     private let userIndicatorController: UserIndicatorControllerProtocol
     
     // WITLY SEAM (new-code)
@@ -23,6 +23,9 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
     private let witlyAnswerTime: Duration
     private let witlyIsOnlyDevice: () async -> Bool
     @CancellableTask private var witlyChecking: Task<Void, Never>?
+    private var witlyWasOffline = false
+    private var witlyTimesOffline = 0
+    private var witlyIsAnswered = false
     
     private var actionsSubject: PassthroughSubject<SecureBackupScreenViewModelAction, Never> = .init()
     var actions: AnyPublisher<SecureBackupScreenViewModelAction, Never> {
@@ -35,6 +38,8 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
          witlyIsRedesigned: Bool = WitlyRedesign.showsBoard,
          witlyAskAgainTime: Duration = .seconds(5),
          witlyAnswerTime: Duration = .seconds(8),
+         witlyNetwork: CurrentValuePublisher<NetworkMonitorReachability, Never> = .init(.reachable),
+         witlyServer: CurrentValuePublisher<HomeserverReachability, Never> = .init(.reachable),
          witlyIsCodeCertain: @escaping () -> Bool = { true },
          witlyIsOnlyDevice: @escaping () async -> Bool = { false }) {
         self.secureBackupController = secureBackupController
@@ -73,7 +78,26 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
         // WITLY SEAM (lost-backup)
         state.witlyIsAskingServer = true
         state.witlyHasNoAnswer = witlyHasNoAnswer
+        state.witlyNeedsAnswer = secureBackupController.witlyHasBackupOnServer == nil || secureBackupController.witlyIsAnswerOld == true
         witlyCheckBackup()
+        
+        // The SDK can say how the recovery is before the server has said anything about the backup.
+        secureBackupController.recoveryState
+            .removeDuplicates()
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self, state.witlyNeedsAnswer else { return }
+                witlyCheckBackup()
+            }
+            .store(in: &cancellables)
+        
+        // Without any network the app doesn't try the server, which then still counts as reachable. Suspended isn't offline.
+        witlyNetwork.map { $0 == .reachable }.removeDuplicates()
+            .merge(with: witlyServer.filter { $0 != .suspended }.map { $0 == .reachable }.removeDuplicates())
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.witlyFollowConnection(isConnected: $0) }
+            .store(in: &cancellables)
     }
     
     // MARK: - Public
@@ -121,9 +145,36 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
         }
         state.witlyUnclearCode = secureBackupController.witlyUnclearCode
         state.witlyHasNoAnswer = witlyHasNoAnswer
-        if state.witlyCanNotCheckBackup, witlyChecking == nil {
+        if state.witlyCanNotCheckBackup || state.witlyIsBackupUnproven, witlyChecking == nil {
             witlyCheckBackup()
         }
+    }
+    
+    /// WITLY SEAM (lost-backup): the backup can have gone meanwhile, so what the server said before doesn't count any more once the connection is back.
+    private func witlyFollowConnection(isConnected: Bool) {
+        guard isConnected else {
+            witlyWasOffline = true
+            witlyTimesOffline += 1
+            return
+        }
+        guard witlyWasOffline else { return }
+        if !state.witlyCanNotCheckBackup {
+            state.witlyIsAskingServer = true
+        }
+        secureBackupController.witlyIsAnswerOld = true
+        state.witlyNeedsAnswer = true
+        witlyCheckBackup()
+    }
+    
+    /// WITLY SEAM (lost-backup): an answer from before the connection was gone doesn't count.
+    private func witlyHasAnswer(timesOffline: Int) {
+        guard timesOffline == witlyTimesOffline else { return }
+        witlyWasOffline = false
+        witlyIsAnswered = true
+        state.keyBackupState = secureBackupController.keyBackupState.value // First, or a backup that is gone would show as on for a moment.
+        secureBackupController.witlyIsAnswerOld = false
+        state.witlyNeedsAnswer = false
+        witlyFollowBackup()
     }
     
     /// WITLY SEAM (lost-backup)
@@ -138,6 +189,7 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
     /// WITLY SEAM (lost-backup): until the server has answered, each time after a longer pause, as the app may not notice that the connection is back.
     /// It only reads.
     private func witlyCheckBackup() {
+        witlyIsAnswered = false
         witlyChecking = Task { [weak self, witlyAskAgainTime] in
             var time = witlyAskAgainTime
             while await self?.witlyAskServer() == false {
@@ -153,8 +205,9 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
         // Without a connection the answer can come at once, and then nobody would see that the tap did something.
         let pause = state.witlyIsTryingAgain ? Task { try? await Task.sleep(for: .milliseconds(500)) } : nil
         // And with a bad one the SDK can go on trying for long. What it hears later still counts.
-        let ask = ExpiringTaskRunner { @MainActor [weak self] in
-            await self?.secureBackupController.witlyIsBackupOnServer()
+        let ask = ExpiringTaskRunner { @MainActor [weak self, witlyTimesOffline] in
+            guard await self?.secureBackupController.witlyIsBackupOnServer() != nil else { return }
+            self?.witlyHasAnswer(timesOffline: witlyTimesOffline)
         }
         _ = try? await ask.run(timeout: witlyAnswerTime)
         // Why there is none is another question to the server.
@@ -164,9 +217,13 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
         }
         await pause?.value
         guard !Task.isCancelled else { return true } // Another one has begun.
+        if !witlyIsAnswered { // Then an older answer doesn't count either, as the backup can have gone since.
+            secureBackupController.witlyIsAnswerOld = true
+            state.witlyNeedsAnswer = true
+        }
         (state.witlyIsAskingServer, state.witlyIsTryingAgain) = (false, false)
         witlyFollowBackup()
-        guard state.witlyCanNotCheckBackup else {
+        guard state.witlyCanNotCheckBackup || state.witlyIsBackupUnproven else {
             witlyChecking = nil
             return true
         }
