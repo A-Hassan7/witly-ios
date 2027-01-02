@@ -172,7 +172,6 @@ final class WitlyStartFreshPagesTests {
         let model = makeModel()
         await goToTheLastStep(model)
         start.whileItRuns = { [unowned self] in
-            start.canStop = false
             model.phoneWasConfirmed()
             #expect(model.page == .running)
         }
@@ -185,7 +184,6 @@ final class WitlyStartFreshPagesTests {
     @Test("An interrupted one stays when the phone is confirmed")
     func phoneConfirmedWhileUnfinished() {
         start.state = .begun
-        start.canStop = false
         let model = makeModel()
         model.phoneWasConfirmed()
         #expect(model.page == .unfinished)
@@ -807,8 +805,8 @@ final class WitlyStartFreshStandIn: WitlyStartingFresh {
     var stateAfterLook: WitlyStartFreshMark.State??
     var beforeFaceID: () -> Void = { }
     var whileItRuns: () -> Void = { }
-    /// False once a start has begun.
-    var canStop = true
+    /// From here on nothing stops it, as with the real one, until the pages open again.
+    private var hasBegun = false
     var canRemember = true
     var isBackupMissing = false
     var isStartedElsewhere = false
@@ -821,6 +819,7 @@ final class WitlyStartFreshStandIn: WitlyStartingFresh {
     
     func pagesOpened() {
         opens += 1
+        hasBegun = state != nil
     }
     
     func rememberAccount() async -> Bool {
@@ -828,8 +827,9 @@ final class WitlyStartFreshStandIn: WitlyStartingFresh {
     }
     
     func stop() -> Bool {
-        stops += canStop ? 1 : 0
-        return canStop
+        guard state == nil, !hasBegun else { return false }
+        stops += 1
+        return true
     }
     
     func wasStartedElsewhere() async -> Bool {
@@ -858,6 +858,11 @@ final class WitlyStartFreshStandIn: WitlyStartingFresh {
         case .nothingChanged(.notConfirmed), .unfinished(.notConfirmed): break
         default:
             onConfirmed()
+            if case .nothingChanged? = outcomes.first {
+                hasBegun = state != nil
+            } else {
+                hasBegun = true
+            }
             whileItRuns()
         }
         return nextOutcome()
@@ -865,6 +870,7 @@ final class WitlyStartFreshStandIn: WitlyStartingFresh {
     
     func goOn() async -> WitlyStartFresh.Outcome {
         goneOn += 1
+        hasBegun = true
         return nextOutcome()
     }
     

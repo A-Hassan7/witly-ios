@@ -72,7 +72,6 @@ final class WitlyStartFreshFlowTests {
     @Test("While a start runs or isn't finished the pages stay, and the first pages wait for them")
     func firstPagesEndDuringAStart() async {
         start.state = .begun
-        start.canStop = false
         tabs.setFullScreenCoverCoordinator(firstPages)
         let flow = makeFlow()
         flow.open()
