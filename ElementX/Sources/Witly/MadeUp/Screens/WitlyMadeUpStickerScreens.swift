@@ -68,6 +68,27 @@ final class WitlyMadeUpSlowStickersScreen: WitlyMadeUpStickersScreen {
     }
 }
 
+/// Ask Witly over that chat, where Make takes as long. Needs `WITLY_ASK=1` too.
+final class WitlyMadeUpSlowMakeAskScreen: WitlyMadeUpAppScreen {
+    override static var name: String {
+        "ask-chat-slow"
+    }
+    
+    override var route: AppRoute? {
+        .room(roomID: WitlyMadeUp.chats[0].id, via: [])
+    }
+    
+    override var assistantAction: WitlyAssistantAction? {
+        .showConversation(.room(id: WitlyMadeUp.chats[0].id))
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        var answers = super.answers
+        answers["POST /create"]?.delay = 5
+        return answers
+    }
+}
+
 /// The server found no emoji for it.
 final class WitlyMadeUpPlainStickerScreen: WitlyMadeUpStickersScreen {
     override class var name: String {

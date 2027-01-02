@@ -779,52 +779,6 @@ final class WitlyMakingUITests: XCTestCase {
     
     // MARK: - The pill
     
-    /// The server takes five seconds, and the sheet stays as long. All of the movement is still to be seen then: the pill waits above the message
-    /// field in the full accent, and rises from there. Slowly, for the pictures.
-    func testAfterASlowAnswerItRisesFromAboveTheMessageField() throws {
-        let app = open("stickers-slow", switches: ["WITLY_MAKE"], settings: ["WITLY_TRAVEL": "10", "WITLY_DARK": "0"])
-        let make = openMakeFromASticker(app)
-        make.tap()
-        // Nothing is looked up meanwhile, as a test would first wait until all stands still.
-        var pictures: [(time: Date, screen: XCUIScreenshot)] = []
-        let end = Date.now + 18
-        while Date.now < end {
-            pictures.append((.now, XCUIScreen.main.screenshot()))
-            Thread.sleep(forTimeInterval: 0.2)
-        }
-        _ = pill(app, says: "Making your meme")
-        let place = app.descendants(matching: .any)["witly-making"].firstMatch.frame
-        
-        var heights: [CGFloat] = []
-        var times: [Date] = []
-        for picture in pictures {
-            let found = try fullPills(in: picture.screen, between: place.minX, and: place.maxX, of: app)
-            XCTAssertLessThanOrEqual(found.count, 1, "It is in two places.")
-            guard let height = found.first else { continue }
-            if heights.last.map({ $0 - height > 60 }) ?? true {
-                let attachment = XCTAttachment(screenshot: picture.screen)
-                attachment.name = "On-Its-Way-\(Int(height))"
-                attachment.lifetime = .keepAlways
-                add(attachment)
-            }
-            heights.append(height)
-            times.append(picture.time)
-        }
-        // It waits for 1.4 seconds at this pace. Without the wait it stays at one height for less than half a second there.
-        let start = try XCTUnwrap(heights.indices.first { index in
-            let stay = heights[index...].prefix { abs($0 - heights[index]) <= 2 }
-            return times[stay.endIndex - 1].timeIntervalSince(times[index]) >= 0.7
-        }, "It stands nowhere: \(heights)")
-        let standing = heights[start]
-        XCTAssertGreaterThan(standing, app.frame.height * 0.6, "It waits far below: \(heights)")
-        // While it still fades in, only a part of it may have the full colour.
-        XCTAssertTrue(heights[..<start].allSatisfy { abs($0 - standing) < 25 }, "It appears where it waits: \(heights)")
-        XCTAssertGreaterThan(heights.count { $0 < standing - 20 && $0 > place.midY + 20 }, 2, "It can be seen on its way: \(heights)")
-        let way = heights[start...]
-        XCTAssertTrue(zip(way, way.dropFirst()).allSatisfy { $0 >= $1 - 5 }, "It only goes up: \(heights)")
-        XCTAssertEqual(heights.last ?? 0, place.midY, accuracy: 5)
-    }
-    
     /// As fast as in the app, for a film. A tap on it works at once.
     func testAfterMakeItCanBeOpened() {
         let app = open("stickers", switches: ["WITLY_MAKE"])
@@ -1102,42 +1056,6 @@ final class WitlyMakingUITests: XCTestCase {
         }
     }
     
-    /// The middle of each stretch from top to bottom that is mostly in the full accent, and as high as a pill at least is.
-    private func fullPills(in picture: XCUIScreenshot, between left: CGFloat, and right: CGFloat, of app: XCUIApplication) throws -> [CGFloat] {
-        let coral = [0xFF, 0x6B, 0x4A]
-        let image = try XCTUnwrap(picture.image.cgImage)
-        let scale = CGFloat(image.width) / app.frame.width
-        let strip = try XCTUnwrap(image.cropping(to: .init(x: (left * scale).rounded(), y: 0, width: ((right - left) * scale).rounded(), height: CGFloat(image.height))))
-        let (width, height) = (strip.width, strip.height)
-        var bytes = [UInt8](repeating: 0, count: width * height * 4)
-        try bytes.withUnsafeMutableBytes { buffer in
-            let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
-            let context = try XCTUnwrap(CGContext(data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-                                                  space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-            context.draw(strip, in: .init(x: 0, y: 0, width: width, height: height))
-        }
-        var found: [CGFloat] = []
-        var length = 0
-        for y in 0...Int(CGFloat(height) / scale) {
-            let row = Int(CGFloat(y) * scale)
-            // Every fourth is enough. The words and the wheel take less than half of it.
-            let columns = Array(stride(from: 0, to: width, by: 4))
-            let matches = row < height ? columns.count { column in
-                let start = (row * width + column) * 4
-                return (0..<3).allSatisfy { abs(Int(bytes[start + $0]) - coral[$0]) <= 14 }
-            } : 0
-            if matches * 5 > columns.count * 2 {
-                length += 1
-            } else {
-                if length >= 24 {
-                    found.append(CGFloat(y) - CGFloat(length) / 2)
-                }
-                length = 0
-            }
-        }
-        return found
-    }
-    
     /// The question takes no tap at first, and its place none for as long after an answer (`WitlyRestTime.question`). Nor does the Make sheet
     /// once it opens (`makeSheet`).
     private func waitForRest() {
@@ -1195,6 +1113,134 @@ final class WitlyMakingUITests: XCTestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
+    }
+}
+
+/// How the pill comes up after a slow answer.
+extension WitlyMakingUITests {
+    /// The server takes five seconds, and the sheet stays as long. All of the movement is still to be seen then: the pill waits in the full accent
+    /// above the row of buttons over the message field, and rises from there. Slowly, for the pictures.
+    func testAfterASlowAnswerItRisesFromAboveTheMessageField() throws {
+        let app = open("stickers-slow", switches: ["WITLY_MAKE"], settings: ["WITLY_TRAVEL": "10", "WITLY_DARK": "0"])
+        openMakeFromASticker(app).tap()
+        let standing = try checkItRises(in: app, "Start-In-A-Chat")
+        let suggestions = app.buttons["witly-dub-suggestions"].firstMatch
+        XCTAssertTrue(suggestions.exists)
+        // 12 between them, and half of its height while it waits.
+        XCTAssertEqual(standing, suggestions.frame.minY - 12 - 44 * 1.15 / 2, accuracy: 6)
+    }
+    
+    /// That page is a sheet itself, and has its own message field and its own pill.
+    func testInAskWitlyOverAChatItRisesToo() throws {
+        let app = open("ask-chat-slow", switches: ["WITLY_MAKE", "WITLY_BAR", "WITLY_ASK"], settings: ["WITLY_TRAVEL": "10", "WITLY_DARK": "0"])
+        let plus = app.buttons["Make and photos"].firstMatch
+        XCTAssertTrue(plus.waitForExistence(timeout: 20))
+        // The sheet has to stand.
+        Thread.sleep(forTimeInterval: 1)
+        plus.tap()
+        let something = app.buttons["Make something"].firstMatch
+        XCTAssertTrue(something.waitForExistence(timeout: 10))
+        something.tap()
+        // One of the two ideas that are the same for everybody. It fills in all that Make needs.
+        let idea = app.buttons["Not today"].firstMatch
+        XCTAssertTrue(idea.waitForExistence(timeout: 10))
+        waitForRest()
+        idea.tap()
+        app.buttons["witly-make-order"].firstMatch.tap()
+        let standing = try checkItRises(in: app, "Start-In-Ask-Witly")
+        XCTAssertLessThan(standing, plus.frame.minY - 12, "It starts above the field: \(plus.frame)")
+        XCTAssertGreaterThan(standing, plus.frame.minY - 80, "It starts right above the field: \(plus.frame)")
+    }
+    
+    // MARK: - Helpers
+    
+    /// Right after the tap on Make. It keeps a picture of the start, and some of the way.
+    /// - Returns: the height at which it waits.
+    private func checkItRises(in app: XCUIApplication, _ name: String) throws -> CGFloat {
+        // Nothing is looked up meanwhile, as a test would first wait until all stands still.
+        var pictures: [(time: Date, screen: XCUIScreenshot)] = []
+        let end = Date.now + 18
+        while Date.now < end {
+            pictures.append((.now, XCUIScreen.main.screenshot()))
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        _ = pill(app, says: "Making your meme")
+        // The page under a sheet has one too.
+        let pills = app.buttons.matching(identifier: "witly-making-open").allElementsBoundByIndex
+        let place = try XCTUnwrap(pills.first(where: \.isHittable)).frame
+        
+        var heights: [CGFloat] = []
+        var times: [Date] = []
+        var screens: [XCUIScreenshot] = []
+        for picture in pictures {
+            let found = try fullPills(in: picture.screen, between: place.minX, and: place.maxX, of: app)
+            XCTAssertLessThanOrEqual(found.count, 1, "It is in two places.")
+            guard let height = found.first else { continue }
+            if let last = heights.last, last - height > 60 {
+                attach(picture.screen, "\(name)-On-Its-Way-\(Int(height))")
+            }
+            heights.append(height)
+            times.append(picture.time)
+            screens.append(picture.screen)
+        }
+        // It waits for 1.4 seconds at this pace. Without the wait it stays at one height for less than half a second there.
+        let start = try XCTUnwrap(heights.indices.first { index in
+            let stay = heights[index...].prefix { abs($0 - heights[index]) <= 2 }
+            return times[stay.endIndex - 1].timeIntervalSince(times[index]) >= 0.7
+        }, "It stands nowhere: \(heights)")
+        let standing = heights[start]
+        attach(screens[start], name)
+        XCTAssertGreaterThan(standing, app.frame.height * 0.6, "It waits far below: \(heights)")
+        // While it still fades in, only a part of it may have the full colour.
+        XCTAssertTrue(heights[..<start].allSatisfy { abs($0 - standing) < 25 }, "It appears where it waits: \(heights)")
+        XCTAssertGreaterThan(heights.count { $0 < standing - 20 && $0 > place.midY + 20 }, 2, "It can be seen on its way: \(heights)")
+        let way = heights[start...]
+        XCTAssertTrue(zip(way, way.dropFirst()).allSatisfy { $0 >= $1 - 5 }, "It only goes up: \(heights)")
+        XCTAssertEqual(heights.last ?? 0, place.midY, accuracy: 5)
+        return standing
+    }
+    
+    private func attach(_ screen: XCUIScreenshot, _ name: String) {
+        let attachment = XCTAttachment(screenshot: screen)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+    
+    /// The middle of each stretch from top to bottom that is mostly in the full accent, and as high as a pill at least is.
+    private func fullPills(in picture: XCUIScreenshot, between left: CGFloat, and right: CGFloat, of app: XCUIApplication) throws -> [CGFloat] {
+        let coral = [0xFF, 0x6B, 0x4A]
+        let image = try XCTUnwrap(picture.image.cgImage)
+        let scale = CGFloat(image.width) / app.frame.width
+        let strip = try XCTUnwrap(image.cropping(to: .init(x: (left * scale).rounded(), y: 0, width: ((right - left) * scale).rounded(), height: CGFloat(image.height))))
+        let (width, height) = (strip.width, strip.height)
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        try bytes.withUnsafeMutableBytes { buffer in
+            let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+            let context = try XCTUnwrap(CGContext(data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                                  space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(strip, in: .init(x: 0, y: 0, width: width, height: height))
+        }
+        var found: [CGFloat] = []
+        var length = 0
+        for y in 0...Int(CGFloat(height) / scale) {
+            let row = Int(CGFloat(y) * scale)
+            // Every fourth is enough. The words and the wheel take less than half of it.
+            let columns = Array(stride(from: 0, to: width, by: 4))
+            let matches = row < height ? columns.count { column in
+                let start = (row * width + column) * 4
+                return (0..<3).allSatisfy { abs(Int(bytes[start + $0]) - coral[$0]) <= 14 }
+            } : 0
+            if matches * 5 > columns.count * 2 {
+                length += 1
+            } else {
+                if length >= 24 {
+                    found.append(CGFloat(y) - CGFloat(length) / 2)
+                }
+                length = 0
+            }
+        }
+        return found
     }
 }
 

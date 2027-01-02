@@ -43,6 +43,8 @@ struct WitlyMakingPillContainer: View {
     let assistant: WitlyAssistant
     /// The chat it stands in. What was made for this one opens right here, where it can be sent.
     var chat: WitlyAssistant.Destination?
+    /// On that of the chat itself, and not of a page about it.
+    var isOnWallpaper = false
     /// Whether it may take the room it needs. Nil if it always can. The list of Chats gives and takes it when nothing moves under a finger.
     var hasRoom: Bool?
     /// One of its sheets came or went.
@@ -93,7 +95,7 @@ struct WitlyMakingPillContainer: View {
         }
         .onDisappear { isOnScreen = false }
         .task { await store.loadIfNeeded() }
-        .modifier(WitlyPillWallpaper(isInChat: chat != nil, hasShadow: travelPlace.isFull))
+        .modifier(WitlyPillWallpaper(isInChat: isOnWallpaper, hasShadow: travelPlace.isFull))
     }
     
     // MARK: - Private
@@ -196,7 +198,8 @@ extension View {
         overlay(alignment: .top) { WitlyBackToAnswerContainer(viewModel: viewModel) }
             .safeAreaInset(edge: .top, spacing: 0) {
                 if WitlyRedesign.showsCreations {
-                    WitlyMakingPillContainer(assistant: viewModel.assistant, chat: .init(roomID: viewModel.roomID, name: viewModel.room.name)) {
+                    WitlyMakingPillContainer(assistant: viewModel.assistant, chat: .init(roomID: viewModel.roomID, name: viewModel.room.name),
+                                             isOnWallpaper: true) {
                         viewModel.isCreationPresented = $0
                     }
                     .witlyRowAboveCard(.making, viewModel.ideaCard)
