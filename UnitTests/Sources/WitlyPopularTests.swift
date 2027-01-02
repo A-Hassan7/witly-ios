@@ -41,6 +41,77 @@ struct WitlyPopularTests {
         return UIHostingController(rootView: tabs.environment(\.dynamicTypeSize, textSize)).sizeThatFits(in: .init(width: width, height: 1000)).height
     }
     
+    @Test("Where \"Search KLIPY\" doesn't fit on the card, the magnifier goes first, and only then do the words get smaller")
+    func magnifierGoesFirst() {
+        let whole = searchWords(inWidth: 2000)
+        #expect(searchWords(inWidth: whole.width.rounded(.up)).width > whole.width - 1)
+        
+        let words = searchWords(inWidth: whole.width - 2)
+        #expect(words.width < whole.width - 19)
+        #expect(words.height > whole.height - 1)
+        
+        let small = searchWords(inWidth: words.width * 0.7)
+        #expect(small.width <= words.width * 0.7 + 1)
+        #expect(small.height < words.height - 2)
+    }
+    
+    private func searchWords(inWidth width: CGFloat) -> CGSize {
+        let words = WitlyPopularSearchWords().environment(\.dynamicTypeSize, .accessibility5)
+        return UIHostingController(rootView: words).sizeThatFits(in: .init(width: width, height: 1000))
+    }
+    
+    // MARK: - The place in the list
+    
+    @Test("The place is used once, or the list jumps back to it after the chat's info")
+    func placeIsUsedOnce() {
+        let place = WitlyPopularPlace()
+        #expect(place.take() == nil)
+        place.now = 300
+        place.leave()
+        #expect(place.take() == 300)
+        place.now = 700
+        #expect(place.take() == nil)
+        place.leave()
+        #expect(place.take() == 700)
+    }
+    
+    @Test("Back leads to the same place also the second time, without a scroll between, and a page on top of the list moves nothing")
+    func listComesBack() async throws {
+        let pages = PlacePages()
+        let window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.rootViewController = UIHostingController(rootView: PlaceList(pages: pages))
+        window.isHidden = false
+        defer { window.isHidden = true }
+        
+        try await waitUntil { window.firstScrollView != nil }
+        try #require(window.firstScrollView).setContentOffset(.init(x: 0, y: 600), animated: false)
+        try await waitUntil { pages.place.now > 500 }
+        let now = pages.place.now
+        
+        for _ in 0..<2 {
+            pages.place.leave()
+            pages.isOpen = true
+            try await waitUntil { window.firstScrollView == nil }
+            pages.isOpen = false
+            try await waitUntil { window.firstScrollView != nil }
+            try await waitUntil { abs(pages.place.now - now) <= 1 }
+            // It stays there.
+            try await Task.sleep(for: .milliseconds(200))
+            #expect(abs(pages.place.now - now) <= 1)
+        }
+        
+        try #require(window.firstScrollView).setContentOffset(.init(x: 0, y: 1500), animated: false)
+        try await waitUntil { pages.place.now > 1400 }
+        let further = pages.place.now
+        let (count, gone) = (pages.appeared, pages.disappeared)
+        pages.path = [1]
+        try await waitUntil { pages.disappeared > gone }
+        pages.path = []
+        try await waitUntil { pages.appeared > count }
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(abs(pages.place.now - further) <= 1)
+    }
+    
     // MARK: - Searching
     
     @Test("It opens with what is popular, and typing alone asks for nothing")
@@ -600,5 +671,53 @@ actor PopularFake: WitlyKlipyProtocol {
         if let failure {
             throw failure
         }
+    }
+}
+
+/// The results with one of them open in their place, or a page on top, as the chat's info.
+@Observable
+private final class PlacePages {
+    let place = WitlyPopularPlace()
+    var isOpen = false
+    var path = [Int]()
+    @ObservationIgnored var appeared = 0
+    @ObservationIgnored var disappeared = 0
+}
+
+private struct PlaceList: View {
+    @Bindable var pages: PlacePages
+    
+    var body: some View {
+        NavigationStack(path: $pages.path) {
+            ZStack {
+                if pages.isOpen {
+                    Text("One")
+                } else {
+                    ScrollView {
+                        LazyVStack(spacing: 0) {
+                            ForEach(0..<50, id: \.self) { Text("\($0)").frame(height: 100) }
+                        }
+                    }
+                    .witlyComesBack(to: pages.place, among: 0)
+                    .onAppear { pages.appeared += 1 }
+                    .onDisappear { pages.disappeared += 1 }
+                }
+            }
+            .navigationDestination(for: Int.self) { _ in Text("Info") }
+        }
+    }
+}
+
+private extension UIView {
+    var firstScrollView: UIScrollView? {
+        if let scrollView = self as? UIScrollView {
+            return scrollView
+        }
+        for view in subviews {
+            if let scrollView = view.firstScrollView {
+                return scrollView
+            }
+        }
+        return nil
     }
 }

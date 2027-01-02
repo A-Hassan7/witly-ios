@@ -46,7 +46,7 @@ final class WitlyPopularUITests: XCTestCase {
         }
     }
     
-    /// Scrolls, opens one that can be seen and goes back: the same one is at the same place.
+    /// Scrolls, opens one that can be seen and goes back, twice: the same one is at the same place.
     static func assertKeepsPlace(_ items: XCUIElementQuery, in app: XCUIApplication, back: XCUIElement, line: UInt = #line, scroll: () -> Void) throws {
         let top = items.firstMatch.frame.minY
         scroll()
@@ -54,17 +54,21 @@ final class WitlyPopularUITests: XCTestCase {
         XCTAssertFalse(items.allElementsBoundByIndex.contains { abs($0.frame.minY - top) < 2 }, "It has to scroll, or this proves nothing", line: line)
         let item = try XCTUnwrap(items.allElementsBoundByIndex.first { $0.isHittable && $0.frame.minY > top }, line: line)
         let (label, frame) = (item.label, item.frame)
-        item.tap()
         let send = app.buttons["witly-popular-send"]
-        XCTAssertTrue(send.waitForExistence(timeout: 5), line: line)
-        XCTAssertEqual(items.count, 0, line: line)
-        back.tap()
-        XCTAssertTrue(send.waitForNonExistence(timeout: 5), line: line)
-        Thread.sleep(forTimeInterval: 1)
-        let isThere = items.allElementsBoundByIndex.contains {
-            $0.label == label && abs($0.frame.minY - frame.minY) <= 2 && abs($0.frame.minX - frame.minX) <= 2
+        var shown = item
+        // The second time without a scroll between, which is the same place again.
+        for time in 1...2 {
+            shown.tap()
+            XCTAssertTrue(send.waitForExistence(timeout: 5), line: line)
+            XCTAssertEqual(items.count, 0, line: line)
+            back.tap()
+            XCTAssertTrue(send.waitForNonExistence(timeout: 5), line: line)
+            Thread.sleep(forTimeInterval: 1)
+            let same = items.allElementsBoundByIndex.first {
+                $0.label == label && abs($0.frame.minY - frame.minY) <= 2 && abs($0.frame.minX - frame.minX) <= 2
+            }
+            shown = try XCTUnwrap(same, "\(label) isn't at \(frame) any more, time \(time)", line: line)
         }
-        XCTAssertTrue(isThere, "\(label) isn't at \(frame) any more", line: line)
     }
     
     func testHoldingOneReportsIt() {

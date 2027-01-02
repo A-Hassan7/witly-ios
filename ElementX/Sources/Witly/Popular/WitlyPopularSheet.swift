@@ -253,7 +253,6 @@ private struct WitlyPopularResults: View {
     let onSearching: () -> Void
     let onClose: () -> Void
     
-    @State private var position = ScrollPosition(edge: .top)
     @State private var place = WitlyPopularPlace()
     @State private var finger = WitlyFinger()
     @State private var width: CGFloat = 375
@@ -282,7 +281,6 @@ private struct WitlyPopularResults: View {
                 onSearching()
             }
         }
-        .onChange(of: "\(search.kind) \(search.searchedWords)") { position.scrollTo(edge: .top) }
         .onChange(of: status) { _, status in
             if let status, !isCovered {
                 AccessibilityNotification.Announcement(status).post()
@@ -305,7 +303,7 @@ private struct WitlyPopularResults: View {
                     // Or a slow scroll also opens the one it starts on: Apple's FB18927179, see `WitlyMessageMenu`.
                     .simultaneousGesture(TapGesture())
             }
-            .witlyComesBack(to: place, with: $position)
+            .witlyComesBack(to: place, among: "\(search.kind) \(search.searchedWords)")
             // A finger on it pulls at the results behind it.
             .overlay(alignment: .bottom) { noticeAtEnd.allowsHitTesting(false) }
         }
