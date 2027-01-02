@@ -171,27 +171,27 @@ struct WitlyHeldMessagePlanTests {
     @Test("Without the held message the picture of a cell shows only what is behind it")
     func behindCell() async throws {
         let places = WitlyMenuPlaces()
-        let (window, cells) = try list(with: places, rowsAt: [100])
+        let (window, rows) = try list(with: places, rows: 1)
         defer { window.isHidden = true }
         
         try await waitUntil { places.frame(of: "held")?.isEmpty == false }
         let ground = try #require(places.pictureBehindCell(of: "held"))
-        #expect(abs(ground.frame.minY - 100) < 0.5)
+        #expect(abs(ground.frame.minY - 100) < 0.5, "It is at \(ground.frame)")
         let pixel = try #require(ground.picture.cgImage?.cropping(to: .init(x: 150, y: 40, width: 1, height: 1)))
         #expect(try isGreen(pixel))
         // It is there again.
-        #expect(cells[0].contentView.alpha == 1)
+        #expect(try rows.cell(0).contentView.alpha == 1)
     }
     
     @Test("A row that was scrolled away is hidden and can still have the message, which is in another one by now")
     func hiddenRow() async throws {
         let places = WitlyMenuPlaces()
-        let (window, cells) = try list(with: places, rowsAt: [100, 200])
+        let (window, rows) = try list(with: places, rows: 2)
         defer { window.isHidden = true }
         
+        let cells = try [rows.cell(0), rows.cell(1)]
         // Both ways, as they are found in no order.
-        for shown in [1, 0] {
-            let place = cells[shown].frame.minY
+        for (shown, place) in [(1, 180), (0, 100)] as [(Int, CGFloat)] {
             cells[1 - shown].isHidden = true
             cells[shown].isHidden = false
             try await waitUntil { places.frame(of: "held").map { abs($0.minY - place) < 0.5 } == true }
@@ -246,15 +246,46 @@ struct WitlyHeldMessagePlanTests {
         return picture
     }
     
-    /// A green list with a red row at each of these heights, all with the same message.
-    private func list(with places: WitlyMenuPlaces, rowsAt heights: [CGFloat]) throws -> (window: UIWindow, cells: [UITableViewCell]) {
+    /// A green list with red rows of 80 points from 100 down, all with the same message. `rows` has to stay as long as the list does.
+    private func list(with places: WitlyMenuPlaces, rows count: Int) throws -> (window: UIWindow, rows: Rows) {
         let window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
         window.frame = .init(x: 0, y: 0, width: 300, height: 400)
-        let list = UITableView(frame: window.bounds)
+        let rows = Rows(count: count, places: places)
+        let list = rows.list
+        list.frame = window.bounds
         list.backgroundColor = .green
         list.contentInsetAdjustmentBehavior = .never
-        let cells = heights.map { height in
-            let cell = UITableViewCell(frame: .init(x: 0, y: height, width: 300, height: 80))
+        list.separatorStyle = .none
+        list.rowHeight = 80
+        list.tableHeaderView = UIView(frame: .init(x: 0, y: 0, width: 300, height: 100))
+        list.dataSource = rows
+        window.rootViewController = UIViewController()
+        window.rootViewController?.view.addSubview(list)
+        window.isHidden = false
+        list.layoutIfNeeded()
+        return (window, rows)
+    }
+    
+    private final class Rows: NSObject, UITableViewDataSource {
+        let list = UITableView()
+        private let count: Int
+        private let places: WitlyMenuPlaces
+        
+        init(count: Int, places: WitlyMenuPlaces) {
+            self.count = count
+            self.places = places
+        }
+        
+        func cell(_ row: Int) throws -> UITableViewCell {
+            try #require(list.cellForRow(at: .init(row: row, section: 0)))
+        }
+        
+        func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+            count
+        }
+        
+        func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+            let cell = UITableViewCell()
             cell.backgroundColor = .clear
             cell.contentConfiguration = UIHostingConfiguration {
                 Color.red.background { WitlyMenuPlace(id: "held", places: places) }
@@ -262,11 +293,6 @@ struct WitlyHeldMessagePlanTests {
             .margins(.all, 0)
             return cell
         }
-        window.rootViewController = UIViewController()
-        window.rootViewController?.view.addSubview(list)
-        cells.forEach(list.addSubview)
-        window.isHidden = false
-        return (window, cells)
     }
     
     private func place(of held: WitlyHeldMessage, cardHeight: CGFloat) -> WitlyHeldMessagePlace? {
