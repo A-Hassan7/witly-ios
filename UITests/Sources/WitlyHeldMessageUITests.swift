@@ -31,20 +31,20 @@ final class WitlyHeldMessageUITests: XCTestCase {
         let app = launch("own", textSize: "UICTContentSizeCategoryAccessibilityXXXL")
         attach(app, "own-largest")
         XCTAssertFalse(message(in: app).exists)
-        let places = ["Suggest", "Make", "GIFs and memes", "Reply"].map { card(in: app).buttons[$0].frame.minY }
+        let places = ["Suggest", "Make", "GIFs and memes", "Reply"].map { sheet(in: app).buttons[$0].frame.minY }
         XCTAssertEqual(places, places.sorted(), "What Witly does comes first")
         XCTAssertFalse(places.contains(0), "All four are there")
-        let edit = card(in: app).buttons[A11yIdentifiers.roomScreen.timelineItemActionMenuAction.edit]
+        let edit = sheet(in: app).buttons[A11yIdentifiers.roomScreen.timelineItemActionMenuAction.edit]
         XCTAssertTrue(edit.label.contains("min left"), edit.label)
     }
     
     func testTheLargestTextHasTheSameRowsForAPhoto() {
         let app = launch("photo", textSize: "UICTContentSizeCategoryAccessibilityXXXL")
         attach(app, "photo-largest")
-        let heights = ["Suggest", "Make", "Reply", "Save", "Forward"].map { card(in: app).buttons[$0].frame.height }
+        let heights = ["Suggest", "Make", "Reply", "Save", "Forward"].map { sheet(in: app).buttons[$0].frame.height }
         XCTAssertGreaterThan(heights.min() ?? 0, 0, "All are there")
         XCTAssertEqual(heights.min() ?? 0, heights.max() ?? 0, accuracy: 1)
-        card(in: app).swipeUp()
+        sheet(in: app).swipeUp()
         Thread.sleep(forTimeInterval: 1)
         attach(app, "photo-largest-below")
     }
@@ -170,6 +170,11 @@ final class WitlyHeldMessageUITests: XCTestCase {
     
     private func card(in app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any)[A11yIdentifiers.roomScreen.timelineItemActionMenu].firstMatch
+    }
+    
+    /// What scrolls in the menu at the bottom. Empty elements can have its identifier as well, and come first.
+    private func sheet(in app: XCUIApplication) -> XCUIElement {
+        app.scrollViews[A11yIdentifiers.roomScreen.timelineItemActionMenu].firstMatch
     }
     
     private func checkPlaces(in app: XCUIApplication, _ name: String) {
