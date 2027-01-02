@@ -67,6 +67,46 @@ struct SessionVerificationStateMachineTests {
     }
     
     @Test
+    func failureWhileWaitingForTheEmojis() {
+        for state: SessionVerificationScreenStateMachine.State in [.verificationRequestAccepted, .startingSasVerification, .sasVerificationStarted] {
+            let stateMachine = SessionVerificationScreenStateMachine(state: state)
+            
+            stateMachine.processEvent(.didFail)
+            #expect(stateMachine.state == .cancelling)
+            
+            // Cancelling can fail too.
+            stateMachine.processEvent(.didFail)
+            #expect(stateMachine.state == .cancelled)
+            
+            stateMachine.processEvent(.restart)
+            #expect(stateMachine.state == .initial)
+        }
+    }
+    
+    @Test("A finished verification is verified while the emojis are shown, and not before")
+    func finishing() {
+        let emojis = SessionVerificationControllerProxyMock.emojis
+        for state: SessionVerificationScreenStateMachine.State in [.initial, .requestingVerification, .sasVerificationStarted, .decliningChallenge(emojis: emojis), .cancelled] {
+            let stateMachine = SessionVerificationScreenStateMachine(state: state)
+            stateMachine.processEvent(.didAcceptChallenge)
+            #expect(stateMachine.state == state)
+        }
+        
+        let stateMachine = SessionVerificationScreenStateMachine(state: .showingChallenge(emojis: emojis))
+        stateMachine.processEvent(.didAcceptChallenge)
+        #expect(stateMachine.state == .verified)
+    }
+    
+    @Test("A request that couldn't be sent is a failed verification")
+    func requestFailure() {
+        stateMachine.processEvent(.requestVerification)
+        #expect(stateMachine.state == .requestingVerification)
+        
+        stateMachine.processEvent(.didFail)
+        #expect(stateMachine.state == .cancelled)
+    }
+    
+    @Test
     func cancellation() {
         #expect(stateMachine.state == .initial)
         

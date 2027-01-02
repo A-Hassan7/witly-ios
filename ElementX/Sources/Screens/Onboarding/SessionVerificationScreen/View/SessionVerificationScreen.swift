@@ -43,13 +43,10 @@ struct SessionVerificationScreen: View {
     
     private var toolbar: some ToolbarContent {
         ToolbarItem(placement: .cancellationAction) {
-            switch context.viewState.flow {
-            case .userInitiator, .userResponder:
+            if context.viewState.witlyShowsCancelButton { // WITLY SEAM (emoji check)
                 Button(L10n.actionCancel) {
                     context.send(viewAction: .cancel)
                 }
-            default:
-                EmptyView()
             }
         }
     }
@@ -83,7 +80,7 @@ struct SessionVerificationScreen: View {
         switch context.viewState.verificationState {
         case .initial, .acceptingVerificationRequest, .requestingVerification, .verificationRequestAccepted, .startingSasVerification, .sasVerificationStarted:
             switch context.viewState.flow {
-            case .deviceResponder(let details):
+            case .deviceResponder(let details) where !context.viewState.witlyAsksItself: // WITLY SEAM (emoji check)
                 SessionVerificationRequestDetailsView(details: details,
                                                       ownProfile: context.viewState.ownProfile,
                                                       isUserVerification: false,
@@ -138,17 +135,22 @@ struct SessionVerificationScreen: View {
                 }
             }
         case .cancelled:
-            switch context.viewState.flow {
-            case .deviceInitiator, .userInitiator:
-                Button(L10n.actionRetry) {
-                    context.send(viewAction: .restart)
+            // WITLY SEAM (emoji check): "Try again" on both devices.
+            VStack(spacing: 16) {
+                Button(L10n.actionTryAgain) {
+                    context.send(viewAction: .witlyTryAgain)
                 }
                 .buttonStyle(.compound(.primary))
-            case .deviceResponder, .userResponder:
-                Button(L10n.actionDone) {
-                    context.send(viewAction: .done)
+                
+                switch context.viewState.flow {
+                case .deviceInitiator, .userInitiator:
+                    EmptyView()
+                case .deviceResponder, .userResponder:
+                    Button(L10n.actionDone) {
+                        context.send(viewAction: .done)
+                    }
+                    .buttonStyle(.compound(.tertiary))
                 }
-                .buttonStyle(.compound(.primary))
             }
             
         case .showingChallenge, .acceptingChallenge, .decliningChallenge:
@@ -300,14 +302,24 @@ struct SessionVerification_Previews: PreviewProvider, TestablePreview {
         
         sessionVerificationScreen(state: .cancelled)
             .previewDisplayName("Cancelled")
+        
+        // WITLY SEAM (emoji check)
+        sessionVerificationScreen(state: .cancelled, witlyEmojisDiffer: true)
+            .previewDisplayName("Cancelled - Emojis Don't Match")
+        sessionVerificationScreen(state: .cancelled, flow: .deviceResponder(requestDetails: details))
+            .previewDisplayName("Cancelled - Device Responder")
+        sessionVerificationScreen(state: .cancelled, flow: .userInitiator(userID: "@bob:matrix.org"))
+            .previewDisplayName("Cancelled - User Initiator")
     }
     
     static func sessionVerificationScreen(state: SessionVerificationScreenStateMachine.State,
-                                          flow: SessionVerificationScreenFlow = .deviceInitiator) -> some View {
+                                          flow: SessionVerificationScreenFlow = .deviceInitiator,
+                                          witlyEmojisDiffer: Bool = false) -> some View {
         let viewModel = SessionVerificationScreenViewModel(sessionVerificationControllerProxy: SessionVerificationControllerProxyMock.configureMock(),
                                                            flow: flow,
                                                            userSession: UserSessionMock(.init()),
                                                            verificationState: state)
+        viewModel.state.witlyEmojisDiffer = witlyEmojisDiffer // WITLY SEAM (emoji check)
         
         return SessionVerificationScreen(context: viewModel.context)
     }
