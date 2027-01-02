@@ -478,7 +478,7 @@ private struct WitlyPopularResults: View {
     private func press(_ button: WitlyPopularMessage.Content.Button) {
         switch button {
         case .tryAgain: search.tryAgain()
-        case .clearSearch: search.words = ""
+        case .clearSearch: search.clear()
         }
     }
     

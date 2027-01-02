@@ -30,6 +30,8 @@ final class WitlyPopularSearch {
     private(set) var kind: WitlyKlipyKind
     /// What the results are for. Empty for what is popular now.
     private(set) var searchedWords = ""
+    /// The quick word that was tapped, if the results are for one. The field stays empty then.
+    private(set) var quickWord: WitlyPopularQuickWord?
     private var feeds: [WitlyKlipyKind: Feed] = [:]
     
     @ObservationIgnored private let popular: WitlyPopular
@@ -57,19 +59,30 @@ final class WitlyPopularSearch {
     
     /// The user tapped Search. A second tap for the same words doesn't ask again, unless they had no answer.
     func search() {
-        let new = Self.trimmed(words)
-        if new == searchedWords, let feed = feeds[kind] {
-            guard case .failed = feed.phase else { return }
-        }
-        searchedWords = new
-        stop()
-        feeds = [:]
-        load()
+        quickWord = nil
+        ask(for: Self.trimmed(words))
     }
     
-    /// An empty field brings back what is popular, without a tap on Search.
+    /// A tap on a quick word. On the chosen one it brings back what is popular.
+    func tap(_ word: WitlyPopularQuickWord) {
+        words = ""
+        quickWord = word == quickWord ? nil : word
+        ask(for: quickWord?.title ?? "")
+    }
+    
+    /// Back to what is popular, with an empty field.
+    func clear() {
+        words = ""
+        search()
+    }
+    
+    /// An empty field brings back what is popular, without a tap on Search. Once something is typed no quick word is chosen any more.
     func wordsChanged() {
-        guard Self.trimmed(words).isEmpty, !searchedWords.isEmpty else { return }
+        guard Self.trimmed(words).isEmpty else {
+            quickWord = nil
+            return
+        }
+        guard quickWord == nil, !searchedWords.isEmpty else { return }
         search()
     }
     
@@ -106,6 +119,16 @@ final class WitlyPopularSearch {
     }
     
     // MARK: - Private
+    
+    private func ask(for new: String) {
+        if new == searchedWords, let feed = feeds[kind] {
+            guard case .failed = feed.phase else { return }
+        }
+        searchedWords = new
+        stop()
+        feeds = [:]
+        load()
+    }
     
     private func load() {
         var feed = feeds[kind] ?? .init()
