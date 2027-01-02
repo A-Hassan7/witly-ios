@@ -114,29 +114,49 @@ struct WitlyHeldMessagePlanTests {
     
     // MARK: - Which menu
     
-    @Test("The largest text, an iPhone on its side and a message out of sight get the menu at the bottom")
+    @Test("The largest text and an iPhone on its side get the menu at the bottom")
     func route() {
-        let context = TimelineViewModel.mock(timelineKind: .live).context
-        let upright = TimelineItemActionMenuInfo(item: text(), witlyHeld: held(window: .init(width: 393, height: 852)))
-        let onItsSide = TimelineItemActionMenuInfo(item: text(), witlyHeld: held(window: .init(width: 852, height: 393)))
-        #expect(WitlyHeldMessageRoute.opensOverChat(upright, in: context, at: .xxxLarge))
-        #expect(!WitlyHeldMessageRoute.opensOverChat(upright, in: context, at: .accessibility1))
-        #expect(!WitlyHeldMessageRoute.opensOverChat(onItsSide, in: context, at: .large))
-        #expect(!WitlyHeldMessageRoute.opensOverChat(.init(item: text()), in: context, at: .large))
+        let state = TimelineViewModel.mock(timelineKind: .live).state
+        let upright = held(window: .init(width: 393, height: 852))
+        let onItsSide = held(window: .init(width: 852, height: 393))
+        #expect(WitlyHeldMessageRoute.opensOverChat(upright, for: text(), isLargestText: false, in: state))
+        #expect(!WitlyHeldMessageRoute.opensOverChat(upright, for: text(), isLargestText: true, in: state))
+        #expect(!WitlyHeldMessageRoute.opensOverChat(onItsSide, for: text(), isLargestText: false, in: state))
     }
     
-    @Test("Only one of the two menus opens")
+    @Test("Only one of the two menus opens, and closing one doesn't close the other")
     func sheet() {
         let context = TimelineViewModel.mock(timelineKind: .live).context
         context.actionMenuInfo = .init(item: text(), witlyHeld: held(window: .init(width: 393, height: 852)))
-        #expect(WitlyHeldMessageRoute.sheet(in: context, at: .large).wrappedValue == nil)
-        // A sheet that isn't there doesn't close the other menu.
-        WitlyHeldMessageRoute.sheet(in: context, at: .large).wrappedValue = nil
+        #expect(WitlyHeldMessageRoute.sheet(in: context).wrappedValue == nil)
+        WitlyHeldMessageRoute.sheet(in: context).wrappedValue = nil
         #expect(context.actionMenuInfo != nil)
         
-        #expect(WitlyHeldMessageRoute.sheet(in: context, at: .accessibility1).wrappedValue != nil)
-        WitlyHeldMessageRoute.sheet(in: context, at: .accessibility1).wrappedValue = nil
+        // A message that isn't on the screen has no picture.
+        context.actionMenuInfo = .init(item: text())
+        #expect(WitlyHeldMessageRoute.sheet(in: context).wrappedValue != nil)
+        WitlyHeldMessageRoute.sheet(in: context).wrappedValue = nil
         #expect(context.actionMenuInfo == nil)
+    }
+    
+    @Test("Every page that opens counts, also a call and one that was small, so the menu closes")
+    func openedPages() {
+        let root = NavigationRootCoordinator()
+        var count = WitlyOpenedPages.shared.count
+        func hasCounted() -> Bool {
+            defer { count = WitlyOpenedPages.shared.count }
+            return WitlyOpenedPages.shared.count > count
+        }
+        root.setOverlayCoordinator(BlankFormCoordinator())
+        #expect(hasCounted())
+        root.setOverlayPresentationMode(.minimized)
+        #expect(!hasCounted())
+        root.setOverlayPresentationMode(.fullScreen)
+        #expect(hasCounted())
+        root.setOverlayCoordinator(nil)
+        #expect(!hasCounted())
+        root.setSheetCoordinator(BlankFormCoordinator())
+        #expect(hasCounted())
     }
     
     @Test("The chat behind shows the message no more once it moves or is cut, and still does while it stays")
@@ -151,20 +171,7 @@ struct WitlyHeldMessagePlanTests {
     @Test("Without the held message the picture of a cell shows only what is behind it")
     func behindCell() async throws {
         let places = WitlyMenuPlaces()
-        let window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
-        window.frame = .init(x: 0, y: 0, width: 300, height: 400)
-        let list = UITableView(frame: window.bounds)
-        list.backgroundColor = .green
-        list.contentInsetAdjustmentBehavior = .never
-        let cell = UITableViewCell(frame: .init(x: 0, y: 100, width: 300, height: 80))
-        cell.backgroundColor = .clear
-        cell.contentConfiguration = UIHostingConfiguration {
-            Color.red.background { WitlyMenuPlace(id: "held", places: places) }
-        }
-        window.rootViewController = UIViewController()
-        window.rootViewController?.view.addSubview(list)
-        list.addSubview(cell)
-        window.isHidden = false
+        let (window, cells) = try list(with: places, rowsAt: [100])
         defer { window.isHidden = true }
         
         try await waitUntil { places.frame(of: "held")?.isEmpty == false }
@@ -173,10 +180,50 @@ struct WitlyHeldMessagePlanTests {
         let pixel = try #require(ground.picture.cgImage?.cropping(to: .init(x: 150, y: 40, width: 1, height: 1)))
         #expect(try isGreen(pixel))
         // It is there again.
-        #expect(cell.contentView.alpha == 1)
+        #expect(cells[0].contentView.alpha == 1)
+    }
+    
+    @Test("A row that was scrolled away is hidden and can still have the message, which is in another one by now")
+    func hiddenRow() async throws {
+        let places = WitlyMenuPlaces()
+        let (window, cells) = try list(with: places, rowsAt: [100, 200])
+        defer { window.isHidden = true }
+        
+        // Both ways, as they are found in no order.
+        for shown in [1, 0] {
+            let place = cells[shown].frame.minY
+            cells[1 - shown].isHidden = true
+            cells[shown].isHidden = false
+            try await waitUntil { places.frame(of: "held").map { abs($0.minY - place) < 0.5 } == true }
+        }
+        cells.forEach { $0.isHidden = true }
+        #expect(places.frame(of: "held") == nil)
     }
     
     // MARK: - Helpers
+    
+    /// A green list with a red row at each of these heights, all with the same message.
+    private func list(with places: WitlyMenuPlaces, rowsAt heights: [CGFloat]) throws -> (window: UIWindow, cells: [UITableViewCell]) {
+        let window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.frame = .init(x: 0, y: 0, width: 300, height: 400)
+        let list = UITableView(frame: window.bounds)
+        list.backgroundColor = .green
+        list.contentInsetAdjustmentBehavior = .never
+        let cells = heights.map { height in
+            let cell = UITableViewCell(frame: .init(x: 0, y: height, width: 300, height: 80))
+            cell.backgroundColor = .clear
+            cell.contentConfiguration = UIHostingConfiguration {
+                Color.red.background { WitlyMenuPlace(id: "held", places: places) }
+            }
+            .margins(.all, 0)
+            return cell
+        }
+        window.rootViewController = UIViewController()
+        window.rootViewController?.view.addSubview(list)
+        cells.forEach(list.addSubview)
+        window.isHidden = false
+        return (window, cells)
+    }
     
     private func place(of held: WitlyHeldMessage, cardHeight: CGFloat) -> WitlyHeldMessagePlace? {
         held.place(cardHeight: cardHeight, hasReactions: true, isOutgoing: false, isRightToLeft: false, isLargestText: false)

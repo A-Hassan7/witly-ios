@@ -152,7 +152,19 @@ final class WitlyMenuPlaces {
     }
     
     private func view(of id: AnyHashable) -> WitlyMenuPlace.PlaceView? {
-        views.allObjects.first { $0.id == id && $0.window != nil }
+        // A list keeps rows that were scrolled away, hidden and with the message they had. That message can be in another row by now.
+        let found = views.allObjects.filter { view in
+            view.id == id && view.window != nil && !sequence(first: view as UIView, next: \.superview).contains(where: \.isHidden)
+        }
+        return found.first(where: isInList) ?? found.first
+    }
+    
+    /// Not in a row that is just fading out.
+    private func isInList(_ view: UIView) -> Bool {
+        let parents = sequence(first: view, next: \.superview)
+        guard let cell = parents.first(where: { $0 is UITableViewCell }) as? UITableViewCell,
+              let list = parents.first(where: { $0 is UITableView }) as? UITableView else { return false }
+        return list.indexPath(for: cell) != nil
     }
 }
 

@@ -11,7 +11,6 @@ import Translation
 import WysiwygComposer
 
 struct TimelineView: View {
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize // WITLY SEAM (held message)
     @ObservedObject var timelineContext: TimelineViewModel.Context
     
     var body: some View {
@@ -34,7 +33,7 @@ struct TimelineView: View {
                 }
             }
             .witlyHeldMessage(in: timelineContext, actions: menuActions) // WITLY SEAM (held message)
-            .sheet(item: WitlyHeldMessageRoute.sheet(in: timelineContext, at: dynamicTypeSize)) { info in // WITLY SEAM (held message)
+            .sheet(item: WitlyHeldMessageRoute.sheet(in: timelineContext)) { info in // WITLY SEAM (held message)
                 let actions = menuActions(for: info.item)
                 if let actions {
                     if WitlyRedesign.showsMessageMenu { // WITLY SEAM (message-menu)
