@@ -7,7 +7,7 @@ import Foundation
 
 /// Backend + Supabase configuration for the Witly layer, mirroring the web fork's `config.json`.
 ///
-/// Values are read from `Info.plist` (`WitlyAPIBase`, `WitlySupabaseURL`, `WitlySupabaseKey`),
+/// Values are read from `Info.plist` (`WitlyAPIBase`, `WitlySupabaseURL`, `WitlySupabaseKey`, `WitlyPushGateway`),
 /// which only the Witly Dev variant fills in (`Components/Variants/WitlyDev`). Every other build uses the
 /// production values below. The Supabase URL + publishable key are intentionally public (Row Level Security
 /// controls access, exactly as the web fork ships them).
@@ -25,6 +25,11 @@ nonisolated enum WitlyConfig {
     /// Supabase publishable/anon key. Public by design.
     static var supabaseKey: String {
         plistString("WitlySupabaseKey") ?? productionSupabaseKey
+    }
+    
+    /// Where the homeserver sends pushes. Nil for the normal app, which has no push yet.
+    static var pushGateway: URL? {
+        plistString("WitlyPushGateway").flatMap(URL.init(string:))
     }
     
     // MARK: - Sign-up provider capabilities

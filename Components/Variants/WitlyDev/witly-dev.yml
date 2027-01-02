@@ -11,6 +11,8 @@ settings:
   DEVELOPMENT_TEAM: ${WITLY_TEAM_ID}
   WITLY_API_BASE: https://api.dev.agchat.uk
   WITLY_SUPABASE_URL: https://xilcpepscmvgztbmbrhq.supabase.co
+  # Where the homeserver sends pushes. ci_scripts/check_push.py stops a build without it.
+  WITLY_PUSH_GATEWAY: https://push.dev.agchat.uk
   # Public by design, like the one in WitlyConfig.swift.
   WITLY_SUPABASE_KEY: sb_publishable_p4FJ0M1j9dCMory9AqTV6Q_8x3SYznH
 
@@ -24,6 +26,20 @@ targets:
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) WITLY_DEV $(WITLY_DEV_ALSO)
     sources:
     - path: Resources
+    # A file of its own, so that making this project doesn't change that of the normal app, which has no push yet.
+    entitlements:
+      path: WitlyDev.entitlements
+      properties:
+        aps-environment: development
+    postBuildScripts:
+    - name: 🔔 Check push
+      runOnlyWhenInstalling: false
+      basedOnDependencyAnalysis: false
+      shell: /bin/sh
+      inputFiles:
+      - $(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)
+      script: |
+        python3 ci_scripts/check_push.py "$TARGET_BUILD_DIR/$INFOPLIST_PATH" "$CODE_SIGN_ENTITLEMENTS"
   UITests:
     settings:
       base:

@@ -68,6 +68,8 @@ class ClientProxy: ClientProxyProtocol {
     
     let platformIndex: WitlyPlatformIndex
     private let serviceRoomQuieter: WitlyServiceRoomQuieter
+    // periphery: ignore - only for retain
+    private var witlyLeftoverChats: WitlyLeftoverChats? // WITLY SEAM (leftover chats)
     
     let notificationSettings: NotificationSettingsProxyProtocol
     
@@ -226,6 +228,10 @@ class ClientProxy: ClientProxyProtocol {
                                            signal: platformIndexSignal)
         serviceRoomQuieter = WitlyServiceRoomQuieter(notificationSettings: notificationSettings,
                                                      allRooms: staticRoomSummaryProvider.roomListPublisher)
+        // WITLY SEAM (leftover chats): before anything can sync.
+        witlyLeftoverChats = WitlyLeftoverChats(actions: .init(client: client),
+                                                userID: userID,
+                                                syncs: actionsPublisher.filter(\.isSyncUpdate).map { _ in }.eraseToAnyPublisher())
         syncServiceStateUpdateTaskHandle = createSyncServiceStateObserver(syncService)
         roomListStateUpdateTaskHandle = createRoomListServiceObserver(roomListService)
         roomListStateLoadingStateUpdateTaskHandle = createRoomListLoadingStateUpdateObserver(roomListService)

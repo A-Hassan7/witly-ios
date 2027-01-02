@@ -71,10 +71,17 @@ struct WitlyNoElementLinksTests {
         }
     }
     
+    @Test("A build with a push gateway of its own names it to the homeserver")
+    func pushGateway() {
+        let gateway: URL = "https://push.dev.agchat.uk"
+        let appSettings = WitlyAppSettingsHook(pushGateway: gateway).configure(AppSettings.volatile())
+        #expect(appSettings.pushGatewayNotifyEndpoint == "https://push.dev.agchat.uk/_matrix/push/v1/notify")
+    }
+    
     @Test("Everything else is as before")
     func otherSettings() {
         let before = AppSettings.volatile()
-        let after = WitlyAppSettingsHook().configure(AppSettings.volatile())
+        let after = WitlyAppSettingsHook(pushGateway: nil).configure(AppSettings.volatile())
         #expect(after.accountProviders == before.accountProviders)
         #expect(after.allowOtherAccountProviders == before.allowOtherAccountProviders)
         #expect(after.hideBrandChrome == before.hideBrandChrome)
