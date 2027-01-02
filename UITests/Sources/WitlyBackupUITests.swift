@@ -338,6 +338,51 @@ final class WitlyBackupUITests: XCTestCase {
         }
     }
     
+    /// Somebody may be writing it down. The second one has "I’ve saved it", and there the server answers at last.
+    func testAShownCodeStaysInItsPlaceWhileThePageAsks() {
+        for (look, isKept) in [(Look.today, true), (.redesign, false), (.redesign, true)] {
+            let app = launch("recoveryReconnects", look, isKept ? [:] : ["WITLY_KEPT": "0", "WITLY_ANSWER": "yes"])
+            let code = showCode(in: app)
+            let place = code.frame
+            let kept = app.buttons["witlyKeptRecoveryCode"].firstMatch
+            XCTAssertEqual(kept.exists, !isKept)
+            XCTAssertTrue(app.switches.firstMatch.exists)
+            
+            XCTAssertTrue(text(containing: "Loading", in: app).waitForExistence(timeout: 10))
+            attach(app, "code-stays-asking-\(look)-\(isKept)")
+            XCTAssertEqual(code.frame.minY, place.minY, accuracy: 0.5)
+            XCTAssertFalse(app.switches.firstMatch.exists)
+            
+            XCTAssertTrue(text(containing: "We can’t check your backup right now", in: app).waitForExistence(timeout: 10))
+            attach(app, "code-stays-no-answer-\(look)-\(isKept)")
+            XCTAssertEqual(code.frame.minY, place.minY, accuracy: 0.5)
+            XCTAssertTrue(app.buttons["witlyCheckBackup"].firstMatch.exists)
+            XCTAssertFalse(app.switches.firstMatch.exists)
+            guard isKept else {
+                XCTAssertFalse(kept.isEnabled)
+                XCTAssertTrue(kept.wait(for: \.isEnabled, toEqual: true, timeout: 15))
+                XCTAssertEqual(code.frame.minY, place.minY, accuracy: 0.5)
+                XCTAssertTrue(app.switches.firstMatch.exists)
+                continue
+            }
+            let copy = app.buttons["witlyCopyRecoveryCode"].firstMatch
+            copy.tap()
+            XCTAssertTrue(copy.wait(for: \.label, toEqual: "Copied to clipboard", timeout: 5))
+        }
+    }
+    
+    func testAShownCodeGoesOnceItOpensNothing() {
+        for (look, answer, title) in [(Look.today, "gone", "Your messages aren’t being backed up"), (.redesign, "gone", "Your messages aren’t being backed up"),
+                                      (.redesign, "outdated", "Code not on this phone")] {
+            let app = launch("recoveryReconnects", look, ["WITLY_ANSWER": answer])
+            let code = showCode(in: app)
+            XCTAssertTrue(text(containing: title, in: app).waitForExistence(timeout: 25))
+            attach(app, "code-goes-\(answer)-\(look)")
+            XCTAssertTrue(code.waitForNonExistence(timeout: 2))
+            XCTAssertFalse(app.switches.firstMatch.exists)
+        }
+    }
+    
     func testABackupThatThisPhoneDoesNotUseAsksForTheCode() {
         for (look, code) in Look.allCases.flatMap({ look in ["unused", "unusedOnly"].map { (look, $0) } }) {
             let app = launch("recoveryBackupGone", look, ["WITLY_CODE": code])
@@ -396,6 +441,16 @@ final class WitlyBackupUITests: XCTestCase {
         let app = launch("noCode", look, ["WITLY_BACKUP": backup])
         XCTAssertTrue(text(containing: "Priya", in: app).waitForExistence(timeout: 20))
         return app
+    }
+    
+    private func showCode(in app: XCUIApplication) -> XCUIElement {
+        let show = app.buttons["witlyShowRecoveryCode"].firstMatch
+        XCTAssertTrue(show.waitForExistence(timeout: 20))
+        show.tap()
+        let code = text(containing: "MADE UPMA", in: app)
+        XCTAssertTrue(code.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1) // Until it has come in.
+        return code
     }
     
     private func text(containing words: String, in app: XCUIApplication) -> XCUIElement {

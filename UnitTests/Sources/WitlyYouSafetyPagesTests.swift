@@ -457,6 +457,36 @@ struct WitlyYouSafetyPagesTests {
         #expect(page.context.viewState.witlyLostBackup == (hasBackup ? nil : .hasCode))
     }
     
+    @Test("A code on screen stays during the wheel and when nothing answers, and goes with the page that says that the backup is gone", arguments: [true, false])
+    func connectionComesBackUnderShownCode(hasBackup: Bool) async throws {
+        let keyBackupState = CurrentValueSubject<SecureBackupKeyBackupState, Never>(.enabled)
+        let network = CurrentValueSubject<NetworkMonitorReachability, Never>(.reachable)
+        let controller = SecureBackupControllerMock(.init(witlyIsBackupLost: false))
+        controller.keyBackupState = keyBackupState.asCurrentValuePublisher()
+        controller.witlyHasBackupOnServer = true
+        let page = makeRecoveryPage(controller, askAgainTime: .milliseconds(20), answerTime: .milliseconds(300), network: network.asCurrentValuePublisher())
+        try await waitUntil { page.context.viewState.witlyShowsBackupSwitch && !page.context.viewState.witlyIsAskingServer }
+        page.context.witlyIsCodeShown = true
+        #expect(!page.context.viewState.witlyKeepsShownCode, "Nothing is asked yet.")
+        
+        let hasAnswer = OSAllocatedUnfairLock(initialState: false)
+        controller.witlyIsBackupOnServerClosure = answer(hasBackup, of: controller, keyBackupState, once: hasAnswer)
+        network.send(.unreachable)
+        network.send(.reachable)
+        try await waitUntil { page.context.viewState.witlyIsProvingBackup }
+        #expect(page.context.viewState.witlyKeepsShownCode && !page.context.viewState.witlyShowsBackupSwitch)
+        try await waitUntil { page.context.viewState.witlyCanNotCheckBackup }
+        #expect(page.context.viewState.witlyKeepsShownCode && !page.context.viewState.witlyShowsBackupSwitch)
+        page.context.witlyIsCodeShown = false
+        #expect(!page.context.viewState.witlyKeepsShownCode, "Once hidden it can't be shown before the answer.")
+        page.context.witlyIsCodeShown = true
+        
+        hasAnswer.withLock { $0 = true }
+        try await waitUntil { !page.context.viewState.witlyCanNotCheckBackup }
+        #expect(!page.context.viewState.witlyKeepsShownCode && page.context.viewState.witlyShowsBackupSwitch == hasBackup)
+        #expect(page.context.viewState.witlyLostBackup == (hasBackup ? nil : .hasCode))
+    }
+    
     /// What the server says about the backup, as soon as it may.
     private func answer(_ hasBackup: Bool, of controller: SecureBackupControllerMock, _ keyBackupState: CurrentValueSubject<SecureBackupKeyBackupState, Never>,
                         once hasAnswer: OSAllocatedUnfairLock<Bool>) -> () async -> Bool? {

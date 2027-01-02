@@ -112,6 +112,11 @@ struct WitlyRecoveryScreen: View {
     @State private var saveState = WitlyRecoverySaveCheck.State.settled
     @State private var savedCopy = WitlySavedRecoveryCode.Copy.unknown
     @State private var keeping = WitlyCodeReminder.Status()
+    /// The last ones. While a code shows, one that says nothing waits here, as the code would move or go with it.
+    @State private var latestCopy = WitlySavedRecoveryCode.Copy.unknown
+    @State private var latestKeeping = WitlyCodeReminder.Status()
+    /// The server has said that the code which was on screen doesn't work any more. That shows also before it has said anything about the backup.
+    @State private var isShownCodeOutdated = false
     /// How often `SecureBackupController` has said how recovery is, which it also does once a new code is saved. Each time the
     /// code may be another one.
     @State private var recoveryNews = 0
@@ -126,9 +131,9 @@ struct WitlyRecoveryScreen: View {
                 hero(lostBackup, title: lostBackup.title, message: lostBackup.message)
             } else if let lostBackup, let unclearCode = context.viewState.witlyUnclearCode, state == .incomplete || lostBackup == .unused {
                 hero(lostBackup, title: UntranslatedL10n.screenWitlyNewCodeUnclearTitle, message: unclearCode.stillCheckingMessage)
-            } else if context.viewState.witlyCanNotCheckBackup {
-                unchecked
-            } else if context.viewState.witlyIsProvingBackup {
+            } else if context.viewState.witlyCanNotCheckBackup, !keepsRecovery {
+                unchecked()
+            } else if context.viewState.witlyIsProvingBackup, !keepsRecovery {
                 looking
             } else if [.incomplete, .unknown].contains(state) || context.viewState.keyBackupState != .unknown || isStillChecking {
                 recovery // There is no code without a backup.
@@ -144,6 +149,8 @@ struct WitlyRecoveryScreen: View {
             }
             if context.viewState.witlyShowsBackupSwitch {
                 backup
+            } else if context.viewState.witlyKeepsShownCode {
+                backup.witlyKeepsPlace() // If the page got shorter, a code at its end would move.
             }
         }
         .onAppear { checkSaveState() }
@@ -156,11 +163,28 @@ struct WitlyRecoveryScreen: View {
             }
         }
         .task(id: recoveryNews) {
+            let isShown = context.witlyIsCodeShown
             let copy = await checkSavedCopy(clientProxy)
             guard !Task.isCancelled else { return }
-            savedCopy = copy
+            latestCopy = copy
+            isShownCodeOutdated = (isShown || isShownCodeOutdated) && copy == .missing
+            if !context.witlyIsCodeShown || copy == .missing {
+                savedCopy = copy
+            }
         }
-        .onReceive(reminder.statuses) { keeping = $0 }
+        .onReceive(reminder.statuses) {
+            latestKeeping = $0
+            if !context.witlyIsCodeShown {
+                keeping = $0
+            }
+        }
+        .onChange(of: context.witlyIsCodeShown) { _, isShown in
+            guard !isShown else { return }
+            (savedCopy, keeping) = (latestCopy, latestKeeping)
+        }
+        .onChange(of: context.viewState.witlyCanNotCheckBackup, initial: true) { _, canNotCheck in
+            showing?.pageCanNotCheck(canNotCheck)
+        }
         .alert(item: $context.alertInfo)
     }
     
@@ -176,6 +200,10 @@ struct WitlyRecoveryScreen: View {
         context.viewState.witlyIsStillChecking
     }
     
+    private var keepsRecovery: Bool {
+        context.viewState.witlyKeepsShownCode || (isShownCodeOutdated && context.viewState.witlyIsBackupUnproven)
+    }
+    
     // MARK: - The code
     
     @ViewBuilder
@@ -186,7 +214,8 @@ struct WitlyRecoveryScreen: View {
             if summary.hasCode {
                 WitlyBoardGroup {
                     if summary.canShowCode, !summary.asksToKeep {
-                        WitlyRecoveryCodeRevealRow(client: clientProxy, look: .row, reminder: reminder)
+                        WitlyRecoveryCodeRevealRow(client: clientProxy, look: .row, reminder: reminder, isShown: $context.witlyIsCodeShown,
+                                                   isWaiting: context.viewState.witlyIsBackupUnproven)
                     }
                     newCode
                 }
@@ -196,9 +225,11 @@ struct WitlyRecoveryScreen: View {
         }
     }
     
-    private var unchecked: some View {
+    private func unchecked(hasSeal: Bool = true) -> some View {
         WitlyPageHero(title: UntranslatedL10n.screenWitlySecurityBackupUncheckedTitle, message: UntranslatedL10n.screenWitlySecurityBackupUncheckedMessage) {
-            WitlyRecoverySeal()
+            if hasSeal {
+                WitlyRecoverySeal()
+            }
         } action: {
             WitlyMainButton(title: L10n.actionTryAgain, isBusy: context.viewState.witlyIsTryingAgain) { context.send(viewAction: .witlyCheckBackup) }
                 .disabled(context.viewState.witlyIsTryingAgain)
@@ -228,14 +259,42 @@ struct WitlyRecoveryScreen: View {
     }
     
     private func hero(_ summary: WitlyRecoverySummary) -> some View {
-        WitlyPageHero(title: summary.title ?? UntranslatedL10n.screenWitlySecurityCodeSaved, message: summary.message, hidesTitle: summary.title == nil) {
-            WitlyRecoverySeal()
-        } action: {
-            if let action = summary.action {
-                WitlyMainButton(title: action) { context.send(viewAction: .recoveryKey) }
-                    .accessibilityIdentifier(A11yIdentifiers.secureBackupScreen.recoveryKey)
-            } else if summary.asksToKeep {
-                WitlyRecoveryCodeRevealRow(client: clientProxy, look: .page, reminder: reminder, showing: showing)
+        // The code stands apart from what is said above it, as it stays when that changes.
+        VStack(spacing: 0) {
+            claims(summary)
+            Group {
+                if let action = summary.action {
+                    WitlyMainButton(title: action) { context.send(viewAction: .recoveryKey) }
+                        .accessibilityIdentifier(A11yIdentifiers.secureBackupScreen.recoveryKey)
+                } else if summary.asksToKeep {
+                    WitlyRecoveryCodeRevealRow(client: clientProxy, look: .page, reminder: reminder, showing: showing, isShown: $context.witlyIsCodeShown,
+                                               isWaiting: context.viewState.witlyIsBackupUnproven)
+                }
+            }
+            .padding(.top, 2)
+            .padding([.horizontal, .bottom], 14)
+        }
+    }
+    
+    /// While a code shows there is room for each of the three, so that it doesn't move.
+    private func claims(_ summary: WitlyRecoverySummary) -> some View {
+        let isAsking = context.viewState.witlyKeepsShownCode
+        let canNotCheck = context.viewState.witlyCanNotCheckBackup
+        let isCopyUnclear = context.witlyIsCodeShown && latestCopy == .unknown && !summary.asksToKeep
+        return ZStack {
+            WitlyPageHero(title: summary.title ?? UntranslatedL10n.screenWitlySecurityCodeSaved, message: summary.message,
+                          hidesTitle: summary.title == nil || isCopyUnclear) {
+                WitlyRecoverySeal()
+            } action: {
+                EmptyView()
+            }
+            .witlyKeepsPlace(when: isAsking)
+            if context.witlyIsCodeShown {
+                unchecked(hasSeal: false)
+                    .witlyKeepsPlace(when: !(isAsking && canNotCheck))
+                if isAsking, !canNotCheck {
+                    looking
+                }
             }
         }
     }
@@ -300,24 +359,34 @@ struct WitlyRecoveryNote: View {
     var body: some View {
         Section {
             ListRow(kind: .custom {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(title)
-                        .font(.compound.bodyLGSemibold)
-                        .foregroundStyle(.compound.textPrimary)
-                    Text(message)
-                        .font(.compound.bodySM)
-                        .foregroundStyle(.compound.textSecondary)
-                    if let note {
-                        Text(note)
-                            .font(.compound.bodyXS)
-                            .foregroundStyle(.compound.textSecondary)
-                    }
-                }
-                .padding(.horizontal, ListRowPadding.horizontal)
-                .padding(.vertical, ListRowPadding.vertical)
-                .accessibilityElement(children: .combine)
+                WitlyRecoveryNoteText(title: title, message: message, note: note)
+                    .padding(.horizontal, ListRowPadding.horizontal)
+                    .padding(.vertical, ListRowPadding.vertical)
             })
         }
+    }
+}
+
+struct WitlyRecoveryNoteText: View {
+    let title: String
+    let message: String
+    var note: String?
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.compound.bodyLGSemibold)
+                .foregroundStyle(.compound.textPrimary)
+            Text(message)
+                .font(.compound.bodySM)
+                .foregroundStyle(.compound.textSecondary)
+            if let note {
+                Text(note)
+                    .font(.compound.bodyXS)
+                    .foregroundStyle(.compound.textSecondary)
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -337,6 +406,8 @@ private struct WitlyRecoverySeal: View {
 struct WitlyShownRecoveryCode: View {
     let code: WitlyRecoveryCode
     var isCopied = false
+    /// The server hasn't answered yet.
+    var isWaiting = false
     let onCopy: () -> Void
     /// Until the user has said so.
     var onKept: (() -> Void)?
@@ -357,6 +428,7 @@ struct WitlyShownRecoveryCode: View {
                 .accessibilityIdentifier("witlyCopyRecoveryCode")
             if let onKept {
                 WitlyMainButton(title: UntranslatedL10n.screenWitlySecurityCodeKept, action: onKept)
+                    .disabled(isWaiting)
                     .accessibilityIdentifier("witlyKeptRecoveryCode")
                 WitlyTextButton(title: UntranslatedL10n.screenWitlySecurityHideCode, action: onHide)
             } else {

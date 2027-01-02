@@ -55,7 +55,13 @@ struct SecureBackupScreenViewState: BindableState {
         witlyNeedsAnswer && keyBackupState == .enabled && [.enabled, .disabled, .unknown].contains(recoveryState)
     }
     
-    /// WITLY SEAM (lost-backup): the page shows only its wheel then.
+    /// WITLY SEAM (lost-backup): somebody may be writing the code down, so it stays while the page asks, and also without an answer. Only what claims
+    /// something makes way, and keeps its room.
+    var witlyKeepsShownCode: Bool {
+        witlyIsBackupUnproven && !witlyIsStillChecking && bindings.witlyIsCodeShown
+    }
+    
+    /// WITLY SEAM (lost-backup): the page shows only its wheel then, and a code that was on screen.
     var witlyIsProvingBackup: Bool {
         witlyIsBackupUnproven && witlyIsAskingServer && !witlyIsStillChecking
     }
@@ -97,6 +103,7 @@ struct SecureBackupScreenViewState: BindableState {
 
 struct SecureBackupScreenViewStateBindings {
     var keyStorageEnabled: Bool
+    var witlyIsCodeShown = false // WITLY SEAM (lost-backup)
     var alertInfo: AlertInfo<UUID>?
 }
 
