@@ -2017,6 +2017,8 @@ extension WitlyMoodTests {
         #expect(viewModel.ideaCard?.note == .outOfCredits)
         #expect(viewModel.isOnlyPopularPillUp)
         
+        // The app measures the note before it shows.
+        viewModel.ideaCard?.leastNoteHeights = [.outOfCredits: 72]
         viewModel.ideaCard?.roomHeight = 120
         #expect(!viewModel.isOnlyPopularPillUp, "The note comes first where both don't fit")
     }

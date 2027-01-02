@@ -138,10 +138,7 @@ struct WitlyPopularCard: View {
         let opened = choice.opened
         ZStack {
             list
-                // Kept, so that it is still where the user left it.
-                .opacity(opened == nil ? 1 : 0)
-                .allowsHitTesting(opened == nil)
-                .accessibilityHidden(opened != nil)
+                .witlyIsUnderPicture(opened != nil)
             if let opened {
                 WitlyPopularItemPage(popular: assistant.popular, item: opened.item, isFull: false,
                                      sendTitle: opened.isReport ? nil : destination.sendTitle, onBack: choice.close, onPullDown: onPutAway) {
