@@ -10,6 +10,11 @@ fi
 # Move to the project root
 cd ..
 
+# What was signed can differ from what the project asks for. Without this, a build without push looks like any other.
+if [ "${CI_BUNDLE_ID:-}" = "uk.agchat.witly.dev" ]; then
+    python3 ci_scripts/check_push.py --archive "$CI_ARCHIVE_PATH"
+fi
+
 # Xcode Cloud shallow clones the repo. We need to deepen it to fetch tags, commit history and be able to rebase main on develop at the end of releases.
 fetch_unshallow_repository
 
