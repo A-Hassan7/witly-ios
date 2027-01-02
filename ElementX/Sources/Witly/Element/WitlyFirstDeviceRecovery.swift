@@ -358,11 +358,16 @@ final class WitlyRecoverySetup {
     }
     
     /// For Connected apps in the chats of this session, or `nil` if no set-up runs there. After the limit, and once no try is left, the sign-in
-    /// goes on without the code. Otherwise an account whose code can never be made couldn't connect an app at all.
+    /// goes on without the code. Otherwise an account whose code can never be made couldn't connect an app at all. A tap costs no try, and
+    /// gets one if none is left, as the server may answer again by now.
     static func waitInConnectedApps(of userSession: UserSessionProtocol, within limit: Duration = .seconds(30)) -> (() async -> Bool)? {
         guard let setup = inChats.object(forKey: userSession as AnyObject) else { return nil }
         return { [weak setup] in
-            _ = await setup?.wait(within: limit)
+            guard let setup else { return true }
+            if !setup.isStopped {
+                setup.triesLeft = min(setup.triesLeft + 1, maxTries)
+            }
+            _ = await setup.wait(within: limit)
             return true
         }
     }

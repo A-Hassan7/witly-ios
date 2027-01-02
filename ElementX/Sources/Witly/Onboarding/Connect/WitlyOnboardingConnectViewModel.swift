@@ -357,7 +357,7 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
                 guard isCurrent(generation) else { return }
                 let isBridgeReady = error is RecoveryNotReadyError
                 WitlyLog.error(isBridgeReady ? "The recovery set-up isn't done, so \(platform.name) can't be signed in to yet" : "Failed preparing \(platform.name) bridge")
-                state.errorMessage = platform == .slack
+                state.errorMessage = platform == .slack && !isBridgeReady
                     ? UntranslatedL10n.screenWitlySlackErrorSetup
                     : "That didn't work. Please try again."
                 if platform == .whatsapp, !isBridgeReady {
@@ -723,10 +723,8 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         }
         dropSlackAttempt()
         endOpenLogins()
-        let generation = beginAttempt()
-        state.phase = .preparing
-        state.errorMessage = nil
-        workTask = Task { await startSlackLogin(generation: generation) }
+        // The attempt may have ended before the bridge was ready or the recovery code was saved.
+        prepare()
     }
     
     /// Ends the attempt and its login. Nothing else in the bridge: no delete, no logout, nothing provisioned.

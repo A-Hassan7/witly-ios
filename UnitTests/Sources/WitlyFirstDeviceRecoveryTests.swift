@@ -1245,8 +1245,8 @@ extension WitlyFirstDeviceRecoveryTests {
         
         #expect(WitlyRecoverySetup.waitInConnectedApps(of: another) == nil)
         let waitInConnectedApps = try #require(WitlyRecoverySetup.waitInConnectedApps(of: userSession))
-        #expect(await waitInConnectedApps(), "No try is left, so it goes on")
-        #expect(tries == 10)
+        #expect(await waitInConnectedApps(), "It goes on after one more try")
+        #expect(tries == 11)
         #expect(WitlyRecoverySetup.forChats(of: userSession) !== setup, "Only once")
     }
     
@@ -1339,7 +1339,7 @@ extension WitlyFirstDeviceRecoveryTests {
         #expect(await setup.wait(within: .zero))
     }
     
-    /// In Connected apps. Each tap is one of the five tries, and after them nothing waits any more.
+    /// `waitInConnectedApps` gives a try back before.
     @Test
     func connectedAppsWaitOnlyWhileATryIsLeft() async throws {
         server.state.withLock { $0.remote = .indeterminate }
@@ -1356,6 +1356,45 @@ extension WitlyFirstDeviceRecoveryTests {
         #expect(await !setup.wait(within: .seconds(30)))
         #expect(ContinuousClock.now - start < .seconds(10))
         #expect(server.probeCalls == 5)
+        #expect(try savedCode() == nil)
+    }
+    
+    @Test
+    func aTapInConnectedAppsGetsATryWhenNoneIsLeft() async throws {
+        server.state.withLock { $0.remote = .indeterminate }
+        becomeVerified()
+        await signUp()
+        let setup = openApp(delay: .milliseconds(1))
+        try await waitUntil { self.server.probeCalls == 5 && !setup.isRunning }
+        let userSession = UserSessionMock(.init(clientProxy: ClientProxyMock(.init(userID: session.userId))))
+        setup.handOver(with: userSession)
+        #expect(WitlyRecoverySetup.forChats(of: userSession) === setup)
+        try await waitUntil { self.server.probeCalls == 10 && !setup.isRunning }
+        
+        server.state.withLock { $0.remote = .absent }
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(try savedCode() == nil, "No try is left")
+        
+        let waitInConnectedApps = try #require(WitlyRecoverySetup.waitInConnectedApps(of: userSession))
+        #expect(await waitInConnectedApps())
+        #expect(try savedCode() == server.passphrase)
+        #expect(server.enableCalls == 1)
+    }
+    
+    @Test
+    func aTapInConnectedAppsBeginsNothingOnceItIsStopped() async throws {
+        await signUp()
+        let setup = openApp()
+        let userSession = UserSessionMock(.init(clientProxy: ClientProxyMock(.init(userID: session.userId))))
+        setup.handOver(with: userSession)
+        #expect(WitlyRecoverySetup.forChats(of: userSession) === setup)
+        let waitInConnectedApps = try #require(WitlyRecoverySetup.waitInConnectedApps(of: userSession))
+        _ = setup.stop()
+        becomeVerified()
+        
+        #expect(await waitInConnectedApps())
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(server.enableCalls == 0)
         #expect(try savedCode() == nil)
     }
     
