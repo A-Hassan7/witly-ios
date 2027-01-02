@@ -19,7 +19,9 @@ extension View {
                                                               adjustedDeliveryStatus: adjustedDeliveryStatus,
                                                               hasContentScanningFailure: hasContentScanningFailure,
                                                               ownUserID: context.viewState.ownUserID,
-                                                              isBridgedRoom: WitlyBridgeIdentity.isBridgedRoom(memberIDs: context.viewState.members.keys)),
+                                                              isBridgedRoom: WitlyBridgeIdentity.isBridgedRoom(memberIDs: context.viewState.members.keys),
+                                                              // WITLY SEAM (video-picture)
+                                                              witlyIsOnVideoArea: WitlyVideoPictures.shared.isWithoutPicture(timelineItem, hidesMedia: context.viewState.hideTimelineMedia)),
                                               // A gallery announces this when entering it instead.
                                               isAccessibilityHidden: timelineItem is GalleryRoomTimelineItem,
                                               context: context))
@@ -42,7 +44,7 @@ private struct TimelineItemSendInfoModifier: ViewModifier {
             AnyLayout(HStackLayout(alignment: .bottom, spacing: spacing))
         case .vertical(let spacing):
             AnyLayout(GridLayout(alignment: .leading, verticalSpacing: spacing))
-        case .overlay, .hidden:
+        case .overlay, .hidden, .witlyOnVideoArea:
             AnyLayout(ZStackLayout(alignment: .bottomTrailing))
         }
     }
@@ -105,6 +107,9 @@ private struct TimelineItemSendInfoLabel: View {
         case .horizontal, .overlay(capsuleStyle: false):
             content
                 .padding(.bottom, -4)
+        case .witlyOnVideoArea:
+            content
+                .witlyInVideoCorner()
         case .vertical:
             GridRow {
                 content
@@ -153,6 +158,7 @@ private struct TimelineItemSendInfo {
         case vertical(spacing: CGFloat = 4)
         case overlay(capsuleStyle: Bool)
         case hidden
+        case witlyOnVideoArea // WITLY SEAM (video-picture)
     }
     
     let itemID: TimelineItemIdentifier
@@ -179,7 +185,8 @@ private extension TimelineItemSendInfo {
          adjustedDeliveryStatus: TimelineItemDeliveryStatus?,
          hasContentScanningFailure: Bool = false,
          ownUserID: String,
-         isBridgedRoom: Bool) {
+         isBridgedRoom: Bool,
+         witlyIsOnVideoArea: Bool) {
         itemID = timelineItem.id
         localizedString = timelineItem.localizedSendInfo(for: adjustedDeliveryStatus) // WITLY SEAM (chat look)
         
@@ -207,6 +214,8 @@ private extension TimelineItemSendInfo {
                     .vertical(spacing: 2)
                 case let encrypted as EncryptedRoomTimelineItem where encrypted.witlyLocked != nil: // WITLY SEAM (locked-messages)
                     .vertical(spacing: 2)
+                case let video as VideoRoomTimelineItem where witlyIsOnVideoArea && !video.hasMediaCaption: // WITLY SEAM (video-picture)
+                    .witlyOnVideoArea
                 case is TextBasedRoomTimelineItem:
                     .overlay(capsuleStyle: false)
                 case let liveLocationTimelineItem as LiveLocationRoomTimelineItem:

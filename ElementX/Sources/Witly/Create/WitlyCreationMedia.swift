@@ -9,10 +9,14 @@ import SwiftUI
 
 /// Works on the files of finished images and videos.
 nonisolated enum WitlyCreationMedia {
+    /// - Parameters:
+    ///   - url: the file of the video.
+    ///   - longestSide: of the picture, in pixels. Zero for the size of the video.
     @concurrent
-    static func firstFrame(ofVideoAt url: URL) async -> UIImage? {
+    static func firstFrame(ofVideoAt url: URL, longestSide: CGFloat = 0) async -> UIImage? {
         let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
         generator.appliesPreferredTrackTransform = true
+        generator.maximumSize = CGSize(width: longestSide, height: longestSide)
         guard let frame = try? await generator.image(at: .zero).image else { return nil }
         return UIImage(cgImage: frame)
     }

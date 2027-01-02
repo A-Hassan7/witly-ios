@@ -167,6 +167,10 @@ class TimelineMediaPreviewViewModel: TimelineMediaPreviewViewModelType {
             switch await mediaProvider.loadFileFromSource(source, filename: mediaItem.filename) {
             case .success(let handle):
                 mediaItem.fileHandle = handle
+                // WITLY SEAM (video-picture)
+                if let video = mediaItem.timelineItem as? VideoRoomTimelineItem {
+                    Task { await WitlyVideoPictures.shared.makePicture(from: handle, for: video) }
+                }
                 state.previewControllerDriver.send(.itemLoaded(mediaItem.id))
             case .failure(let error):
                 MXLog.error("Failed loading media: \(error)")
