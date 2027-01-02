@@ -401,7 +401,7 @@ struct WitlyPopularTests {
     // MARK: - Sizes
     
     @Test("A result has the shape of its picture, up to twice as high as it is wide and never lower than a finger needs",
-          arguments: [(1.0, 120.0), (4.0 / 3, 90), (0.6, 200), (0.5, 240), (0.2, 240), (2.5, 48), (4, 44)])
+          arguments: [(1.0, 120.0), (4.0 / 3, 90), (0.6, 200), (0.5, 240), (0.2, 240), (2.5, 48), (4, 44)] as [(Double, Double)])
     func tileHeight(ratio: Double, height: Double) {
         #expect(abs(WitlyPopularLayout.tileHeight(of: ratio, inWidth: 120) - height) < 0.01)
     }
