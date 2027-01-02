@@ -287,16 +287,14 @@ final class WitlyPillPlace {
     fileprivate(set) var isFull = false
     /// What the pill that is here already says until then.
     fileprivate(set) var held: WitlyMakingStatus.Content?
-    /// The pill was swiped away and is on its way into the title line. The small sign has its place there, and isn't drawn yet.
-    var isShrinking = false
+    /// The pill was just swiped away on this page, and the small sign is about to fade in.
+    var isSmallComing = false
     
     /// The chat it stands in.
     @ObservationIgnored var roomID: String?
     @ObservationIgnored var paddingTop: CGFloat = 0
     @ObservationIgnored var isTrailing = false
     @ObservationIgnored weak var view: UIView?
-    /// Of the small sign in the title line of the same page.
-    @ObservationIgnored weak var smallView: UIView?
     /// What a tap on it does.
     @ObservationIgnored var onOpen: (WitlyCreation) -> Void = { _ in }
     /// What a tap on the small sign does. The sheets belong to the container of the pill.
@@ -316,14 +314,6 @@ final class WitlyPillPlace {
     /// - Returns: what the pill of this page says, also while it is hidden.
     func shown(of content: WitlyMakingStatus.Content?) -> WitlyMakingStatus.Content? {
         isAwaited ? held ?? content : content
-    }
-    
-    /// From the middle of the pill to that of the small sign. Nil if one of them isn't on the screen.
-    func wayToSmall(from pill: CGSize) -> CGSize? {
-        guard let view, let smallView, let window = view.window, smallView.window === window, !smallView.bounds.isEmpty else { return nil }
-        let start = WitlyPillTravel.end(of: pill, in: view.convert(view.bounds, to: nil), below: paddingTop, isTrailing: isTrailing)
-        let end = smallView.convert(smallView.bounds, to: nil)
-        return .init(width: end.midX - start.x, height: end.midY - start.y)
     }
     
     fileprivate func arrive(isFull: Bool) {

@@ -26,14 +26,18 @@ struct WitlyMakingSmall: View {
     var body: some View {
         if let small = isAlways ? status.sign : status.small {
             button(small)
-                .opacity(pillPlace.isShrinking ? 0 : 1)
-                .background { WitlyPillMark { pillPlace.smallView = $0 }.allowsHitTesting(false).accessibilityHidden(true) }
+                .scaleEffect(pillPlace.isSmallComing && !reduceMotion ? WitlyTokens.Pill.small : 1)
+                .opacity(pillPlace.isSmallComing ? 0 : 1)
+                // Here and not in the transition, as the bar of a chat has none.
+                .onAppear {
+                    withAnimation(.easeOut(duration: WitlyTokens.Pill.comes)) { pillPlace.isSmallComing = false }
+                }
                 .onChange(of: small.readyCount) { old, new in
                     if new > old, case .ready = small.sign {
                         jump()
                     }
                 }
-                .transition(.opacity)
+                .transition(WitlyPillTransition(reduceMotion: reduceMotion))
         }
     }
     
@@ -51,7 +55,7 @@ struct WitlyMakingSmall: View {
         .accessibilityActions {
             if !isAlways {
                 Button(UntranslatedL10n.screenWitlyMakingShowInFull) {
-                    withAnimation(.easeOut(duration: reduceMotion ? 0.12 : 0.18)) { status.showInFull() }
+                    withAnimation(.easeOut(duration: WitlyTokens.Pill.goes)) { status.showInFull() }
                 }
             }
         }
