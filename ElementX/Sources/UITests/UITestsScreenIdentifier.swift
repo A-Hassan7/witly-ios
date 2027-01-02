@@ -45,6 +45,7 @@ enum UITestsScreenIdentifier: String {
     case roomWithUndisclosedPolls
     case rootFlow
     case rootFlowSignedIn
+    case rootFlowAddAccount // WITLY SEAM (account tests)
     case rootFlowShare
     case rootFlowShareMedia
     case rootFlowPermalink

@@ -659,20 +659,21 @@ class MockScreen: Identifiable {
             retainedState.append(flowCoordinator)
             
             return nil
-        case .rootFlow, .rootFlowSignedIn, .rootFlowShare, .rootFlowShareMedia, .rootFlowPermalink, .rootFlowRemoteLogout, .rootFlowSessionVerification:
+        case .rootFlow, .rootFlowSignedIn, .rootFlowAddAccount, .rootFlowShare, .rootFlowShareMedia, .rootFlowPermalink, .rootFlowRemoteLogout, .rootFlowSessionVerification:
             let userID = "@mock:client.com"
             let userSettings = appSettings.userSettings(for: userID)
             userSettings.account.hasRunIdentityConfirmationOnboarding = true
             userSettings.app.hasRunNotificationPermissionsOnboarding = true
             userSettings.app.analyticsConsentState = .optedOut
             userSettings.app.multiAccountEnabled = true
-            userSettings.app.hasSeenMultiAccountAnnouncement = true
+            userSettings.app.hasSeenMultiAccountAnnouncement = id != .rootFlowAddAccount // WITLY SEAM (account tests)
             userSettings.app.hasSeenMultiAccountGestureBanner = true
             
             let clientProxy = ClientProxyMock(.init(userID: userID,
                                                     deviceID: "MOCKCLIENT",
                                                     roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms)))))
             clientProxy.alternateRoomSummaryProvider = RoomSummaryProviderMock(.init(state: .loaded(.mockRooms)))
+            clientProxy.isOnlyDeviceLeftReturnValue = .success(false) // WITLY SEAM (account tests): logging out asks for it.
             // Presents a room's call straight away, as the manager does without a native call stack.
             let callManagerActions = PassthroughSubject<ElementCallManagerAction, Never>()
             let elementCallManager = ElementCallManagerMock(.init(actionsPublisher: callManagerActions.eraseToAnyPublisher()))
@@ -690,6 +691,7 @@ class MockScreen: Identifiable {
                                                        deviceID: "MOCKCLIENT",
                                                        displayName: "Bob",
                                                        roomSummaryProvider: RoomSummaryProviderMock(.init(state: .loaded(.mockRooms)))))
+            bobClientProxy.isOnlyDeviceLeftReturnValue = .success(false) // WITLY SEAM (account tests)
             bobClientProxy.sessionVerificationController = SessionVerificationControllerProxyMock.configureMock()
             let bobUserSession = UserSessionMock(.init(clientProxy: bobClientProxy, userSettings: bobUserSettings))
             
@@ -705,7 +707,12 @@ class MockScreen: Identifiable {
                 userSessionManager.sessionsPublisher.value.filter { $0.clientProxy.userID != userID }
             }
             
-            setSessions(id == .rootFlow ? [] : [userSession, bobUserSession])
+            // WITLY SEAM (account tests): the announcement only shows while there is a single account.
+            switch id {
+            case .rootFlow: setSessions([])
+            case .rootFlowAddAccount: setSessions([userSession])
+            default: setSessions([userSession, bobUserSession])
+            }
             userSessionManager.sessionForClosure = { userID in
                 userSessionManager.sessionsPublisher.value.first { $0.clientProxy.userID == userID }
             }
