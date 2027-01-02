@@ -5265,6 +5265,7 @@
             { "path": "WitlyAppsReportTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyAskDraftTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyAskEndedTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
+            { "path": "WitlyAskHistoryTitleTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyAskPageTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyAskTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },
             { "path": "WitlyAskWebTests.swift", "target-membership": [ "UnitTests/compile-sources" ] },

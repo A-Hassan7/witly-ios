@@ -117,7 +117,7 @@ struct WitlyAskPastRow: View {
         WitlySteadyButton(action: action) {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(conversation.title.isEmpty ? L10n.commonImage : conversation.title)
+                    Text(conversation.shownTitle)
                         .font(WitlyTokens.Fonts.body.weight(.medium))
                         .foregroundStyle(WitlyTokens.ink)
                     details

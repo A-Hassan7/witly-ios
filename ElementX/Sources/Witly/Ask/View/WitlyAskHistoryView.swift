@@ -156,7 +156,7 @@ private struct WitlyAskHistoryRow: View {
     var body: some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(conversation.title.isEmpty ? L10n.commonImage : conversation.title)
+                Text(conversation.shownTitle)
                     .font(.compound.bodyLG)
                     .foregroundStyle(.compound.textPrimary)
                     .lineLimit(dynamicTypeSize.isAccessibilitySize ? 4 : 2)
