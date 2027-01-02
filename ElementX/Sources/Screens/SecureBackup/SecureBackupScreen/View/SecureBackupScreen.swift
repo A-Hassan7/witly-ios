@@ -56,6 +56,8 @@ struct SecureBackupScreen: View {
                     ListRow(label: .plain(title: L10n.commonLoading), details: .isWaiting(true), kind: .label)
                 }
                 WitlyLostBackupButtons(lostBackup: .unsure) { context.send(viewAction: $0.viewAction) }
+            } else if context.viewState.recoveryState == .unknown, !isStillChecking { // WITLY SEAM (lost-backup)
+                recoveryKeySection
             }
         }
         .compoundList()

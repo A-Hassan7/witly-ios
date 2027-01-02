@@ -254,11 +254,11 @@ struct WitlyYouSafetyPagesTests {
         #expect(WitlyLostBackup(controller, isCodeCertain: true) == nil)
     }
     
-    private func makeRecoveryPage(_ controller: SecureBackupControllerMock, askAgainTime: Duration = .seconds(5),
+    private func makeRecoveryPage(_ controller: SecureBackupControllerMock, askAgainTime: Duration = .seconds(5), answerTime: Duration = .seconds(8),
                                   isOnlyDevice: @escaping () async -> Bool = { false }) -> SecureBackupScreenViewModel {
         .init(secureBackupController: controller, userIndicatorController: UserIndicatorControllerMock(),
               chatBackupDetailsURL: AppSettings.volatile().chatBackupDetailsURL, witlyAskAgainTime: askAgainTime,
-              witlyIsOnlyDevice: isOnlyDevice)
+              witlyAnswerTime: answerTime, witlyIsOnlyDevice: isOnlyDevice)
     }
     
     @Test("For a backup that only needs the code the page says what the code does")
@@ -346,6 +346,47 @@ struct WitlyYouSafetyPagesTests {
         }
         try await waitUntil { page.context.viewState.witlyLostBackup == .unused }
         #expect(!page.context.viewState.witlyCanNotCheckBackup)
+        #expect(!controller.enableCalled && !controller.generateRecoveryKeyCalled && !controller.activateRecoveryKeyCalled, "It only asks.")
+    }
+    
+    @Test("After a start without a connection the page says that it can't check and shows no switch, also if the question hangs, until the server has answered",
+          arguments: [true, false], [true, false])
+    func startWithoutConnection(hangs: Bool, hasBackup: Bool) async throws {
+        let recoveryState = CurrentValueSubject<SecureBackupRecoveryState, Never>(.unknown)
+        let keyBackupState = CurrentValueSubject<SecureBackupKeyBackupState, Never>(.enabled) // The SDK says so until it has asked.
+        let controller = SecureBackupControllerMock(.init())
+        controller.recoveryState = recoveryState.asCurrentValuePublisher()
+        controller.keyBackupState = keyBackupState.asCurrentValuePublisher()
+        controller.witlyIsBackupOnServerClosure = {
+            if hangs {
+                try? await Task.sleep(for: .seconds(20))
+            }
+            return nil
+        }
+        let page = makeRecoveryPage(controller, askAgainTime: .milliseconds(20), answerTime: .milliseconds(100))
+        #expect(page.context.viewState.witlyIsAskingServer && !page.context.viewState.witlyCanNotCheckBackup)
+        #expect(!page.context.viewState.witlyShowsBackupSwitch)
+        try await waitUntil { page.context.viewState.witlyCanNotCheckBackup }
+        #expect(page.context.viewState.keyBackupState == .enabled && !page.context.viewState.witlyShowsBackupSwitch)
+        #expect(!page.context.viewState.witlyOffersBothCodes && page.context.viewState.witlyLostBackup == nil)
+        
+        page.context.send(viewAction: .witlyCheckBackup)
+        #expect(page.context.viewState.witlyIsTryingAgain && page.context.viewState.witlyCanNotCheckBackup, "The page stays while it tries.")
+        try await waitUntil { !page.context.viewState.witlyIsTryingAgain }
+        #expect(page.context.viewState.witlyCanNotCheckBackup && !page.context.viewState.witlyShowsBackupSwitch)
+        
+        controller.witlyIsBackupOnServerClosure = { [weak controller] in
+            controller?.witlyHasBackupOnServer = hasBackup
+            controller?.witlyIsBackupLost = !hasBackup
+            if !hasBackup {
+                keyBackupState.send(.unknown)
+            }
+            return hasBackup
+        }
+        try await waitUntil { !page.context.viewState.witlyCanNotCheckBackup }
+        recoveryState.send(hasBackup ? .enabled : .incomplete)
+        try await waitUntil { page.context.viewState.recoveryState != .unknown && page.context.viewState.witlyLostBackup == (hasBackup ? nil : .hasCode) }
+        #expect(page.context.viewState.witlyShowsBackupSwitch == hasBackup)
         #expect(!controller.enableCalled && !controller.generateRecoveryKeyCalled && !controller.activateRecoveryKeyCalled, "It only asks.")
     }
     

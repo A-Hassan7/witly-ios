@@ -20,6 +20,7 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
     private let witlyIsRedesigned: Bool
     // WITLY SEAM (lost-backup)
     private let witlyAskAgainTime: Duration
+    private let witlyAnswerTime: Duration
     private let witlyIsOnlyDevice: () async -> Bool
     @CancellableTask private var witlyChecking: Task<Void, Never>?
     
@@ -33,6 +34,7 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
          chatBackupDetailsURL: URL,
          witlyIsRedesigned: Bool = WitlyRedesign.showsBoard,
          witlyAskAgainTime: Duration = .seconds(5),
+         witlyAnswerTime: Duration = .seconds(8),
          witlyIsCodeCertain: @escaping () -> Bool = { true },
          witlyIsOnlyDevice: @escaping () async -> Bool = { false }) {
         self.secureBackupController = secureBackupController
@@ -40,6 +42,7 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
         self.witlyIsCodeCertain = witlyIsCodeCertain
         self.witlyIsRedesigned = witlyIsRedesigned
         self.witlyAskAgainTime = witlyAskAgainTime
+        self.witlyAnswerTime = witlyAnswerTime
         self.witlyIsOnlyDevice = witlyIsOnlyDevice
         
         super.init(initialViewState: .init(chatBackupDetailsURL: chatBackupDetailsURL,
@@ -67,7 +70,9 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
                 self?.witlyFollowBackup()
             }
             .store(in: &cancellables)
-        state.witlyIsAskingServer = true // WITLY SEAM (lost-backup)
+        // WITLY SEAM (lost-backup)
+        state.witlyIsAskingServer = true
+        state.witlyHasNoAnswer = witlyHasNoAnswer
         witlyCheckBackup()
     }
     
@@ -147,10 +152,14 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
         guard !Task.isCancelled else { return true }
         // Without a connection the answer can come at once, and then nobody would see that the tap did something.
         let pause = state.witlyIsTryingAgain ? Task { try? await Task.sleep(for: .milliseconds(500)) } : nil
-        _ = await secureBackupController.witlyIsBackupOnServer()
+        // And with a bad one the SDK can go on trying for long. What it hears later still counts.
+        let ask = ExpiringTaskRunner { @MainActor [weak self] in
+            await self?.secureBackupController.witlyIsBackupOnServer()
+        }
+        _ = try? await ask.run(timeout: witlyAnswerTime)
         // Why there is none is another question to the server.
         for _ in 0..<50 where secureBackupController.witlyHasBackupOnServer == false && witlyHasNoAnswer
-            && secureBackupController.recoveryState.value == .enabled && !Task.isCancelled {
+            && [.enabled, .unknown].contains(secureBackupController.recoveryState.value) && !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(100))
         }
         await pause?.value

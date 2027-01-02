@@ -321,16 +321,17 @@ final class WitlyBackupUITests: XCTestCase {
     }
     
     func testWithoutABackupAndWithoutAnAnswerThePageSaysThatItCanNotCheck() {
-        for look in Look.allCases {
-            let app = launch("recoveryBackupGone", look, ["WITLY_CODE": "unknown"])
+        for (look, code) in Look.allCases.flatMap({ look in ["unknown", "offline"].map { (look, $0) } }) {
+            let app = launch("recoveryBackupGone", look, ["WITLY_CODE": code])
             XCTAssertTrue(text(containing: "We can’t check your backup right now", in: app).waitForExistence(timeout: 20))
             Thread.sleep(forTimeInterval: 1)
-            attach(app, "recovery-no-answer-\(look)")
+            attach(app, "recovery-no-answer-\(code)-\(look)")
             XCTAssertTrue(text(containing: "Witly can’t connect at the moment. We’ll check again as soon as it can.", in: app).exists)
             let tryAgain = app.buttons["witlyCheckBackup"].firstMatch
             XCTAssertTrue(tryAgain.isHittable)
             XCTAssertFalse(app.buttons["witlyShowRecoveryCode"].exists)
             XCTAssertFalse(app.buttons["Get a new code"].exists || app.buttons["Enter recovery code"].exists || app.switches.firstMatch.exists)
+            XCTAssertEqual(app.activityIndicators.count, 0)
             tryAgain.tap()
             XCTAssertTrue(tryAgain.wait(for: \.isEnabled, toEqual: true, timeout: 5))
             XCTAssertTrue(text(containing: "We can’t check your backup right now", in: app).exists)
