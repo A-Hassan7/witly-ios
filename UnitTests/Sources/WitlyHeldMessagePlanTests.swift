@@ -69,6 +69,32 @@ struct WitlyHeldMessagePlanTests {
         #expect(try plan(for: text(), [Self.reply], hasPopular: true).tiles.isEmpty)
     }
     
+    @Test("Beside Edit stand the minutes, or that it is the last edit, never both")
+    func note() {
+        #expect(WitlyHeldMessageLayer.note(.init(minutes: 12, edits: nil)) == "12 min left")
+        #expect(WitlyHeldMessageLayer.note(.init(minutes: 12, edits: 4)) == "12 min left")
+        #expect(WitlyHeldMessageLayer.note(.init(minutes: 12, edits: 1)) == "1 edit left")
+    }
+    
+    @Test("A caption can be removed only as long as it can be edited")
+    func removeCaption() throws {
+        let item = text(isOutgoing: true)
+        #expect(try plan(for: item, [.editCaption, .removeCaption, Self.reply]).more == [.editCaption, .removeCaption])
+        #expect(try plan(for: item, [.editCaption, .removeCaption, Self.reply], canEdit: false).more.isEmpty)
+    }
+    
+    @Test("Ending a poll asks first, and Cancel does nothing")
+    func endPoll() {
+        var hasEnded = false
+        let question = AlertInfo<Int>.witlyEndPoll(id: 1) { hasEnded = true }
+        #expect(question.title == "End this poll?")
+        #expect(question.message == "Nobody can vote after that.")
+        #expect(question.primaryButton.action == nil)
+        #expect(question.secondaryButton?.role == .destructive)
+        question.secondaryButton?.action?()
+        #expect(hasEnded)
+    }
+    
     // MARK: - Sizes
     
     @Test("The card is as high as in the drawing")
@@ -113,7 +139,56 @@ struct WitlyHeldMessagePlanTests {
         #expect(context.actionMenuInfo == nil)
     }
     
+    @Test("The chat behind shows the message no more once it moves or is cut, and still does while it stays")
+    func moves() throws {
+        let held = held(window: .init(width: 393, height: 852))
+        let staying = try #require(place(of: held, cardHeight: 277))
+        let moving = try #require(place(of: held, cardHeight: 620))
+        #expect(!held.moves(to: staying))
+        #expect(held.moves(to: moving))
+    }
+    
+    @Test("Without the held message the picture of a cell shows only what is behind it")
+    func behindCell() async throws {
+        let places = WitlyMenuPlaces()
+        let window = try UIWindow(windowScene: #require(UIApplication.shared.connectedScenes.first as? UIWindowScene))
+        window.frame = .init(x: 0, y: 0, width: 300, height: 400)
+        let list = UITableView(frame: window.bounds)
+        list.backgroundColor = .green
+        list.contentInsetAdjustmentBehavior = .never
+        let cell = UITableViewCell(frame: .init(x: 0, y: 100, width: 300, height: 80))
+        cell.backgroundColor = .clear
+        cell.contentConfiguration = UIHostingConfiguration {
+            Color.red.background { WitlyMenuPlace(id: "held", places: places) }
+        }
+        window.rootViewController = UIViewController()
+        window.rootViewController?.view.addSubview(list)
+        list.addSubview(cell)
+        window.isHidden = false
+        defer { window.isHidden = true }
+        
+        try await waitUntil { places.frame(of: "held")?.isEmpty == false }
+        let ground = try #require(places.pictureBehindCell(of: "held"))
+        #expect(abs(ground.frame.minY - 100) < 0.5)
+        let pixel = try #require(ground.picture.cgImage?.cropping(to: .init(x: 150, y: 40, width: 1, height: 1)))
+        #expect(try isGreen(pixel))
+        // It is there again.
+        #expect(cell.contentView.alpha == 1)
+    }
+    
     // MARK: - Helpers
+    
+    private func place(of held: WitlyHeldMessage, cardHeight: CGFloat) -> WitlyHeldMessagePlace? {
+        held.place(cardHeight: cardHeight, hasReactions: true, isOutgoing: false, isRightToLeft: false, isLargestText: false)
+    }
+    
+    private func isGreen(_ image: CGImage) throws -> Bool {
+        var pixel = [UInt8](repeating: 0, count: 4)
+        let context = try #require(CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                                             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(image, in: .init(x: 0, y: 0, width: 1, height: 1))
+        return pixel[1] > 200 && pixel[0] < 60
+    }
     
     private func text(id: TimelineItemIdentifier.EventOrTransactionID = .eventID("$1"), isOutgoing: Bool = false) -> TextRoomTimelineItem {
         .init(id: .event(uniqueID: .init("1"), eventOrTransactionID: id), timestamp: .mock, isOutgoing: isOutgoing, isEditable: isOutgoing, canBeRepliedTo: true,
@@ -127,6 +202,6 @@ struct WitlyHeldMessagePlanTests {
     }
     
     private func held(window: CGSize) -> WitlyHeldMessage {
-        .init(frame: .init(x: 20, y: 200, width: 120, height: 40), picture: UIImage(), background: nil, window: .init(size: window))
+        .init(frame: .init(x: 20, y: 200, width: 120, height: 40), picture: UIImage(), background: nil, ground: nil, window: .init(size: window))
     }
 }

@@ -218,6 +218,8 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
             timelineInteractionHandler.displayTimelineItemActionMenu(for: itemID)
         case .handleTimelineItemMenuAction(let itemID, .forward) where state.canSelectMessages:
             startSelection(itemID: itemID)
+        case .handleTimelineItemMenuAction(_, .endPoll(let pollStartID)) where WitlyRedesign.showsMessageMenu: // WITLY SEAM (message-menu)
+            displayAlert(.pollEndConfirmation(pollStartID))
         case .handleTimelineItemMenuAction(let itemID, let action):
             timelineInteractionHandler.handleTimelineItemMenuAction(action, itemID: itemID)
         case .redactConfirmed(let itemID, let reason):
@@ -1276,6 +1278,8 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                                              message: L10n.dialogPermissionMicrophoneDescriptionIos,
                                              primaryButton: .init(title: L10n.commonSettings) { [weak self] in self?.appMediator.openAppSettings() },
                                              secondaryButton: .init(title: L10n.actionNotNow, role: .cancel, action: nil))
+        case .pollEndConfirmation(let pollStartID) where WitlyRedesign.showsMessageMenu: // WITLY SEAM (message-menu)
+            state.bindings.alertInfo = .witlyEndPoll(id: type) { [weak self] in self?.timelineInteractionHandler.endPoll(pollStartID: pollStartID) }
         case .pollEndConfirmation(let pollStartID):
             state.bindings.alertInfo = .init(id: type,
                                              title: L10n.actionEndPoll,

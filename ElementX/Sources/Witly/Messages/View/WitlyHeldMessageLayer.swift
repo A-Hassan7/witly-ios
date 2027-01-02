@@ -13,7 +13,14 @@ struct WitlyHeldMessage {
     let picture: UIImage
     /// The screen behind the menu.
     let background: UIImage?
+    /// The chat without the message, where it was. It lies over `background` once the message moves, or it would show twice.
+    let ground: (picture: UIImage, frame: CGRect)?
     let window: WitlyHeldMessagePlace.Window
+    
+    /// Whether something of it isn't where it was.
+    func moves(to place: WitlyHeldMessagePlace) -> Bool {
+        place.isMessageCut || abs(place.message.minY - frame.minY) > 0.5
+    }
     
     /// - Parameter cardHeight: with all its rows.
     func place(cardHeight: CGFloat, hasReactions: Bool, isOutgoing: Bool, isRightToLeft: Bool, isLargestText: Bool) -> WitlyHeldMessagePlace? {
@@ -91,7 +98,7 @@ struct WitlyHeldMessageLayer: View {
                                isOutgoing: item.isOutgoing, isRightToLeft: layoutDirection == .rightToLeft, isLargestText: false)
         
         ZStack(alignment: .topLeading) {
-            background
+            background(hidesMessage: place.map(held.moves) ?? false)
             backdrop
             if let place {
                 if let reactions = place.reactions {
@@ -112,11 +119,17 @@ struct WitlyHeldMessageLayer: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
     
-    private var background: some View {
+    private func background(hidesMessage: Bool) -> some View {
         ZStack {
             if let picture = held.background {
                 Image(uiImage: picture)
                     .resizable()
+                    .overlay(alignment: .topLeading) {
+                        if hidesMessage, let ground = held.ground {
+                            Image(uiImage: ground.picture)
+                                .offset(x: ground.frame.minX, y: ground.frame.minY)
+                        }
+                    }
                     .blur(radius: 3, opaque: true)
             } else {
                 Rectangle().fill(.ultraThinMaterial)
@@ -176,6 +189,11 @@ struct WitlyHeldMessageLayer: View {
     
     // MARK: - Rows
     
+    /// Beside Edit: the last edit that Instagram takes, else the minutes. Never both.
+    static func note(_ left: WitlyEditLimit.Left) -> String {
+        left.edits == 1 ? UntranslatedL10n.screenWitlyMessageEditCountOne : UntranslatedL10n.screenWitlyMessageMinutes(left.minutes)
+    }
+    
     private func cardRows(of plan: WitlyHeldMessagePlan, left: WitlyEditLimit.Left?) -> [WitlyHeldMessageRow] {
         var rows = plan.rows.map { row($0, left: left) }
         if !plan.more.isEmpty {
@@ -193,8 +211,8 @@ struct WitlyHeldMessageLayer: View {
     
     private func row(_ action: TimelineItemMenuAction, left: WitlyEditLimit.Left?) -> WitlyHeldMessageRow {
         let entry = WitlyMessageMenuEntry(action, item: item)
-        let minutes = action.witlyIsEdit && action != .removeCaption ? left.map { UntranslatedL10n.screenWitlyMessageMinutes($0.minutes) } : nil
-        return .init(id: .action(action), icon: entry.icon, title: entry.title, note: minutes, hint: entry.note, isDanger: entry.isDanger)
+        let note = action.witlyIsEdit && action != .removeCaption ? left.map(Self.note) : nil
+        return .init(id: .action(action), icon: entry.icon, title: entry.title, note: note, hint: entry.note, isDanger: entry.isDanger)
     }
 }
 
