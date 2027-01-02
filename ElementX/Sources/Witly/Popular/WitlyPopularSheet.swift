@@ -577,6 +577,9 @@ struct WitlyPopularItemPage: View {
     /// How often its picture was asked for.
     @State private var attempts = 0
     @State private var task: Task<Void, Never>?
+    /// Send comes up where a picture of the list was, so the second of two quick taps on that one would send it.
+    @State private var rest = WitlyTapRest()
+    @Environment(\.witlyTapRestTime) private var restTime
     @AccessibilityFocusState private var isTitleFocused: Bool
     
     var body: some View {
@@ -607,8 +610,18 @@ struct WitlyPopularItemPage: View {
         .background(isCard ? WitlyTokens.paper : WitlyTokens.input)
         .accessibilityElement(children: .contain)
         .accessibilityAction(.escape, onBack)
-        .onAppear { isTitleFocused = true }
+        .onAppear {
+            rest.began()
+            isTitleFocused = true
+        }
         .onDisappear { task?.cancel() }
+        .task(id: isLoaded) {
+            guard isLoaded else { return }
+            // Until Send is drawn as one that can be pressed.
+            try? await Task.sleep(for: .milliseconds(50))
+            guard !Task.isCancelled else { return }
+            rest.shown(for: restTime)
+        }
         .onChange(of: problem) { _, problem in
             if let problem {
                 AccessibilityNotification.Announcement(WitlyPopularMessage.Content(error: problem, hasButton: !isLoaded).title).post()
@@ -681,10 +694,13 @@ struct WitlyPopularItemPage: View {
                 WitlyMainButton(title: L10n.actionTryAgain) {
                     problem = nil
                     attempts += 1
+                    // Send takes the place of this button.
+                    rest.began()
                 }
             } else {
                 WitlyMainButton(title: sendTitle, isBusy: isBusy, action: confirm)
                     .disabled(!isLoaded || isBusy)
+                    .environment(\.witlyTapRest, rest)
                     .accessibilityIdentifier("witly-popular-send")
             }
         } else {

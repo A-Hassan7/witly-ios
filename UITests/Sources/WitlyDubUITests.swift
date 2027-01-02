@@ -203,6 +203,43 @@ final class WitlyDubUITests: XCTestCase {
         XCTAssertFalse(card(in: app).exists)
     }
     
+    /// Send comes up where the second row was, so the second of two quick taps on a picture there would send it.
+    func testASecondQuickTapOnAPictureSendsNothing() throws {
+        let app = open("dubGifsCardSlow")
+        let items = app.buttons.matching(identifier: "witly-popular-item")
+        XCTAssertTrue(items.firstMatch.waitForExistence(timeout: 20))
+        assertIsInPlace(items.firstMatch)
+        // First only where Send is.
+        items.firstMatch.tap()
+        let send = app.buttons["witly-popular-send"]
+        XCTAssertTrue(send.waitForExistence(timeout: 10))
+        let button = send.frame
+        app.buttons["witly-popular-back"].firstMatch.tap()
+        XCTAssertTrue(send.waitForNonExistence(timeout: 5))
+        assertIsInPlace(items.firstMatch)
+        
+        let card = element("witly-popular-card", in: app).frame
+        let shared = items.allElementsBoundByIndex.map { $0.frame.intersection(button).intersection(card) }.first { $0.width > 20 && $0.height > 10 }
+        let place = try XCTUnwrap(shared, "There has to be a picture where Send comes up, or this proves nothing")
+        let point = app.coordinate(withNormalizedOffset: .zero).withOffset(.init(dx: place.midX, dy: place.midY))
+        // `doubleTap()` proves nothing: its second tap never reaches what the first one brought.
+        point.tap()
+        point.tap()
+        XCTAssertTrue(send.waitForExistence(timeout: 5))
+        // One that counted would keep it busy, and so inactive.
+        XCTAssertTrue(send.wait(for: \.isEnabled, toEqual: true, timeout: 5))
+        // And one that surely comes after the picture.
+        point.tap()
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertTrue(send.exists && send.isEnabled, "The second tap sent it")
+        attach(app, "dubGifs-Tapped-Twice")
+        
+        // Each tap started the twelve seconds again.
+        Thread.sleep(forTimeInterval: 13)
+        point.tap()
+        XCTAssertTrue(send.wait(for: \.isEnabled, toEqual: false, timeout: 5), "A tap there has to count in the end")
+    }
+    
     /// The field on the card opens the page with the same tab and the keyboard, and closing that leads back to the card.
     func testSearchingFromTheCard() {
         let app = open("dubGifsCard")

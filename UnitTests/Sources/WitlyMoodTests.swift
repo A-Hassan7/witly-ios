@@ -2768,6 +2768,24 @@ extension WitlyMoodTests {
         viewModel.stop()
     }
     
+    @Test("\"Suggest a reply\" closes the card with popular memes and GIFs, and shows the ideas behind it for free")
+    func suggestReplyOverPopular() async throws {
+        let assistant = WitlyAssistant.inert(popular: .init(client: PopularFake()))
+        let viewModel = makeViewModel(timelineController: .init(.init(timelineItems: [message("quoted", at: clock.now)])), assistant: assistant)
+        viewModel.suggestReply(toEventID: "quoted")
+        try await waitUntil { viewModel.state.phase == .ready }
+        viewModel.openPopular()
+        #expect(viewModel.isPopularUp)
+        #expect(!viewModel.isIdeaShowing)
+        
+        viewModel.suggestReply(toEventID: "quoted")
+        #expect(!viewModel.isPopularUp)
+        #expect(viewModel.isIdeaShowing)
+        #expect(viewModel.ideaCard?.row == .moods)
+        #expect(MoodURLProtocol.server.asked.count == 1, "None of it costs credits")
+        viewModel.stop()
+    }
+    
     @Test("A done round is there again with its quote while the message isn't loaded, and not after a Forget", arguments: [false, true])
     func doneRoundWithoutItsMessage(isForgotten: Bool) async throws {
         let assistant = WitlyAssistant.inert()

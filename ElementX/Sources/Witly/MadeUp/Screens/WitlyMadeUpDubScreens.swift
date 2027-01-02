@@ -178,13 +178,24 @@ class WitlyMadeUpDubGIFsScreen: WitlyMadeUpDubScreen {
     }
 }
 
-final class WitlyMadeUpDubGIFsCardScreen: WitlyMadeUpDubGIFsScreen {
-    override static var name: String {
+class WitlyMadeUpDubGIFsCardScreen: WitlyMadeUpDubGIFsScreen {
+    override class var name: String {
         "dubGifsCard"
     }
     
     override var shown: Case {
         .gifsCard
+    }
+}
+
+/// Send takes no tap for twelve seconds once the picture is there, as a UI test is slower than a person.
+final class WitlyMadeUpDubGIFsCardSlowScreen: WitlyMadeUpDubGIFsCardScreen {
+    override static var name: String {
+        "dubGifsCardSlow"
+    }
+    
+    override var view: AnyView {
+        AnyView(super.view.environment(\.witlyTapRestTime, .seconds(12)))
     }
 }
 

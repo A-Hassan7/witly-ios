@@ -501,8 +501,11 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
         guard replyTarget != nil else { return }
         let wasPutAway = putAway?.eventID == eventID
         putAway = nil
+        // Behind the card with popular memes and GIFs they don't show. Asked before that goes, or this would make new ones, for credits.
+        let isShowing = isDubShowing
+        ideaCard?.closePopular()
         // Those that are there have been paid for. Only chosen again while they show, it is for new ones.
-        if wasPutAway || !isDubShowing, idea != nil, let ideaCard {
+        if wasPutAway || !isShowing, idea != nil, let ideaCard {
             show(on: ideaCard)
             // Chosen again while they are being made, the same ones are enough.
         } else if !showRunning(), ideaCard == nil || !readRoundAgain(), !readLeftRound(isAsked: true) {

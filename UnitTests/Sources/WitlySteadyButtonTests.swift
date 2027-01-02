@@ -351,6 +351,31 @@ struct WitlySteadyButtonTests {
         }
     }
     
+    @Test("A popular GIF that has just opened isn't sent by the second tap on its picture, on the page and on the card", arguments: [true, false], [true, false])
+    func popularPictureRests(isCard: Bool, isResting: Bool) async throws {
+        let klipy = PopularFake()
+        await klipy.draw(UIGraphicsImageRenderer(size: .init(width: 40, height: 30)).pngData { $0.fill(.init(x: 0, y: 0, width: 40, height: 30)) })
+        let page = WitlyPopularItemPage(popular: .init(client: klipy), item: PopularFake.item("cat", kind: .gif), isFull: true, sendTitle: "Send to Priya",
+                                        onBack: { }, onConfirm: { presses.count += 1 })
+        .environment(\.witlyIsPopularCard, isCard)
+        .environment(\.witlyTapRestTime, isResting ? .seconds(60) : .zero)
+        try await withWindow(showing: page) { window in
+            try await waitUntil { window.accessibleButton("Send to Priya")?.accessibilityTraits.contains(.notEnabled) == false }
+            if isResting {
+                for _ in 0..<5 {
+                    _ = window.accessibleButton("Send to Priya")?.accessibilityActivate()
+                    try await Task.sleep(for: .milliseconds(100))
+                }
+                #expect(presses.count == 0)
+            } else {
+                try await waitUntil {
+                    _ = window.accessibleButton("Send to Priya")?.accessibilityActivate()
+                    return presses.count > 0
+                }
+            }
+        }
+    }
+    
     @Test("With VoiceOver too somebody who presses again and again gets to send in the end")
     func voiceOverHasTheLimitToo() async throws {
         let rest = WitlyTapRest()

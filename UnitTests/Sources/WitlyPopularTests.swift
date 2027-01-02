@@ -492,6 +492,7 @@ actor PopularFake: WitlyKlipyProtocol {
     private var failure: WitlyKlipyError?
     private var isHeld = false
     private var released: Set<String> = []
+    private var picture: Data?
     /// Kind, words and page of every search.
     private(set) var asked: [String] = []
     private(set) var shared: [String] = []
@@ -519,6 +520,11 @@ actor PopularFake: WitlyKlipyProtocol {
     
     func release(_ words: String) {
         released.insert(words)
+    }
+    
+    /// In place of something that is no picture.
+    func draw(_ picture: Data) {
+        self.picture = picture
     }
     
     func waitUntilAsked(times: Int) async {
@@ -562,7 +568,7 @@ actor PopularFake: WitlyKlipyProtocol {
         let name = file.url.lastPathComponent
         asked.append(name)
         try await wait(for: name)
-        return Data(name.utf8)
+        return picture ?? Data(name.utf8)
     }
     
     func shared(_ item: WitlyKlipyItem, foundWith words: String?) async throws {

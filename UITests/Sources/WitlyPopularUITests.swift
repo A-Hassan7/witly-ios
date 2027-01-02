@@ -315,6 +315,8 @@ final class WitlyPopularUITests: XCTestCase {
         XCTAssertTrue(send.waitForExistence(timeout: 5))
         assertBecomesTrue { send.isEnabled }
         XCTAssertEqual(send.label, "Send to Priya")
+        // It takes no tap for a second once the picture is there.
+        Thread.sleep(forTimeInterval: 1.2)
         // A second tap must not send it twice.
         send.doubleTap()
         XCTAssertTrue(send.waitForNonExistence(timeout: 10))
@@ -352,6 +354,8 @@ final class WitlyPopularUITests: XCTestCase {
         XCTAssertTrue(send.waitForExistence(timeout: 5))
         assertBecomesTrue { send.isEnabled }
         XCTAssertEqual(send.label, "Send to a chat")
+        // It takes no tap for a second once the picture is there.
+        Thread.sleep(forTimeInterval: 1.2)
         send.tap()
         
         let chat = WitlySendAtOnceUITests.chatToPick("Priya", in: app)
@@ -423,6 +427,8 @@ final class WitlyPopularUITests: XCTestCase {
         let send = app.buttons["witly-popular-send"]
         XCTAssertTrue(send.waitForExistence(timeout: 5))
         assertBecomesTrue { send.isEnabled }
+        // It takes no tap for a second once the picture is there.
+        Thread.sleep(forTimeInterval: 1.2)
         return send
     }
     
