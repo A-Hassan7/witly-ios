@@ -365,9 +365,10 @@ final class WitlyIdeaCard {
     static let spaceAroundPopular: CGFloat = 10
     
     /// Of the card with popular memes and GIFs: 40% of the screen, with some of the chat above it. With the largest text it goes up to the top bar.
-    var popularHeight: CGFloat {
+    /// - Parameter quoteHeight: Of the message above it that it was opened for.
+    func popularHeight(below quoteHeight: CGFloat = 0) -> CGFloat {
         guard let roomWithoutNote else { return Self.leastPopularHeight }
-        let room = roomWithoutNote - 2 * Self.spaceAroundPopular
+        let room = roomWithoutNote - 2 * Self.spaceAroundPopular - quoteHeight
         guard !hasLargestText, let phoneHeight else { return max(Self.leastPopularHeight, room) }
         return max(Self.leastPopularHeight, min(phoneHeight * 0.4, room - Self.chatAboveMenu))
     }

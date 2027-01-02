@@ -116,6 +116,8 @@ nonisolated enum WitlyTokens {
     static let menuEdge = Color(witlyHex: 0x888888).opacity(0.13)
     /// Behind an open sheet.
     static let scrim = Color(witlyHex: 0x11131A).opacity(0.32)
+    /// Behind a held message and its card.
+    static let heldMessageScrim = Color(witlyHex: 0x11131A).opacity(0.36)
     /// Behind a small card, whose page has to stay easy to see.
     static let veil = Color(witlyHex: 0x11131A).opacity(0.125)
     

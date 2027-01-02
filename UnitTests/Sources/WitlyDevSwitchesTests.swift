@@ -150,5 +150,6 @@ struct WitlyDevSwitchesTests {
     
     /// All but who can read a chat, whose texts aren't approved, and blocking in other apps, which wasn't tried with a real account.
     private static let redesign: Set = ["WITLY_BAR", "WITLY_LOOK", "WITLY_INBOX", "WITLY_BOARD", "WITLY_IDEA_CARD", "WITLY_MAKE", "WITLY_ASK",
-                                        "WITLY_KNOWS", "WITLY_IN_CHAT", "WITLY_CREATIONS", "WITLY_PLUS", "WITLY_MESSAGE_MENU", "WITLY_POPULAR", "WITLY_CHAT_INFO"]
+                                        "WITLY_KNOWS", "WITLY_IN_CHAT", "WITLY_CREATIONS", "WITLY_PLUS", "WITLY_MESSAGE_MENU", "WITLY_HELD_MESSAGE",
+                                        "WITLY_POPULAR", "WITLY_CHAT_INFO"]
 }

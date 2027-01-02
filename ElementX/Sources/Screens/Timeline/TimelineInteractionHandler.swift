@@ -35,6 +35,8 @@ enum TimelineInteractionHandlerAction {
     case makeSomething(from: any EventBasedTimelineItemProtocol)
     // WITLY SEAM (suggestions)
     case suggestReply(eventID: String)
+    // WITLY SEAM (held message)
+    case witlyPhotoAccessNeeded
 }
 
 /// The interaction handler groups logic for dealing with various actions the user can take on a timeline's
@@ -58,6 +60,8 @@ class TimelineInteractionHandler {
     var actions: AnyPublisher<TimelineInteractionHandlerAction, Never> {
         actionsSubject.eraseToAnyPublisher()
     }
+    
+    var witlyPhotoLibrary: PhotoLibraryManagerProtocol = PhotoLibraryManager() // WITLY SEAM (held message)
     
     private var voiceMessageRecorderObserver: AnyCancellable? {
         didSet {
@@ -247,7 +251,9 @@ class TimelineInteractionHandler {
             guard let eventID = itemID.eventID else { return }
             actionsSubject.send(.viewInRoomTimeline(eventID: eventID))
         case .downloadMedia:
-            break // Handled inline in the media preview screen.
+            // WITLY SEAM (held message): the media preview screen handles its own inline.
+            guard let photo = timelineItem as? ImageRoomTimelineItem else { return }
+            Task { await witlySave(photo) }
         case .makeSomething: // WITLY SEAM (create)
             actionsSubject.send(.makeSomething(from: eventTimelineItem))
         case .translate:
@@ -255,6 +261,14 @@ class TimelineInteractionHandler {
             actionsSubject.send(.showTranslation(text: messageTimelineItem.body))
         }
         // WITLY SEAM (reply stays): Element ends a reply or edit in progress here, whose text would then go out as a new message.
+    }
+    
+    /// WITLY SEAM (held message)
+    private func witlySave(_ photo: ImageRoomTimelineItem) async {
+        let saver = WitlyMediaSaver(photoLibrary: witlyPhotoLibrary, userIndicatorController: userIndicatorController)
+        if await saver.savePhoto(of: photo, from: userSession.mediaProvider, scanner: userSession.contentScannerService) == .noAccess {
+            actionsSubject.send(.witlyPhotoAccessNeeded)
+        }
     }
     
     private func processEditMessageEvent(_ messageTimelineItem: EventBasedMessageTimelineItemProtocol) {

@@ -357,6 +357,24 @@ final class TimelineProxy: TimelineProxyProtocol {
                    imageInfo: ImageInfo,
                    caption: String?,
                    requestHandle: @MainActor (SendAttachmentJoinHandleProtocol) -> Void) async -> Result<Void, TimelineProxyError> {
+        // WITLY SEAM (send-at-once): what was here is below, with the message that it replies to.
+        await sendImage(url: url, thumbnailURL: thumbnailURL, imageInfo: imageInfo, caption: caption, inReplyToEventID: nil, requestHandle: requestHandle)
+    }
+    
+    func witlySendImage(url: URL,
+                        thumbnailURL: URL,
+                        imageInfo: ImageInfo,
+                        caption: String?,
+                        inReplyToEventID: String) async -> Result<Void, TimelineProxyError> {
+        await sendImage(url: url, thumbnailURL: thumbnailURL, imageInfo: imageInfo, caption: caption, inReplyToEventID: inReplyToEventID) { _ in }
+    }
+    
+    private func sendImage(url: URL,
+                           thumbnailURL: URL,
+                           imageInfo: ImageInfo,
+                           caption: String?,
+                           inReplyToEventID: String?,
+                           requestHandle: @MainActor (SendAttachmentJoinHandleProtocol) -> Void) async -> Result<Void, TimelineProxyError> {
         witlySends.start() // WITLY SEAM (unsent-messages)
         defer { witlySends.finish() }
         MXLog.info("Sending image")
@@ -366,7 +384,7 @@ final class TimelineProxy: TimelineProxyProtocol {
                                                               caption: caption,
                                                               formattedCaption: nil, // Rust will build this from the caption's markdown.
                                                               mentions: nil,
-                                                              inReplyTo: nil),
+                                                              inReplyTo: inReplyToEventID),
                                                 thumbnailSource: .file(filename: thumbnailURL.path(percentEncoded: false)),
                                                 imageInfo: imageInfo.rustValue)
             

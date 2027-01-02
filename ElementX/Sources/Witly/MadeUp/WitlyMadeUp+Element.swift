@@ -172,16 +172,25 @@ extension WitlyMadeUp {
         let isFailed = ProcessInfo.witlySetting("WITLY_SEND") == "failed"
         timelineController.pendingSendTargetForReturnValue = .event
         let timeline = roomProxy.timeline as? TimelineProxyMock
-        timeline?.sendImageUrlThumbnailURLImageInfoCaptionRequestHandleClosure = { [weak timelineController] url, _, imageInfo, _, _ in
-            guard let timelineController, let source = try? MediaSourceProxy(url: .mockMXCImage, mimeType: "image/jpeg") else { return .success(()) }
+        let show = { [weak timelineController, roomID = roomProxy.id] (url: URL, imageInfo: ImageInfo, heldID: String?) in
+            guard let timelineController, let source = try? MediaSourceProxy(url: .mockMXCImage, mimeType: "image/jpeg") else { return }
+            let held = heldID.flatMap { id in timelineController.timelineItems.first { $0.id.eventID == id } as? EventBasedTimelineItemProtocol }
             let id = "sent-\(timelineController.timelineItems.count)"
             let item = ImageRoomTimelineItem(id: .event(uniqueID: .init(id), eventOrTransactionID: isFailed ? .transactionID(id) : .eventID("$\(id)")),
                                              timestamp: .now, isOutgoing: true, isEditable: false, canBeRepliedTo: !isFailed,
                                              sender: .init(id: me.id, displayName: me.name),
                                              content: .init(filename: url.lastPathComponent, source: source, imageInfo: imageInfo),
-                                             properties: .init(deliveryStatus: isFailed ? .sendingFailed(.unknown(reason: nil)) : .sent))
+                                             properties: .init(replyDetails: held.flatMap { WitlyPopularReply(to: $0, in: roomID)?.details },
+                                                               deliveryStatus: isFailed ? .sendingFailed(.unknown(reason: nil)) : .sent))
             timelineController.timelineItems.append(item)
             timelineController.callbacks.send(.updatedTimelineItems(timelineItems: timelineController.timelineItems, isSwitchingTimelines: false))
+        }
+        timeline?.sendImageUrlThumbnailURLImageInfoCaptionRequestHandleClosure = { url, _, imageInfo, _, _ in
+            show(url, imageInfo, nil)
+            return .success(())
+        }
+        timeline?.witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDClosure = { url, _, imageInfo, _, heldID in
+            show(url, imageInfo, heldID)
             return .success(())
         }
     }

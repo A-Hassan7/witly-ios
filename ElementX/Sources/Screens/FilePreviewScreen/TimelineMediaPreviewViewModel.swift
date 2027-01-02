@@ -8,6 +8,7 @@
 
 import Combine
 import Foundation
+import Photos
 
 typealias TimelineMediaPreviewViewModelType = StateStoreViewModel<TimelineMediaPreviewViewState, TimelineMediaPreviewViewAction>
 
@@ -259,24 +260,19 @@ class TimelineMediaPreviewViewModel: TimelineMediaPreviewViewModelType {
         // Dismiss the details sheet (nicer flow for images/video but _required_ in order to select a file directory).
         state.previewControllerDriver.send(.dismissDetailsSheet)
         
-        do {
-            switch mediaItem.kind {
-            case .file:
-                state.previewControllerDriver.send(.exportFile(.init(url: fileURL)))
-                return // Don't show the indicator.
-            case .image:
-                try await photoLibraryManager.addResource(.photo, at: fileURL).get()
-            case .video:
-                try await photoLibraryManager.addResource(.video, at: fileURL).get()
-            }
-            
-            showSavedIndicator()
-        } catch PhotoLibraryManagerError.notAuthorized {
-            MXLog.error("Not authorised to save item to photo library")
+        // WITLY SEAM (held message): the menu of a held message saves with the same code.
+        let type: PHAssetResourceType
+        switch mediaItem.kind {
+        case .file:
+            state.previewControllerDriver.send(.exportFile(.init(url: fileURL)))
+            return // Don't show the indicator.
+        case .image: type = .photo
+        case .video: type = .video
+        }
+        
+        let saver = WitlyMediaSaver(photoLibrary: photoLibraryManager, userIndicatorController: userIndicatorController, indicatorID: statusIndicatorID)
+        if await saver.save(type, at: fileURL) == .noAccess {
             state.previewControllerDriver.send(.authorizationRequired(appMediator: appMediator))
-        } catch {
-            MXLog.error("Failed saving item: \(error)")
-            showErrorIndicator()
         }
     }
     
@@ -295,20 +291,6 @@ class TimelineMediaPreviewViewModel: TimelineMediaPreviewViewModelType {
                                                               type: .toast,
                                                               title: L10n.commonFileDeleted,
                                                               icon: \.check))
-    }
-    
-    private func showSavedIndicator() {
-        userIndicatorController.submitIndicator(UserIndicator(id: statusIndicatorID,
-                                                              type: .toast,
-                                                              title: L10n.commonFileSaved,
-                                                              icon: \.check))
-    }
-    
-    private func showErrorIndicator() {
-        userIndicatorController.submitIndicator(UserIndicator(id: statusIndicatorID,
-                                                              type: .toast,
-                                                              title: L10n.errorUnknown,
-                                                              icon: \.close))
     }
     
     private func showTimelineEndIndicator() {

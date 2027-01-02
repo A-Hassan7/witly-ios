@@ -640,6 +640,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyMessageEditRuleFive: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_edit_rule_five") }
     /// Editing and deleting depend on your Slack workspace.
     internal static var screenWitlyMessageEditRuleSlack: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_edit_rule_slack") }
+    /// Nobody can vote after that.
+    internal static var screenWitlyMessageEndPollMessage: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_end_poll_message") }
+    /// End this poll?
+    internal static var screenWitlyMessageEndPollTitle: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_end_poll_title") }
     /// Choose chats
     internal static var screenWitlyMessageForwardChoose: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_forward_choose") }
     /// Send · %1$d
@@ -658,6 +662,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyMessagePhoto: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_photo") }
     /// Only you can see this in Witly.
     internal static var screenWitlyMessagePinNote: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_pin_note") }
+    /// GIFs & memes
+    internal static var screenWitlyMessagePopular: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_popular") }
     /// More reactions
     internal static var screenWitlyMessageReactMore: String { return UntranslatedL10n.tr("UntranslatedChat", "screen_witly_message_react_more") }
     /// Report message
@@ -2652,6 +2658,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyPopularQuickWow: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_quick_wow") }
     /// Yes
     internal static var screenWitlyPopularQuickYes: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_quick_yes") }
+    /// Don’t reply to this message
+    internal static var screenWitlyPopularRemoveReply: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_remove_reply") }
     /// Report to KLIPY
     internal static var screenWitlyPopularReport: String { return UntranslatedL10n.tr("UntranslatedMake", "screen_witly_popular_report") }
     /// Report this GIF?

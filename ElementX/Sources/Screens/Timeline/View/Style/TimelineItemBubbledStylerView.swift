@@ -274,6 +274,7 @@ struct TimelineItemBubbledStylerView<Content: View>: View {
                               color: hasContentScanningFailure ? .compound.bgCriticalSubtle : witlyBubbleColor,
                               borderColor: hasContentScanningFailure ? .compound.borderCriticalSubtle : nil)
             .witlyFocusLine(witlyIsMarked, isOutgoing: timelineItem.isOutgoing) // WITLY SEAM (chat look)
+            .witlyHeldMessagePlace(timelineItem, in: context) // WITLY SEAM (held message)
     }
     
     /// WITLY SEAM (chat look): for a moment after the user was brought to it.
