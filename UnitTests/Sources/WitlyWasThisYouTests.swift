@@ -566,6 +566,7 @@ final class WitlyTakeBackPagesTests {
     func notYet() async throws {
         let model = try await makeModel(isTakingBack: true)
         model.canOpenDevices = { true }
+        model.takeBack()
         model.goOn()
         #expect(!model.offersDevices)
         model.openDevices()
