@@ -227,8 +227,9 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
         case .userInitiator(let userID):
             return await sessionVerificationControllerProxy.requestUserVerification(userID)
         // WITLY SEAM (emoji check): the two below, for "Try again" on the device that was asked. The other one can't be told to ask again.
-        case .deviceResponder:
-            return await sessionVerificationControllerProxy.requestDeviceVerification()
+        case .deviceResponder(let details):
+            // Only that device. With a second confirmed one, a request to the account's devices would leave out the new one.
+            return await sessionVerificationControllerProxy.requestOwnDeviceVerification(details.deviceID)
         case .userResponder(let details):
             return await sessionVerificationControllerProxy.requestUserVerification(details.senderProfile.id)
         }

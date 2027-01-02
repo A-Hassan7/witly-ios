@@ -125,6 +125,19 @@ class SessionVerificationControllerProxy: SessionVerificationControllerProxyProt
         }
     }
     
+    /// WITLY SEAM (emoji check)
+    func requestOwnDeviceVerification(_ deviceID: String) async -> Result<Void, SessionVerificationControllerProxyError> {
+        MXLog.info("Requesting verification from one device")
+        
+        do {
+            try await sessionVerificationController.requestOwnDeviceVerification(deviceId: deviceID)
+            return .success(())
+        } catch {
+            MXLog.error("Failed requesting verification from device \(deviceID) with error: \(error)")
+            return .failure(.failedRequestingVerification)
+        }
+    }
+    
     func requestUserVerification(_ userID: String) async -> Result<Void, SessionVerificationControllerProxyError> {
         MXLog.info("Requesting user verification")
         

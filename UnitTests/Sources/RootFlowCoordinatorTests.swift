@@ -910,6 +910,36 @@ struct RootFlowCoordinatorTests {
         #expect(firstPages === pages)
     }
     
+    @Test("Logging out closes the verification over the first pages, and the next account's requests open again")
+    mutating func logOutDuringVerificationOverFirstPages() throws {
+        setupCoordinator(showsFirstPages: true)
+        rootFlowCoordinator.handleAppRoute(.roomList, animated: false)
+        let pages = try #require(firstPages)
+        sessionVerificationActions.send(.mockDevice)
+        #expect(verificationScreen(over: pages) != nil)
+        
+        let root = try #require(rootFlowCoordinator)
+        let flow = try #require(Mirror(reflecting: root).descendant("userSessionFlowCoordinator", "some"))
+        let flowActions = try #require(Mirror(reflecting: flow).descendant("actionsSubject") as? PassthroughSubject<UserSessionFlowCoordinatorAction, Never>)
+        flowActions.send(.logout)
+        
+        #expect(navigationRootCoordinator.rootCoordinator is SplashScreenCoordinator)
+        #expect(pages.sheetCoordinator == nil)
+        #expect(navigationRootCoordinator.sheetCoordinator == nil)
+        
+        // Bob hasn't seen the first pages.
+        let bob = UserSessionMock(.init(clientProxy: ClientProxyMock(.init(userID: "@bob:matrix.org"))))
+        userSessionManager.activeSession = bob
+        userSessionManager.sessionsPublisher = .init([bob])
+        userSessionManagerCallbacks.send(.didRemoveAccount(userID: "@alice:matrix.org", error: nil))
+        let nextPages = try #require(firstPages)
+        #expect(nextPages !== pages)
+        #expect(nextPages.sheetCoordinator == nil)
+        
+        sessionVerificationActions.send(.mockDevice)
+        #expect(verificationScreen(over: nextPages) != nil)
+    }
+    
     @Test("A request doesn't take the place of the sheet to reset the identity, and the next one opens after it")
     mutating func verificationDuringReset() throws {
         setupCoordinator(showsFirstPages: true)
