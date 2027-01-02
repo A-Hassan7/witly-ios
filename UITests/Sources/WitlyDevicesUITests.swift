@@ -126,6 +126,7 @@ final class WitlyDevicesUITests: XCTestCase {
             let title = app.staticTexts["Sign in again first"].firstMatch
             XCTAssertTrue(title.waitForExistence(timeout: 10))
             XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Sign in, and Witly will sign out iPad Air for you.")).firstMatch.exists)
+            // precheck:ignore test-old-words: it checks that the button from before is gone
             XCTAssertFalse(app.buttons["Log out here"].exists)
             attach(screen)
             app.buttons["Not now"].firstMatch.tap()
