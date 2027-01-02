@@ -51,7 +51,7 @@ struct WitlyVideoArea<PlayIcon: View>: View {
             .overlay { playIcon }
             // With the largest text the length and the time don't fit beside each other.
             .overlay(alignment: dynamicTypeSize.isAccessibilitySize ? .topLeading : .bottomLeading) {
-                if picture == nil, timelineItem.content.videoInfo.duration > 0 {
+                if picture == nil, timelineItem.content.witlyPost == nil, timelineItem.content.videoInfo.duration > 0 {
                     length
                 }
             }

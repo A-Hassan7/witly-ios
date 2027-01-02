@@ -270,10 +270,16 @@ struct TimelineItemBubbledStylerView<Content: View>: View {
                                   hasContentScanningFailure: hasContentScanningFailure,
                                   context: context)
             .bubbleBackground(isOutgoing: timelineItem.isOutgoing,
-                              insets: timelineItem.bubbleInsets(hasContentScanningFailure: hasContentScanningFailure),
+                              insets: witlyPicture == nil ? timelineItem.bubbleInsets(hasContentScanningFailure: hasContentScanningFailure) : .zero, // WITLY SEAM (reels)
                               color: hasContentScanningFailure ? .compound.bgCriticalSubtle : witlyBubbleColor,
                               borderColor: hasContentScanningFailure ? .compound.borderCriticalSubtle : nil)
-            .witlyFocusLine(witlyIsMarked, isOutgoing: timelineItem.isOutgoing) // WITLY SEAM (chat look)
+            .witlyFocusLine(witlyIsMarked, isOutgoing: timelineItem.isOutgoing, isPicture: witlyPicture?.isInBubble == false) // WITLY SEAM (chat look)
+            .witlyHeldMessagePlace(timelineItem, in: context) // WITLY SEAM (held message)
+    }
+    
+    /// WITLY SEAM (reels)
+    private var witlyPicture: WitlyPicture? {
+        WitlyPicture(timelineItem, in: context)
     }
     
     /// WITLY SEAM (chat look): for a moment after the user was brought to it.
@@ -292,6 +298,7 @@ struct TimelineItemBubbledStylerView<Content: View>: View {
             if !context.viewState.timelineKind.isThread, timelineItem.properties.isThreaded {
                 ThreadDecorator()
                     .padding(.leading, 4)
+                    .witlyAbovePicture(witlyPicture, isFirst: true) // WITLY SEAM (reels)
                     .timelineBubbleLayoutSize(.natural)
             }
             
@@ -300,6 +307,7 @@ struct TimelineItemBubbledStylerView<Content: View>: View {
                 // the infinite width from increasing the overall width of the view.
                 
                 TimelineReplyView(placement: .timeline, timelineItemReplyDetails: replyDetails, maxWidth: .infinity)
+                    .witlyAbovePicture(witlyPicture, isFirst: witlyIsQuoteFirst) // WITLY SEAM (reels)
                     .timelineBubbleLayoutSize(.bubbleWidth(mode: .rendering))
                     .onTapGesture {
                         if context.viewState.timelineKind != .pinned {
@@ -309,14 +317,20 @@ struct TimelineItemBubbledStylerView<Content: View>: View {
                 
                 // Add a fixed width reply bubble that is used for layout calculations but won't be rendered.
                 TimelineReplyView(placement: .timeline, timelineItemReplyDetails: replyDetails)
+                    .witlyAbovePicture(witlyPicture, isFirst: witlyIsQuoteFirst) // WITLY SEAM (reels)
                     .timelineBubbleLayoutSize(.bubbleWidth(mode: .layout))
                     .hidden()
             }
             
             content()
                 .timelineBubbleLayoutSize(.natural)
-                .cornerRadius(timelineItem.contentCornerRadius)
+                .cornerRadius(witlyPicture == nil ? timelineItem.contentCornerRadius : 0) // WITLY SEAM (reels)
         }
+    }
+    
+    /// WITLY SEAM (reels)
+    private var witlyIsQuoteFirst: Bool {
+        context.viewState.timelineKind.isThread || !timelineItem.properties.isThreaded
     }
     
     private func toggleSelection() {

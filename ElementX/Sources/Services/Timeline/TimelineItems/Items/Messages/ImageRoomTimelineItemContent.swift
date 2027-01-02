@@ -20,4 +20,5 @@ nonisolated struct ImageRoomTimelineItemContent: Hashable {
     let imageInfo: ImageInfo
     
     var contentType: UTType?
+    var witlyPost: WitlyInstagramPost? // WITLY SEAM (reels)
 }

@@ -141,6 +141,9 @@ final class WitlyDeleteAccountUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Try the saved code again"].firstMatch.waitForExistence(timeout: 20), "Nobody knows whether it has changed")
         XCTAssertTrue(text("Check your connection and try again", in: app).exists)
         XCTAssertFalse(app.staticTexts["Your recovery code has changed"].exists)
+        XCTAssertTrue(app.staticTexts["Enter your recovery code"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["It opens your old messages on this phone."].exists)
+        XCTAssertTrue(app.buttons["Enter recovery code"].exists)
         attach(app, "changed-code-offline", .light)
     }
     
@@ -198,7 +201,7 @@ final class WitlyDeleteAccountUITests: XCTestCase {
         swipeBack(in: app)
         XCTAssertTrue(app.staticTexts["Step 1 of 2"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Step 2 of 2"].firstMatch.waitForNonExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["Verify identity"].firstMatch.exists, "One page back, and to verify again")
+        XCTAssertTrue(app.buttons["Sign in"].firstMatch.exists, "One page back, and to verify again")
         swipeBack(in: app)
         XCTAssertTrue(app.staticTexts["This can’t be undone"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Step 1 of 2"].firstMatch.waitForNonExistence(timeout: 5))
@@ -242,7 +245,7 @@ final class WitlyDeleteAccountUITests: XCTestCase {
     func testWhatWentWrong() {
         var app = launch("deleteAccountNotSignedIn", .light)
         app.buttons["Continue"].firstMatch.tapWhenThere()
-        app.buttons["Verify identity"].firstMatch.tapWhenThere()
+        app.buttons["Sign in"].firstMatch.tapWhenThere()
         app.buttons["Continue with Google"].firstMatch.tapWhenThere()
         XCTAssertTrue(text("That didn’t work. Check your details and try again.", in: app).waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Step 1 of 2"].exists)
@@ -256,7 +259,7 @@ final class WitlyDeleteAccountUITests: XCTestCase {
         app.buttons["witly-account-delete-submit"].firstMatch.tap()
         XCTAssertTrue(text("Witly couldn’t delete your account. Nothing was changed.", in: app).waitForExistence(timeout: 15))
         XCTAssertTrue(app.staticTexts["Step 1 of 2"].exists)
-        XCTAssertTrue(app.buttons["Verify identity"].firstMatch.isEnabled)
+        XCTAssertTrue(app.buttons["Sign in"].firstMatch.isEnabled)
         attach(app, "rejected", .light)
         
         for appearance in Appearance.allCases {
@@ -290,7 +293,7 @@ final class WitlyDeleteAccountUITests: XCTestCase {
     }
     
     private func verify(in app: XCUIApplication) {
-        app.buttons["Verify identity"].firstMatch.tapWhenThere()
+        app.buttons["Sign in"].firstMatch.tapWhenThere()
         app.buttons["Continue with Google"].firstMatch.tapWhenThere()
         XCTAssertTrue(app.staticTexts["Step 2 of 2"].firstMatch.waitForExistence(timeout: 5))
     }

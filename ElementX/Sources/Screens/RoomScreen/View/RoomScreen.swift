@@ -28,6 +28,14 @@ struct RoomScreen: View {
     /// Set when the user long-presses one of the scroll buttons; the pill anchors to that button.
     @State private var markAsReadSource: MarkAsReadSource?
     
+    // WITLY SEAM (assistant): the pill stands below these.
+    @State private var witlyBars = WitlyChatBars()
+    
+    private var witlyBarsEnd: CGFloat {
+        witlyBars.end(isCatchingUp: isCatchingUpOnHistory && !isVoiceOverEnabled, isPinned: isPinnedItemsBannerVisible,
+                      isLocation: isLiveLocationBannerVisible, isRequests: isKnockRequestsBannerVisible)
+    }
+    
     private var isMessageSelectionActive: Bool {
         timelineContext.viewState.messageSelection.isActive
     }
@@ -56,6 +64,7 @@ struct RoomScreen: View {
     
     var body: some View {
         TimelineView(timelineContext: timelineContext)
+            .environment(\.witlyHeldMessageChat, witlySuggestionsViewModel) // WITLY SEAM (held message): for "GIFs & memes".
             .overlay {
                 // Sits below the bottom-trailing overlay in z-order, so taps on the pill or
                 // buttons still go to them; taps anywhere else dismiss the pill.
@@ -125,7 +134,7 @@ struct RoomScreen: View {
                     }
                 }
             }
-            .witlyTopOfChat(witlySuggestionsViewModel) // WITLY SEAM (assistant): below the banners, which are overlays as well.
+            .witlyTopOfChat(witlySuggestionsViewModel, below: witlyBarsEnd) // WITLY SEAM (assistant): over the banners, which are overlays as well.
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 0) {
                     RoomScreenFooterView(details: context.viewState.footerDetails,
@@ -139,6 +148,7 @@ struct RoomScreen: View {
                     // WITLY SEAM: the suggestion bar and what belongs to it. The composer below remains Element's own.
                     WitlyMessageFieldArea(viewModel: witlySuggestionsViewModel, isRoomEncrypted: composerToolbar.context.viewState.isRoomEncrypted)
                         .witlyIsFoot() // WITLY SEAM (real block)
+                        .environment(\.timelineContext, timelineContext) // WITLY SEAM (send-at-once): for the quote above the card with GIFs.
                     
                     composer
                         .witlyIsFoot(!isMessageSelectionActive) // WITLY SEAM (real block)
@@ -190,6 +200,7 @@ struct RoomScreen: View {
         } onStop: {
             context.send(viewAction: .tappedStopLiveLocation)
         }
+        .witlyMeasuresBar($witlyBars.location) // WITLY SEAM (assistant)
     }
     
     // WITLY SEAM (I2-1)
@@ -199,12 +210,14 @@ struct RoomScreen: View {
     
     private var witlySyncingBanner: some View {
         WitlySyncingBanner(text: "Catching up on older messages…")
+            .witlyMeasuresBar($witlyBars.catchingUp)
     }
     
     private var pinnedItemsBanner: some View {
         PinnedItemsBannerView(state: context.viewState.pinnedEventsBannerState,
                               onMainButtonTap: { context.send(viewAction: .tappedPinnedEventsBanner) },
                               onViewAllButtonTap: { context.send(viewAction: .viewAllPins) })
+            .witlyMeasuresBar($witlyBars.pinned) // WITLY SEAM (assistant)
     }
     
     private var knockRequestsBanner: some View {
@@ -214,6 +227,7 @@ struct RoomScreen: View {
                                 onViewAll: onViewAllKnockRequests,
                                 mediaProvider: context.mediaProvider)
             .padding(.top, 16)
+            .witlyMeasuresBar($witlyBars.requests) // WITLY SEAM (assistant)
     }
     
     @ViewBuilder
@@ -407,6 +421,14 @@ struct RoomScreen: View {
                 }
                 .accessibilityLabel(L10n.commonThreads) // WITLY SEAM (icon names)
             }
+        }
+        
+        // WITLY SEAM (assistant): what is being made, once its pill was swiped away.
+        if witlySuggestionsViewModel.assistant.making.isSmall {
+            ToolbarItem(placement: .primaryAction) {
+                WitlyMakingSmall(assistant: witlySuggestionsViewModel.assistant, pillPlace: witlySuggestionsViewModel.pillPlace)
+            }
+            .backportSharedBackgroundVisibility(.hidden)
         }
         
         // WITLY SEAM (in-chat)

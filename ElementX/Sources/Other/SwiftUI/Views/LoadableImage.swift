@@ -101,6 +101,7 @@ struct LoadableImage<TransformerView: View, PlaceholderView: View>: View {
 private struct LoadableImageContent<TransformerView: View, PlaceholderView: View>: View, ImageDataProvider {
     @Environment(\.shouldAutomaticallyLoadImages) private var loadAutomatically
     @Environment(\.showsIconForHiddenImages) private var showsIconForHiddenImages
+    @Environment(\.witlyPictureFailed) private var witlyPictureFailed // WITLY SEAM (reels)
     
     private let mediaSource: MediaSourceProxy
     private let mediaType: LoadableImageMediaType
@@ -159,6 +160,7 @@ private struct LoadableImageContent<TransformerView: View, PlaceholderView: View
             }
             
             await contentLoader.load(mediaSource) // WITLY SEAM (sent-photo)
+            if contentLoader.content == nil, !Task.isCancelled { witlyPictureFailed?() } // WITLY SEAM (reels)
         }
         .onDisappear {
             guard contentLoader.content == nil else {

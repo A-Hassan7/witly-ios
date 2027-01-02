@@ -6,7 +6,7 @@
 import SwiftUI
 
 /// The Make sheet over a chat, opened from a message. The message stands above the empty description. It is only shown: the user
-/// writes the description, and nothing goes to Witly before they tap Make.
+/// writes the description, or puts the words of the message there with "Use these words". Nothing goes to Witly before they tap Make.
 struct WitlyMakeFromMessageSheet: View {
     let assistant: WitlyAssistant
     let message: WitlyPhotoInChat
@@ -27,7 +27,8 @@ struct WitlyMakeFromMessageSheet: View {
     }
     
     var body: some View {
-        WitlyMakeSheet(assistant: assistant, form: form, ideas: ideas, quote: message.quote, author: message.author, onIdeaOver: onIdeaOver) { _ in }
+        WitlyMakeSheet(assistant: assistant, form: form, ideas: ideas, quote: message.quote, author: message.author, words: message.words,
+                       onIdeaOver: onIdeaOver) { _ in }
             // The form takes no photo before it knows what can be made.
             .task(id: form.kind == nil) {
                 guard message.isPhoto, !hasPhoto, form.kind != nil else { return }
@@ -54,7 +55,8 @@ extension WitlyRoomSuggestionsViewModel {
                 photoToMakeFrom?.author = author(of: photo)
             }
         } else if isQuoted {
-            photoToMakeFrom = .init(id: item.id.uniqueID.value, load: { nil }, quote: item.witlyQuote, author: author(of: item), isPhoto: false)
+            photoToMakeFrom = .init(id: item.id.uniqueID.value, load: { nil }, quote: item.witlyQuote, author: author(of: item),
+                                    words: (item as? TextRoomTimelineItem)?.witlyQuote, isPhoto: false)
         }
     }
     

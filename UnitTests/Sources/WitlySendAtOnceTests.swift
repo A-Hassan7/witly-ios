@@ -69,8 +69,11 @@ struct WitlySendAtOnceTests {
     @Test("If the chat never opens the button works again, and a late chat asks first")
     func theChatNeverOpens() async throws {
         let file = try Self.picture()
-        await WitlySendAtOnce.send(file, to: "!a:b", through: actions, atMost: .milliseconds(20))
+        await WitlySendAtOnce.send(file, to: "!a:b", replyingTo: "$held", through: actions, atMost: .milliseconds(20))
         #expect(WitlySendAtOnce.take([file]) == nil)
+        let sender = WitlySendAtOnce.replySender(for: [file], in: JoinedRoomProxyMock(.init(id: "!a:b"))) as? WitlyReplyMediaSender
+        #expect(sender?.eventID == "$held", "What that chat then sends still replies to the message")
+        WitlySendAtOnce.finish(file)
     }
     
     @Test("The sheet that it was sent from closes, and the limit still holds")
@@ -176,6 +179,31 @@ struct WitlySendAtOnceTests {
         // Element prepares a copy, with the usual ending of its type: .jpeg.
         #expect(sender.sent.first?.media.url.deletingPathExtension().lastPathComponent == file.deletingPathExtension().lastPathComponent)
         #expect(isCounted == isSent)
+        #expect(indicators.submitIndicatorDelayCallsCount == (isSent ? 0 : 1))
+    }
+    
+    @Test("A reply that the chat doesn't take isn't sent without its message, and the user hears of it")
+    func replyFails() async throws {
+        let timeline = TimelineProxyMock(.init())
+        timeline.witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDReturnValue = .failure(.sdkError(CancellationError()))
+        try await WitlySendAtOnce.deliver(Self.picture(), to: WitlyReplyMediaSender(timeline: timeline, eventID: "$held"), preprocessor: preprocessor,
+                                          userIndicatorController: indicators) { }
+        #expect(timeline.witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDReceivedInvocations.map(\.inReplyToEventID) == ["$held"])
+        #expect(timeline.sendImageUrlThumbnailURLImageInfoCaptionRequestHandleCallsCount == 0)
+        #expect(indicators.submitIndicatorDelayCallsCount == 1)
+    }
+    
+    @Test("A reply whose message was deleted after the download isn't sent, and the user hears of it", arguments: [("$held", false), ("$other", true)])
+    func replyToDeletedMessage(deletedID: String, isSent: Bool) async throws {
+        let provider = TimelineItemProviderMock()
+        // Without other content it is a deleted one.
+        provider.itemProxies = [.event(.init(item: EventTimelineItem(configuration: .init(eventID: deletedID)), uniqueID: .init("1")))]
+        let timeline = TimelineProxyMock(.init(timelineItemProvider: provider))
+        timeline.witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDReturnValue = .success(())
+        try await WitlySendAtOnce.deliver(Self.picture(), to: WitlyReplyMediaSender(timeline: timeline, eventID: "$held"), preprocessor: preprocessor,
+                                          userIndicatorController: indicators) { }
+        #expect(timeline.witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDCallsCount == (isSent ? 1 : 0))
+        #expect(timeline.sendImageUrlThumbnailURLImageInfoCaptionRequestHandleCallsCount == 0)
         #expect(indicators.submitIndicatorDelayCallsCount == (isSent ? 0 : 1))
     }
     

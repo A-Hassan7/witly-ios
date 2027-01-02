@@ -14,11 +14,16 @@ nonisolated enum WitlyCreationMedia {
     ///   - longestSide: of the picture, in pixels. Zero for the size of the video.
     @concurrent
     static func firstFrame(ofVideoAt url: URL, longestSide: CGFloat = 0) async -> UIImage? {
-        let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+        let generator = AVAssetImageGenerator(asset: asset(at: url))
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = CGSize(width: longestSide, height: longestSide)
         guard let frame = try? await generator.image(at: .zero).image else { return nil }
         return UIImage(cgImage: frame)
+    }
+    
+    /// A received file is opened without a tap, so it must not make the phone load anything else that it names.
+    static func asset(at url: URL) -> AVURLAsset {
+        AVURLAsset(url: url, options: [AVURLAssetReferenceRestrictionsKey: AVAssetReferenceRestrictions.forbidAll.rawValue])
     }
     
     static func duration(ofVideoAt url: URL) async -> Duration? {

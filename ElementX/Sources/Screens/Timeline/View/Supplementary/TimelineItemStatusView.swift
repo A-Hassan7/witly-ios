@@ -29,7 +29,7 @@ struct TimelineItemStatusView: View {
             EmptyView()
         } else if context.viewState.showReadReceipts, !timelineItem.properties.orderedReadReceipts.isEmpty {
             readReceipts
-        } else {
+        } else if WitlyPicture.tick(for: timelineItem, status: adjustedDeliveryStatus, in: context) == nil { // WITLY SEAM (reels): else it is beside the time.
             deliveryStatusBadge
         }
     }

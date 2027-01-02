@@ -52,6 +52,11 @@ private struct TimelineItemAccessibilityModifier: ViewModifier {
                     }
                     Text(timelineItem.localizedSendInfo)
                 })
+        // WITLY SEAM (reels)
+        case let timelineItem as EventBasedTimelineItemProtocol where timelineItem.witlyPost != nil && !isSelecting:
+            if let post = timelineItem.witlyPost {
+                interactions(for: content.witlyPostAccessibility(timelineItem, post: post))
+            }
         case let timelineItem as EventBasedTimelineItemProtocol:
             interactions(for: content
                 .accessibilityRepresentation {

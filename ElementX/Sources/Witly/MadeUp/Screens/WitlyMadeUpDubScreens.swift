@@ -36,6 +36,8 @@ class WitlyMadeUpDubScreen: WitlyMadeUpScreen {
         case out
         /// The card with popular memes and GIFs, from "GIFs and memes" in the row.
         case gifsCard
+        /// The same for a held message, which is the quote above it.
+        case gifsReply
     }
     
     override class var name: String {
@@ -185,6 +187,16 @@ class WitlyMadeUpDubGIFsCardScreen: WitlyMadeUpDubGIFsScreen {
     
     override var shown: Case {
         .gifsCard
+    }
+}
+
+final class WitlyMadeUpDubGIFsReplyScreen: WitlyMadeUpDubGIFsScreen {
+    override static var name: String {
+        "dubGifsReply"
+    }
+    
+    override var shown: Case {
+        .gifsReply
     }
 }
 
@@ -429,6 +441,12 @@ private struct WitlyMadeUpDubView: View {
             await open(.makeAndSuggestions)
             await suggestions.assistant.popular.refresh()
             suggestions.openPopular()
+        case .gifsReply:
+            await open(.makeAndSuggestions)
+            await suggestions.assistant.popular.refresh()
+            if let message = WitlyMadeUp.chats[0].timelineItems.compactMap({ $0 as? TextRoomTimelineItem }).last(where: { !$0.isOutgoing }) {
+                suggestions.openPopular(replyingTo: message)
+            }
         case .away:
             suggestions.fieldMascotTapped()
         }

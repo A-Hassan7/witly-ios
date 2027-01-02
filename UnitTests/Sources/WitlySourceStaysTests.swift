@@ -726,7 +726,8 @@ struct WitlySendFromSourceTests {
         viewModel.state.witlyMessageChat = .init(platform: { .unknown }, editCount: { _ in nil }, retry: { _ in nil },
                                                  resend: { _, _, _ in tries.send(())
                                                      return hasWorked
-                                                 }, wasSentAgain: { _ in false })
+                                                 }, wasSentAgain: { _ in false },
+                                                 videoPermission: .init(roomID: roomProxy.id, blockedUsers: { [] }, readNote: { nil }))
         
         let asks = deferFulfillment(viewModel.context.$viewState) { $0.bindings.alertInfo != nil }
         controller.callbacks.send(.witlyReactionFailed(words: "", question: .witlyUndelivered(mark, itemID: item.id)))

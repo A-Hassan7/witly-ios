@@ -97,6 +97,9 @@ final class WitlyVideoPermission {
     
     /// By event ID. The cache can have dropped a picture since.
     private var made: Set<String> = []
+    /// By event ID, of videos whose preview couldn't be loaded lately.
+    private var brokenPreviews: Set<String> = []
+    @ObservationIgnored private var failedAt: [String: ContinuousClock.Instant] = [:]
     @ObservationIgnored private var broken: Set<String> = []
     @ObservationIgnored private var deleted: Set<String> = []
     @ObservationIgnored private var newestTask: Task<Void, Never>?
@@ -104,12 +107,15 @@ final class WitlyVideoPermission {
     @ObservationIgnored private let cache: ImageCache
     /// So that scrolling past a video loads nothing.
     @ObservationIgnored private let pause: Duration
+    /// After a download that failed, also of a preview.
+    @ObservationIgnored private let pauseAfterFailure: Duration
     @ObservationIgnored private let connection: () async -> WitlyVideoConnection
     
-    init(cache: ImageCache = .onlyInMemory, pause: Duration = .milliseconds(300),
+    init(cache: ImageCache = .onlyInMemory, pause: Duration = .milliseconds(300), pauseAfterFailure: Duration = .seconds(300),
          connection: @escaping () async -> WitlyVideoConnection = { await WitlyVideoConnection.current() }) {
         self.cache = cache
         self.pause = pause
+        self.pauseAfterFailure = pauseAfterFailure
         self.connection = connection
     }
     
@@ -120,8 +126,23 @@ final class WitlyVideoPermission {
     
     /// Whether a video has nothing to show but the calm area with the play button.
     func isWithoutPicture(_ item: EventBasedTimelineItemProtocol, hidesMedia: Bool) -> Bool {
-        guard let video = item as? VideoRoomTimelineItem, video.content.thumbnailSource == nil else { return false }
+        guard let video = item as? VideoRoomTimelineItem, hasNoPreview(video) else { return false }
         return hidesMedia || picture(for: video) == nil
+    }
+    
+    /// Whether it has to do without the preview that it came with.
+    func hasBrokenPreview(_ item: VideoRoomTimelineItem) -> Bool {
+        item.id.eventID.map(brokenPreviews.contains) ?? false
+    }
+    
+    /// For some minutes the video counts as one that came without a preview. Then a row on the screen loads the preview again.
+    func previewFailed(of item: VideoRoomTimelineItem) {
+        // One that is still being sent gets another address.
+        guard let eventID = item.id.eventID, brokenPreviews.insert(eventID).inserted else { return }
+        Task { [weak self, pauseAfterFailure] in
+            try? await Task.sleep(for: pauseAfterFailure)
+            self?.brokenPreviews.remove(eventID)
+        }
     }
     
     /// Loads the video if that is allowed and it is small enough, one at a time. Cancel it once the video is off the screen.
@@ -170,18 +191,29 @@ final class WitlyVideoPermission {
         "witly-video-picture-\(eventID)"
     }
     
+    private func hasNoPreview(_ item: VideoRoomTimelineItem) -> Bool {
+        item.content.thumbnailSource == nil || hasBrokenPreview(item)
+    }
+    
     private func isMissing(for item: VideoRoomTimelineItem) -> Bool {
-        guard let eventID = item.id.eventID, item.content.thumbnailSource == nil else { return false }
+        guard let eventID = item.id.eventID, hasNoPreview(item) else { return false }
         return !broken.contains(eventID) && !deleted.contains(eventID) && picture(for: item) == nil
     }
     
     private func loadNow(_ item: VideoRoomTimelineItem, from mediaProvider: MediaProviderProtocol, permission: WitlyVideoPermission) async {
-        guard isMissing(for: item), let fileSize = item.content.videoInfo.fileSize, fileSize > 0,
+        guard isMissing(for: item), let eventID = item.id.eventID, let fileSize = item.content.videoInfo.fileSize, fileSize > 0,
+              failedAt[eventID].map({ $0.duration(to: .now) >= pauseAfterFailure }) ?? true,
               await fileSize <= connection().largestFile,
               await permission.allows(item.sender.id),
-              !Task.isCancelled,
-              case .success(let file) = await mediaProvider.loadFileFromSource(item.content.videoInfo.source, filename: item.content.filename) else { return }
-        await makePicture(from: file, for: item)
+              !Task.isCancelled else { return }
+        switch await mediaProvider.loadFileFromSource(item.content.videoInfo.source, filename: item.content.filename) {
+        case .success(let file):
+            await makePicture(from: file, for: item)
+        case .failure:
+            // Scrolled away isn't failed.
+            guard !Task.isCancelled else { return }
+            failedAt[eventID] = .now
+        }
     }
     
     private func keep(_ picture: UIImage, for eventID: String) {
