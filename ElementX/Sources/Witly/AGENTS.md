@@ -895,7 +895,7 @@ not while the code saved on this phone failed but may still work: only once the 
 passcode. Its pages are `You/WitlyStartFreshScreen.swift`, and `WitlyStartFreshModel` says which one comes: what changes, "Set a passcode first"
 if there is none, "Check it’s you", "Start fresh now?", "Starting fresh…", then the new code. They look like Delete account and share its parts
 (`WitlyStepPage.swift`). From the red button on nothing leads away. One that was cut off has a page of its own, "Starting fresh isn’t finished", with
-the sign-in on it, and no sentence there says that nothing has changed (`isFinishing`). When only the code is missing it goes on by itself. Nobody
+the sign-in on it, and no sentence there says that nothing has changed (`isFinishing`). When only the code is missing it goes on by itself for some minutes. Nobody
 reaches the pages yet: testers start one with `WITLY_START_FRESH=1` in the environment of Witly Dev or a debug build. The order, and what is left if it stops: `docs/witly-recovery-code-p1.md`. Never say "nothing has changed" for anything but `.nothingChanged`, and
 call `lookAgain()` before anybody is offered to finish one: the mark is only what the phone remembers.
 

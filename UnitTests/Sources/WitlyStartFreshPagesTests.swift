@@ -339,6 +339,19 @@ final class WitlyStartFreshPagesTests {
         #expect(waits >= 3)
     }
     
+    @Test("If the new code doesn't come for minutes, it ends on the page that finishes it, and without a connection it goes on waiting", arguments: [true, false])
+    func newCodeDoesNotCome(hasConnection: Bool) async {
+        isReachable = hasConnection
+        let model = makeModel()
+        await goToTheLastStep(model)
+        start.outcomes = Array(repeating: .unfinished(.connection), count: 20)
+        start.stateAfterRun = .accepted
+        await confirm(model)
+        #expect(model.page == (hasConnection ? .unfinished : .done))
+        #expect(start.goneOn == (hasConnection ? WitlyStartFreshModel.codeTries : 20))
+        #expect(!model.isStarting)
+    }
+    
     @Test("If another phone finished or overtook it, the pages close", arguments: [WitlyStartFresh.Reason.overtaken, .recoveredElsewhere])
     func anotherPhoneDidIt(reason: WitlyStartFresh.Reason) async {
         let model = makeModel()
@@ -474,6 +487,21 @@ final class WitlyStartFreshPagesTests {
         #expect(ends == [.loggedOut])
     }
     
+    @Test("A log-out that was confirmed doesn't come while it runs")
+    func logOutDuringTheStart() async throws {
+        start.state = .begun
+        let model = makeModel()
+        model.askLogOut()
+        await model.task?.value
+        let alert = try #require(model.alertInfo)
+        start.beforeFaceID = { alert.primaryButton.action?() }
+        await goThroughSignIn(on: model)
+        await model.run?.value
+        #expect(start.runs == 1)
+        #expect(ends.isEmpty)
+        #expect(model.page == .done)
+    }
+    
     // MARK: The code
     
     @Test("Once the app was left, the code only shows again to the owner", arguments: [false, true])
@@ -532,7 +560,7 @@ final class WitlyStartFreshPagesTests {
                                             })) { [unowned self] in ends.append($0) }
     }
     
-    private func signIn(on model: WitlyStartFreshModel) async {
+    private func goThroughSignIn(on model: WitlyStartFreshModel) async {
         model.begin()
         await model.task?.value
         model.submitSignIn()

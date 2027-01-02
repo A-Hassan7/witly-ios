@@ -46,6 +46,8 @@ final class WitlyStartFreshModel {
     
     /// Without an answer for this long the page says so.
     static let silenceLimit: TimeInterval = 15
+    /// How often it asks for the new code by itself while there is a connection. Together some minutes.
+    static let codeTries = 10
     
     private(set) var page: Page
     /// Whether the last change of pages led back.
@@ -157,7 +159,7 @@ final class WitlyStartFreshModel {
             guard startFresh.hasPasscode else { return show(.passcode) }
             guard !isSignInFresh else { return start() }
         }
-        perform { await self.prepareSignIn() }
+        perform { try await self.prepareSignIn() }
     }
     
     func select(_ method: WitlyReauthMethod) {
@@ -250,7 +252,11 @@ final class WitlyStartFreshModel {
     func askLogOut() {
         guard page == .unfinished, !isStarting else { return }
         perform {
-            await self.actions.askLogOut({ [weak self] in self?.alertInfo = $0 }, { [weak self] in self?.end(.loggedOut) })
+            await self.actions.askLogOut({ [weak self] in self?.alertInfo = $0 }, { [weak self] in
+                // It looks once more first, and "Finish" can have been tapped meanwhile.
+                guard let self, !isStarting else { return }
+                end(.loggedOut)
+            })
         }
     }
     
@@ -366,11 +372,13 @@ final class WitlyStartFreshModel {
                 self?.show(.running)
             }
             // Only the new code is missing, which takes no new sign-in.
-            while startFresh.state == .accepted, [.unfinished(.connection), .unfinished(.busy)].contains(outcome) {
+            var tries = 0
+            while startFresh.state == .accepted, tries < Self.codeTries, [.unfinished(.connection), .unfinished(.busy)].contains(outcome) {
                 show(.running)
                 isWaiting = true
                 await actions.sleep(.seconds(3))
                 outcome = await startFresh.goOn()
+                tries += actions.isReachable() ? 1 : 0
             }
             watch.cancel()
             startFresh.onWaiting = nil

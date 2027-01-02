@@ -123,7 +123,9 @@ private extension WitlyMadeUp {
         }
         return page(WitlyDeleteAccountScreen(context: viewModel.context, hasCloseButton: true, page: deletionPage), keeping: viewModel)
     }
-    
+}
+
+extension WitlyMadeUp {
     /// Says yes to everything, unless it is told otherwise. It asks no server.
     struct Deletion: WitlyAccountDeletionServiceProtocol {
         struct Account: WitlyAccountServiceProtocol {
