@@ -285,7 +285,7 @@ final class WitlyAskUITests: XCTestCase {
     func testAnEndedConversationOffersANewQuestion() {
         let app = launch("askEnded")
         openPastQuestion(in: app)
-        let line = text("This conversation ends here, because you turned Witly off in a chat it used.", in: app)
+        let line = text("This conversation ends here, because you turned Witly off in a chat.", in: app)
         XCTAssertTrue(line.waitForExistence(timeout: 10))
         XCTAssertTrue(text("Nobody has told Jonah yet", in: app).exists, "Its answer can still be read")
         XCTAssertFalse(app.buttons["Send question"].exists, "Nothing can be asked in it")

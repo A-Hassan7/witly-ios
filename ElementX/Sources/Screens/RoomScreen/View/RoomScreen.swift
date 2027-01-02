@@ -100,7 +100,11 @@ struct RoomScreen: View {
                     // WITLY SEAM (I2-1): restrained "still catching up" notice, distinct from errors.
                     TopBannerItem(witlySyncingBanner, isVisible: isCatchingUpOnHistory && !isVoiceOverEnabled),
                     TopBannerItem(pinnedItemsBanner, isVisible: isPinnedItemsBannerVisible && !isVoiceOverEnabled),
-                    TopBannerItem(liveLocationBanner, isVisible: isLiveLocationBannerVisible && !isVoiceOverEnabled)
+                    TopBannerItem(liveLocationBanner
+                        // WITLY SEAM (stays there): so that a jump puts nothing under it.
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { timelineContext.witlyLocationBarHeight = $0 }
+                        .onDisappear { timelineContext.witlyLocationBarHeight = 0 },
+                        isVisible: isLiveLocationBannerVisible && !isVoiceOverEnabled)
                 ]),
                 // This can overlay on top of the stacked banners
                 TopBannerLayer(knockRequestsBanner, isVisible: isKnockRequestsBannerVisible)
@@ -235,13 +239,22 @@ struct RoomScreen: View {
     
     @ViewBuilder
     private var jumpToReadMarkerButton: some View {
-        if timelineContext.viewState.shouldShowJumpToReadMarker {
+        if timelineContext.viewState.witlyShowsArrowUp { // WITLY SEAM (stays there): Element goes by `shouldShowJumpToReadMarker`.
             TimelineScrollButton(direction: .up,
                                  showsBadge: true) {
                 revealMarkAsReadPill(source: .up)
             } callback: {
                 dismissMarkAsReadPill()
+                timelineContext.witlyKeepsArrow = isVoiceOverEnabled // WITLY SEAM (stays there)
                 timelineContext.send(viewAction: .scrollToReadMarker)
+            }
+            // WITLY SEAM (stays there): also when the messages around the line can't be loaded.
+            .task(id: timelineContext.witlyKeepsArrow) {
+                guard timelineContext.witlyKeepsArrow else { return }
+                try? await Task.sleep(for: .seconds(10))
+                if !Task.isCancelled {
+                    timelineContext.witlyKeepsArrow = false
+                }
             }
         }
     }

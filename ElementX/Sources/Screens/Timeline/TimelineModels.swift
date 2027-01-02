@@ -209,6 +209,12 @@ struct TimelineViewStateBindings {
     // WITLY SEAM (ideas): written by the newest bubble, so that Witly's stickers don't cover its words.
     var witlyNewestBubble: WitlyNewestBubble?
     
+    /// WITLY SEAM (stays there): what the bar for a shared live location covers of the list, written by that bar. It is there as long as the user shares.
+    var witlyLocationBarHeight: CGFloat = 0
+    
+    /// WITLY SEAM (stays there): VoiceOver's cursor is still on the arrow up, which was used. Set by the arrow, and the list ends it.
+    var witlyKeepsArrow = false
+    
     /// Whether the read marker (NEW banner) is currently visible in the timeline viewport.
     /// Used to hide the jump-to-unread button once the user has scrolled to the read marker.
     var isReadMarkerVisible = false
@@ -350,6 +356,8 @@ struct TimelineState {
         var appearance: Appearance
         /// WITLY SEAM (chat look): false a moment after it has appeared.
         var witlyIsMarked = true
+        /// WITLY SEAM (stays there): the event was read last, and the page should start with the line for new messages after it.
+        var witlyGoesToLine = false
     }
     
     /// A focussed event that was navigated to via a permalink.
@@ -469,6 +477,11 @@ extension TimelineViewState {
         return !timelineState.itemsDictionary.isEmpty
             && !timelineState.hasLoadedItem(with: fullyReadEventID)
             && !timelineState.witlyHasFoldedItem(with: fullyReadEventID) // WITLY SEAM (hidden rows)
+    }
+    
+    /// WITLY SEAM (stays there): if the arrow goes with VoiceOver's cursor on it, VoiceOver takes the list to its newest messages.
+    var witlyShowsArrowUp: Bool {
+        shouldShowJumpToReadMarker || bindings.witlyKeepsArrow
     }
     
     /// The string shown as the message preview.

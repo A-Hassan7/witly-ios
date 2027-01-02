@@ -441,14 +441,14 @@ final class WitlyOnboardingLookUITests: XCTestCase {
     }
     
     private func scroll(_ app: XCUIApplication, to element: XCUIElement) {
-        for _ in 0..<8 where !element.isHittable {
+        for _ in 0..<8 where !app.shows(allOf: element) {
             if app.keyboards.firstMatch.exists {
                 dragAboveTheKeyboard(app)
             } else {
                 app.swipeUp()
             }
         }
-        XCTAssertTrue(element.isHittable)
+        XCTAssertTrue(app.shows(allOf: element))
     }
     
     /// Drags the page up beside its fields, which also puts the keyboard away. On an iPhone SE `swipeUp()` starts on the keys and moves nothing.

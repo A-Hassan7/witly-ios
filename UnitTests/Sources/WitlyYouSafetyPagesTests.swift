@@ -31,6 +31,18 @@ struct WitlyYouSafetyPagesTests {
         #expect(summary(.needsAttention, canRetry: true).note == "Setup didn’t finish")
     }
     
+    /// All chats of the app are deleted, so nothing may say that some only might be.
+    @Test(arguments: [WitlyPlatform.whatsapp, .instagram, .slack])
+    func removingAnAppSaysThatItsChatsAreDeleted(platform: WitlyPlatform) {
+        let name = platform.name
+        #expect(UntranslatedL10n.screenWitlyPlatformsRemoveFoot(name)
+            == "Deletes its chats from Witly. Your \(name) account and your chats there stay as they are.")
+        #expect(UntranslatedL10n.screenWitlyPlatformsRemoveMessage(name)
+            == "All your \(name) chats and their messages are deleted from Witly, on all your devices. "
+            + "Your \(name) account, your chats there and your other apps stay as they are. "
+            + "If you connect \(name) again, its chats come back as new ones, and older messages may be missing.")
+    }
+    
     @Test
     func nothingIsOfferedThatCanNotBeDone() {
         // Slack never gets "Try again" after a failed setup.

@@ -133,6 +133,13 @@ extension View {
         modifier(WitlyKeepsAboveKeyboardModifier(text: text, isFocused: isFocused))
     }
     
+    /// For a page whose field iOS scrolls to by itself. It doesn't when the page moves down for the message about the connection, or the iPhone is
+    /// turned, and then the line with the cursor can be behind the keyboard. Nor does it always when somebody types in a line that is out of sight.
+    /// - Parameter text: what the field has in it now.
+    func witlyKeepsCursorInSight(text: @escaping () -> String) -> some View {
+        modifier(WitlyKeepsCursorInSightModifier(text: text))
+    }
+    
     /// What has to be read before the form is sent, below its fields. It comes into view together with the field that is typed in. If there
     /// is no room for both, the field stays and the note is behind the keyboard, whole.
     /// - Parameters:
@@ -341,11 +348,95 @@ private struct WitlyKeepsAboveKeyboardModifier: ViewModifier {
     }
 }
 
+private struct WitlyKeepsCursorInSightModifier: ViewModifier {
+    /// Longer than the page or the scrolling takes.
+    private static let ticksPerCheck = 6
+    
+    let text: () -> String
+    
+    @State private var moves = 0
+    @State private var changes = 0
+    @Environment(\.witlyNoticeRoomHeight) private var noticeRoom
+    
+    func body(content: Content) -> some View {
+        content
+            // For a turn. The height also changes with the room for the message, which has its own line.
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { _ in moves += 1 }
+            .onChange(of: noticeRoom) {
+                // Someone who has scrolled to the buttons stays there.
+                if UITextView.witlyFocused(with: text())?.witlyIsCursorInSight == true {
+                    moves += 1
+                }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in moves += 1 }
+            .task(id: moves) { await showCursor() }
+            .onChange(of: text()) { changes += 1 }
+            .task(id: changes) { await showTypedLine() }
+            .overlay(alignment: .topLeading) {
+                if ProcessInfo.isRunningUITests {
+                    WitlyCursorForTests(text: text)
+                }
+            }
+    }
+    
+    private func showTypedLine() async {
+        guard changes > 0 else { return }
+        // Until the field has its new height.
+        try? await Task.sleep(for: .milliseconds(50))
+        guard !Task.isCancelled, let field = UITextView.witlyFocused(with: text()), let form = field.witlyForm,
+              // Someone reads elsewhere.
+              !form.isDragging, !form.isDecelerating else { return }
+        field.witlyScrollToCursor(gap: WitlyKeepsAboveKeyboardModifier.gap)
+    }
+    
+    private func showCursor() async {
+        // The place of a cursor far away is only a guess until it is near.
+        for tick in 1...3 * Self.ticksPerCheck {
+            try? await Task.sleep(for: .milliseconds(100))
+            guard !Task.isCancelled else { return }
+            guard let field = UITextView.witlyFocused(with: text()), let form = field.witlyForm else { continue }
+            // Someone reads elsewhere.
+            guard !form.isDragging, !form.isDecelerating else { return }
+            if tick.isMultiple(of: Self.ticksPerCheck), !field.witlyScrollToCursor(gap: WitlyKeepsAboveKeyboardModifier.gap) { return }
+        }
+    }
+}
+
+/// Where the cursor is, which a UI test can't ask a field.
+private struct WitlyCursorForTests: View {
+    let text: () -> String
+    
+    @State private var origin = CGPoint.zero
+    @State private var cursor = CGRect.zero
+    
+    var body: some View {
+        Color.clear
+            .frame(width: 0, height: 0)
+            .onGeometryChange(for: CGPoint.self) { $0.frame(in: .global).origin } action: { origin = $0 }
+            .overlay(alignment: .topLeading) {
+                Color.clear
+                    .frame(width: 4, height: cursor.height)
+                    .accessibilityElement()
+                    .accessibilityIdentifier("witly-cursor")
+                    .offset(x: cursor.minX - origin.x, y: cursor.minY - origin.y)
+            }
+            .allowsHitTesting(false)
+            .task {
+                while !Task.isCancelled {
+                    if let field = UITextView.witlyFocused(with: text()), let form = field.witlyForm, let new = field.witlyCursor() {
+                        cursor = form.convert(new, to: nil)
+                    }
+                    try? await Task.sleep(for: .milliseconds(200))
+                }
+            }
+    }
+}
+
 private extension UIScrollView {
     /// Lower than any keyboard, and higher than the room for the home indicator.
     static let witlyLeastKeyboard: CGFloat = 100
     
-    private var witlyVisible: CGRect {
+    var witlyVisible: CGRect {
         bounds.inset(by: adjustedContentInset)
     }
     
@@ -414,14 +505,25 @@ private extension UITextView {
     /// Scrolls the form around it, and not at all if the cursor is in sight already. Whether it did.
     @discardableResult
     func witlyScrollToCursor(atStart: Bool = false, gap: CGFloat) -> Bool {
-        guard let form = witlyForm, let wanted = witlyCursor(atStart: atStart)?.insetBy(dx: 0, dy: -gap) else { return false }
+        guard let form = witlyForm, let cursor = witlyCursor(atStart: atStart) else { return false }
+        let visible = form.witlyVisible
+        // On an iPhone on its side there can be room for little more than a line.
+        let wanted = cursor.insetBy(dx: 0, dy: -min(gap, max(0, (visible.height - cursor.height) / 2)))
         // In the first and the last line the gap can be outside of the form, where nothing can be scrolled to.
         let inside = wanted.intersection(.init(origin: .zero, size: form.contentSize))
-        let target = inside.isNull ? wanted : inside
-        let visible = form.bounds.inset(by: form.adjustedContentInset)
+        var target = inside.isNull ? wanted : inside
+        if target.height > visible.height, visible.height > 0 {
+            // Its lower part, where there isn't even room for that.
+            target = CGRect(x: target.minX, y: target.maxY - visible.height, width: target.width, height: visible.height)
+        }
         guard target.minY < visible.minY - 1 || target.maxY > visible.maxY + 1 else { return false }
         form.scrollRectToVisible(target, animated: true)
         return true
+    }
+    
+    var witlyIsCursorInSight: Bool {
+        guard let form = witlyForm, let cursor = witlyCursor() else { return false }
+        return cursor.minY >= form.witlyVisible.minY - 1 && cursor.maxY <= form.witlyVisible.maxY + 1
     }
     
     /// In the content of the form around it.

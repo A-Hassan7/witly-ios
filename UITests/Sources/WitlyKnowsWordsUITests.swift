@@ -8,10 +8,14 @@ import XCTest
 /// "In your words" in the new look, on made-up data. Its buttons are below the box, so with large text they start behind the keyboard.
 @MainActor
 final class WitlyKnowsWordsUITests: XCTestCase {
+    override func tearDown() async throws {
+        XCUIDevice.shared.orientation = .portrait
+    }
+    
     func testTheButtonsCanBeReachedWithLargeText() {
         let app = openWords(textSize: "UICTContentSizeCategoryAccessibilityXXXL")
         let keyboard = app.keyboards.firstMatch
-        XCTAssertTrue(keyboard.waitForExistence(timeout: 10), "The simulator has to show its own keyboard.")
+        XCTAssertTrue(app.waitForKeyboardOnScreen(), "The simulator has to show its own keyboard.")
         
         // Up to the end of the page.
         for _ in 0..<8 {
@@ -34,7 +38,7 @@ final class WitlyKnowsWordsUITests: XCTestCase {
     func testDraggingDownClosesTheKeyboard() {
         let app = openWords(textSize: "UICTContentSizeCategoryL")
         let keyboard = app.keyboards.firstMatch
-        XCTAssertTrue(keyboard.waitForExistence(timeout: 10), "The simulator has to show its own keyboard.")
+        XCTAssertTrue(app.waitForKeyboardOnScreen(), "The simulator has to show its own keyboard.")
         // With something to lose, the sheet can't be dragged away.
         app.typeText("Likes tea")
         
@@ -122,7 +126,7 @@ final class WitlyKnowsWordsUITests: XCTestCase {
             let app = openWords(textSize: "UICTContentSizeCategoryL", isToday: isToday)
             let typed = app.descendants(matching: .any).matching(NSPredicate(format: "value CONTAINS 'Hello'")).firstMatch
             // The box has the cursor from the start.
-            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "The simulator has to show its own keyboard.")
+            XCTAssertTrue(app.waitForKeyboardOnScreen(), "The simulator has to show its own keyboard.")
             app.typeText("Hello")
             XCTAssertTrue(typed.waitForExistence(timeout: 5))
             let cancel = app.buttons["Cancel"].firstMatch
@@ -153,6 +157,114 @@ final class WitlyKnowsWordsUITests: XCTestCase {
             cancel.tap()
             XCTAssertTrue(cancel.waitForNonExistence(timeout: 5), "The sheet closes")
             XCTAssertFalse(question(in: app).exists)
+        }
+    }
+    
+    /// The page moves down for "Offline" and back up, while somebody types.
+    func testOfflineStandsAboveTheBoxAndTypingGoesOn() {
+        for isToday in [false, true] {
+            let look = isToday ? "Today" : "New"
+            let app = openWords(textSize: "UICTContentSizeCategoryL", isToday: isToday, notice: "comesAndGoes")
+            let sign = app.descendants(matching: .any)["witly-connection-notice"].firstMatch
+            XCTAssertTrue(app.waitForKeyboardOnScreen(), "The simulator has to show its own keyboard.")
+            app.typeText("Hello")
+            let typed = app.descendants(matching: .any).matching(NSPredicate(format: "value CONTAINS 'Hello'")).firstMatch
+            XCTAssertTrue(typed.waitForExistence(timeout: 5))
+            
+            XCTAssertTrue(sign.waitForNonExistence(timeout: 15))
+            Thread.sleep(forTimeInterval: 1)
+            let usual = typed.frame.minY
+            XCTAssertTrue(sign.waitForExistence(timeout: 15))
+            XCTAssertLessThan(sign.frame.maxY, typed.frame.minY + 0.5, "It shows before the box has moved away")
+            Thread.sleep(forTimeInterval: 1.5)
+            attach(app, "Words-Offline-\(look)")
+            XCTAssertGreaterThan(sign.frame.minY, app.navigationBars.firstMatch.frame.maxY)
+            XCTAssertLessThan(sign.frame.maxY, typed.frame.minY + 0.5, "It lies on the field")
+            XCTAssertGreaterThan(typed.frame.minY, usual + 30)
+            checkGap(below: sign, to: typed, isToday: isToday)
+            checkCursorCanBeSeen(in: app)
+            app.typeText(" there")
+            
+            XCTAssertTrue(sign.waitForNonExistence(timeout: 15))
+            Thread.sleep(forTimeInterval: 1.5)
+            XCTAssertEqual(typed.frame.minY, usual, accuracy: 2)
+            XCTAssertTrue(app.keyboards.firstMatch.exists)
+            app.typeText(" again")
+            XCTAssertTrue((typed.value as? String)?.contains("Hello there again") == true, "The cursor stays where it was")
+            attach(app, "Words-After-Offline-\(look)")
+        }
+    }
+    
+    func testOfflineStandsAboveTheBoxWithTheLargestText() {
+        for isToday in [false, true] {
+            let app = openWords(textSize: "UICTContentSizeCategoryAccessibilityXXXL", isToday: isToday, notice: "1")
+            let sign = app.descendants(matching: .any)["witly-connection-notice"].firstMatch
+            XCTAssertTrue(app.waitForKeyboardOnScreen(), "The simulator has to show its own keyboard.")
+            app.typeText("Hello")
+            let typed = app.descendants(matching: .any).matching(NSPredicate(format: "value CONTAINS 'Hello'")).firstMatch
+            XCTAssertTrue(typed.waitForExistence(timeout: 5))
+            // To the start of the page, from the line that was typed in. It was there from the beginning.
+            drag(app, from: 0.25, to: 0.5)
+            Thread.sleep(forTimeInterval: 1.5)
+            attach(app, "Words-Offline-Largest-\(isToday ? "Today" : "New")")
+            XCTAssertTrue(sign.exists)
+            XCTAssertLessThan(sign.frame.maxY, typed.frame.minY + 0.5, "It lies on the field")
+            checkGap(below: sign, to: typed, isToday: isToday)
+            // Typing shows the line again.
+            app.typeText("!")
+            Thread.sleep(forTimeInterval: 1.5)
+            attach(app, "Words-Offline-Largest-Typed-\(isToday ? "Today" : "New")")
+            checkCursorCanBeSeen(in: app)
+        }
+    }
+    
+    /// As without "Offline". On a low iPhone they are behind the keyboard either way, and the page scrolls to them.
+    func testSaveAndCancelStayAboveTheKeyboardWithOffline() {
+        let app = openWords(textSize: "UICTContentSizeCategoryL", notice: "1")
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(app.waitForKeyboardOnScreen(), "The simulator has to show its own keyboard.")
+        XCTAssertTrue(app.descendants(matching: .any)["witly-connection-notice"].firstMatch.waitForExistence(timeout: 10))
+        app.typeText("Hello")
+        Thread.sleep(forTimeInterval: 1.5)
+        attach(app, "Words-Offline-Buttons")
+        let save = app.buttons["Save"].firstMatch
+        let cancel = app.buttons["Cancel"].firstMatch
+        if app.frame.height < 800 {
+            showAboveKeyboard(save, in: app)
+            showAboveKeyboard(cancel, in: app)
+            attach(app, "Words-Offline-Buttons-Scrolled")
+        }
+        XCTAssertLessThan(save.frame.maxY, cancel.frame.minY + 1)
+        XCTAssertLessThan(cancel.frame.maxY, keyboard.frame.minY + 0.5)
+        XCTAssertTrue(save.isHittable)
+        XCTAssertTrue(cancel.isHittable)
+    }
+    
+    /// On an iPhone SE little is left between "Offline" and the keyboard, with the largest text a little less than a line.
+    func testOfflineOnItsSideWithTheKeyboard() {
+        for (name, size) in [("Usual", "L"), ("Largest", "AccessibilityXXXL")] {
+            for isToday in [false, true] {
+                let app = openWords(textSize: "UICTContentSizeCategory\(size)", isToday: isToday, notice: "1")
+                let keyboard = app.keyboards.firstMatch
+                XCTAssertTrue(app.waitForKeyboardOnScreen(), "The simulator has to show its own keyboard.")
+                XCUIDevice.shared.orientation = .landscapeLeft
+                let isTurned = expectation(for: NSPredicate { _, _ in app.frame.width > app.frame.height }, evaluatedWith: nil)
+                wait(for: [isTurned], timeout: 10)
+                XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+                app.typeText("Hello")
+                // The page scrolls to the line once the keyboard is there again.
+                Thread.sleep(forTimeInterval: 2.5)
+                attach(app, "Words-Offline-Side-\(name)-\(isToday ? "Today" : "New")")
+                
+                let typed = app.descendants(matching: .any).matching(NSPredicate(format: "value CONTAINS 'Hello'")).firstMatch
+                XCTAssertTrue(typed.exists)
+                let sign = app.descendants(matching: .any)["witly-connection-notice"].firstMatch
+                XCTAssertTrue(sign.exists)
+                XCTAssertGreaterThan(sign.frame.minY, app.navigationBars.firstMatch.frame.maxY - 0.5, "It has to stand above the box, or this proves nothing")
+                XCTAssertLessThan(sign.frame.maxY, keyboard.frame.minY + 0.5)
+                checkCursorCanBeSeen(in: app, isWhole: name == "Usual")
+                XCUIDevice.shared.orientation = .portrait
+            }
         }
     }
     
@@ -225,12 +337,30 @@ final class WitlyKnowsWordsUITests: XCTestCase {
     }
     
     private func showAboveKeyboard(_ button: XCUIElement, in app: XCUIApplication) {
-        for _ in 0..<5 where !button.isHittable {
+        let keyboard = app.keyboards.firstMatch
+        for _ in 0..<8 where !app.shows(allOf: button, above: keyboard) {
             drag(app, from: 0.4, to: 0.12)
         }
-        XCTAssertTrue(button.isHittable)
+        XCTAssertTrue(app.shows(allOf: button, above: keyboard))
         // Until the page stands.
         Thread.sleep(forTimeInterval: 1)
+    }
+    
+    /// In the new look the box starts 12 below "Offline", and its text 12 below that.
+    private func checkGap(below sign: XCUIElement, to typed: XCUIElement, isToday: Bool) {
+        guard !isToday else { return }
+        XCTAssertEqual(typed.frame.minY - sign.frame.maxY, 24, accuracy: 3)
+    }
+    
+    /// - Parameter isWhole: false where the room is lower than a line. Then only what is empty above its letters may be missing, about a sixth.
+    private func checkCursorCanBeSeen(in app: XCUIApplication, isWhole: Bool = true) {
+        let cursor = app.descendants(matching: .any)["witly-cursor"].firstMatch
+        XCTAssertTrue(cursor.exists)
+        XCTAssertGreaterThan(cursor.frame.height, 10)
+        XCTAssertLessThan(cursor.frame.maxY, app.keyboards.firstMatch.frame.minY + 1.5, "The line with the cursor is behind the keyboard")
+        let sign = app.descendants(matching: .any)["witly-connection-notice"].firstMatch.frame
+        let top = cursor.frame.minY + (isWhole ? 0 : cursor.frame.height / 6)
+        XCTAssertGreaterThan(top, sign.maxY - 1.5, "The line with the cursor is behind Offline")
     }
     
     private func hasHello(_ text: XCUIElement) -> Bool {
@@ -251,13 +381,14 @@ final class WitlyKnowsWordsUITests: XCTestCase {
     }
     
     /// From a person's page, as in the app, so that it is a sheet.
-    private func openWords(textSize: String, isToday: Bool = false) -> XCUIApplication {
+    private func openWords(textSize: String, isToday: Bool = false, notice: String? = nil) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": "knowsPerson"]
         if isToday {
             app.launchEnvironment["WITLY_KNOWS"] = "0"
         }
+        app.launchEnvironment["WITLY_NOTICE"] = notice
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", textSize]
         app.launch()
         

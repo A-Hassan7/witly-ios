@@ -362,7 +362,7 @@ class WitlyMadeUpAppsRemoveScreen: WitlyMadeUpScreen {
     }
 }
 
-/// The account of WhatsApp is gone completely, and its chats are still there. They stay when it is removed.
+/// The account of WhatsApp is gone completely, and its chats are still there. The server deletes them with the app, but not the made-up one.
 final class WitlyMadeUpAppsSignedOutScreen: WitlyMadeUpAppsRemoveScreen {
     override class var name: String {
         "appsSignedOut"
@@ -880,10 +880,119 @@ class WitlyMadeUpDevicesScreen: WitlyMadeUpScreen {
         .loaded(WitlyMadeUp.devices)
     }
     
+    var confirmedDevices: WitlyConfirmedDevices {
+        .known(["MADEUP", "MADEUPTOO"])
+    }
+    
+    /// "Sign out all other devices" finds none any more, and the next list is without them: only then does the page say that they are gone.
+    override var answers: [String: WitlyMadeUpAnswer] {
+        var gone = WitlyMadeUpAnswer("{}", status: 404)
+        gone.changes = ["GET /devices": Self.onlyThisAnswer]
+        return super.answers.merging(["POST /devices/sign-out-others": gone]) { $1 }
+    }
+    
+    fileprivate static let onlyThisAnswer: WitlyMadeUpAnswer =
+        #"{"devices": [{"device_id": "MADEUP", "name": "iPhone 17", "last_active_at": null, "this_device": true}]}"#
+    
     override var view: AnyView {
-        let viewModel = WitlyDevicesViewModel(service: AGChatAPIClient(session: WitlySession()),
+        let confirmedDevices = confirmedDevices
+        let viewModel = WitlyDevicesViewModel(ownDeviceID: "MADEUP", service: AGChatAPIClient(session: WitlySession()),
+                                              confirmedDevices: { confirmedDevices },
                                               initialState: .init(list: list, bindings: .init(pendingSignOut: pendingSignOut)))
-        return WitlyMadeUp.page(WitlyYourDevicesScreen(context: viewModel.context) { }.witlyMadeUpDowns(), keeping: viewModel)
+        return WitlyMadeUp.page(page(viewModel), keeping: viewModel)
+    }
+    
+    func page(_ viewModel: WitlyDevicesViewModel) -> AnyView {
+        AnyView(WitlyYourDevicesScreen(context: viewModel.context) { }.witlyMadeUpDowns())
+    }
+}
+
+/// The other device isn't confirmed.
+class WitlyMadeUpDevicesNotConfirmedScreen: WitlyMadeUpDevicesScreen {
+    override class var name: String {
+        "devicesNotConfirmed"
+    }
+    
+    override var confirmedDevices: WitlyConfirmedDevices {
+        .known(["MADEUP"])
+    }
+}
+
+/// The same on today's page.
+final class WitlyMadeUpDevicesNotConfirmedTodayScreen: WitlyMadeUpDevicesNotConfirmedScreen {
+    override static var name: String {
+        "devicesNotConfirmedToday"
+    }
+    
+    override func page(_ viewModel: WitlyDevicesViewModel) -> AnyView {
+        AnyView(WitlyDevicesScreen(context: viewModel.context))
+    }
+}
+
+/// This phone isn't confirmed itself, so it can't tell.
+class WitlyMadeUpDevicesThisNotConfirmedScreen: WitlyMadeUpDevicesScreen {
+    override class var name: String {
+        "devicesThisNotConfirmed"
+    }
+    
+    override var confirmedDevices: WitlyConfirmedDevices {
+        .notThisOne
+    }
+}
+
+/// The same on today's page.
+final class WitlyMadeUpDevicesThisNotConfirmedTodayScreen: WitlyMadeUpDevicesThisNotConfirmedScreen {
+    override static var name: String {
+        "devicesThisNotConfirmedToday"
+    }
+    
+    override func page(_ viewModel: WitlyDevicesViewModel) -> AnyView {
+        AnyView(WitlyDevicesScreen(context: viewModel.context))
+    }
+}
+
+/// The homeserver doesn't say which devices are confirmed.
+class WitlyMadeUpDevicesNoAnswerScreen: WitlyMadeUpDevicesScreen {
+    override class var name: String {
+        "devicesNoAnswer"
+    }
+    
+    override var confirmedDevices: WitlyConfirmedDevices {
+        .noAnswer
+    }
+}
+
+/// The same on today's page.
+final class WitlyMadeUpDevicesNoAnswerTodayScreen: WitlyMadeUpDevicesNoAnswerScreen {
+    override static var name: String {
+        "devicesNoAnswerToday"
+    }
+    
+    override func page(_ viewModel: WitlyDevicesViewModel) -> AnyView {
+        AnyView(WitlyDevicesScreen(context: viewModel.context))
+    }
+}
+
+/// Two other devices that only the time tells apart.
+final class WitlyMadeUpDevicesTwinsScreen: WitlyMadeUpDevicesScreen {
+    override static var name: String {
+        "devicesTwins"
+    }
+    
+    override var list: WitlyDevicesViewState.List {
+        .loading
+    }
+    
+    override var confirmedDevices: WitlyConfirmedDevices {
+        .known(["MADEUP", "MADEUPTOO", "MADEUPTHREE"])
+    }
+    
+    override var answers: [String: WitlyMadeUpAnswer] {
+        super.answers.merging(["GET /devices": #"""
+        {"devices": [{"device_id": "MADEUP", "name": "iPhone 17", "last_active_at": null, "this_device": true},
+                     {"device_id": "MADEUPTOO", "name": "iPhone 16", "last_active_at": "2026-03-02T14:32:00Z", "this_device": false},
+                     {"device_id": "MADEUPTHREE", "name": "iPhone 16", "last_active_at": "2026-03-02T09:05:00Z", "this_device": false}]}
+        """#]) { $1 }
     }
 }
 
@@ -893,7 +1002,7 @@ final class WitlyMadeUpDevicesOnlyThisScreen: WitlyMadeUpDevicesScreen {
     }
     
     override var answers: [String: WitlyMadeUpAnswer] {
-        super.answers.merging(["GET /devices": #"{"devices": [{"device_id": "MADEUP", "name": "iPhone 17", "last_active_at": null, "this_device": true}]}"#]) { $1 }
+        super.answers.merging(["GET /devices": Self.onlyThisAnswer]) { $1 }
     }
 }
 

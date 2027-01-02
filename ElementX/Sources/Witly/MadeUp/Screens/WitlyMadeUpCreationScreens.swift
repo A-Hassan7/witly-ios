@@ -641,8 +641,13 @@ private struct WitlyMadeUpMakePageView: View {
                 await assistant.refresh()
                 isPresented = true
             }
-            // As `WitlyMakingPillContainer` does.
-            .onReceive(assistant.actions) { _ in isPresented = false }
+            // As `WitlyMakingPillContainer` does. With `WITLY_SEND=slow` its chat takes six seconds to open.
+            .onReceive(assistant.actions) { _ in
+                Task {
+                    try? await Task.sleep(for: ProcessInfo.witlySetting("WITLY_SEND") == "slow" ? .seconds(6) : .zero)
+                    isPresented = false
+                }
+            }
             .sheet(isPresented: $isPresented) {
                 WitlyMakePageSheet(start: start, assistant: assistant, place: .init(roomID: WitlyMadeUp.chats[0].id, name: WitlyMadeUp.chats[0].name)) {
                     isPresented = false
@@ -838,8 +843,13 @@ private struct WitlyMadeUpCreationPageSheetView: View {
                 await assistant.refresh()
                 isPresented = true
             }
-            // As `WitlyInlineCreation` does.
-            .onReceive(assistant.actions) { _ in isPresented = false }
+            // As `WitlyInlineCreation` does. With `WITLY_SEND=slow` its chat takes six seconds to open.
+            .onReceive(assistant.actions) { _ in
+                Task {
+                    try? await Task.sleep(for: ProcessInfo.witlySetting("WITLY_SEND") == "slow" ? .seconds(6) : .zero)
+                    isPresented = false
+                }
+            }
             .sheet(isPresented: $isPresented) {
                 ElementNavigationStack {
                     WitlyCreationPage(id: WitlyMadeUp.readyMeme.id, assistant: assistant,

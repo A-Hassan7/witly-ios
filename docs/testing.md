@@ -104,6 +104,7 @@ When a review or a Mac run finds the same mistake a second time, add a rule. Don
 | `frame-slack` | Frames compared without half a point to spare | 173, 189 |
 | `ui-test-appearance` | Dark set through the simulator, which doesn't work on every Mac | 202, 204 |
 | `swipe-on-its-side` | `app.swipeUp()` or `app.swipeDown()` with the phone surely on its side, also in a helper of the same file. There the finger goes down at the top. `app.swipe(.up)` of `WitlyFingers.swift` is right both ways, also with a `velocity`. A function that asks how the phone is held is left out, but not one that only waits for the turn | 386, 395 |
+| `hittable-loop` | A UI test that scrolls until something `isHittable` and then takes that as proof that it can be reached. It is so as soon as an edge shows. `app.scroll(toAllOf:)` of `WitlyFingers.swift` wants all of it inside the window. A loop before a tap is fine, and so is one that looks at the `frame` too | 409 |
 | `snapshot-toolbar` | A test that collects all labels, with iOS's own "Toolbar" among them | 228 |
 | `cgfloat-expect` | A `Double` compared with a `CGFloat` in `#expect` | 226 |
 | `test-imports` | A test without the import of the mocks, Combine or Foundation | 168, 189, 199, 203 |
@@ -112,6 +113,7 @@ When a review or a Mac run finds the same mistake a second time, add a rule. Don
 | `private-type` | A private type that something outside of it has to see: the parameter of a function or test that isn't private, or an `@Observable` class inside another type | 336, 356 |
 | `name-twice` | A new type with the name of another one in the same target, also one that the base has got meanwhile | 167, 237 |
 | `steady-buttons` | A button in a sheet that a slow scroll presses, or one that sends or costs credits, without `.witlySteadyButtons()` | 250, 253, 255 |
+| `red-button-rest` | A red `WitlySteadyButton` that takes a tap at once: without `.witlyWaitsUnderFirstTap()` on it, and without a `witlyTapRest`, a stop of `WitlyLateTaps` or a modifier of ours named `…Rest` anywhere in its file. It doesn't know the other red buttons, and an alert of iOS has its own rest | 403, 408, 412 |
 | `takes-pulls` | In a sheet, something that stays in place beside what scrolls, without `.witlyTakesPulls()`. **Only warns:** the text doesn't show whether the sheet gets its full height, and on a small iPhone `WitlySheetPull` holds such a pull back too | 255, 275 |
 | `own-tap-rest` | A wait of its own against late taps, in place of `WitlyLateTaps`: a tap that does nothing, a time since something was opened or pressed, or a switch for taps that a `sleep` turns back. It knows only these three ways | 360, 361, 373 |
 | `unmarked-foot` | Something fixed at the foot of a page (`safeAreaInset(edge: .bottom)`) without `.witlyIsFoot()`, so that a notice lies on it. It doesn't see a button that stands below the scroll view in a stack | 393 |
