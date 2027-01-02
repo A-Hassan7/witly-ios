@@ -118,7 +118,7 @@
 "screen_witly_dub_swipe" = "Swipe";
 /* For VoiceOver, on a reply with others behind it */
 "screen_witly_dub_swipe_hint" = "Swipe left or right for another reply";
-/* For VoiceOver: the button in that row with a GIF and a laughing face */
+/* For VoiceOver: the button in that row with pictures of a GIF and a meme */
 "screen_witly_dub_popular" = "GIFs and memes";
 "screen_witly_dub_back" = "Back to Make and Suggestions";
 "screen_witly_dub_back_to_moods" = "Back to moods";
