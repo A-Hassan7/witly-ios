@@ -161,19 +161,6 @@ final class WitlyPillTravelTests {
         #expect(WitlyPillTravel.end(of: size, in: page, below: 6) == .init(x: 196.5, y: 88))
     }
     
-    @Test("Swiped away it goes to the middle of the small sign, if that is on the screen")
-    func intoTheTitleLine() async throws {
-        sheet.dismiss(animated: false)
-        try await waitUntil { sheet.viewIfLoaded?.window == nil }
-        let place = addPlace(roomID: sam, y: 100)
-        let pill = CGSize(width: 200, height: 44)
-        #expect(place.wayToSmall(from: pill) == nil)
-        let small = UIView(frame: .init(x: 220, y: 50, width: 44, height: 44))
-        page.view.addSubview(small)
-        place.smallView = small
-        #expect(place.wayToSmall(from: pill) == .init(width: 242 - 160, height: 72 - 128))
-    }
-    
     @Test("With a row of buttons above the message field it starts above that row")
     func aboveTheRow() async throws {
         let place = addPlace(roomID: sam, y: 100)

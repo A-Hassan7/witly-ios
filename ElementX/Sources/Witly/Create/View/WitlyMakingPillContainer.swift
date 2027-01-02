@@ -47,12 +47,10 @@ struct WitlyMakingPillContainer: View {
     @State private var sheet: Sheet?
     @State private var isOnScreen = false
     @State private var isPreparing = false
-    @State private var pillSize = CGSize.zero
-    /// What the pill says on its way into the title line.
-    @State private var leaving: WitlyMakingStatus.Content?
-    @State private var way = CGSize.zero
-    @State private var scale: CGFloat = 1
-    @State private var hasFaded = false
+    /// Until the pill is there again, which then comes as the sign goes.
+    @State private var wasSmall = false
+    /// So far above its place the finger holds the pill.
+    @State private var lift: CGFloat = 0
     /// One that wasn't made, whose sheet was opened from the title line.
     @State private var seenID: WitlyCreation.ID?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -67,41 +65,30 @@ struct WitlyMakingPillContainer: View {
     
     var body: some View {
         let isSmall = isSmallOnly || assistant.making.isSmall
-        let content = leaving ?? (isSmall ? nil : pillPlace.shown(of: assistant.making.content))
+        let content = isSmall ? nil : pillPlace.shown(of: assistant.making.content)
+        let isFromSmall = wasSmall && !isSmall
         // Always there, so that a sheet stays when the pill goes.
         VStack(spacing: 0) {
             if let content {
                 WitlyMakingPill(content: content, status: assistant.making, store: store, isFull: pillPlace.isFull,
-                                canPutAway: pillPlace.canPutAway && leaving == nil, isLeaving: leaving != nil, onPutAway: putAway,
+                                canPutAway: pillPlace.canPutAway, onPull: { lift = $0 }, onPutAway: putAway,
                                 onOpen: open, onOpenAll: { sheet = .everything }, onTryAgain: tryAgain)
                     // What it lies over may have no height to give.
                     .fixedSize(horizontal: false, vertical: true)
-                    .onGeometryChange(for: CGSize.self) { $0.size } action: { size in
-                        pillSize = size
-                        measuredSize.wrappedValue = size
-                    }
-                    .geometryGroup()
-                    .scaleEffect(scale)
-                    .offset(way)
+                    .onGeometryChange(for: CGSize.self) { $0.size } action: { measuredSize.wrappedValue = $0 }
                     // What travels from Make is a copy until it is here.
-                    .opacity(pillPlace.isHidden || hasFaded ? 0 : 1)
-                    .allowsHitTesting(leaving == nil)
+                    .opacity(pillPlace.isHidden ? 0 : 1)
                     .padding(.top, paddingTop)
                     .padding(.bottom, Self.paddingVertical)
                     .padding(.horizontal, Self.paddingHorizontal)
-                    .transition(reduceMotion ? .opacity : .asymmetric(insertion: .offset(y: -6).combined(with: .opacity),
-                                                                      removal: .offset(y: -18).combined(with: .opacity)))
+                    .transition(WitlyPillTransition(isFromSmall: isFromSmall, middle: (paddingTop - Self.paddingVertical) / 2 - lift, reduceMotion: reduceMotion))
             }
         }
         .frame(maxWidth: .infinity, alignment: isTrailing ? .trailing : .center)
-        .animation(appearance, value: content == nil)
+        .animation(appearance(isGone: content == nil, isFromSmall: isFromSmall), value: content == nil)
         .animation(reduceMotion ? nil : .elementDefault, value: paddingTop)
         .background { WitlyPillMark { pillPlace.view = $0 }.allowsHitTesting(false) }
-        .onChange(of: isSmall) { _, isSmall in
-            if !isSmall {
-                standStill()
-            }
-        }
+        .onChange(of: isSmall, initial: true) { wasSmall = isSmall }
         .onChange(of: paddingTop, initial: true) { _, paddingTop in pillPlace.paddingTop = paddingTop }
         .onChange(of: chat?.roomID, initial: true) { _, roomID in pillPlace.roomID = roomID }
         .sheet(item: $sheet) { page(of: $0) }
@@ -133,54 +120,24 @@ struct WitlyMakingPillContainer: View {
     
     // MARK: - Private
     
-    private var appearance: Animation {
-        if pillPlace.isFull {
+    private func appearance(isGone: Bool, isFromSmall: Bool) -> Animation {
+        if isGone {
+            .easeOut(duration: WitlyTokens.Pill.goes)
+        } else if isFromSmall {
+            .easeOut(duration: WitlyTokens.Pill.comes)
+        } else if pillPlace.isFull {
             .easeOut(duration: WitlyTokens.Pill.Reduced.appears * WitlyPillTravel.slowness)
         } else {
             .easeOut(duration: reduceMotion ? 0.12 : 0.18)
         }
     }
     
-    /// Into the title line, on every page. With Reduce Motion one fades out and the other in.
+    /// The small sign takes over, on every page.
     private func putAway() {
-        guard !reduceMotion, let content = assistant.making.content else {
-            assistant.making.putAway()
-            return
-        }
-        leaving = content
-        pillPlace.isShrinking = true
+        // The pill that goes keeps what it had.
+        lift = 0
+        pillPlace.isSmallComing = true
         assistant.making.putAway()
-        Task {
-            // The title line makes room for the small one first.
-            // precheck:ignore own-tap-rest: no rest against taps, only until the sign has been laid out
-            try? await Task.sleep(for: .milliseconds(40))
-            if let way = pillPlace.wayToSmall(from: pillSize) {
-                let duration = WitlyTokens.Pill.shrinks * WitlyPillTravel.slowness
-                let end = WitlyTokens.Pill.smallComes * WitlyPillTravel.slowness
-                withAnimation(.easeInOut(duration: duration)) {
-                    self.way = way
-                    scale = WitlyMakingSign.inTitleLine / WitlyMakingPill.height
-                }
-                withAnimation(.easeIn(duration: end).delay(duration - end)) { hasFaded = true }
-                try? await Task.sleep(for: .seconds(duration - end))
-                withAnimation(.easeOut(duration: end)) { pillPlace.isShrinking = false }
-                try? await Task.sleep(for: .seconds(end))
-            } else {
-                withAnimation(.easeOut(duration: WitlyTokens.Pill.smallComes)) { pillPlace.isShrinking = false }
-            }
-            leaving = nil
-        }
-    }
-    
-    /// For the next time that it shows.
-    private func standStill() {
-        var transaction = Transaction()
-        transaction.disablesAnimations = true
-        withTransaction(transaction) {
-            way = .zero
-            scale = 1
-            hasFaded = false
-        }
     }
     
     /// What the pill opens, and with several "Your creations".
@@ -261,6 +218,24 @@ nonisolated struct WitlyChatBars: Equatable {
     func end(isCatchingUp: Bool, isPinned: Bool, isLocation: Bool, isRequests: Bool) -> CGFloat {
         let bars = (isPinned ? pinned : 0) + (isLocation ? location : 0)
         return max(bars > 0 && isCatchingUp ? catchingUp + bars : bars, isRequests ? requests : 0)
+    }
+}
+
+/// The pill and the small sign never move across the page. One shrinks a little towards its own middle and fades, and the other comes the same
+/// way. A pill that comes without a sign before it slides down a little. With Reduce Motion they only fade.
+struct WitlyPillTransition: Transition {
+    var isFromSmall = true
+    /// Of what is seen, below the middle of the view with its padding.
+    var middle: CGFloat = 0
+    let reduceMotion: Bool
+    
+    func body(content: Content, phase: TransitionPhase) -> some View {
+        let slides = phase == .willAppear && !isFromSmall
+        let scale = phase.isIdentity || slides || reduceMotion ? 1 : WitlyTokens.Pill.small
+        content
+            .scaleEffect(scale)
+            .offset(y: slides && !reduceMotion ? -6 : middle * (1 - scale))
+            .opacity(phase.isIdentity ? 1 : 0)
     }
 }
 

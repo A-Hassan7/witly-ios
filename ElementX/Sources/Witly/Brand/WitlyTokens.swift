@@ -262,9 +262,11 @@ nonisolated enum WitlyTokens {
         static let staysFull: TimeInterval = 0.3
         /// From the full colour to the soft one.
         static let calms: TimeInterval = 0.5
-        /// From where it was swiped away into the title line. The small sign shows in the last part.
-        static let shrinks: TimeInterval = 0.32
-        static let smallComes: TimeInterval = 0.1
+        /// Once it was swiped away, while the small sign comes in the title line. The same the other way round.
+        static let goes: TimeInterval = 0.15
+        static let comes: TimeInterval = 0.2
+        /// The size that the one shrinks to, and that the other comes from.
+        static let small: CGFloat = 0.8
         
         /// Its size when it starts to appear, and while it waits.
         static let startsAt: CGFloat = 0.8
