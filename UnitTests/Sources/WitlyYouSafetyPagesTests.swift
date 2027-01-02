@@ -457,6 +457,31 @@ struct WitlyYouSafetyPagesTests {
         #expect(page.context.viewState.witlyLostBackup == (hasBackup ? nil : .hasCode))
     }
     
+    @Test("A second page that opens after a reconnect without an answer doesn't go by the old one either, and goes on asking")
+    func secondPageAfterReconnectWithoutAnswer() async throws {
+        let network = CurrentValueSubject<NetworkMonitorReachability, Never>(.reachable)
+        let controller = SecureBackupControllerMock(.init(witlyIsBackupLost: false))
+        controller.witlyHasBackupOnServer = true
+        var first: SecureBackupScreenViewModel? = makeRecoveryPage(controller, askAgainTime: .seconds(600), network: network.asCurrentValuePublisher())
+        try await waitUntil { first?.context.viewState.witlyShowsBackupSwitch == true && first?.context.viewState.witlyIsAskingServer == false }
+        controller.witlyIsBackupOnServerClosure = { nil }
+        network.send(.unreachable)
+        network.send(.reachable)
+        try await waitUntil { first?.context.viewState.witlyCanNotCheckBackup == true }
+        first = nil
+        
+        let hasAnswer = OSAllocatedUnfairLock(initialState: false)
+        controller.witlyIsBackupOnServerClosure = { hasAnswer.withLock { $0 } ? true : nil }
+        let second = makeRecoveryPage(controller, askAgainTime: .milliseconds(20), network: network.asCurrentValuePublisher())
+        #expect(second.context.viewState.witlyNeedsAnswer && second.context.viewState.witlyIsAskingServer)
+        try await waitUntil { second.context.viewState.witlyCanNotCheckBackup }
+        #expect(second.context.viewState.keyBackupState == .enabled && !second.context.viewState.witlyShowsBackupSwitch)
+        
+        hasAnswer.withLock { $0 = true }
+        try await waitUntil { second.context.viewState.witlyShowsBackupSwitch }
+        #expect(!makeRecoveryPage(controller).context.viewState.witlyNeedsAnswer, "From here on the next page shows all at once.")
+    }
+    
     @Test("A code on screen stays during the wheel and when nothing answers, and goes with the page that says that the backup is gone", arguments: [true, false])
     func connectionComesBackUnderShownCode(hasBackup: Bool) async throws {
         let keyBackupState = CurrentValueSubject<SecureBackupKeyBackupState, Never>(.enabled)

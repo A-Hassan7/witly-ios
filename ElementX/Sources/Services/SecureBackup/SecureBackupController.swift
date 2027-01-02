@@ -215,6 +215,8 @@ class SecureBackupController: SecureBackupControllerProtocol {
         witlyServerHasBackup(true)
     }
     
+    var witlyIsAnswerOld: Bool? // WITLY SEAM (lost-backup)
+    
     /// WITLY SEAM (log-out question): what the homeserver said about the backup that there is now.
     private(set) var witlyHasBackupOnServer: Bool? {
         didSet {

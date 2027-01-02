@@ -12,7 +12,7 @@ import SwiftUI
 typealias SecureBackupScreenViewModelType = StateStoreViewModelV2<SecureBackupScreenViewState, SecureBackupScreenViewAction>
 
 class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackupScreenViewModelProtocol {
-    private let secureBackupController: SecureBackupControllerProtocol
+    private var secureBackupController: SecureBackupControllerProtocol
     private let userIndicatorController: UserIndicatorControllerProtocol
     
     // WITLY SEAM (new-code)
@@ -77,7 +77,7 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
         // WITLY SEAM (lost-backup)
         state.witlyIsAskingServer = true
         state.witlyHasNoAnswer = witlyHasNoAnswer
-        state.witlyNeedsAnswer = secureBackupController.witlyHasBackupOnServer == nil
+        state.witlyNeedsAnswer = secureBackupController.witlyHasBackupOnServer == nil || secureBackupController.witlyIsAnswerOld == true
         witlyCheckBackup()
         
         // The SDK can say how the recovery is before the server has said anything about the backup.
@@ -160,6 +160,7 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
         if !state.witlyCanNotCheckBackup {
             state.witlyIsAskingServer = true
         }
+        secureBackupController.witlyIsAnswerOld = true
         state.witlyNeedsAnswer = true
         witlyCheckBackup()
     }
@@ -169,6 +170,7 @@ class SecureBackupScreenViewModel: SecureBackupScreenViewModelType, SecureBackup
         guard timesOffline == witlyTimesOffline else { return }
         witlyWasOffline = false
         state.keyBackupState = secureBackupController.keyBackupState.value // First, or a backup that is gone would show as on for a moment.
+        secureBackupController.witlyIsAnswerOld = false
         state.witlyNeedsAnswer = false
         witlyFollowBackup()
     }
