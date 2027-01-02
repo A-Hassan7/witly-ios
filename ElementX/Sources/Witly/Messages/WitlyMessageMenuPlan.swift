@@ -32,6 +32,17 @@ struct WitlyMessageMenuPlan: Equatable {
         // Without the buttons "Copy" comes first.
         rows = hasFailedToSend ? offered.filter { $0 == .copy } + offered.filter { $0 != .copy } : offered.filter { !$0.witlyIsQuick }
     }
+    
+    /// The buttons and the rows together, for a card that has only rows: Save stands between Reply and Forward, where words have Copy.
+    var inOrder: [TimelineItemMenuAction] {
+        quick.isEmpty ? rows : (quick + rows).sorted { $0.witlyPlace < $1.witlyPlace }
+    }
+    
+    /// The rows above and below "GIFs & memes", which isn't one of Element's actions. It follows Suggest and Make, as on the card over the chat.
+    var rowsAroundPopular: (above: [TimelineItemMenuAction], below: [TimelineItemMenuAction]) {
+        let last = TimelineItemMenuAction.makeSomething.witlyPlace
+        return (rows.filter { $0.witlyPlace <= last }, rows.filter { $0.witlyPlace > last })
+    }
 }
 
 extension TimelineItemMenuAction {
@@ -64,7 +75,8 @@ extension TimelineItemMenuAction {
         case .reply: 0
         case .suggestReply: 1
         case .edit: 2
-        case .copy: 3
+        // A photo has Save where words have Copy.
+        case .copy, .downloadMedia: 3
         case .forward: 4
         case .viewInRoomTimeline: 5
         case .replyInThread: 6
@@ -75,17 +87,16 @@ extension TimelineItemMenuAction {
         case .copyCaption: 11
         case .makeSomething: 12
         case .translate: 13
-        case .downloadMedia: 14
-        case .pin: 15
-        case .unpin: 16
-        case .copyPermalink: 17
-        case .react: 18
-        case .toggleReaction: 19
-        case .report: 20
-        case .viewSource: 21
+        case .pin: 14
+        case .unpin: 15
+        case .copyPermalink: 16
+        case .react: 17
+        case .toggleReaction: 18
+        case .report: 19
+        case .viewSource: 20
         // The red ones are last.
-        case .removeCaption: 22
-        case .redact: 23
+        case .removeCaption: 21
+        case .redact: 22
         }
     }
 }
@@ -117,7 +128,7 @@ struct WitlyMessageMenuEntry {
             isDanger = true
         case .makeSomething: (title, icon) = (UntranslatedL10n.screenWitlyCreateMakeSomething, \.image)
         case .translate: (title, icon) = (L10n.actionTranslate, \.translate)
-        case .downloadMedia: (title, icon) = (L10n.actionDownload, \.downloadIos)
+        case .downloadMedia: (title, icon) = (L10n.actionSave, \.downloadIos)
         case .pin:
             (title, icon) = (L10n.actionPin, \.pin)
             note = UntranslatedL10n.screenWitlyMessagePinNote

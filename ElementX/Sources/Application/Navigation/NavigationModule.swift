@@ -23,6 +23,7 @@ class NavigationModule: Identifiable, Hashable {
     init(_ coordinator: any CoordinatorProtocol, dismissalCallback: (() -> Void)? = nil) {
         self.coordinator = coordinator
         self.dismissalCallback = dismissalCallback
+        WitlyOpenedPages.shared.opened() // WITLY SEAM (held message)
     }
     
     func tearDown() {

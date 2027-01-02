@@ -186,6 +186,10 @@ import SwiftUI
         withTransaction(transaction) {
             overlayPresentationMode = mode
         }
+        // WITLY SEAM (held message): a call that was small is a page again.
+        if mode == .fullScreen {
+            WitlyOpenedPages.shared.opened()
+        }
     }
     
     // MARK: - CoordinatorProtocol

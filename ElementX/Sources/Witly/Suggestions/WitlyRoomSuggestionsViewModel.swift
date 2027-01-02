@@ -96,6 +96,9 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     /// What the card with popular memes and GIFs shows. It opens on the tab of `WitlyPopularTabMemory`.
     private(set) lazy var popularSearch = WitlyPopularSearch(popular: assistant.popular, kind: .gif)
     
+    /// The held message that the card or the page was opened for.
+    let popularTarget = WitlyPopularTarget()
+    
     /// Making something for this chat, from the menu of the mascot.
     @Published var isMakePresented = false {
         didSet { sheetsChanged() }
@@ -289,6 +292,7 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
             .sink { [weak self] _ in self?.objectWillChange.send() }
             .store(in: &cancellables)
         
+        watcher.onUpdate = { [popularTarget] in popularTarget.update(from: $0) }
         watcher.onNewInboundMessage = { [weak self] in
             guard let self else { return }
             hasNews = self.now().timeIntervalSince(openedAt) >= Self.catchingUp
@@ -415,6 +419,10 @@ final class WitlyRoomSuggestionsViewModel: ObservableObject {
     func regenerate() {
         WitlyLog.info("suggestions: regenerate requested for room \(roomID)")
         generate(customIntent: state.request)
+    }
+    
+    func loadedMessage(eventID: String) -> EventBasedTimelineItemProtocol? {
+        watcher.message(eventID: eventID)
     }
     
     /// The composer started, changed or ended a reply.

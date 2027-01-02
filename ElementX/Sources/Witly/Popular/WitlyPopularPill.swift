@@ -37,14 +37,15 @@ struct WitlyPopularPill: View {
     }
 }
 
-/// The picture on the pill, and the one place to change it: a tile with "GIF" in front of one with a face in sunglasses, in the colours of the
-/// accent. Each has an edge in the colour of the pill.
-private struct WitlyPopularTiles: View {
+/// The picture on the pill and on the card of a held message, and the one place to change it: a tile with "GIF" in front of one with a face in sunglasses, in the colours of the
+/// accent. Each has an edge in the colour of what it is on.
+struct WitlyPopularTiles: View {
     /// What it is drawn on, with room for the turned corners. A tile is 27 high there.
     private static let board = CGSize(width: 60, height: 37)
     private static let tile = Path(roundedRect: .init(x: 0, y: 0, width: 27, height: 27), cornerRadius: 7)
     
     let tileHeight: CGFloat
+    var edge = WitlyTokens.input
     
     @Environment(\.witlyAccent) private var accent
     
@@ -93,7 +94,7 @@ private struct WitlyPopularTiles: View {
     }
     
     private func drawEdge(in context: GraphicsContext) {
-        context.stroke(Self.tile, with: .color(WitlyTokens.input), lineWidth: 2)
+        context.stroke(Self.tile, with: .color(edge), lineWidth: 2)
     }
     
     private static func round(_ width: CGFloat) -> StrokeStyle {

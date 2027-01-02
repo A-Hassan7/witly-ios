@@ -209,6 +209,106 @@ final class WitlyDubUITests: XCTestCase {
         XCTAssertFalse(card(in: app).exists)
     }
     
+    /// The quote stands right above the card, also with a picture open. Its × takes only the quote away.
+    func testGIFsForAHeldMessage() {
+        let app = open("dubGifsReply")
+        let item = app.buttons["Preview On repeat"].firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 20))
+        assertIsInPlace(item)
+        let (quote, card) = (element("witly-popular-quote", in: app), element("witly-popular-card", in: app))
+        XCTAssertTrue(quote.exists)
+        XCTAssertLessThanOrEqual(quote.frame.maxY, card.frame.minY + 0.5)
+        attach(app, "dubGifsReply-Card")
+        
+        item.tap()
+        let send = app.buttons["witly-popular-send"]
+        XCTAssertTrue(send.waitForExistence(timeout: 10))
+        XCTAssertTrue(quote.exists)
+        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "witly-popular-quote").count, 1)
+        Thread.sleep(forTimeInterval: 1)
+        attach(app, "dubGifsReply-Opened")
+        
+        quote.buttons["Don’t reply to this message"].tap()
+        XCTAssertTrue(quote.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(send.exists)
+        attach(app, "dubGifsReply-Without-Quote")
+    }
+    
+    /// On its side the page opens, with the quote above Send. With the largest text it scrolls, so that Send can be reached.
+    func testGIFsForAHeldMessageOnItsSide() {
+        defer { XCUIDevice.shared.orientation = .portrait }
+        for (name, textSize) in [("Usual", "UICTContentSizeCategoryL"), ("Largest-Text", "UICTContentSizeCategoryAccessibilityXXXL")] {
+            XCUIDevice.shared.orientation = .landscapeLeft
+            let app = open("dubGifsReply", textSize: textSize)
+            let item = app.buttons["Preview On repeat"].firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: 20), name)
+            item.tap()
+            let send = app.buttons["witly-popular-send"]
+            XCTAssertTrue(send.waitForExistence(timeout: 10), name)
+            XCTAssertTrue(element("witly-popular-quote", in: app).exists, name)
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "dubGifsReply-Side-\(name)")
+            for _ in 0..<4 where !app.frame.contains(send.frame) {
+                app.swipe(.up)
+            }
+            XCTAssertTrue(app.frame.contains(send.frame), name)
+            XCTAssertTrue(send.isHittable, name)
+            attach(app, "dubGifsReply-Side-Send-\(name)")
+        }
+    }
+    
+    /// In the real chat: hold a message, "GIFs & memes" in its menu, and the card comes up with that message as its quote.
+    func testAHeldMessageOpensGIFs() {
+        let app = open("dubGifs", others: ["WITLY_MESSAGE_MENU": "1", "WITLY_HELD_MESSAGE": "1"])
+        assertIsInPlace(app.buttons["witly-dub-gifs"])
+        let message = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "the WHOLE thing")).firstMatch
+        XCTAssertTrue(message.waitForExistence(timeout: 5))
+        message.press(forDuration: 1.2)
+        
+        let menu = element(A11yIdentifiers.roomScreen.timelineItemActionMenu, in: app)
+        XCTAssertTrue(menu.waitForExistence(timeout: 5))
+        let tile = menu.buttons["GIFs and memes"]
+        assertIsInPlace(tile)
+        attach(app, "Held-GIFs-And-Memes")
+        tile.tap()
+        
+        XCTAssertTrue(element("witly-popular-quote", in: app).waitForExistence(timeout: 10))
+        XCTAssertTrue(element("witly-popular-card", in: app).exists)
+        XCTAssertFalse(menu.exists)
+        attach(app, "Held-GIFs-And-Memes-Opened")
+    }
+    
+    /// On its side the menu at the bottom opens, and from there the page: one sheet right after the other.
+    func testAHeldMessageOpensGIFsOnItsSide() throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "An iPad has room for the card")
+        defer { XCUIDevice.shared.orientation = .portrait }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let app = open("dubGifs", others: ["WITLY_MESSAGE_MENU": "1", "WITLY_HELD_MESSAGE": "1"])
+        let message = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "who's telling him")).firstMatch
+        XCTAssertTrue(message.waitForExistence(timeout: 20))
+        // The reply comes in above the field first.
+        Thread.sleep(forTimeInterval: 3)
+        message.press(forDuration: 1.2)
+        
+        // Two empty elements have the identifier as well, and come first.
+        let menu = app.scrollViews[A11yIdentifiers.roomScreen.timelineItemActionMenu].firstMatch
+        XCTAssertTrue(menu.waitForExistence(timeout: 5))
+        let row = menu.buttons["GIFs and memes"]
+        for _ in 0..<6 where !(row.exists && row.isHittable) {
+            menu.swipeUp()
+        }
+        assertIsInPlace(row)
+        attach(app, "Held-GIFs-And-Memes-Side")
+        row.tap()
+        
+        let item = app.buttons["Preview On repeat"].firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 10))
+        XCTAssertFalse(menu.exists)
+        item.tap()
+        XCTAssertTrue(element("witly-popular-quote", in: app).waitForExistence(timeout: 10))
+        attach(app, "Held-GIFs-And-Memes-Side-Opened")
+    }
+    
     /// One pill for both: it opens on the tab used last. Make and Suggestions still lead to their own rows, and Back from each to the same three.
     func testThePillOpensTheTabUsedLast() {
         let app = open("dubGifs")
@@ -246,7 +346,7 @@ final class WitlyDubUITests: XCTestCase {
     
     /// The row and the card in dark and with the largest text, for pictures.
     func testGIFsInDarkAndWithTheLargestText() {
-        for (screen, identifier) in [("dubGifs", "witly-dub-gifs"), ("dubGifsCard", "witly-popular-item")] {
+        for (screen, identifier) in [("dubGifs", "witly-dub-gifs"), ("dubGifsCard", "witly-popular-item"), ("dubGifsReply", "witly-popular-item")] {
             for (name, isDark, textSize) in [("Dark", true, "UICTContentSizeCategoryL"), ("Largest-Text", false, "UICTContentSizeCategoryAccessibilityXXXL")] {
                 let app = open(screen, isDark: isDark, textSize: textSize)
                 XCTAssertTrue(element(identifier, in: app).waitForExistence(timeout: 20), "\(screen), \(name)")
@@ -920,11 +1020,13 @@ final class WitlyDubUITests: XCTestCase {
             .matching(NSPredicate(format: "identifier BEGINSWITH 'witly-idea-' AND identifier != 'witly-idea-peek'")).firstMatch
     }
     
-    private func open(_ screen: String, isDark: Bool = false, textSize: String = "UICTContentSizeCategoryL", mascot: String = "dubB") -> XCUIApplication {
+    private func open(_ screen: String, isDark: Bool = false, textSize: String = "UICTContentSizeCategoryL", mascot: String = "dubB",
+                      others: [String: String] = [:]) -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen,
                                  "WITLY_LOOK": "1", "WITLY_IDEA_CARD": "1", "WITLY_MAKE": "1", "WITLY_MASCOT": mascot, "WITLY_DARK": isDark ? "1" : "0"]
+            .merging(others) { $1 }
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", textSize]
         app.launch()
         return app

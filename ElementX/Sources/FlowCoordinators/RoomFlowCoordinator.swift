@@ -686,8 +686,9 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
     private func witlySendAtOnce(_ mediaFiles: [ShareExtensionMediaFile]) -> Bool {
         guard let file = WitlySendAtOnce.take(mediaFiles.map(\.url)) else { return false }
         let preprocessor = MediaUploadingPreprocessor(userSettings: userSession.userSettings)
-        Task { [timeline = roomProxy.timeline, userIndicatorController = flowParameters.userIndicatorController, weak screen = roomScreenCoordinator] in
-            await WitlySendAtOnce.deliver(file, to: timeline, preprocessor: preprocessor, userIndicatorController: userIndicatorController) {
+        let sender: MediaSenderProtocol = WitlySendAtOnce.replySender(for: [file], in: roomProxy) ?? roomProxy.timeline
+        Task { [userIndicatorController = flowParameters.userIndicatorController, weak screen = roomScreenCoordinator] in
+            await WitlySendAtOnce.deliver(file, to: sender, preprocessor: preprocessor, userIndicatorController: userIndicatorController) {
                 screen?.showWitlyEnd()
             }
         }
@@ -1246,7 +1247,7 @@ class RoomFlowCoordinator: FlowCoordinatorProtocol {
                                                                        shouldShowCaptionWarning: userSession.userSettings.app.shouldShowMediaCaptionWarning,
                                                                        galleryEnabled: userSession.userSettings.app.galleryEnabled,
                                                                        mediaUploadingPreprocessor: MediaUploadingPreprocessor(userSettings: userSession.userSettings),
-                                                                       mediaSenders: [timelineController],
+                                                                       mediaSenders: [WitlySendAtOnce.replySender(for: mediaURLs, in: roomProxy) ?? timelineController], // WITLY SEAM (send-at-once)
                                                                        clientProxy: userSession.clientProxy,
                                                                        userIndicatorController: flowParameters.userIndicatorController)
         

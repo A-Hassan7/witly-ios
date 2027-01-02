@@ -218,6 +218,8 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
             timelineInteractionHandler.displayTimelineItemActionMenu(for: itemID)
         case .handleTimelineItemMenuAction(let itemID, .forward) where state.canSelectMessages:
             startSelection(itemID: itemID)
+        case .handleTimelineItemMenuAction(_, .endPoll(let pollStartID)) where WitlyRedesign.showsMessageMenu: // WITLY SEAM (message-menu)
+            displayAlert(.pollEndConfirmation(pollStartID))
         case .handleTimelineItemMenuAction(let itemID, let action):
             timelineInteractionHandler.handleTimelineItemMenuAction(action, itemID: itemID)
         case .redactConfirmed(let itemID, let reason):
@@ -616,11 +618,12 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                     actionsSubject.send(.displayReportContent(itemID: itemID, senderID: senderID))
                 case .displayMediaUploadPreviewScreen(let mediaURLs):
                     actionsSubject.send(.displayMediaUploadPreviewScreen(mediaURLs: mediaURLs))
-                case .showActionMenu(let actionMenuInfo):
+                case .showActionMenu(var actionMenuInfo):
                     if case .media(.mediaFilesScreen) = timelineController.timelineKind,
                        let item = actionMenuInfo.item as? EventBasedMessageTimelineItemProtocol {
                         actionsSubject.send(.displayMediaDetails(item: item))
                     } else {
+                        actionMenuInfo.witlyHeld = WitlyHeldMessageRoute.held(actionMenuInfo.item, in: state) // WITLY SEAM (held message)
                         self.state.bindings.actionMenuInfo = actionMenuInfo
                     }
                 case .showRedactConfirmation(let itemID):
@@ -633,10 +636,9 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                     Task { await self.viewInRoomTimeline(eventID: eventID) }
                 case .displayThread(let itemID):
                     actionsSubject.send(.displayThread(itemID: itemID))
-                case .makeSomething(let item): // WITLY SEAM (create)
-                    actionsSubject.send(.makeSomething(from: item))
-                case .suggestReply(let eventID): // WITLY SEAM (suggestions)
-                    actionsSubject.send(.suggestReply(eventID: eventID))
+                case .makeSomething(let item): actionsSubject.send(.makeSomething(from: item)) // WITLY SEAM (create)
+                case .suggestReply(let eventID): actionsSubject.send(.suggestReply(eventID: eventID)) // WITLY SEAM (suggestions)
+                case .witlyPhotoAccessNeeded: displayAlert(.witlyPhotoAccess) // WITLY SEAM (held message)
                 case .showTranslation(let text):
                     self.state.bindings.textToBeTranslated = text
                     self.state.bindings.showTranslation = true
@@ -1275,6 +1277,8 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                                              message: L10n.dialogPermissionMicrophoneDescriptionIos,
                                              primaryButton: .init(title: L10n.commonSettings) { [weak self] in self?.appMediator.openAppSettings() },
                                              secondaryButton: .init(title: L10n.actionNotNow, role: .cancel, action: nil))
+        case .pollEndConfirmation(let pollStartID) where WitlyRedesign.showsMessageMenu: // WITLY SEAM (message-menu)
+            state.bindings.alertInfo = .witlyEndPoll(id: type) { [weak self] in self?.timelineInteractionHandler.endPoll(pollStartID: pollStartID) }
         case .pollEndConfirmation(let pollStartID):
             state.bindings.alertInfo = .init(id: type,
                                              title: L10n.actionEndPoll,
@@ -1334,6 +1338,8 @@ class TimelineViewModel: TimelineViewModelType, TimelineViewModelProtocol {
                                              message: L10n.screenRoomInviteAgainAlertMessage,
                                              primaryButton: .init(title: L10n.actionInvite) { [weak self] in self?.inviteOtherDMUserBack() },
                                              secondaryButton: .init(title: L10n.actionCancel, role: .cancel, action: nil))
+        case .witlyPhotoAccess: // WITLY SEAM (held message)
+            state.bindings.alertInfo = .witlyPhotoAccess(id: type) { [weak self] in self?.appMediator.openAppSettings() }
         case .unableToInvite:
             state.bindings.alertInfo = .init(id: .unableToInvite,
                                              title: L10n.commonUnableToInviteTitle,
