@@ -1714,32 +1714,31 @@ extension WitlyBarTests {
         #expect(app.clientProxy.witlyUnsentMessageCountCallsCount == 2)
     }
     
-    @Test("\"Log out here\" in Your devices makes the usual checks, and logs out at once if they find nothing", arguments: [0, 2])
-    func logOutFromDevices(unsentCount: Int) async throws {
+    @Test("The sign-in before a sign-out opens over Your devices. Closed without one it leads back there, and nobody is logged out")
+    func signInAgainFromDevices() async throws {
         let app = App()
-        app.clientProxy.witlyUnsentMessageCountReturnValue = unsentCount
+        let window = try await app.show()
+        defer { window.isHidden = true }
         app.tabs.selectedTab = .witlyYou
         try app.settingsViewModel().context.send(viewAction: .witlyDevices)
         try await waitUntil { app.you.stackCoordinators.last is WitlyDevicesScreenCoordinator }
         let page = try #require(app.you.stackCoordinators.last)
-        let context = try #require(Mirror(reflecting: page).descendant("viewModel") as? WitlyDevicesViewModel).context
-        var logouts = 0
-        var others = 0
-        let cancellable = app.flow.actionsPublisher.sink { action in
+        let viewModel = try #require(Mirror(reflecting: page).descendant("viewModel") as? WitlyDevicesViewModel)
+        #expect(app.you.fullScreenCoverCoordinator == nil)
+        let noLogout = deferFailure(app.flow.actionsPublisher, timeout: .seconds(1)) { action in
             switch action {
-            case .logout: logouts += 1
-            case .forceLogout, .witlySignOut: others += 1
-            default: break
+            case .logout, .forceLogout, .witlySignOut: true
+            default: false
             }
         }
         
-        context.send(viewAction: .logOutHere)
-        try await waitUntil { app.root.alertInfo != nil || logouts > 0 }
-        #expect(app.clientProxy.witlyUnsentMessageCountCallsCount == 1)
-        #expect(logouts == (unsentCount == 0 ? 1 : 0))
-        #expect((app.root.alertInfo != nil) == (unsentCount > 0))
-        #expect(others == 0, "Never the way without checks")
-        cancellable.cancel()
+        let isSignedIn = Task { await viewModel.signInAgain(.allOthers) }
+        try await waitUntil { app.you.fullScreenCoverCoordinator != nil }
+        #expect((app.you.fullScreenCoverCoordinator as? NavigationStackCoordinator)?.rootCoordinator is WitlySignInAgainCoordinator)
+        app.you.setFullScreenCoverCoordinator(nil)
+        #expect(await !isSignedIn.value)
+        #expect(app.you.stackCoordinators.last === page)
+        try await noLogout.fulfill()
     }
 }
 

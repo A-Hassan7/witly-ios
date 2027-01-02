@@ -63,6 +63,21 @@ extension WitlyOnboardingAuthWords {
               message: isPhone ? UntranslatedL10n.screenWitlySignInAgainMessageIphone : UntranslatedL10n.screenWitlySignInAgainMessageIpad)
     }
     
+    /// Before the server signs out another device.
+    static func signInAgain(toSignOut request: WitlyDeviceSignOut, isPhone: Bool = UIDevice.current.isPhone) -> Self {
+        let message = switch request {
+        case .one(let device):
+            if isPhone {
+                UntranslatedL10n.screenWitlyDevicesSignInAgainMessageIphone(device.name ?? UntranslatedL10n.screenWitlyDevicesThatDevice)
+            } else {
+                UntranslatedL10n.screenWitlyDevicesSignInAgainMessageIpad(device.name ?? UntranslatedL10n.screenWitlyDevicesThatDevice)
+            }
+        case .allOthers:
+            isPhone ? UntranslatedL10n.screenWitlyDevicesSignInAgainOthersIphone : UntranslatedL10n.screenWitlyDevicesSignInAgainOthersIpad
+        }
+        return .init(title: UntranslatedL10n.screenWitlyDevicesSignInAgainTitle, message: message)
+    }
+    
     static func otherAccount(isPhone: Bool = UIDevice.current.isPhone) -> Self {
         .init(title: UntranslatedL10n.screenWitlySignInAgainOtherTitle,
               message: isPhone ? UntranslatedL10n.screenWitlySignInAgainOtherMessageIphone : UntranslatedL10n.screenWitlySignInAgainOtherMessageIpad)
@@ -75,8 +90,8 @@ final class WitlySignInAgainCoordinator: CoordinatorProtocol {
     private let onEnd: (_ isSignedIn: Bool) -> Void
     private var cancellables = Set<AnyCancellable>()
     
-    init(signIn: WitlySignInAgain, presentationAnchor: UIWindow, onEnd: @escaping (_ isSignedIn: Bool) -> Void) {
-        viewModel = WitlyOnboardingAuthViewModel(presentationAnchor: presentationAnchor, intent: .signIn, words: .signInAgain()) { await signIn.accept($0) }
+    init(signIn: WitlySignInAgain, words: WitlyOnboardingAuthWords = .signInAgain(), presentationAnchor: UIWindow, onEnd: @escaping (_ isSignedIn: Bool) -> Void) {
+        viewModel = WitlyOnboardingAuthViewModel(presentationAnchor: presentationAnchor, intent: .signIn, words: words) { await signIn.accept($0) }
         self.onEnd = onEnd
     }
     
@@ -92,5 +107,19 @@ final class WitlySignInAgainCoordinator: CoordinatorProtocol {
     
     func toPresentable() -> AnyView {
         AnyView(WitlyOnboardingAuthScreen(context: viewModel.context) { [weak self] in self?.onEnd(false) })
+    }
+}
+
+extension NavigationStackCoordinator {
+    /// Shows a page for signing in to Witly again over this one, and says whether somebody did.
+    func witlySignInAgain(on makePage: (_ onEnd: @escaping (Bool) -> Void) -> CoordinatorProtocol) async -> Bool {
+        let (answers, continuation) = AsyncStream.makeStream(of: Bool.self)
+        let pages = NavigationStackCoordinator()
+        pages.setRootCoordinator(makePage { continuation.yield($0) })
+        setFullScreenCoverCoordinator(pages) { continuation.finish() }
+        var iterator = answers.makeAsyncIterator()
+        let isSignedIn = await iterator.next() ?? false
+        setFullScreenCoverCoordinator(nil)
+        return isSignedIn
     }
 }

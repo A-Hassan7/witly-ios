@@ -3208,8 +3208,6 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyDevicesIntro: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_devices_intro") }
     /// Couldn’t load your devices.
     internal static var screenWitlyDevicesLoadFailed: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_devices_load_failed") }
-    /// Log out here
-    internal static var screenWitlyDevicesLogOutHere: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_devices_log_out_here") }
     /// Not confirmed
     internal static var screenWitlyDevicesNotConfirmed: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_devices_not_confirmed") }
     /// It’s signed in to your account, but nobody has confirmed that it’s yours. If it is, open Witly on it and confirm it there, with this iPad at hand. If it isn’t, sign it out now: it can see new messages and send as you.
@@ -3226,17 +3224,17 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyDevicesOtherDevices: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_devices_other_devices") }
     /// Couldn’t update this list.
     internal static var screenWitlyDevicesRefreshFailed: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_devices_refresh_failed") }
-    /// To sign out %1$@, log out on this iPad and sign in again. Then you can sign it out. Nothing has changed on %1$@ yet.
+    /// Sign in, and Witly will sign out %1$@ for you. Your chats stay on this iPad. Until then, %1$@ is still signed in.
     internal static func screenWitlyDevicesSignInAgainMessageIpad(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_devices_sign_in_again_message_ipad", String(describing: p1))
     }
-    /// To sign out %1$@, log out on this iPhone and sign in again. Then you can sign it out. Nothing has changed on %1$@ yet.
+    /// Sign in, and Witly will sign out %1$@ for you. Your chats stay on this iPhone. Until then, %1$@ is still signed in.
     internal static func screenWitlyDevicesSignInAgainMessageIphone(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_devices_sign_in_again_message_iphone", String(describing: p1))
     }
-    /// To sign out your other devices, log out on this iPad and sign in again. Then you can sign them out. Nothing has changed on them yet.
+    /// Sign in, and Witly will sign out your other devices for you. Your chats stay on this iPad. Until then, those devices are still signed in.
     internal static var screenWitlyDevicesSignInAgainOthersIpad: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_devices_sign_in_again_others_ipad") }
-    /// To sign out your other devices, log out on this iPhone and sign in again. Then you can sign them out. Nothing has changed on them yet.
+    /// Sign in, and Witly will sign out your other devices for you. Your chats stay on this iPhone. Until then, those devices are still signed in.
     internal static var screenWitlyDevicesSignInAgainOthersIphone: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_devices_sign_in_again_others_iphone") }
     /// Sign in again first
     internal static var screenWitlyDevicesSignInAgainTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_devices_sign_in_again_title") }
@@ -3980,6 +3978,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyStartFreshNotConfirmedFinishing: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_not_confirmed_finishing") }
     /// Witly can’t finish this right now. Try again in a few minutes.
     internal static var screenWitlyStartFreshNotNow: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_not_now") }
+    /// Witly can’t do this for your account yet. That’s on us, and nothing has changed. Try again another day.
+    internal static var screenWitlyStartFreshNotYet: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_not_yet") }
     /// Nothing has changed yet.
     internal static var screenWitlyStartFreshNothingChangedYet: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_nothing_changed_yet") }
     /// Set a passcode first
@@ -4048,6 +4048,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static func screenWitlyTakeBackNotBegun(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_take_back_not_begun", String(describing: p1))
     }
+    /// Witly can’t do this for your account yet. That’s on us, and nothing has changed. If you don’t recognise a device in Your devices, sign it out there.
+    internal static var screenWitlyTakeBackNotYet: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_take_back_not_yet") }
     /// That signs the other device out too.
     internal static var screenWitlyTakeBackSignsOut: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_take_back_signs_out") }
     /// Then start fresh once more on this phone.

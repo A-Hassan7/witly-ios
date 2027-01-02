@@ -18,8 +18,9 @@ final class WitlyDevicesScreenCoordinator: CoordinatorProtocol {
     }
     
     init(ownDeviceID: String?, service: any WitlyDevicesService, asksWhatIsUnknown: Bool = false,
+         signInAgain: @escaping @MainActor (WitlyDeviceSignOut) async -> Bool = { _ in false },
          confirmedDevices: @escaping @MainActor () async -> WitlyConfirmedDevices) {
-        viewModel = WitlyDevicesViewModel(ownDeviceID: ownDeviceID, service: service, confirmedDevices: confirmedDevices,
+        viewModel = WitlyDevicesViewModel(ownDeviceID: ownDeviceID, service: service, confirmedDevices: confirmedDevices, signInAgain: signInAgain,
                                           initialState: .init(asksWhatIsUnknown: asksWhatIsUnknown))
     }
     

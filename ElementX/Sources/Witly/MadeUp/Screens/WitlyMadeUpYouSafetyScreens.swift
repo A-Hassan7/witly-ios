@@ -1064,15 +1064,51 @@ class WitlyMadeUpDevicesScreen: WitlyMadeUpScreen {
     
     override var view: AnyView {
         let confirmedDevices = confirmedDevices
+        let signIn = WitlyMadeUpSignInAgain()
         let viewModel = WitlyDevicesViewModel(ownDeviceID: "MADEUP", service: AGChatAPIClient(session: WitlySession()),
-                                              confirmedDevices: { confirmedDevices },
+                                              confirmedDevices: { confirmedDevices }, signInAgain: { await signIn.ask(toSignOut: $0) },
                                               initialState: .init(list: list, asksWhatIsUnknown: ProcessInfo.witlySetting("WITLY_FROM") == "question",
                                                                   bindings: .init(pendingSignOut: pendingSignOut)))
-        return WitlyMadeUp.page(page(viewModel), keeping: viewModel)
+        return WitlyMadeUp.page(WitlyMadeUpSignInAgainView(signIn: signIn, page: page(viewModel)), keeping: viewModel)
     }
     
     func page(_ viewModel: WitlyDevicesViewModel) -> AnyView {
         AnyView(WitlyYourDevicesScreen(context: viewModel.context) { }.witlyMadeUpDowns())
+    }
+}
+
+/// The page for signing in over Your devices. Nobody can sign in there, so only "Not now" closes it.
+@Observable
+private final class WitlyMadeUpSignInAgain {
+    var viewModel: WitlyOnboardingAuthViewModel?
+    @ObservationIgnored private var answer: CheckedContinuation<Bool, Never>?
+    
+    func ask(toSignOut request: WitlyDeviceSignOut) async -> Bool {
+        viewModel = WitlyOnboardingAuthViewModel(presentationAnchor: UIWindow(), intent: .signIn, words: .signInAgain(toSignOut: request)) { _ in
+            .words(.otherAccount())
+        }
+        return await withCheckedContinuation { answer = $0 }
+    }
+    
+    func notNow() {
+        viewModel = nil
+        answer?.resume(returning: false)
+        answer = nil
+    }
+}
+
+private struct WitlyMadeUpSignInAgainView: View {
+    let signIn: WitlyMadeUpSignInAgain
+    let page: AnyView
+    
+    var body: some View {
+        page.fullScreenCover(isPresented: .init { signIn.viewModel != nil } set: { _ in }) {
+            if let viewModel = signIn.viewModel {
+                ElementNavigationStack {
+                    WitlyOnboardingAuthScreen(context: viewModel.context) { signIn.notNow() }
+                }
+            }
+        }
     }
 }
 
@@ -1204,7 +1240,7 @@ final class WitlyMadeUpDevicesSignOutScreen: WitlyMadeUpDevicesScreen {
     }
 }
 
-/// The server signs out another device only after a new sign-in, so "Sign out" leads to "Sign in again first". Nothing logs out here.
+/// The server signs out another device only after a new sign-in, so "Sign out" leads to "Sign in again first".
 class WitlyMadeUpDevicesSignInAgainScreen: WitlyMadeUpDevicesScreen {
     override class var name: String {
         "devicesSignInAgain"

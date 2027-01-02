@@ -98,6 +98,8 @@ nonisolated enum WitlyAccountDeletionError: Error, Equatable, Sendable {
     case deletionPending
     /// The challenge service is temporarily down; nothing was sent that could delete anything.
     case challengeUnavailable
+    /// The account's homeserver has to be updated first. Only "Start fresh" gets this answer.
+    case homeserverOutdated
 }
 
 /// What the server says about a deletion it accepted.
@@ -174,6 +176,8 @@ nonisolated enum WitlyAccountDeletionResponses {
             break
         case 401, 403 where isSignInRefused(data):
             throw WitlyAccountDeletionError.notSignedIn
+        case 409 where errorCode(in: data) == "homeserver_outdated":
+            throw WitlyAccountDeletionError.homeserverOutdated
         case 503:
             throw errorCode(in: data) == "deletion_pending" ? WitlyAccountDeletionError.deletionPending : .challengeUnavailable
         case 500...:

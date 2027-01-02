@@ -22,7 +22,7 @@ final class WitlyChatLogin {
         case signedOut
         /// This phone has a newer one, so the chats only have to be opened again.
         case renewed
-        /// This phone has asked for a newer one and doesn't have it. Nothing may be removed.
+        /// This phone has just asked for a newer one and doesn't have it. Nothing may be removed for now.
         case unclear
     }
     
@@ -34,12 +34,17 @@ final class WitlyChatLogin {
     private let deviceID: String?
     private let actions: Actions
     private let defaults: UserDefaults
+    private let now: () -> Date
     
-    init(userID: String, deviceID: String?, actions: Actions, defaults: UserDefaults = .standard) {
+    /// How long a request without a clear answer can be why the old login has ended. After that the end is a sign-out.
+    static let patience: TimeInterval = 60 * 60
+    
+    init(userID: String, deviceID: String?, actions: Actions, defaults: UserDefaults = .standard, now: @escaping () -> Date = Date.init) {
         self.userID = userID
         self.deviceID = deviceID
         self.actions = actions
         self.defaults = defaults
+        self.now = now
     }
     
     static func key(_ userID: String) -> String {
@@ -53,10 +58,7 @@ final class WitlyChatLogin {
     
     /// - Returns: The ID of the device that it is for.
     func renew() async throws -> String {
-        let task = Task { try await logIn() }
-        Self.running[userID] = task
-        defer { Self.running[userID] = nil }
-        return try await task.value
+        try await renew(remembersTime: true)
     }
     
     /// Call when the homeserver doesn't know the login of the open chats, before anything is removed.
@@ -65,9 +67,10 @@ final class WitlyChatLogin {
         if Self.renewed.remove(userID) != nil {
             return .renewed
         }
-        guard isAskedFor else { return .signedOut }
+        guard askedAt != nil else { return .signedOut }
         do {
-            _ = try await renew()
+            // With the time of the first request, or the mark would never run out.
+            _ = try await renew(remembersTime: false)
         } catch let error as AGChatAPIError where error.status == 403 && error.code == "device_signed_out" {
             Self.forget(userID: userID, defaults: defaults)
             return .signedOut
@@ -80,28 +83,37 @@ final class WitlyChatLogin {
     
     // MARK: - Private
     
-    /// A new one was asked for, and this phone doesn't have it.
-    private var isAskedFor: Bool {
-        defaults.bool(forKey: Self.key(userID))
+    /// When a new one was asked for that this phone doesn't have. Nil if that is too long ago.
+    private var askedAt: Date? {
+        guard let date = defaults.object(forKey: Self.key(userID)) as? Date,
+              abs(now().timeIntervalSince(date)) < Self.patience else { return nil } // Also if the clock was wrong then.
+        return date
     }
     
-    private func logIn() async throws -> String {
-        let wasAskedFor = isAskedFor
+    private func renew(remembersTime: Bool) async throws -> String {
+        let task = Task { try await logIn(remembersTime: remembersTime) }
+        Self.running[userID] = task
+        defer { Self.running[userID] = nil }
+        return try await task.value
+    }
+    
+    private func logIn(remembersTime: Bool) async throws -> String {
+        let askedBefore = askedAt
         // Before the request: the answer can get lost, or come after the chats have heard of it.
-        defaults.set(true, forKey: Self.key(userID))
+        if remembersTime {
+            defaults.set(now(), forKey: Self.key(userID))
+        }
         let login: InstallationSessionResponse
         do {
             login = try await actions.logIn()
         } catch {
-            if !wasAskedFor, Self.isRefusal(error) {
-                defaults.removeObject(forKey: Self.key(userID))
+            if Self.isRefusal(error) {
+                defaults.set(askedBefore, forKey: Self.key(userID))
             }
             throw error
         }
         guard login.matrixDeviceId == deviceID else {
-            if !wasAskedFor {
-                defaults.removeObject(forKey: Self.key(userID))
-            }
+            defaults.set(askedBefore, forKey: Self.key(userID))
             return login.matrixDeviceId
         }
         if actions.save(login) {

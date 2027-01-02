@@ -39,7 +39,6 @@ struct WitlyYourDevicesScreen: View {
         } content: { request in
             WitlySignOutQuestion(request: request, context: context)
         }
-        .witlyAsksToSignInAgain(context)
     }
     
     @ViewBuilder

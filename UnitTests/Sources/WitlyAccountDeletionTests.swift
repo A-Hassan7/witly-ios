@@ -89,6 +89,12 @@ struct WitlyAccountDeletionTests {
         #expect(throws: WitlyAccountDeletionError.networkUnavailable) {
             try WitlyAccountDeletionResponses.challenge(status: 502, data: Data(), now: referenceDate)
         }
+        #expect(throws: WitlyAccountDeletionError.homeserverOutdated) {
+            try WitlyAccountDeletionResponses.challenge(status: 409, data: Data(#"{"detail":{"code":"homeserver_outdated"}}"#.utf8), now: referenceDate)
+        }
+        #expect(throws: WitlyAccountDeletionError.unavailable) {
+            try WitlyAccountDeletionResponses.challenge(status: 409, data: Data(), now: referenceDate)
+        }
     }
     
     @Test

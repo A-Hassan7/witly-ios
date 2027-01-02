@@ -16,7 +16,6 @@ enum SettingsFlowCoordinatorAction {
     case dismiss
     case clearCache
     case runLogoutFlow // WITLY SEAM (own-devices): the session flow finds out about other devices itself.
-    case witlyLogOutAsked // WITLY SEAM (devices): the same after a question of our own, so "Log out of Witly?" isn't asked as well.
     /// Logout without a confirmation. The account was deactivated.
     case accountDeactivated
     /// Logout without a confirmation. The user forgot their PIN.
@@ -491,23 +490,29 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
         let session = WitlySession()
         let service = AGChatAPIClient(session: session, matrixDeviceID: flowParameters.userSession.clientProxy.deviceID)
         let clientProxy = flowParameters.userSession.clientProxy
-        let coordinator = WitlyDevicesScreenCoordinator(ownDeviceID: clientProxy.deviceID, service: service, asksWhatIsUnknown: asksWhatIsUnknown) {
-            await (clientProxy as? ClientProxy)?.witlyConfirmedDevices() ?? .noAnswer
-        }
+        let coordinator = WitlyDevicesScreenCoordinator(ownDeviceID: clientProxy.deviceID, service: service, asksWhatIsUnknown: asksWhatIsUnknown,
+                                                        signInAgain: { [weak self] in await self?.witlySignInAgain(toSignOut: $0, session: session) ?? false },
+                                                        confirmedDevices: { await (clientProxy as? ClientProxy)?.witlyConfirmedDevices() ?? .noAnswer })
         coordinator.actionsPublisher
             .sink { [weak self] action in
                 switch action {
                 case .signedOutElsewhere:
                     // Reuses the existing teardown to reach sign-in, which also ends this device's Witly session.
                     self?.actionsSubject.send(.witlySignOut(.signInRefused))
-                case .logOut:
-                    self?.actionsSubject.send(.witlyLogOutAsked)
                 }
             }
             .store(in: &cancellables)
         
         coordinator.redesignedPage = witlyBoardCoordinator?.devicesPage // WITLY SEAM (you pages): see PATCHES.md.
         navigationStackCoordinator.push(coordinator, dismissalCallback: onClose)
+    }
+    
+    /// WITLY SEAM (devices): over Your devices, which goes on after it. The chats stay open.
+    private func witlySignInAgain(toSignOut request: WitlyDeviceSignOut, session: WitlySession) async -> Bool {
+        await navigationStackCoordinator.witlySignInAgain { onEnd in
+            WitlySignInAgainCoordinator(signIn: .init(userID: flowParameters.userSession.clientProxy.userID, session: session),
+                                        words: .signInAgain(toSignOut: request), presentationAnchor: flowParameters.windowManager.mainWindow, onEnd: onEnd)
+        }
     }
     
     // WITLY SEAM (account) — Account management, with the gated deletion entry (account-deletion).

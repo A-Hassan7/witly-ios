@@ -156,7 +156,11 @@ struct WitlyStartFreshScreen: View {
             signInFields
             problem
         } buttons: {
-            signInButton(first: UntranslatedL10n.screenWitlyAccountDeletionVerifyButton)
+            if model.offersDevices {
+                WitlyMainButton(title: UntranslatedL10n.screenWitlyDevicesTitle) { model.openDevices() }
+            } else if model.problem != .notYet {
+                signInButton(first: UntranslatedL10n.screenWitlyAccountDeletionVerifyButton)
+            }
             cancel
         } onEscape: {
             model.goBack()
@@ -306,6 +310,7 @@ struct WitlyStartFreshScreen: View {
         case .noConnection: model.hasChangedSomething ? UntranslatedL10n.screenWitlyLockedAccountNoAnswer : UntranslatedL10n.screenWitlyAccountDeletionErrorNetwork
         case .notSignedIn: UntranslatedL10n.screenWitlyAccountDeletionErrorReauthFailed
         case .later: UntranslatedL10n.screenWitlyStartFreshNotNow
+        case .notYet: Self.notYet(offersDevices: model.offersDevices)
         case .notConfirmed: model.hasChangedSomething ? UntranslatedL10n.screenWitlyStartFreshNotConfirmedFinishing : UntranslatedL10n.screenWitlyStartFreshNotConfirmed
         }
     }
@@ -325,6 +330,10 @@ struct WitlyStartFreshScreen: View {
             sentences.append(UntranslatedL10n.screenWitlyTakeBackSignsOut)
         }
         return sentences.joined(separator: " ")
+    }
+    
+    static func notYet(offersDevices: Bool) -> String {
+        offersDevices ? UntranslatedL10n.screenWitlyTakeBackNotYet : UntranslatedL10n.screenWitlyStartFreshNotYet
     }
     
     /// Nil without an app, as nothing of it is there to stay.

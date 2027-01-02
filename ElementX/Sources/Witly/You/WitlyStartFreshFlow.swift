@@ -182,6 +182,8 @@ final class WitlyStartFreshFlow {
         guard let startFresh, cover == nil else { return }
         let model = makeModel(startFresh) { [weak self] in self?.close($0) }
         model.signInAgain = { [weak self] in await self?.signInAgain() ?? false }
+        // Until then it is behind the page for the new code.
+        model.canOpenDevices = { [weak self] in self?.isPhoneConfirmed == true }
         if let freshStart, let wasThisYou {
             model.ask(about: freshStart, isTakingBack: isTakingBack, with: wasThisYou)
         }
@@ -257,14 +259,7 @@ final class WitlyStartFreshFlow {
     /// Over the pages, which go on after it.
     private func signInAgain() async -> Bool {
         guard let makeSignIn, let cover else { return false }
-        let (answers, continuation) = AsyncStream.makeStream(of: Bool.self)
-        let pages = NavigationStackCoordinator()
-        pages.setRootCoordinator(makeSignIn { continuation.yield($0) })
-        cover.setFullScreenCoverCoordinator(pages) { continuation.finish() }
-        var iterator = answers.makeAsyncIterator()
-        let isSignedIn = await iterator.next() ?? false
-        cover.setFullScreenCoverCoordinator(nil)
-        return isSignedIn
+        return await cover.witlySignInAgain(on: makeSignIn)
     }
     
     /// The next one to ask about. Your devices is behind the page for the new code, so what leads there waits until the phone is confirmed.

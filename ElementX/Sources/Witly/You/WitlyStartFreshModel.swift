@@ -36,6 +36,8 @@ final class WitlyStartFreshModel {
         case notConfirmed
         /// The server can't finish it right now.
         case later
+        /// The server can't do it for this account before an update, and nothing has changed. Trying again doesn't help.
+        case notYet
     }
     
     nonisolated enum End: Equatable {
@@ -52,7 +54,7 @@ final class WitlyStartFreshModel {
         case itWasMe
         /// It wasn't the user, and the account isn't taken back yet.
         case putOff
-        /// It wasn't the user, but they have started fresh since. What is left is to look at the devices.
+        /// It wasn't the user, but they have started fresh since, or the account can't be taken back yet. What is left is to look at the devices.
         case devices
     }
     
@@ -111,6 +113,8 @@ final class WitlyStartFreshModel {
     
     /// Shows the page for signing in to Witly again, and says whether somebody did. The chats stay as they are.
     @ObservationIgnored var signInAgain: () async -> Bool = { false }
+    /// Whether Your devices can show after these pages.
+    @ObservationIgnored var canOpenDevices: () -> Bool = { false }
     
     private let startFresh: WitlyStartingFresh
     private let accountService: WitlyAccountServiceProtocol
@@ -171,6 +175,11 @@ final class WitlyStartFreshModel {
     /// Then the sign-in itself doesn't show any more.
     var isSignedIn: Bool {
         credential != nil
+    }
+    
+    /// What is left to do for somebody whose account can't be taken back yet.
+    var offersDevices: Bool {
+        problem == .notYet && freshStart != nil && canOpenDevices()
     }
     
     // MARK: - From page to page
@@ -256,6 +265,13 @@ final class WitlyStartFreshModel {
             return end(.putOff)
         }
         end(isAccountChanged ? .changed : .closed)
+    }
+    
+    /// The account isn't taken back by that, so the question stays in Chats.
+    func openDevices() {
+        guard offersDevices, let freshStart else { return }
+        wasThisYou?.putOff(freshStart)
+        end(.devices)
     }
     
     /// "Try again" on the page about the passcode, and the way back from the Settings app.
@@ -420,6 +436,8 @@ final class WitlyStartFreshModel {
                 try await work()
             } catch WitlyAccountDeletionError.reauthCancelled {
                 // The person's choice.
+            } catch WitlyAccountDeletionError.homeserverOutdated {
+                failure = hasChangedSomething ? .later : .notYet
             } catch let error as WitlyAccountDeletionError {
                 failure = [.networkUnavailable, .challengeUnavailable].contains(error) ? .noConnection : .notSignedIn
             } catch {

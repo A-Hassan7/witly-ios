@@ -228,8 +228,6 @@ struct WitlyDevicesViewState: BindableState {
 struct WitlyDevicesViewStateBindings {
     /// Non-nil while the confirmation page is up.
     var pendingSignOut: WitlyDeviceSignOut?
-    /// What the server only does after a new sign-in, while "Sign in again first" is up.
-    var signInRequiredFor: WitlyDeviceSignOut?
 }
 
 enum WitlyDevicesViewAction {
@@ -239,14 +237,10 @@ enum WitlyDevicesViewAction {
     case requestSignOut(WitlyDeviceSignOut)
     case confirmSignOut
     case cancelSignOut
-    /// The confirmation page is gone, so that a question can open.
+    /// The confirmation page is gone, so that another one can open.
     case signOutPageClosed
-    /// The answer to "Sign in again first".
-    case logOutHere
 }
 
 enum WitlyDevicesViewModelAction: Equatable {
     case signedOutElsewhere
-    /// The user has said yes to it. The usual checks of a log-out come next.
-    case logOut
 }

@@ -935,14 +935,13 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
                 navigationTabCoordinator.setSheetCoordinator(nil)
             case .clearCache:
                 actionsSubject.send(.clearCache)
-            case .runLogoutFlow, .witlyLogOutAsked: // WITLY SEAM (devices)
-                let witlyHasAsked = if case .witlyLogOutAsked = action { true } else { false }
+            case .runLogoutFlow:
                 witlyLogoutRun.start { // WITLY SEAM (logout-run): in place of Element's `Task`, so that a second tap does nothing.
                     self.navigationTabCoordinator.setSheetCoordinator(nil)
                     
                     // The sheet needs to be dismissed before the alert can be shown
                     try await Task.sleep(for: .milliseconds(100))
-                    await self.runLogoutFlow(witlyHasAsked: witlyHasAsked)
+                    await self.runLogoutFlow()
                 }
             case .accountDeactivated:
                 actionsSubject.send(.accountDeactivated)
@@ -990,8 +989,7 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
     // MARK: - Logout
     
     /// WITLY SEAM (logout-confirm): Witly asks with its own alerts and only uses Element's logout screen for the last device.
-    /// - Parameter witlyHasAsked: WITLY SEAM (devices): the user has already said yes to a log-out, so without anything to warn of it happens at once.
-    func runLogoutFlow(witlyHasAsked: Bool = false) async { // WITLY SEAM (own-devices): not private, for the tests
+    func runLogoutFlow() async { // WITLY SEAM (own-devices): not private, for the tests
         let secureBackupController = userSession.clientProxy.secureBackupController
         
         guard case let .success(isLastDevice) = await userSession.clientProxy.isOnlyDeviceLeft() else {
@@ -1046,9 +1044,6 @@ class UserSessionFlowCoordinator: FlowCoordinatorProtocol {
         }
         // WITLY SEAM: customer logout wording instead of "Remove this device".
         let newCode = WitlyLogoutCheck.newCode(userSession.clientProxy) // WITLY SEAM (new-code)
-        if witlyHasAsked, words == nil, newCode == nil, unsent == nil, witlyIsInOrder { // WITLY SEAM (devices)
-            return actionsSubject.send(.logout)
-        }
         navigationRootCoordinator.alertInfo = .witlyLogOut(id: .init(), words: words, newCode: newCode, unsent: unsent, instead: witlyIsInOrder ? nil : settings,
                                                            showCode: { [weak self] in self?.witlyShowNewCode() },
                                                            logOut: { [weak self] in self?.witlyLogOut(isWarned: words != nil) })

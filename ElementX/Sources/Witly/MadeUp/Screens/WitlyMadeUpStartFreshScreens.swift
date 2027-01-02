@@ -26,6 +26,7 @@ extension WitlyMadeUp {
                                          copyCode: { _ in })) { end.value = $0 }
         if let freshStart {
             model.ask(about: freshStart, with: wasThisYou)
+            model.canOpenDevices = { ProcessInfo.witlySetting("WITLY_CONFIRMED") != "0" }
         }
         if let page {
             model.stand(on: page, hasNoSignal: hasNoSignal, code: page == .done ? StartFresh.code : nil)
@@ -179,6 +180,17 @@ final class WitlyMadeUpStartFreshOfflineScreen: WitlyMadeUpScreen {
     
     override var view: AnyView {
         WitlyMadeUp.startFresh(.init(), signIn: .init(challengeFailure: .networkUnavailable))
+    }
+}
+
+/// The account's homeserver is too old for it.
+final class WitlyMadeUpStartFreshNotYetScreen: WitlyMadeUpScreen {
+    override static var name: String {
+        "startFreshNotYet"
+    }
+    
+    override var view: AnyView {
+        WitlyMadeUp.startFresh(.init(), signIn: .init(challengeFailure: .homeserverOutdated))
     }
 }
 
@@ -374,7 +386,9 @@ final class WitlyMadeUpWasThisYouScreen: WitlyMadeUpScreen {
         case "signedOut": [.nothingChanged(.connection)]
         default: []
         }
-        return WitlyMadeUp.startFresh(.init(outcomes: outcomes), provider: ProcessInfo.witlySetting("WITLY_PROVIDER") ?? "google", freshStart: WitlyMadeUp.freshStart)
+        let isNotYet = ProcessInfo.witlySetting("WITLY_TAKE_BACK") == "notYet"
+        return WitlyMadeUp.startFresh(.init(outcomes: outcomes), signIn: .init(challengeFailure: isNotYet ? .homeserverOutdated : nil),
+                                      provider: ProcessInfo.witlySetting("WITLY_PROVIDER") ?? "google", freshStart: WitlyMadeUp.freshStart)
     }
 }
 
