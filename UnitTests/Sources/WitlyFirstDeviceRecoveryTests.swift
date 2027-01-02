@@ -1241,7 +1241,12 @@ extension WitlyFirstDeviceRecoveryTests {
         let another = UserSessionMock(.init(clientProxy: ClientProxyMock(.init(userID: "@another:one.example.com"))))
         #expect(WitlyRecoverySetup.forChats(of: another) !== setup)
         #expect(WitlyRecoverySetup.forChats(of: userSession) === setup)
-        try await waitUntil { tries == 10 }
+        try await waitUntil { tries == 10 && !setup.isRunning }
+        
+        #expect(WitlyRecoverySetup.waitInConnectedApps(of: another) == nil)
+        let waitInConnectedApps = try #require(WitlyRecoverySetup.waitInConnectedApps(of: userSession))
+        #expect(await waitInConnectedApps(), "No try is left, so it goes on")
+        #expect(tries == 10)
         #expect(WitlyRecoverySetup.forChats(of: userSession) !== setup, "Only once")
     }
     
@@ -1329,7 +1334,29 @@ extension WitlyFirstDeviceRecoveryTests {
     func anAccountWithNothingToDoDoesNotWait() async {
         reachability.send(.unreachable)
         await signUp(isFirstInstall: false)
-        #expect(await openApp().finish(within: .zero))
+        let setup = openApp()
+        #expect(await setup.finish(within: .zero))
+        #expect(await setup.wait(within: .zero))
+    }
+    
+    /// In Connected apps. Each tap is one of the five tries, and after them nothing waits any more.
+    @Test
+    func connectedAppsWaitOnlyWhileATryIsLeft() async throws {
+        server.state.withLock { $0.remote = .indeterminate }
+        becomeVerified()
+        await signUp()
+        let setup = openApp(delay: .seconds(60))
+        try await waitUntil { self.server.probeCalls == 1 && !setup.isRunning }
+        for tries in 2...5 {
+            #expect(await !setup.wait(within: .milliseconds(200)))
+            #expect(server.probeCalls == tries)
+        }
+        
+        let start = ContinuousClock.now
+        #expect(await !setup.wait(within: .seconds(30)))
+        #expect(ContinuousClock.now - start < .seconds(10))
+        #expect(server.probeCalls == 5)
+        #expect(try savedCode() == nil)
     }
     
     /// The second one takes the place of a try that hasn't begun yet.

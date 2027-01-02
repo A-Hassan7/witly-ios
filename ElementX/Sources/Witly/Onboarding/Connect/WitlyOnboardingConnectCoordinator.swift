@@ -12,7 +12,7 @@ struct WitlyOnboardingConnectCoordinatorParameters {
     var prepareBridge: (@Sendable () async throws -> Void)?
     var prepareInstagramBridge: (@Sendable () async throws -> Void)?
     var prepareSlackBridge: (@Sendable () async throws -> Void)?
-    /// Asked before any sign-in to an app, whether the recovery code is saved. `nil` where there is nothing to wait for.
+    /// Asked before any sign-in to an app, whether that may begin: it waits for the recovery code. `nil` where there is nothing to wait for.
     var waitForRecovery: (() async -> Bool)?
     var instagramLogin: WitlyInstagramLogin?
     var diagnostics: WitlyDiagnosticsReporter = .unavailable
