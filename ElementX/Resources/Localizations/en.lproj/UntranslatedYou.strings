@@ -363,6 +363,8 @@
 "screen_witly_privacy_reads_offline" = "You can change this once Witly is connected.";
 "screen_witly_privacy_reads_on" = "People can see when you’ve read their messages and when you’re typing, if their app shows it. This goes for all your chat apps and devices.";
 "screen_witly_privacy_reads_on_instagram" = "On Instagram, this can include older messages you read while it was off.";
+"screen_witly_privacy_reads_sending_off" = "Switching off…";
+"screen_witly_privacy_reads_sending_on" = "Switching on…";
 /* One or more apps. Localazy: change %1$@ -> %1$s */
 "screen_witly_privacy_reads_switching_off" = "Still switching off in %1$@. This can take 5 minutes, and until then people may still see it.";
 /* One or more apps. Localazy: change %1$@ -> %1$s */

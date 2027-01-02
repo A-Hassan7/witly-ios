@@ -3482,6 +3482,10 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyPrivacyReadsOn: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_privacy_reads_on") }
     /// On Instagram, this can include older messages you read while it was off.
     internal static var screenWitlyPrivacyReadsOnInstagram: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_privacy_reads_on_instagram") }
+    /// Switching off…
+    internal static var screenWitlyPrivacyReadsSendingOff: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_privacy_reads_sending_off") }
+    /// Switching on…
+    internal static var screenWitlyPrivacyReadsSendingOn: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_privacy_reads_sending_on") }
     /// Still switching off in %1$@. This can take 5 minutes, and until then people may still see it.
     internal static func screenWitlyPrivacyReadsSwitchingOff(_ p1: Any) -> String {
       return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_privacy_reads_switching_off", String(describing: p1))

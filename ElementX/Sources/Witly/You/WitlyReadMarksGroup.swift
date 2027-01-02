@@ -9,6 +9,7 @@ import SwiftUI
 struct WitlyReadMarksGroup: View {
     let readMarks: WitlyReadMarksModel
     let apps: WitlyBoardModel.Apps
+    var bridgeIDs: [WitlyPlatform: String] = [:]
     
     private var line: WitlyReadMarksModel.Line? {
         readMarks.line(for: apps)
@@ -27,8 +28,10 @@ struct WitlyReadMarksGroup: View {
             WitlyBoardFoot(text: line?.text ?? roomText)
                 .witlyKeepsPlace(when: line == nil)
         }
+        .onChange(of: apps, initial: true) { readMarks.takeApps(apps, bridgeIDs: bridgeIDs) }
+        .onChange(of: bridgeIDs) { readMarks.takeApps(apps, bridgeIDs: bridgeIDs) }
         .onChange(of: line) { _, line in
-            if let line, [.offline, .failed].contains(line) {
+            if let line, [.sending(on: true), .sending(on: false), .offline, .failed].contains(line) {
                 AccessibilityNotification.Announcement(line.text).post()
             }
         }
@@ -86,7 +89,6 @@ struct WitlyReadMarksGroup_Previews: PreviewProvider {
         group(.success(.init(reads: true, typing: true, waiting: []))).previewDisplayName("On")
         group(.success(.init(reads: false, typing: false, waiting: []))).previewDisplayName("Off")
         group(.success(.init(reads: false, typing: false, waiting: ["whatsapp", "instagram"]))).previewDisplayName("Still switching off")
-        group(.success(.init(reads: true, typing: true, waiting: ["whatsapp"]))).previewDisplayName("Still switching on")
         group(.failure(.init(status: -1, detail: ""))).previewDisplayName("Never known")
         group(.success(.init(reads: false, typing: false, waiting: []))).dynamicTypeSize(.accessibility5).previewDisplayName("Largest text")
     }

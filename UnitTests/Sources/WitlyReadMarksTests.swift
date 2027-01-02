@@ -5,8 +5,8 @@
 
 #if DEBUG
 @testable import ElementX
-import Foundation
 import os
+import SwiftUI
 import Testing
 
 /// "Show when I read and type", with a stand-in server.
@@ -22,6 +22,8 @@ struct WitlyReadMarksTests {
     private let whatsapp = WitlyBoardModel.Apps.known([.whatsapp: .connected, .instagram: .notConfigured, .slack: .notConfigured])
     private let all = WitlyBoardModel.Apps.known([.whatsapp: .connected, .instagram: .connected, .slack: .connected])
     
+    private let pages = OpenPages()
+    
     // MARK: - The switch
     
     @Test("On, and nothing is claimed before the server has answered")
@@ -31,7 +33,7 @@ struct WitlyReadMarksTests {
         #expect(!model.canChange)
         #expect(model.line(for: all) == nil)
         
-        await askOnce(model)
+        await open(model)
         #expect(model.isOn == true)
         #expect(model.canChange)
         #expect(model.line(for: all)?.text == Self.onText, "Nothing about Instagram, as it was never off")
@@ -41,7 +43,7 @@ struct WitlyReadMarksTests {
     func switchOff() async throws {
         let server = FakeServer(gets: [.success(Self.on)], puts: [.success(Self.off)])
         let model = makeModel(server)
-        await askOnce(model)
+        await open(model)
         server.isHolding = true
         
         model.set(false)
@@ -60,7 +62,7 @@ struct WitlyReadMarksTests {
     func switchOnAgain() async throws {
         let defaults = try makeDefaults()
         let model = makeModel(.init(gets: [.success(Self.off)], puts: [.success(Self.on)]), defaults: defaults)
-        await askOnce(model)
+        await open(model)
         model.set(true)
         try await waitUntil { model.line(for: all) != nil }
         
@@ -69,7 +71,7 @@ struct WitlyReadMarksTests {
         #expect(model.line(for: whatsapp)?.text == Self.onText)
         
         let restarted = makeModel(.init(gets: [.success(Self.on)]), defaults: defaults)
-        await askOnce(restarted)
+        await open(restarted)
         #expect(restarted.line(for: all)?.text == text)
     }
     
@@ -84,7 +86,7 @@ struct WitlyReadMarksTests {
     func changeOfMind() async throws {
         let server = FakeServer(gets: [.success(Self.on)], puts: [.success(Self.off), .success(Self.on)])
         let model = makeModel(server)
-        await askOnce(model)
+        await open(model)
         server.isHolding = true
         model.set(false)
         try await waitUntil { server.sent == [false] }
@@ -99,21 +101,22 @@ struct WitlyReadMarksTests {
     
     @Test("An answer from before the change doesn't turn the switch back")
     func lateAnswer() async throws {
-        let server = FakeServer(gets: [.success(Self.on)], puts: [.success(Self.off)])
-        let model = makeModel(server)
-        await askOnce(model)
-        server.isHoldingGets = true
-        let page = Task { await model.keepCurrent() }
+        let server = FakeServer(gets: [.success(Self.on), .success(Self.on), .success(Self.off)], puts: [.success(Self.off)])
+        let model = makeModel(server, interval: .milliseconds(5))
+        server.holdsGetsAfterFirst = true
+        await open(model)
         try await waitUntil { server.askCount == 2 }
         
         model.set(false)
         try await waitUntil { model.line(for: whatsapp) != nil }
+        var wasTurnedBack = false
         server.isHoldingGets = false
-        try await waitUntil { server.answerCount == 2 }
-        try await Task.sleep(for: .milliseconds(100))
+        try await waitUntil {
+            wasTurnedBack = wasTurnedBack || model.isOn == true
+            return server.answerCount > 2
+        }
+        #expect(!wasTurnedBack)
         #expect(model.isOn == false)
-        page.cancel()
-        await page.value
     }
     
     // MARK: - Still switching
@@ -122,20 +125,125 @@ struct WitlyReadMarksTests {
     func waiting() async {
         func text(_ isOn: Bool, _ apps: [String]) async -> String? {
             let model = makeModel(.init(gets: [.success(.init(reads: isOn, typing: isOn, waiting: apps))]))
-            await askOnce(model)
+            await open(model)
             return model.line(for: all)?.text
         }
         let end = ". This can take 5 minutes, and until then people may still see it."
         #expect(await text(false, ["whatsapp"]) == "Still switching off in WhatsApp" + end)
         #expect(await text(false, ["instagram", "whatsapp"]) == "Still switching off in WhatsApp and Instagram" + end)
         #expect(await text(false, ["instagram", "slack", "whatsapp"]) == "Still switching off in WhatsApp, Instagram and Slack" + end)
-        #expect(await text(true, ["whatsapp"]) == "Still switching on in WhatsApp.")
+    }
+    
+    @Test("A change without an answer says after a while that it is on its way, until the real line comes", arguments: [true, false])
+    func slowAnswer(isOn: Bool) async throws {
+        let server = FakeServer(gets: [.success(isOn ? Self.off : Self.on)], puts: [.success(isOn ? Self.on : Self.off)])
+        let model = makeModel(server, patience: .milliseconds(200))
+        await open(model)
+        server.isHolding = true
+        
+        let start = ContinuousClock.now
+        model.set(isOn)
+        #expect(model.line(for: whatsapp) == nil)
+        try await waitUntil { model.line(for: whatsapp) != nil }
+        #expect(ContinuousClock.now - start >= .milliseconds(200))
+        #expect(model.line(for: whatsapp)?.text == (isOn ? "Switching on…" : "Switching off…"))
+        
+        server.isHolding = false
+        try await waitUntil { model.line(for: whatsapp) != .sending(on: isOn) }
+        #expect(model.line(for: whatsapp)?.text == (isOn ? Self.onText : Self.offText))
+    }
+    
+    @Test("On, an app that doesn't answer is named only after the switch was used, until it has followed")
+    func silentWhileOn() async throws {
+        let silent = WitlyReadMarks(reads: true, typing: true, waiting: ["whatsapp"])
+        let untouched = makeModel(.init(gets: [.success(silent)]))
+        await open(untouched)
+        #expect(untouched.line(for: whatsapp)?.text == Self.onText)
+        
+        let server = FakeServer(gets: [.success(Self.off), .success(Self.on), .success(silent)], puts: [.success(silent)])
+        let model = makeModel(server)
+        await open(model)
+        model.set(true)
+        try await waitUntil { model.line(for: whatsapp) != nil }
+        #expect(model.line(for: whatsapp)?.text == "Still switching on in WhatsApp.")
+        
+        await open(model)
+        #expect(model.line(for: whatsapp) == .on(withInstagram: false))
+        await open(model)
+        #expect(server.askCount == 3)
+        #expect(model.line(for: whatsapp) == .on(withInstagram: false), "It had followed, and now only doesn't answer")
+    }
+    
+    @Test("Off, an app that had followed and doesn't answer for a moment changes nothing, also after a new start of the app")
+    func silentWhileOff() async throws {
+        let defaults = try makeDefaults()
+        try await confirmOff(defaults)
+        #expect(await silentLine(bridgeID: "first", defaults) == .off(withInstagram: false))
+    }
+    
+    @Test("Off, an app that is connected anew has to follow first, and so has one that may be another")
+    func connectedAnew() async throws {
+        let defaults = try makeDefaults()
+        let switching = WitlyReadMarksModel.Line.switching(on: false, [.whatsapp])
+        #expect(await silentLine(bridgeID: "first", defaults) == switching, "It never followed")
+        
+        try await confirmOff(defaults)
+        #expect(await silentLine(bridgeID: "second", defaults) == switching, "Removed and connected again")
+        #expect(await silentLine(bridgeID: nil, defaults) == switching, "The server doesn't say which one it is")
+        
+        try await confirmOff(defaults)
+        WitlyRecentConnections(defaults: defaults).record(.whatsapp)
+        #expect(await silentLine(bridgeID: "first", defaults) == switching, "Signed in to again")
+        
+        try await confirmOff(defaults)
+        makeModel(.init(gets: [.success(Self.off)]), defaults: defaults).takeApps(.known([.whatsapp: .disconnected]), bridgeIDs: [.whatsapp: "first"])
+        #expect(await silentLine(bridgeID: "first", defaults) == switching, "It had stopped")
+        
+        try await confirmOff(defaults)
+        await askOnce(makeModel(.init(gets: [.success(Self.on)]), defaults: defaults))
+        #expect(await silentLine(bridgeID: "first", defaults) == switching, "It was on meanwhile")
+    }
+    
+    @Test("An answer from before an app was connected doesn't say that the app has followed")
+    func oldAnswer() async {
+        let silent = WitlyReadMarks(reads: false, typing: false, waiting: ["whatsapp"])
+        let model = makeModel(.init(gets: [.success(Self.off), .success(silent)]))
+        await askOnce(model)
+        model.takeApps(whatsapp, bridgeIDs: [.whatsapp: "first"])
+        await open(model)
+        #expect(model.line(for: whatsapp) == .switching(on: false, [.whatsapp]), "Connected while the page was closed")
+        
+        let other = makeModel(.init(gets: [.success(Self.off), .success(silent)]))
+        other.takeApps(whatsapp, bridgeIDs: [.whatsapp: "first"])
+        await open(other)
+        other.takeApps(whatsapp, bridgeIDs: [.whatsapp: "second"])
+        await open(other)
+        #expect(other.line(for: whatsapp) == .switching(on: false, [.whatsapp]), "Connected anew while it was open")
+    }
+    
+    @Test("It doesn't matter whether the apps or the answer come first")
+    func appsAfterAnswer() async {
+        let model = makeModel(.init(gets: [.success(Self.off), .success(.init(reads: false, typing: false, waiting: ["whatsapp"]))]))
+        await open(model)
+        model.takeApps(whatsapp, bridgeIDs: [.whatsapp: "first"])
+        await open(model)
+        #expect(model.line(for: whatsapp) == .off(withInstagram: false))
+    }
+    
+    @Test("The ID of an app's bridge comes from the list of apps, if there is just one")
+    func bridgeIDs() throws {
+        func row(_ service: String, _ id: String) -> String {
+            #"{"service": "\#(service)", \#(id) "deploy_status": "READY", "registration_status": "REGISTERED", "login_status": "CONNECTED", "remote_state": "CONNECTED"}"#
+        }
+        let rows = [row("whatsapp", #""bridge_id": "first","#), row("instagram", ""), row("slack", #""bridge_id": "a","#), row("slack", #""bridge_id": "b","#)]
+        let list = try JSONDecoder().decode(WitlyBridgeList.self, from: Data("[\(rows.joined(separator: ","))]".utf8))
+        #expect(list.bridgeIDs() == [.whatsapp: "first"])
     }
     
     @Test("Nothing is claimed while an app waits that this version doesn't know")
     func unknownApp() async throws {
         let server = FakeServer(gets: [.success(.init(reads: false, typing: false, waiting: ["invented"]))])
-        let model = makeModel(server)
+        let model = makeModel(server, interval: .milliseconds(5))
         let page = Task { await model.keepCurrent() }
         // It asks again only once it has taken the first answer.
         try await waitUntil { server.askCount > 1 }
@@ -148,23 +256,86 @@ struct WitlyReadMarksTests {
     @Test("A stopped app is never named")
     func stoppedApp() async {
         let model = makeModel(.init(gets: [.success(.init(reads: false, typing: false, waiting: ["instagram"]))]))
-        await askOnce(model)
+        await open(model)
         #expect(model.line(for: .known([.whatsapp: .connected, .instagram: .disconnected]))?.text == Self.offText)
     }
     
-    @Test("While an app doesn't follow yet it asks again, and then no more")
+    // MARK: - Again and again
+    
+    @Test("It asks again whatever the last answer was, and for the apps too, as another phone can switch it on")
     func asksAgain() async throws {
         let waiting = WitlyReadMarks(reads: false, typing: false, waiting: ["whatsapp"])
-        let server = FakeServer(gets: [.success(waiting), .success(waiting), .success(Self.off)])
-        let model = makeModel(server)
-        let page = Task { await model.keepCurrent() }
-        try await waitUntil { model.line(for: whatsapp) == .off(withInstagram: false) }
-        #expect(server.askCount == 3)
+        let server = FakeServer(gets: [.success(waiting), .success(Self.off), .success(Self.off), .success(Self.on)])
+        let model = makeModel(server, interval: .milliseconds(5))
+        var appsCount = 0
+        pages.tasks.append(Task { await model.keepCurrent { appsCount += 1 } })
+        try await waitUntil { model.line(for: whatsapp) == .on(withInstagram: false) }
+        #expect(server.askCount >= 4)
+        #expect(model.isOn == true)
         
-        try await Task.sleep(for: .milliseconds(100))
-        #expect(server.askCount == 3)
-        page.cancel()
-        await page.value
+        let count = server.askCount
+        try await waitUntil { server.askCount > count + 1 && appsCount > 3 }
+        await pages.close()
+        let end = server.askCount
+        try await Task.sleep(for: .milliseconds(50))
+        #expect(server.askCount == end, "Nothing once the page is closed")
+    }
+    
+    @Test("When the app comes to the front it asks at once, and nothing in the background")
+    func comesToFront() async throws {
+        let center = NotificationCenter()
+        let server = FakeServer(gets: [.success(Self.off), .success(Self.on)])
+        let model = makeModel(server, interval: .milliseconds(300), notificationCenter: center)
+        var appsCount = 0
+        pages.tasks.append(Task { await model.keepCurrent { appsCount += 1 } })
+        try await waitUntil { model.line(for: whatsapp) == .off(withInstagram: false) && appsCount == 1 }
+        
+        center.post(name: UIApplication.didEnterBackgroundNotification, object: nil)
+        try await waitUntil { model.line(for: whatsapp) == nil }
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(server.askCount == 1)
+        
+        server.isHoldingGets = true
+        let start = ContinuousClock.now
+        center.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+        try await waitUntil { server.askCount == 2 && appsCount == 2 }
+        #expect(ContinuousClock.now - start < .milliseconds(300), "It doesn't wait for the next turn")
+        #expect(model.line(for: whatsapp) == nil, "The answer from before says nothing about now")
+        server.isHoldingGets = false
+        try await waitUntil { model.line(for: whatsapp) == .on(withInstagram: false) }
+    }
+    
+    @Test("Opened again, the page says nothing before the new answer, also if that never comes")
+    func openedAgain() async throws {
+        let server = FakeServer(gets: [.success(Self.off), .failure(URLError(.timedOut))])
+        let model = makeModel(server)
+        await askOnce(model)
+        #expect(model.line(for: whatsapp) == nil)
+        
+        server.isHoldingGets = true
+        pages.tasks.append(Task { await model.keepCurrent() })
+        try await waitUntil { server.askCount == 2 }
+        #expect(model.isOn == false)
+        #expect(model.line(for: whatsapp) == nil)
+        server.isHoldingGets = false
+        try await waitUntil { model.line(for: whatsapp) != nil }
+        #expect(model.line(for: whatsapp) == .offline)
+    }
+    
+    @Test("\"Nothing has changed\" goes once a later answer differs")
+    func changedAfterFailure() async throws {
+        let server = FakeServer(gets: [.success(Self.on)], puts: [.failure(AGChatAPIError(status: 500, detail: ""))])
+        let model = makeModel(server, interval: .milliseconds(5))
+        await open(model)
+        model.set(false)
+        try await waitUntil { model.line(for: whatsapp) == .failed }
+        let count = server.answerCount
+        try await waitUntil { server.answerCount > count + 2 }
+        #expect(model.line(for: whatsapp) == .failed, "The same answer changes nothing")
+        
+        server.answer(with: Self.off)
+        try await waitUntil { model.line(for: whatsapp) != .failed }
+        #expect(model.line(for: whatsapp) == .off(withInstagram: false))
     }
     
     // MARK: - Without an answer
@@ -172,11 +343,11 @@ struct WitlyReadMarksTests {
     @Test("Without a connection the last known state stays, can't be changed, and comes back by itself")
     func noConnection() async throws {
         let defaults = try makeDefaults()
-        await askOnce(makeModel(.init(gets: [.success(Self.off)]), defaults: defaults))
+        await open(makeModel(.init(gets: [.success(Self.off)]), defaults: defaults))
         
         let server = FakeServer(gets: [.failure(URLError(.notConnectedToInternet)), .success(Self.off)], puts: [.success(Self.on)])
         server.isHoldingGets = true
-        let model = makeModel(server, defaults: defaults)
+        let model = makeModel(server, defaults: defaults, interval: .milliseconds(5))
         #expect(model.isOn == false)
         let page = Task { await model.keepCurrent() }
         try await waitUntil { server.askCount == 1 }
@@ -187,7 +358,7 @@ struct WitlyReadMarksTests {
         await page.value
         
         let offline = makeModel(.init(gets: [.failure(URLError(.notConnectedToInternet))]), defaults: defaults)
-        await askOnce(offline)
+        await open(offline)
         #expect(offline.isOn == false)
         #expect(!offline.canChange)
         #expect(offline.line(for: all)?.text == "You can change this once Witly is connected.")
@@ -198,7 +369,7 @@ struct WitlyReadMarksTests {
     @Test("Without a connection and never known, there is no state to show")
     func neverKnown() async {
         let model = makeModel(.init(gets: [.failure(URLError(.notConnectedToInternet))]))
-        await askOnce(model)
+        await open(model)
         #expect(model.isOn == nil)
         #expect(model.line(for: .unavailable) == .offline)
         #expect(model.isShown(for: .unavailable, hasNoApps: false))
@@ -208,7 +379,7 @@ struct WitlyReadMarksTests {
     func failure() async throws {
         let server = FakeServer(gets: [.success(Self.on)], puts: [.failure(AGChatAPIError(status: 500, detail: "")), .success(Self.off)])
         let model = makeModel(server)
-        await askOnce(model)
+        await open(model)
         model.set(false)
         try await waitUntil { model.line(for: all) != nil }
         #expect(model.isOn == true)
@@ -224,7 +395,7 @@ struct WitlyReadMarksTests {
     func lostAnswer() async throws {
         let server = FakeServer(gets: [.success(Self.on), .success(Self.off)], puts: [.failure(URLError(.timedOut))])
         let model = makeModel(server)
-        await askOnce(model)
+        await open(model)
         model.set(false)
         try await waitUntil { model.line(for: whatsapp) != nil }
         #expect(model.isOn == false)
@@ -235,7 +406,7 @@ struct WitlyReadMarksTests {
     func unknownOutcome() async throws {
         let offline = URLError(.notConnectedToInternet)
         let model = makeModel(.init(gets: [.success(Self.on), .failure(offline)], puts: [.failure(offline)]))
-        await askOnce(model)
+        await open(model)
         model.set(false)
         try await waitUntil { model.isUnreachable }
         #expect(model.isOn == true)
@@ -277,8 +448,26 @@ struct WitlyReadMarksTests {
     
     // MARK: - Helpers
     
-    private func makeModel(_ server: FakeServer, defaults: UserDefaults? = nil) -> WitlyReadMarksModel {
-        .init(userID: "@sam:example.com", service: server, defaults: defaults, interval: .milliseconds(5))
+    private func makeModel(_ server: FakeServer, defaults: UserDefaults? = nil, interval: Duration = .seconds(60), patience: Duration = .seconds(60),
+                           notificationCenter: NotificationCenter = .init()) -> WitlyReadMarksModel {
+        .init(userID: "@sam:example.com", service: server, defaults: defaults, interval: interval, patience: patience,
+              notificationCenter: notificationCenter)
+    }
+    
+    /// Opens the page while it is off and WhatsApp follows.
+    private func confirmOff(_ defaults: UserDefaults) async throws {
+        let model = makeModel(.init(gets: [.success(Self.off)]), defaults: defaults)
+        model.takeApps(whatsapp, bridgeIDs: [.whatsapp: "first"])
+        await open(model)
+        #expect(model.line(for: whatsapp) == .off(withInstagram: false))
+    }
+    
+    /// What the page says after a new start of the app while it is off and WhatsApp doesn't answer.
+    private func silentLine(bridgeID: String?, _ defaults: UserDefaults) async -> WitlyReadMarksModel.Line? {
+        let model = makeModel(.init(gets: [.success(.init(reads: false, typing: false, waiting: ["whatsapp"]))]), defaults: defaults)
+        model.takeApps(whatsapp, bridgeIDs: bridgeID.map { [.whatsapp: $0] } ?? [:])
+        await open(model)
+        return model.line(for: whatsapp)
     }
     
     private func makeDefaults() throws -> UserDefaults {
@@ -296,10 +485,15 @@ struct WitlyReadMarksTests {
     
     /// As when the page opens, and closes after the first answer.
     private func askOnce(_ model: WitlyReadMarksModel) async {
-        let page = Task { await model.keepCurrent() }
+        await open(model)
+        await pages.close()
+    }
+    
+    /// Until the test ends, or opens another. Waits for the first answer.
+    private func open(_ model: WitlyReadMarksModel) async {
+        await pages.close()
+        pages.tasks.append(Task { await model.keepCurrent() })
         try? await waitUntil { model.isUnreachable || model.isMissing || model.line(for: .unavailable) != nil }
-        page.cancel()
-        await page.value
     }
     
     private func waitUntil(_ condition: () -> Bool) async throws {
@@ -308,6 +502,23 @@ struct WitlyReadMarksTests {
             try #require(ContinuousClock.now < end, "It never came")
             try await Task.sleep(for: .milliseconds(2))
         }
+    }
+}
+
+/// Closes its pages when the test ends.
+private final class OpenPages {
+    var tasks: [Task<Void, Never>] = []
+    
+    deinit {
+        tasks.forEach { $0.cancel() }
+    }
+    
+    func close() async {
+        for task in tasks {
+            task.cancel()
+            await task.value
+        }
+        tasks = []
     }
 }
 
@@ -321,6 +532,7 @@ private final nonisolated class FakeServer: WitlyReadMarksService {
         var answerCount = 0
         var isHolding = false
         var isHoldingGets = false
+        var holdsGetsAfterFirst = false
     }
     
     private let state: OSAllocatedUnfairLock<State>
@@ -349,12 +561,27 @@ private final nonisolated class FakeServer: WitlyReadMarksService {
         set { state.withLock { $0.isHoldingGets = newValue } }
     }
     
+    /// Keeps the answers back from the second question on.
+    var holdsGetsAfterFirst: Bool {
+        get { state.withLock { $0.holdsGetsAfterFirst } }
+        set { state.withLock { $0.holdsGetsAfterFirst = newValue } }
+    }
+    
     init(gets: [Result<WitlyReadMarks, any Error>], puts: [Result<WitlyReadMarks, any Error>] = []) {
         state = .init(initialState: .init(gets: gets, puts: puts))
     }
     
+    func answer(with marks: WitlyReadMarks) {
+        state.withLock { $0.gets = [.success(marks)] }
+    }
+    
     func readMarks() async throws -> WitlyReadMarks {
-        state.withLock { $0.askCount += 1 }
+        state.withLock { state in
+            state.askCount += 1
+            if state.holdsGetsAfterFirst, state.askCount == 2 {
+                state.isHoldingGets = true
+            }
+        }
         while isHoldingGets {
             try await Task.sleep(for: .milliseconds(1))
         }
