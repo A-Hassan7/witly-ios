@@ -547,6 +547,33 @@ struct WitlyFirstAppFlowTests {
         #expect(await eventually { await bridge.cancelled == ["l1"] })
     }
     
+    @Test("If the recovery code isn't saved in time, the page says so and can try again or go back to Skip for now", arguments: [WitlyConnectPlatform.whatsapp, .instagram])
+    func recoveryTakesTooLong(platform: WitlyConnectPlatform) async throws {
+        var isSaved = false
+        var ends = 0
+        let onEnd = { ends += 1 }
+        let atOnce: @Sendable () async throws -> Void = { }
+        let flow = makeFlow(prepare: atOnce, waitForRecovery: { isSaved }, onEnd: onEnd)
+        flow.start()
+        let choice = try #require(page)
+        choice.context.send(viewAction: .choose(platform))
+        let context = try #require(page?.context)
+        
+        #expect(await eventually { context.viewState.errorMessage == "That didn't work. Please try again." })
+        #expect(context.viewState.phase == .preparing, "No sign-in")
+        #expect(context.viewState.diagnosticsPrompt == nil, "The app's own set-up didn't fail")
+        
+        isSaved = true
+        context.send(viewAction: .retryPrepare)
+        #expect(await eventually { context.viewState.phase == (platform == .whatsapp ? .ready : .instagramLogin) })
+        #expect(context.viewState.errorMessage == nil)
+        
+        stack.pop(animated: false)
+        #expect(page === choice)
+        choice.context.send(viewAction: .skip)
+        #expect(ends == 1)
+    }
+    
     @Test("Skipping and finishing both end the flow, from either page")
     func ends() throws {
         var ends = 0
@@ -573,12 +600,13 @@ struct WitlyFirstAppFlowTests {
     /// - Parameter prepare: takes as long as the tests, unless it is given.
     private func makeFlow(instagramLogin: WitlyInstagramLogin? = nil,
                           prepare: @escaping @Sendable () async throws -> Void = { try await Task.sleep(for: .seconds(60)) },
+                          waitForRecovery: (() async -> Bool)? = nil,
                           onEnd: @escaping () -> Void = { }) -> WitlyFirstAppFlow {
         stack.setRootCoordinator(PlaceholderScreenCoordinator(hideBrandChrome: true))
         stack.push(form)
         return WitlyFirstAppFlow(navigationStackCoordinator: stack,
                                  parameters: .init(witlySession: WitlySession(keychainService: "witly.tests.firstApp"), prepareBridge: prepare,
-                                                   prepareInstagramBridge: prepare, prepareSlackBridge: prepare, instagramLogin: instagramLogin,
+                                                   prepareInstagramBridge: prepare, prepareSlackBridge: prepare, waitForRecovery: waitForRecovery, instagramLogin: instagramLogin,
                                                    isSlackLoginEnabled: true),
                                  onEnd: onEnd)
     }

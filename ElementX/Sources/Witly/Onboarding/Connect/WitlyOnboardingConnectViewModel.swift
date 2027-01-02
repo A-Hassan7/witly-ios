@@ -20,10 +20,13 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         case invalidStep
     }
     
+    private struct RecoveryNotReadyError: Error { }
+    
     private let whatsAppLogin: any WitlyBridgeLoginAPI
     private let prepareBridge: @Sendable () async throws -> Void
     private let prepareInstagramBridge: @Sendable () async throws -> Void
     private let prepareSlackBridge: @Sendable () async throws -> Void
+    private let waitForRecovery: () async -> Bool
     private let instagramLogin: WitlyInstagramLogin
     private let slackLogin: WitlySlackLogin
     private let slackAccountID: @Sendable () async -> String?
@@ -66,12 +69,13 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
     
     /// `prepareBridge`/`prepareInstagramBridge`/`prepareSlackBridge` replace the real bridge deploy/poll
     /// step; `nil` uses the production controller (for Slack: one `POST`, then status reads, never a
-    /// delete). `whatsAppLogin`, `instagramLogin` and `slackLogin` are injectable for the same reason.
+    /// delete). `waitForRecovery` is asked after it and before any login. `whatsAppLogin`, `instagramLogin` and `slackLogin` are injectable for the same reason.
     init(witlySession: WitlySession,
          matrixDeviceID: String? = nil,
          prepareBridge: (@Sendable () async throws -> Void)? = nil,
          prepareInstagramBridge: (@Sendable () async throws -> Void)? = nil,
          prepareSlackBridge: (@Sendable () async throws -> Void)? = nil,
+         waitForRecovery: (() async -> Bool)? = nil,
          whatsAppLogin: (any WitlyBridgeLoginAPI)? = nil,
          instagramLogin: WitlyInstagramLogin? = nil,
          slackLogin: WitlySlackLogin? = nil,
@@ -103,6 +107,7 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
             prepareSlackBridge ?? {
                 try await connectController.ensureNewBridgeReadyWithoutRecreate(service: .slack)
             }
+        self.waitForRecovery = waitForRecovery ?? { true }
         self.instagramLogin = (instagramLogin ?? WitlyInstagramLogin(api: api)).tracked(by: openLogins)
         self.slackLogin = (slackLogin ?? WitlySlackLogin(api: api, matrixDeviceID: matrixDeviceID)).tracked(by: openLogins)
         self.slackAccountID = slackAccountID ?? { await witlySession.userID }
@@ -338,25 +343,32 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
                 case .slack:
                     guard await checkSlackAccount(generation: generation, allowBinding: true) else { return }
                     try await prepareSlackBridge()
+                    try await requireRecovery()
                     guard isCurrent(generation) else { return }
                     await startSlackLogin(generation: generation)
                     return
                 }
+                try await requireRecovery()
                 guard isCurrent(generation) else { return }
                 // I2-3: WhatsApp doesn't auto-advance — the wait shows how connecting works, so let the
                 // user confirm. Instagram has nothing to read, so go straight to the login form.
                 state.phase = platform == .instagram ? .instagramLogin : .ready
             } catch {
                 guard isCurrent(generation) else { return }
-                WitlyLog.error("Failed preparing \(platform.name) bridge")
-                state.errorMessage = platform == .slack
+                let isBridgeReady = error is RecoveryNotReadyError
+                WitlyLog.error(isBridgeReady ? "The recovery set-up isn't done, so \(platform.name) can't be signed in to yet" : "Failed preparing \(platform.name) bridge")
+                state.errorMessage = platform == .slack && !isBridgeReady
                     ? UntranslatedL10n.screenWitlySlackErrorSetup
                     : "That didn't work. Please try again."
-                if platform == .whatsapp {
+                if platform == .whatsapp, !isBridgeReady {
                     reportFailure(error, stage: .bridgePrepare, startedAt: startedAt)
                 }
             }
         }
+    }
+    
+    private func requireRecovery() async throws {
+        guard await waitForRecovery() else { throw RecoveryNotReadyError() }
     }
     
     private func startLogin(generation: Int) async {
@@ -711,10 +723,8 @@ final class WitlyOnboardingConnectViewModel: WitlyOnboardingConnectViewModelType
         }
         dropSlackAttempt()
         endOpenLogins()
-        let generation = beginAttempt()
-        state.phase = .preparing
-        state.errorMessage = nil
-        workTask = Task { await startSlackLogin(generation: generation) }
+        // The attempt may have ended before the bridge was ready or the recovery code was saved.
+        prepare()
     }
     
     /// Ends the attempt and its login. Nothing else in the bridge: no delete, no logout, nothing provisioned.

@@ -98,13 +98,10 @@ struct WitlySessionRestorer {
             
             switch await userSessionManager.userSession(for: client, sessionDirectories: sessionDirectories, passphrase: passphrase) {
             case .success(let userSession):
-                // Persist the Matrix session before any remote recovery mutation. Otherwise a
+                // The Matrix session is saved by now, before any remote recovery mutation. Otherwise a
                 // force-quit after the recovery write could leave no session to resume on launch.
-                if credentials.isFirstInstall,
-                   let saved = try? userSessionManager.clientSessionDelegate.retrieveSessionFromKeychain(userId: credentials.userID),
-                   saved.userId == credentials.userID, saved.deviceId == credentials.deviceID,
-                   saved.accessToken == credentials.accessToken {
-                    await setUpRecovery(recovery)
+                if credentials.isFirstInstall {
+                    await waitUntilConfirmed(recovery.encryption)
                 }
                 WitlyLog.info("Provisioned session restored; user session ready")
                 return .success(userSession)
@@ -122,38 +119,26 @@ struct WitlySessionRestorer {
         }
     }
     
-    // MARK: - Recovery set-up
-    
-    /// Never fails the restore itself. When the wait runs out, `WitlyRecoverySetup` goes on once the device is verified.
-    private func setUpRecovery(_ recovery: WitlyFirstDeviceRecovery) async {
-        guard await Self.waitUntilReady(encryption: recovery.encryption,
-                                        timeout: recoveryBootstrapVerificationTimeout,
-                                        pollInterval: recoveryBootstrapVerificationPollInterval) else {
-            WitlyLog.warning("The first device isn't verified yet or has no message backup, so the recovery set-up goes on later")
-            return
-        }
-        _ = await recovery.attempt(isFirstDevice: true)
-    }
+    // MARK: - Confirming the device
     
     /// Bounded, clock-based poll for this freshly-restored session's own cross-signing bootstrap
     /// (`ClientFactory`'s `autoEnableCrossSigning(true)`) to settle on `.verified` — mirrors
     /// `WitlyOnboardingFlowCoordinator.markIfGenuinelyVerifiedFirstInstall`'s bounded wait, but reads
     /// the raw `Encryption.verificationState()` directly rather than waiting for a UI publisher.
-    /// The message backup that the SDK then makes by itself has to be there too (see `WitlyFirstDeviceRecovery.attempt`).
-    private static func waitUntilReady(encryption: Encryption, timeout: Duration, pollInterval: Duration) async -> Bool {
-        let isReady = { encryption.verificationState() == .verified && encryption.backupState() == .enabled }
-        let deadline = ContinuousClock.now.advanced(by: timeout)
+    /// Never fails the restore itself. The message backup and the recovery code come after it: `WitlyRecoverySetup` makes them
+    /// behind "Connect your first app", also if the device is verified late.
+    private func waitUntilConfirmed(_ encryption: Encryption) async {
+        let deadline = ContinuousClock.now.advanced(by: recoveryBootstrapVerificationTimeout)
         
-        while ContinuousClock.now < deadline {
+        while encryption.verificationState() != .verified {
             if Task.isCancelled {
-                return false
+                return
             }
-            if isReady() {
-                return true
+            guard ContinuousClock.now < deadline else {
+                WitlyLog.warning("The first device isn't verified yet, so the recovery set-up begins later")
+                return
             }
-            try? await Task.sleep(for: pollInterval)
+            try? await Task.sleep(for: recoveryBootstrapVerificationPollInterval)
         }
-        
-        return isReady()
     }
 }

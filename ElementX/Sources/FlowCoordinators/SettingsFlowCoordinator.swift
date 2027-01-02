@@ -232,7 +232,8 @@ class SettingsFlowCoordinator: FlowCoordinatorProtocol {
                                                             witlySession: WitlySession(),
                                                             matrixDeviceID: flowParameters.userSession.clientProxy.deviceID,
                                                             appsWithChats: flowParameters.userSession.clientProxy.witlyAppsWithChats,
-                                                            diagnostics: .live(dsn: userSettings.app.bugReportSentryURL?.absoluteString))
+                                                            diagnostics: .live(dsn: userSettings.app.bugReportSentryURL?.absoluteString),
+                                                            waitForRecovery: WitlyRecoverySetup.waitInConnectedApps(of: flowParameters.userSession))
         if let witlyBoardCoordinator, userSettings.account.bugReportRageshakeConfiguration.publisher.value.isEnabled { // WITLY SEAM (you pages): see PATCHES.md.
             flowCoordinator.onReport = { [weak witlyBoardCoordinator] in witlyBoardCoordinator?.open(.report) }
         }
