@@ -940,7 +940,7 @@ final class WitlyAskUITests: XCTestCase {
         // The first picture says "Looking…" until then.
         XCTAssertTrue(chat.buttons["Not today"].firstMatch.waitForExistence(timeout: 20))
         chat.buttons["witly-make-close"].firstMatch.tap()
-        XCTAssertTrue(chat.buttons["witly-make-kind"].firstMatch.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(chat.descendants(matching: .any)["witly-make-kind"].firstMatch.waitForNonExistence(timeout: 5))
         chat.buttons["witly-dub-make-meme"].firstMatch.tapWhenThere()
         XCTAssertTrue(chat.buttons["Not today"].firstMatch.waitForExistence(timeout: 5), "It looks again")
         return chat
@@ -955,7 +955,7 @@ final class WitlyAskUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 2.5)
         attach(app, name)
         let words = app.textFields["witly-make-lettering"].firstMatch
-        return (price.frame.minY - words.frame.maxY, app.buttons["witly-make-kind"].firstMatch.frame.minY)
+        return (price.frame.minY - words.frame.maxY, app.descendants(matching: .any)["witly-make-kind"].firstMatch.frame.minY)
     }
     
     /// In the menu of a past question. The button beside each question is called "Delete question".

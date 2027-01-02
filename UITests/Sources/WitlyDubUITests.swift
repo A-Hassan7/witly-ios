@@ -312,7 +312,7 @@ final class WitlyDubUITests: XCTestCase {
             XCTAssertTrue(button.waitForExistence(timeout: 20))
             Thread.sleep(forTimeInterval: 1)
             button.tap()
-            let title = app.buttons["witly-make-kind"]
+            let title = app.descendants(matching: .any)["witly-make-kind"].firstMatch
             XCTAssertTrue(title.waitForExistence(timeout: 10), kind)
             XCTAssertTrue(app.buttons["Popular memes and GIFs"].firstMatch.waitForExistence(timeout: 10), kind)
             attach(app, "dubMake-Sheet-\(kind)")
@@ -480,7 +480,7 @@ final class WitlyDubUITests: XCTestCase {
         Thread.sleep(forTimeInterval: 1)
         attach(app, "dubMakeLook-Nothing")
         app.buttons["witly-make-close"].tap()
-        XCTAssertTrue(app.buttons["witly-make-kind"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["witly-make-kind"].firstMatch.waitForNonExistence(timeout: 5))
         app.buttons["witly-dub-make-video"].tap()
         XCTAssertTrue(app.buttons["Not today"].firstMatch.waitForExistence(timeout: 5))
         XCTAssertFalse(element("witly-make-looking", in: app).exists)

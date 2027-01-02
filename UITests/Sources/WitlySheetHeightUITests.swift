@@ -108,13 +108,13 @@ final class WitlySheetHeightUITests: XCTestCase {
                                       .init(screen: "inbox_apps", button: "WhatsApp")])
     }
     
-    /// A finger on the title, on the foot or on the menu over them isn't on the form, and pulled at the sheet itself. That stopped it.
+    /// A finger on the kinds at the top or on the foot isn't on the form, and pulled at the sheet itself. That stopped it.
     func testSlowDragsAtWhatStaysInTheMakeSheet() {
         executionTimeAllowance = 600
         let sheet = Sheet(screen: "make-picture", button: "Popular memes and GIFs", environment: ["WITLY_MAKE": "1"])
         for size in [Size.usual, .extraExtraExtraLarge] {
             let app = open(sheet, size: size)
-            let title = app.buttons["witly-make-kind"].firstMatch
+            let title = app.descendants(matching: .any)["witly-make-kind"].firstMatch
             let make = app.buttons["witly-make-order"].firstMatch
             let places = [title.frame, make.frame]
             for part in [make, title] {
@@ -129,13 +129,11 @@ final class WitlySheetHeightUITests: XCTestCase {
             XCTAssertEqual(make.frame.minY, places[1].minY, accuracy: 1)
             attach(app, "Make-Stays-\(size)")
             
-            title.tap()
-            let kind = app.buttons["Video"].firstMatch
-            XCTAssertTrue(kind.waitForExistence(timeout: 5), "A pull at the title doesn't press it, and a tap does")
-            slowDrags(in: app).prefix(2).forEach { $0() }
-            Thread.sleep(forTimeInterval: 1)
-            XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 10), "\(size): the menu doesn't answer")
-            XCTAssertTrue(kind.exists, "A pull beside the menu isn't a tap")
+            let kind = title.buttons["Video"].firstMatch
+            XCTAssertFalse(kind.isSelected)
+            kind.tap()
+            XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 10), "\(size): the kinds don't answer")
+            XCTAssertTrue(kind.wait(for: \.isSelected, toEqual: true, timeout: 5), "A tap still chooses a kind")
             attach(app, "Make-Kinds-\(size)")
         }
     }
@@ -143,7 +141,7 @@ final class WitlySheetHeightUITests: XCTestCase {
     /// What stays in its place scrolls for iOS, and a pull down at it still closes the sheet.
     func testPullingDownTheTitleOfTheMakeSheetClosesIt() {
         let app = open(.init(screen: "make-picture", button: "Popular memes and GIFs", environment: ["WITLY_MAKE": "1"]), size: .usual)
-        let title = app.buttons["witly-make-kind"].firstMatch
+        let title = app.descendants(matching: .any)["witly-make-kind"].firstMatch
         let start = title.coordinate(withNormalizedOffset: .init(dx: 0.5, dy: 0.5))
         // Far enough for a sheet of full height.
         start.press(forDuration: 0.05, thenDragTo: start.withOffset(.init(dx: 0, dy: 480)))

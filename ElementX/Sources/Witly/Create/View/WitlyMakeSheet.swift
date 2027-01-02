@@ -53,7 +53,6 @@ struct WitlyMakeSheet: View {
     @State private var openedAt = Date.now
     @State private var page: Page
     @State private var photos: WitlyMakePhotos
-    @State private var isKindMenuOpen = false
     @State private var isPickerPresented = false
     @State private var showsPhotoUse = false
     @State private var openedMaking: WitlyMakePage.Start?
@@ -90,7 +89,7 @@ struct WitlyMakeSheet: View {
     
     init(assistant: WitlyAssistant, form: WitlyMakeForm, lateIdea: WitlyIdea? = nil, isLooking: Bool = false, ideas: [WitlyIdea] = [], quote: String? = nil,
          author: WitlyMakeAuthor? = nil,
-         page: Page = .form, isKindMenuOpen: Bool = false, library: WitlyPhotoLibraryProtocol = WitlyPhotoLibrary(),
+         page: Page = .form, library: WitlyPhotoLibraryProtocol = WitlyPhotoLibrary(),
          onIdeaGone: @escaping () -> Void = { }, onIdeaOver: @escaping (WitlyIdea.ID) -> Void = { _ in },
          onMade: @escaping (WitlyCreation) -> Void) {
         self.assistant = assistant
@@ -106,7 +105,6 @@ struct WitlyMakeSheet: View {
         _ideas = State(initialValue: .init(ideas, isLooking: isLooking))
         _page = State(initialValue: page)
         _photos = State(initialValue: .init(library: library))
-        _isKindMenuOpen = State(initialValue: isKindMenuOpen)
     }
     
     /// That of an empty meme with the usual text size, until the page is measured.
@@ -266,20 +264,13 @@ struct WitlyMakeSheet: View {
     
     /// Whether the user has begun with something here.
     private var isInUse: Bool {
-        focus != nil || page != .form || isKindMenuOpen || isPickerPresented || showsPopular || showsPhotoUse || openedMaking != nil
+        focus != nil || page != .form || isPickerPresented || showsPopular || showsPhotoUse || openedMaking != nil
             || form.content.isAgreed || form.hasTried || form.isLocked
     }
     
     private func formPage(_ kind: WitlyMakeKind) -> some View {
-        WitlyMakeFrame(isEditing: focus != nil, hasKeyboard: keyboard.isOnScreen) { height = $0 } head: {
-            WitlyMakeHead(onDone: focus == nil ? nil : { focus = nil }, onClose: close) {
-                if form.offeredKinds.count > 1 {
-                    WitlyMakeKindTitle(kind: kind, isOpen: isKindMenuOpen) { isKindMenuOpen.toggle() }
-                        .disabled(form.isLocked)
-                } else {
-                    WitlyMakeTitle(text: UntranslatedL10n.screenWitlyCreateSheetTitle(kind.name.lowercased()))
-                }
-            }
+        WitlyMakeFrame(isEditing: focus != nil, hasKeyboard: keyboard.isOnScreen, hasSwitch: true) { height = $0 } head: {
+            head(kind)
         } content: {
             VStack(alignment: .leading, spacing: 0) {
                 if saysMissingPhotosFirst {
@@ -321,9 +312,19 @@ struct WitlyMakeSheet: View {
             WitlyMakeFoot(form: form, kind: kind, onTap: { focus = nil }, onGap: go, onMake: make, onFindOut: findOut,
                           onBill: { show(.bill) }, onCredits: showCredits, onMaking: showMaking, onPhotoUse: showPhotoUse)
         }
-        .overlay {
-            if isKindMenuOpen {
-                WitlyMakeKindMenu(kinds: form.offeredKinds, selection: kind.id, onChoose: choose) { isKindMenuOpen = false }
+        // The kinds are its top, so it has no title for VoiceOver to read.
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(UntranslatedL10n.screenWitlyCreateSheetMake)
+    }
+    
+    @ViewBuilder
+    private func head(_ kind: WitlyMakeKind) -> some View {
+        let onDone: (() -> Void)? = focus == nil ? nil : { focus = nil }
+        if form.offeredKinds.count > 1 {
+            WitlyMakeKindHead(kinds: form.offeredKinds, selection: kind.id, isLocked: form.isLocked, onDone: onDone, onClose: close, onChoose: choose)
+        } else {
+            WitlyMakeHead(onDone: onDone, onClose: close) {
+                WitlyMakeTitle(text: UntranslatedL10n.screenWitlyCreateSheetTitle(kind.name.lowercased()))
             }
         }
     }
@@ -419,7 +420,9 @@ struct WitlyMakeSheet: View {
     }
     
     private func choose(_ kind: WitlyCreationKind) {
-        isKindMenuOpen = false
+        guard !form.isLocked else { return }
+        // VoiceOver and a keyboard need no finger. An idea that comes now was looked for with the kind from before.
+        ideas.settle()
         withAnimation(reduceMotion ? nil : WitlyTokens.Make.kindChange) {
             form.content.kind = kind
         }
@@ -441,7 +444,6 @@ struct WitlyMakeSheet: View {
     
     private func show(_ page: Page) {
         focus = nil
-        isKindMenuOpen = false
         self.page = page
     }
     

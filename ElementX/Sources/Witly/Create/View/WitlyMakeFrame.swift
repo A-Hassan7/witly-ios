@@ -47,6 +47,8 @@ struct WitlyMakeFrame<Head: View, Content: View, Foot: View>: View {
     var hasKeyboard = false
     /// What a tap takes out of the content. Once one goes the rest moves up, and for a moment nothing there takes a tap (`witlyRestsWhenRowsGo`).
     var removable: [String] = []
+    /// A slider such as `WitlyMakeKindSlider` is on the page, which a tap gesture around it could keep from taking taps.
+    var hasSwitch = false
     /// How high the sheet has to be for all of it, or no end of it for a large sheet.
     let onHeight: (CGFloat) -> Void
     @ViewBuilder let head: Head
@@ -82,7 +84,7 @@ struct WitlyMakeFrame<Head: View, Content: View, Foot: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             if !scrollsWhole {
-                head.witlySteadyButtons().witlyTakesPulls().onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headHeight = $0 }
+                head.witlySteadyButtons(hasSwitch: hasSwitch).witlyTakesPulls().onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headHeight = $0 }
             }
             WitlyFormScrollView {
                 VStack(spacing: 0) {
@@ -97,7 +99,7 @@ struct WitlyMakeFrame<Head: View, Content: View, Foot: View>: View {
                         paddedFoot
                     }
                 }
-                .witlySteadyButtons()
+                .witlySteadyButtons(hasSwitch: hasSwitch)
             }
             .witlyRestsWhenRowsGo(removable)
             if !scrollsWhole {
@@ -150,23 +152,93 @@ struct WitlyMakeHead<Title: View>: View {
     let onClose: () -> Void
     @ViewBuilder let title: Title
     
-    @Environment(\.witlyMakeRoom) private var room
-    
     var body: some View {
         HStack(spacing: 8) {
             title
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if let onDone {
-                WitlySteadyButton(action: onDone) {
-                    Text(L10n.actionDone)
-                        .font(WitlyTokens.Fonts.bodyStrong)
-                        .foregroundStyle(WitlyTokens.Make.quiet)
-                        .fixedSize()
-                        .padding(.horizontal, 8)
-                        .frame(minWidth: WitlyTokens.tapSize, minHeight: WitlyTokens.tapSize)
-                        .contentShape(.rect)
+            WitlyMakeWayOut(closeTitle: closeTitle, onDone: onDone, onClose: onClose)
+        }
+        .modifier(WitlyMakeHeadPlace())
+    }
+}
+
+/// The top of the first page: what to make, and the way out at the right. Where the largest text leaves no room for the kinds beside each
+/// other, they stand below each other under the way out.
+struct WitlyMakeKindHead: View {
+    let kinds: [WitlyMakeKind]
+    let selection: WitlyCreationKind
+    /// Only the kinds are off then. The way out never is.
+    var isLocked = false
+    var onDone: (() -> Void)?
+    let onClose: () -> Void
+    let onChoose: (WitlyCreationKind) -> Void
+    
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    
+    var body: some View {
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                ViewThatFits(in: .horizontal) {
+                    row
+                    VStack(spacing: 0) {
+                        wayOut
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                        WitlyMakeKindList(kinds: kinds, selection: selection, onChoose: onChoose)
+                            .disabled(isLocked)
+                            // As far from the edge as all that is below it.
+                            .padding(.trailing, WitlyTokens.Make.edge - WitlyMakeHeadPlace.trailing)
+                    }
                 }
-                .buttonStyle(.plain)
+            } else {
+                row
+            }
+        }
+        .modifier(WitlyMakeHeadPlace())
+    }
+    
+    private var row: some View {
+        HStack(spacing: 12) {
+            WitlyMakeKindSlider(kinds: kinds, selection: selection, onChoose: onChoose)
+                .disabled(isLocked)
+            wayOut
+        }
+    }
+    
+    private var wayOut: some View {
+        // At the accessibility sizes "Done" always has its room, or the kinds could change places as the typing begins.
+        WitlyMakeWayOut(keepsRoomForDone: dynamicTypeSize.isAccessibilitySize, onDone: onDone, onClose: onClose)
+    }
+}
+
+private struct WitlyMakeHeadPlace: ViewModifier {
+    static let trailing: CGFloat = 12
+    
+    @Environment(\.witlyMakeRoom) private var room
+    
+    func body(content: Content) -> some View {
+        content
+            .frame(minHeight: 48)
+            .padding(.leading, WitlyTokens.Make.edge)
+            .padding(.trailing, Self.trailing)
+            .padding(.top, room.isShort ? 6 : 14)
+    }
+}
+
+/// The ×, and "Done" in its place while somebody types.
+private struct WitlyMakeWayOut: View {
+    var closeTitle = L10n.actionClose
+    var keepsRoomForDone = false
+    let onDone: (() -> Void)?
+    let onClose: () -> Void
+    
+    var body: some View {
+        ZStack(alignment: .trailing) {
+            if keepsRoomForDone {
+                doneTitle.hidden()
+            }
+            if let onDone {
+                WitlySteadyButton(action: onDone) { doneTitle }
+                    .buttonStyle(.plain)
             } else {
                 WitlySteadyButton(action: onClose) {
                     Image(systemName: "xmark")
@@ -180,10 +252,16 @@ struct WitlyMakeHead<Title: View>: View {
                 .accessibilityIdentifier("witly-make-close")
             }
         }
-        .frame(minHeight: 48)
-        .padding(.leading, WitlyTokens.Make.edge)
-        .padding(.trailing, 12)
-        .padding(.top, room.isShort ? 6 : 14)
+    }
+    
+    private var doneTitle: some View {
+        Text(L10n.actionDone)
+            .font(WitlyTokens.Fonts.bodyStrong)
+            .foregroundStyle(WitlyTokens.Make.quiet)
+            .fixedSize()
+            .padding(.horizontal, 8)
+            .frame(minWidth: WitlyTokens.tapSize, minHeight: WitlyTokens.tapSize)
+            .contentShape(.rect)
     }
 }
 
@@ -199,100 +277,197 @@ struct WitlyMakeTitle: View {
     }
 }
 
-/// The title of the first page, which is also the button for the kind.
-struct WitlyMakeKindTitle: View {
-    let kind: WitlyMakeKind
-    let isOpen: Bool
-    let onTap: () -> Void
-    
-    var body: some View {
-        WitlySteadyButton(action: onTap) {
-            HStack(spacing: 8) {
-                Text(UntranslatedL10n.screenWitlyCreateSheetTitle(kind.name.lowercased()))
-                    .font(WitlyTokens.Fonts.message)
-                    .foregroundStyle(WitlyTokens.ink)
-                    .multilineTextAlignment(.leading)
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(WitlyTokens.Make.quiet)
-                    .accessibilityHidden(true)
-            }
-            .frame(minHeight: WitlyTokens.tapSize)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(UntranslatedL10n.screenWitlyCreateSheetTitleChange(kind.name.lowercased()))
-        .accessibilityValue(isOpen ? L10n.a11yStateExpanded : L10n.a11yStateCollapsed)
-        .accessibilityAddTraits(.isHeader)
-        .accessibilityIdentifier("witly-make-kind")
-    }
-}
-
-/// The kinds to choose from, over the sheet. A tap beside it closes it.
-struct WitlyMakeKindMenu: View {
+/// The kinds beside each other, one of them on a filled part that slides to the one that is tapped or goes along with the finger. It is Apple's own
+/// control, so a drag along it moves neither the sheet nor what scrolls, and VoiceOver knows it.
+struct WitlyMakeKindSlider: UIViewRepresentable {
     let kinds: [WitlyMakeKind]
     let selection: WitlyCreationKind
     let onChoose: (WitlyCreationKind) -> Void
-    let onClose: () -> Void
     
-    @AccessibilityFocusState private var focus: WitlyCreationKind?
-    @Environment(\.witlyMakeRoom) private var room
+    @Environment(\.witlyAccent) private var accent
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.isEnabled) private var isEnabled
+    
+    func makeCoordinator() -> Coordinator {
+        Coordinator(self)
+    }
+    
+    func makeUIView(context: Context) -> WitlyMakeKindControl {
+        let control = WitlyMakeKindControl()
+        control.accessibilityLabel = UntranslatedL10n.screenWitlyCreateKind
+        control.accessibilityIdentifier = "witly-make-kind"
+        control.addTarget(context.coordinator, action: #selector(Coordinator.choose), for: .valueChanged)
+        return control
+    }
+    
+    func updateUIView(_ control: WitlyMakeKindControl, context: Context) {
+        context.coordinator.slider = self
+        control.names = kinds.map(\.name)
+        control.textSize = dynamicTypeSize
+        control.accent = accent
+        control.isEnabled = isEnabled
+        let index = kinds.firstIndex { $0.id == selection } ?? UISegmentedControl.noSegment
+        if control.selectedSegmentIndex != index {
+            control.selectedSegmentIndex = index
+        }
+    }
+    
+    /// As wide as it may be. Asked for no width it says what all of its words need, which is what `ViewThatFits` goes by.
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView control: WitlyMakeKindControl, context: Context) -> CGSize? {
+        let names = kinds.map(\.name)
+        return .init(width: proposal.width ?? WitlyMakeKindWords.width(of: names, at: dynamicTypeSize),
+                     height: WitlyMakeKindWords.height(at: dynamicTypeSize))
+    }
+    
+    final class Coordinator: NSObject {
+        var slider: WitlyMakeKindSlider
+        
+        init(_ slider: WitlyMakeKindSlider) {
+            self.slider = slider
+        }
+        
+        @objc func choose(_ control: UISegmentedControl) {
+            guard slider.kinds.indices.contains(control.selectedSegmentIndex) else { return }
+            slider.onChoose(slider.kinds[control.selectedSegmentIndex].id)
+        }
+    }
+}
+
+/// Apple's control, with words that get smaller before one of them would be cut.
+final class WitlyMakeKindControl: UISegmentedControl {
+    var names: [String] = [] {
+        didSet {
+            guard names != oldValue else { return }
+            removeAllSegments()
+            for (index, name) in names.enumerated() {
+                insertSegment(withTitle: name, at: index, animated: false)
+            }
+            setNeedsLayout()
+        }
+    }
+    
+    var textSize = DynamicTypeSize.large {
+        didSet {
+            if textSize != oldValue {
+                setNeedsLayout()
+            }
+        }
+    }
+    
+    /// Nil before it has one. Set only when it changes, as the filled part may be sliding.
+    var accent: WitlyAccent? {
+        didSet {
+            guard let accent, accent != oldValue else { return }
+            selectedSegmentTintColor = UIColor(accent.tint)
+            shownSize = nil
+            setNeedsLayout()
+        }
+    }
+    
+    /// That of the words now. Nil before they have any look.
+    private(set) var shownSize: DynamicTypeSize?
+    
+    override func layoutSubviews() {
+        let size = WitlyMakeKindWords.size(of: names, in: bounds.width, upTo: textSize)
+        if size != shownSize {
+            shownSize = size
+            let font = WitlyMakeKindWords.font(at: size)
+            setTitleTextAttributes([.font: font, .foregroundColor: UIColor(WitlyTokens.ink)], for: .normal)
+            setTitleTextAttributes([.font: font, .foregroundColor: UIColor(accent?.text ?? WitlyTokens.ink)], for: .selected)
+            setTitleTextAttributes([.font: font, .foregroundColor: UIColor(WitlyTokens.Make.quiet)], for: .disabled)
+        }
+        let isEqual = WitlyMakeKindWords.fitsEqually(names, in: bounds.width, at: size)
+        if apportionsSegmentWidthsByContent == isEqual {
+            apportionsSegmentWidthsByContent = !isEqual
+        }
+        super.layoutSubviews()
+    }
+}
+
+/// How much room the names of the kinds need beside each other.
+enum WitlyMakeKindWords {
+    /// At each side of a name.
+    static let edge: CGFloat = 10
+    
+    /// As `WitlyTokens.Fonts.bodyStrong`, which UIKit can't read.
+    static func font(at size: DynamicTypeSize) -> UIFont {
+        let traits = UITraitCollection(preferredContentSizeCategory: .init(size))
+        return UIFontMetrics(forTextStyle: .body).scaledFont(for: .systemFont(ofSize: 17, weight: .semibold), compatibleWith: traits)
+    }
+    
+    static func height(at size: DynamicTypeSize) -> CGFloat {
+        max(WitlyTokens.tapSize, font(at: size).lineHeight.rounded(.up) + 12)
+    }
+    
+    /// Of all of them, each only as wide as its name.
+    static func width(of names: [String], at size: DynamicTypeSize) -> CGFloat {
+        widths(of: names, at: size).reduce(0, +)
+    }
+    
+    static func fitsEqually(_ names: [String], in width: CGFloat, at size: DynamicTypeSize) -> Bool {
+        (widths(of: names, at: size).max() ?? 0) * CGFloat(names.count) <= width
+    }
+    
+    /// The largest text size with room for all of the names, and never a larger one than the user's.
+    static func size(of names: [String], in width: CGFloat, upTo size: DynamicTypeSize) -> DynamicTypeSize {
+        DynamicTypeSize.allCases.last { $0 <= size && self.width(of: names, at: $0) <= width } ?? .xSmall
+    }
+    
+    private static func widths(of names: [String], at size: DynamicTypeSize) -> [CGFloat] {
+        let font = font(at: size)
+        return names.map { ($0 as NSString).size(withAttributes: [.font: font]).width.rounded(.up) + 2 * edge }
+    }
+}
+
+/// The kinds below each other, for the largest text.
+struct WitlyMakeKindList: View {
+    let kinds: [WitlyMakeKind]
+    let selection: WitlyCreationKind
+    let onChoose: (WitlyCreationKind) -> Void
+    
+    @Environment(\.witlyAccent) private var accent
     
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            // It lies over all that scrolls, so it has to take a pull too (`witlyTakesPulls`).
-            ScrollView {
-                Color.clear.frame(height: 1)
-            }
-            .scrollBounceBehavior(.automatic)
-            .contentShape(.rect)
-            .onTapGesture(perform: onClose)
-            .accessibilityHidden(true)
-            // As wide as its longest name.
-            VStack(spacing: 0) {
-                ForEach(kinds) { row($0) }
-            }
-            .witlySteadyButtons()
-            .witlyTakesPulls()
-            .fixedSize(horizontal: true, vertical: false)
-            .padding(6)
-            .background(WitlyTokens.input, in: .rect(cornerRadius: 18))
-            .shadow(color: .black.opacity(0.06), radius: 2, y: 1)
-            .shadow(color: .black.opacity(0.16), radius: 17, y: 8)
-            .padding(.leading, 12)
-            .padding(.top, room.isShort ? 54 : 62)
+        VStack(spacing: 0) {
+            ForEach(kinds) { row($0) }
         }
+        .background(WitlyTokens.Make.note, in: .rect(cornerRadius: 24))
         .accessibilityElement(children: .contain)
-        .accessibilityAddTraits(.isModal)
-        .accessibilityAction(.escape, onClose)
-        .onAppear { focus = selection }
+        .accessibilityLabel(UntranslatedL10n.screenWitlyCreateKind)
+        .accessibilityIdentifier("witly-make-kind")
     }
     
     private func row(_ kind: WitlyMakeKind) -> some View {
         let isSelected = kind.id == selection
         return WitlySteadyButton { onChoose(kind.id) } label: {
-            HStack(spacing: 12) {
-                WitlyMakeSymbol(image: kind.image)
-                    .font(.system(size: 19))
-                    .frame(width: 26)
-                Text(kind.name)
-                    .font(WitlyTokens.Fonts.body)
-                    .lineLimit(1)
-                Spacer(minLength: 24)
-                Image(systemName: "checkmark")
-                    .font(.system(size: 15, weight: .semibold))
-                    .opacity(isSelected ? 1 : 0)
-                    .accessibilityHidden(true)
-            }
-            .foregroundStyle(WitlyTokens.ink)
-            .padding(.vertical, 6)
-            .padding(.horizontal, 12)
-            .frame(minHeight: WitlyTokens.tapSize)
-            .background(isSelected ? WitlyTokens.Make.note : .clear, in: .rect(cornerRadius: 13))
-            .contentShape(.rect)
+            Text(kind.name)
+                .font(WitlyTokens.Fonts.bodyStrong)
+                .foregroundStyle(isSelected ? accent.text : WitlyTokens.ink)
+                .padding(.vertical, 6)
+                .padding(.horizontal, 12)
+                .frame(maxWidth: .infinity, minHeight: WitlyTokens.tapSize)
+                .background(isSelected ? accent.tint : .clear, in: .rect(cornerRadius: 24))
+                .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .accessibilityFocused($focus, equals: kind.id)
     }
 }
+
+#if DEBUG
+/// The kinds at the usual text size, with large text while somebody types, and with the largest text.
+struct WitlyMakeKindHead_Previews: PreviewProvider {
+    static var previews: some View {
+        ForEach([DynamicTypeSize.large, .xxxLarge, .accessibility5], id: \.self) { size in
+            VStack(spacing: 16) {
+                ForEach(WitlyCreationKind.allCases, id: \.self) { kind in
+                    WitlyMakeKindHead(kinds: WitlyMadeUp.kinds, selection: kind, onDone: size == .xxxLarge ? { } : nil, onClose: { }, onChoose: { _ in })
+                }
+                WitlyMakeKindHead(kinds: WitlyMadeUp.kinds, selection: .meme, isLocked: true, onClose: { }, onChoose: { _ in })
+            }
+            .dynamicTypeSize(size)
+            .previewDisplayName("\(size)")
+        }
+    }
+}
+#endif

@@ -45,10 +45,6 @@ class WitlyMadeUpMakeScreen: WitlyMadeUpScreen {
         .form
     }
     
-    var isKindMenuOpen: Bool {
-        false
-    }
-    
     /// Through `WitlyCreateScreen`, as Ask Witly opens it.
     var opensAsInApp: Bool {
         false
@@ -94,16 +90,6 @@ final class WitlyMadeUpMakeEarlyScreen: WitlyMadeUpMakeEmptyScreen {
     
     override func prepare(_ form: WitlyMakeForm) async {
         _ = form.explainGap()
-    }
-}
-
-final class WitlyMadeUpMakeKindsScreen: WitlyMadeUpMakeEmptyScreen {
-    override class var name: String {
-        "make-kinds"
-    }
-    
-    override var isKindMenuOpen: Bool {
-        true
     }
 }
 
@@ -668,7 +654,7 @@ private struct WitlyMadeUpMakeView: View {
                     WitlyCreateScreen(assistant: assistant, onMade: { _ in }, draft: screen.draft)
                 } else {
                     WitlyMakeSheet(assistant: assistant, form: form, ideas: screen.ideas, quote: screen.quote, author: screen.author, page: screen.page,
-                                   isKindMenuOpen: screen.isKindMenuOpen, library: WitlyMadeUpPhotoLibrary(access: .full), onMade: { _ in })
+                                   library: WitlyMadeUpPhotoLibrary(access: .full)) { _ in }
                 }
             }
             // Its end, for a picture of large text.

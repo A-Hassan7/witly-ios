@@ -215,7 +215,7 @@ final class WitlySlowDragUITests: XCTestCase {
     /// Make stands below what scrolls, and the sheet follows the finger. The made-up server says no to every order, and the sheet stays and
     /// says so. That is how an order shows here.
     func testMake() {
-        let app = open(.init(screen: "make", title: "Make a meme"))
+        let app = open(.init(screen: "make", title: "Meme"))
         let make = app.buttons["witly-make-order"].firstMatch
         let answer = app.descendants(matching: .any)["witly-make-news"].firstMatch
         for distance in [20, -20, 40, -40] as [CGFloat] {
