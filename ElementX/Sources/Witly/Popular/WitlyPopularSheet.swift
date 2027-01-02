@@ -161,8 +161,11 @@ extension EnvironmentValues {
 /// Behind the field, the tabs and the round buttons, and where a picture is still loading. In dark the sheet is lighter than a page, and
 /// these are as dark as one.
 nonisolated struct WitlyPopularWell: ShapeStyle {
+    /// Handed over, as `witlyIsPopularCard` can only be read on the main actor.
+    var isCard = false
+    
     func resolve(in environment: EnvironmentValues) -> Color {
-        environment.colorScheme == .dark && !environment.witlyIsPopularCard ? WitlyTokens.paper : WitlyTokens.soft
+        environment.colorScheme == .dark && !isCard ? WitlyTokens.paper : WitlyTokens.soft
     }
 }
 
@@ -511,7 +514,7 @@ private struct WitlyPopularTile: View {
         Button(action: finger.pressing(onOpen)) {
             // A meme is whole, as its words are the joke.
             WitlyPopularPicture(popular: popular, file: item.fileForList, isMoving: item.kind == .gif && canMove && isVisible,
-                                isFilling: item.kind == .gif, ground: item.kind == .gif ? .init(WitlyPopularWell()) : .init(WitlyTokens.soft))
+                                isFilling: item.kind == .gif, ground: item.kind == .gif ? nil : .init(WitlyTokens.soft))
                 .id(item.id)
                 .frame(height: height)
                 .clipShape(.rect(cornerRadius: WitlyPopularLayout.pictureRadius))
