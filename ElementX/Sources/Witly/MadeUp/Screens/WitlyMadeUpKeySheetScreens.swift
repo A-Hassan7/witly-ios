@@ -142,6 +142,7 @@ final class WitlyMadeUpEnterRecoveryCodeScreen: WitlyMadeUpScreen {
 
 /// The emojis of another device, to be compared. "They match" confirms a made-up one. With `WITLY_EMOJIS=failed` the check has failed, with
 /// `asked` on the device that was asked for it, and with `person` it was about another person. "Try again" brings new emojis.
+/// With `noAnswer` the page has waited in vain for another device, with `noAnswerPerson` for a person, and "Ask again" brings the emojis.
 /// With any setting, also an empty one, the page that isn't in a sheet in the app has its back button.
 final class WitlyMadeUpCompareEmojisScreen: WitlyMadeUpScreen {
     private let viewModel = WitlyMadeUpCompareEmojisScreen.makeViewModel()
@@ -171,7 +172,7 @@ final class WitlyMadeUpCompareEmojisScreen: WitlyMadeUpScreen {
                                                              deviceID: "MADEUP",
                                                              deviceDisplayName: "Witly iOS",
                                                              firstSeenDate: .now))
-        case "person": .userInitiator(userID: UserProfile.mockBob.id)
+        case "person", "noAnswerPerson": .userInitiator(userID: UserProfile.mockBob.id)
         default: .deviceInitiator
         }
         let controller = SessionVerificationControllerProxyMock.configureMock()
@@ -180,10 +181,23 @@ final class WitlyMadeUpCompareEmojisScreen: WitlyMadeUpScreen {
         }
         let clientProxy = ClientProxyMock(.init())
         clientProxy.profileForReturnValue = .success(.mockBob)
-        return .init(sessionVerificationControllerProxy: controller,
-                     flow: flow,
-                     userSession: UserSessionMock(.init(clientProxy: clientProxy)),
-                     verificationState: ["failed", "asked", "person"].contains(setting) ? .cancelled : .showingChallenge(emojis: SessionVerificationControllerProxyMock.emojis))
+        let verificationState: SessionVerificationScreenStateMachine.State = switch setting {
+        case "failed", "asked", "person": .cancelled
+        case "noAnswer", "noAnswerPerson": .requestingVerification
+        default: .showingChallenge(emojis: SessionVerificationControllerProxyMock.emojis)
+        }
+        let viewModel = SessionVerificationScreenViewModel(sessionVerificationControllerProxy: controller,
+                                                           flow: flow,
+                                                           userSession: UserSessionMock(.init(clientProxy: clientProxy)),
+                                                           verificationState: verificationState)
+        if verificationState == .requestingVerification {
+            viewModel.state.witlyOffersToAskAgain = true
+            controller.cancelVerificationClosure = { [weak controller] in
+                controller?.actions.send(.cancelled) // At once, as from the SDK. Otherwise it could come after the next answer.
+                return .success(())
+            }
+        }
+        return viewModel
     }
 }
 

@@ -28,6 +28,11 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
     private var witlyRequest: Task<Bool, Never>?
     /// WITLY SEAM (emoji check): what the page shows after the next tap, as a warning about the emojis stays until then.
     private var witlyNextFlow: SessionVerificationScreenFlow?
+    /// WITLY SEAM (emoji check): until the page offers to ask again.
+    private var witlyPatience: Task<Void, Never>?
+    /// WITLY SEAM (emoji check): whether "Ask again" ended a request and the SDK hasn't said so yet. What it says until then is about that one.
+    private var witlyEndsRequest = false
+    private let witlyClock: any Clock<Duration>
     
     private var actionsSubject: PassthroughSubject<SessionVerificationScreenViewModelAction, Never> = .init()
     
@@ -38,8 +43,10 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
     init(sessionVerificationControllerProxy: SessionVerificationControllerProxyProtocol,
          flow: SessionVerificationScreenFlow,
          userSession: UserSessionProtocol,
-         verificationState: SessionVerificationScreenStateMachine.State = .initial) {
+         verificationState: SessionVerificationScreenStateMachine.State = .initial,
+         witlyClock: any Clock<Duration> = ContinuousClock()) { // WITLY SEAM (emoji check)
         self.sessionVerificationControllerProxy = sessionVerificationControllerProxy
+        self.witlyClock = witlyClock
         self.flow = flow
         
         stateMachine = SessionVerificationScreenStateMachine(state: verificationState)
@@ -55,7 +62,7 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
         sessionVerificationControllerProxy.actions
             .receive(on: DispatchQueue.main)
             .sink { [weak self] callback in
-                guard let self else { return }
+                guard let self, !self.witlyIsAboutEndedRequest(callback) else { return } // WITLY SEAM (emoji check)
                 
                 switch callback {
                 case .receivedVerificationRequest(let details):
@@ -113,6 +120,8 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
             stateMachine.processEvent(.restart)
         case .witlyTryAgain: // WITLY SEAM (emoji check)
             witlyTryAgain()
+        case .witlyAskAgain: // WITLY SEAM (emoji check)
+            witlyAskAgain()
         case .accept:
             stateMachine.processEvent(.acceptChallenge)
         case .decline:
@@ -144,6 +153,10 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
             guard let self else { return }
             
             state.verificationState = context.toState
+            if context.toState != .requestingVerification { // WITLY SEAM (emoji check): an answer, or the end.
+                witlyPatience?.cancel()
+                state.witlyOffersToAskAgain = false
+            }
             
             switch (context.fromState, context.event, context.toState) {
             case (.initial, .acceptVerificationRequest, .acceptingVerificationRequest):
@@ -151,14 +164,7 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
             case (.initial, .requestVerification, .requestingVerification):
                 state.witlyAsksItself = true // WITLY SEAM (emoji check)
                 witlyRequest = Task { [check = witlyCheck] in // WITLY SEAM (emoji check): the result too.
-                    switch await self.requestVerification() {
-                    case .success:
-                        // Need to wait for the callback from the remote
-                        return true
-                    case .failure:
-                        self.witlyProcess(.didFail, of: check) // WITLY SEAM (emoji check)
-                        return false
-                    }
+                    await self.witlySendRequest(of: check)
                 }
             case (.acceptingVerificationRequest, .didAcceptVerificationRequest, .verificationRequestAccepted),
                  (.requestingVerification, .didAcceptVerificationRequest, .verificationRequestAccepted):
@@ -167,6 +173,7 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
             case (_, .restart, _): // WITLY SEAM (emoji check)
                 witlyCheck += 1
                 witlyRequest = nil
+                witlyEndsRequest = false
                 state.witlyAsksItself = false
                 state.witlyEmojisDiffer = false
             case (_, .didStartSasVerification, _): // WITLY SEAM (emoji check): new emojis come, also if a page over this one asked for them.
@@ -333,6 +340,74 @@ class SessionVerificationScreenViewModel: SessionVerificationViewModelType, Sess
         
         stateMachine.processEvent(.restart)
         stateMachine.processEvent(.requestVerification)
+    }
+    
+    /// Asks the same devices or the same person once more, as the first request can get lost on a device that doesn't know this one yet.
+    /// Only after a tap. The page goes on waiting, and a second tap does nothing, as the button is gone until this request is old too.
+    private func witlyAskAgain() {
+        guard state.witlyOffersToAskAgain else { return }
+        
+        state.witlyOffersToAskAgain = false
+        witlyRequest = Task { [check = witlyCheck] in
+            // The other device may have answered in this moment, or the page was closed. The request is still open then.
+            guard check == witlyCheck, stateMachine.state == .requestingVerification else { return true }
+            
+            // Two open requests cancel each other, so the first has to be over, also for the other device.
+            witlyEndsRequest = true
+            guard case .success = await sessionVerificationControllerProxy.cancelVerification() else {
+                witlyProcess(.didFail, of: check)
+                return false
+            }
+            guard check == witlyCheck, stateMachine.state == .requestingVerification else {
+                witlyProcess(.didCancel, of: check) // The page was closed.
+                return false
+            }
+            return await witlySendRequest(of: check)
+        }
+    }
+    
+    /// Returns whether the request was sent.
+    private func witlySendRequest(of check: Int) async -> Bool {
+        switch await requestVerification() {
+        case .success:
+            // Need to wait for the callback from the remote
+            witlyWaitForAnswer(to: check)
+            return true
+        case .failure:
+            witlyProcess(.didFail, of: check)
+            return false
+        }
+    }
+    
+    /// Offers to ask again if nobody has answered after a while.
+    private func witlyWaitForAnswer(to check: Int) {
+        guard check == witlyCheck, stateMachine.state == .requestingVerification else { return }
+        
+        let patience: Duration = switch flow {
+        case .deviceInitiator, .deviceResponder: .seconds(20)
+        case .userInitiator, .userResponder: .seconds(60) // Somebody else has to notice it first.
+        }
+        witlyPatience?.cancel()
+        witlyPatience = Task { [weak self, witlyClock] in
+            try? await witlyClock.sleep(for: patience)
+            guard !Task.isCancelled else { return }
+            self?.state.witlyOffersToAskAgain = true
+        }
+    }
+    
+    /// Whether the SDK speaks of the request that "Ask again" has ended. It doesn't say which one it means, but it says "cancelled" last.
+    private func witlyIsAboutEndedRequest(_ callback: SessionVerificationControllerProxyAction) -> Bool {
+        guard witlyEndsRequest else { return false }
+        
+        switch callback {
+        case .receivedVerificationRequest:
+            return false
+        case .cancelled:
+            witlyEndsRequest = false
+            return true
+        default:
+            return true
+        }
     }
     
     /// After a failed check both devices say so, and "Try again" on one sends a request to the other. There this page is in the way of a

@@ -702,7 +702,253 @@ struct SessionVerificationViewModelTests {
         #expect(!sessionVerificationController.requestDeviceVerificationCalled)
     }
     
+    // MARK: - Asking again
+    
+    @Test("Without an answer the page offers to ask again, and does it only after a tap: it ends the old request, then asks the same as before",
+          arguments: [Flow.deviceInitiator, .deviceResponder, .userInitiator, .userResponder])
+    func askAgain(flow: Flow) async throws {
+        let isForDevice = flow == .deviceInitiator || flow == .deviceResponder
+        let patience: Duration = isForDevice ? .seconds(20) : .seconds(60)
+        let request = switch flow {
+        case .deviceInitiator: "ask the devices"
+        case .deviceResponder: "ask CODEMISTAKE"
+        case .userInitiator, .userResponder: "ask @bob:matrix.org"
+        }
+        let clock = ManualClock()
+        let calls = recordCalls()
+        let viewModel = makeViewModel(flow: screenFlow(flow), verificationState: .cancelled, clock: clock)
+        viewModel.context.send(viewAction: .witlyTryAgain)
+        #expect(await clock.waitForScheduledSleep() == patience)
+        
+        clock.advance(by: patience - .seconds(1))
+        #expect(clock.hasPendingSleep)
+        #expect(!viewModel.context.viewState.witlyOffersToAskAgain)
+        viewModel.context.send(viewAction: .witlyAskAgain) // Not offered yet.
+        clock.advance(by: .seconds(1))
+        try await waitUntil { viewModel.context.viewState.witlyOffersToAskAgain }
+        let title = viewModel.context.viewState.title
+        try await Task.sleep(for: .milliseconds(100)) // For a request that nobody asked for.
+        #expect(calls.list == [request])
+        
+        viewModel.context.send(viewAction: .witlyAskAgain)
+        #expect(!viewModel.context.viewState.witlyOffersToAskAgain, "It goes at once")
+        #expect(await clock.waitForScheduledSleep() == patience)
+        #expect(calls.list == [request, "cancel", request])
+        #expect(viewModel.context.viewState.verificationState == .requestingVerification)
+        #expect(viewModel.context.viewState.title == title)
+        
+        // The SDK says late that the old request has ended.
+        let deferredFailure = deferFailure(viewModel.context.$viewState, timeout: .milliseconds(300)) { $0.verificationState != .requestingVerification }
+        sessionVerificationController.actions.send(.cancelled)
+        try await deferredFailure.fulfill()
+        
+        clock.advance(by: patience)
+        try await waitUntil { viewModel.context.viewState.witlyOffersToAskAgain }
+        
+        let deferred = deferFulfillment(viewModel.context.$viewState) { $0.verificationState == .verificationRequestAccepted }
+        sessionVerificationController.actions.send(.acceptedVerificationRequest)
+        try await deferred.fulfill()
+        #expect(!viewModel.context.viewState.witlyOffersToAskAgain)
+        #expect(!sessionVerificationController.approveVerificationCalled, "The emojis still have to be compared")
+    }
+    
+    @Test("An answer in time ends the wait, and nothing is offered")
+    func answerBeforeTheOffer() async throws {
+        let clock = ManualClock()
+        recordCalls()
+        let viewModel = makeViewModel(flow: .deviceInitiator, clock: clock)
+        viewModel.context.send(viewAction: .requestVerification)
+        await clock.waitForScheduledSleep()
+        
+        sessionVerificationController.actions.send(.acceptedVerificationRequest)
+        try await waitUntil { !clock.hasPendingSleep }
+        #expect(viewModel.context.viewState.verificationState == .verificationRequestAccepted)
+        #expect(!viewModel.context.viewState.witlyOffersToAskAgain)
+    }
+    
+    @Test("If the other device answers in the moment of the tap, the verification goes on and nothing new is sent")
+    func answerAtTheTap() async throws {
+        let calls = recordCalls()
+        let viewModel = try await makeViewModelThatOffersToAskAgain()
+        
+        let deferred = deferFulfillment(viewModel.context.$viewState) { $0.verificationState == .verificationRequestAccepted }
+        sessionVerificationController.actions.send(.acceptedVerificationRequest) // On its way to the page.
+        viewModel.context.send(viewAction: .witlyAskAgain)
+        try await deferred.fulfill()
+        
+        try await waitUntil { sessionVerificationController.startSasVerificationCalled }
+        try await Task.sleep(for: .milliseconds(200)) // For a request that would be sent.
+        #expect(calls.list == ["ask the devices"])
+        #expect(viewModel.context.viewState.verificationState == .verificationRequestAccepted)
+    }
+    
+    @Test("An answer to the request that is being ended starts nothing, and the new one is sent once the old one is over")
+    func answerWhileCancelling() async throws {
+        let calls = recordCalls()
+        let viewModel = try await makeViewModelThatOffersToAskAgain()
+        let (answers, answer) = AsyncStream<Void>.makeStream()
+        sessionVerificationController.cancelVerificationClosure = {
+            calls.list.append("cancel")
+            for await _ in answers {
+                break
+            }
+            return .success(())
+        }
+        
+        viewModel.context.send(viewAction: .witlyAskAgain)
+        try await waitUntil { calls.list.last == "cancel" }
+        let deferredFailure = deferFailure(viewModel.context.$viewState, timeout: .milliseconds(300)) { $0.verificationState != .requestingVerification }
+        sessionVerificationController.actions.send(.acceptedVerificationRequest)
+        sessionVerificationController.actions.send(.startedSasVerification)
+        sessionVerificationController.actions.send(.cancelled)
+        try await deferredFailure.fulfill()
+        #expect(calls.list == ["ask the devices", "cancel"], "It waits until the old one is over")
+        #expect(!sessionVerificationController.startSasVerificationCalled)
+        
+        answer.yield()
+        try await waitUntil { calls.list == ["ask the devices", "cancel", "ask the devices"] }
+        let deferred = deferFulfillment(viewModel.context.$viewState) { $0.verificationState == .verificationRequestAccepted }
+        sessionVerificationController.actions.send(.acceptedVerificationRequest)
+        try await deferred.fulfill()
+    }
+    
+    @Test("A quick second tap sends nothing")
+    func askAgainTwice() async throws {
+        let clock = ManualClock()
+        let calls = recordCalls()
+        let viewModel = try await makeViewModelThatOffersToAskAgain(clock: clock)
+        
+        viewModel.context.send(viewAction: .witlyAskAgain)
+        viewModel.context.send(viewAction: .witlyAskAgain)
+        await clock.waitForScheduledSleep()
+        viewModel.context.send(viewAction: .witlyAskAgain)
+        
+        try await Task.sleep(for: .milliseconds(200)) // For a second one.
+        #expect(calls.list == ["ask the devices", "cancel", "ask the devices"])
+    }
+    
+    @Test("A page that is closed while it asks again leaves no request open", arguments: [true, false])
+    func closingWhileAskingAgain(isCancelling: Bool) async throws {
+        let clock = ManualClock()
+        let calls = recordCalls()
+        let viewModel = try await makeViewModelThatOffersToAskAgain(clock: clock)
+        let (answers, answer) = AsyncStream<Void>.makeStream()
+        if isCancelling {
+            sessionVerificationController.cancelVerificationClosure = {
+                calls.list.append("cancel")
+                for await _ in answers {
+                    break
+                }
+                return .success(())
+            }
+        } else {
+            sessionVerificationController.requestDeviceVerificationClosure = {
+                calls.list.append("ask the devices")
+                for await _ in answers {
+                    break
+                }
+                return .success(())
+            }
+        }
+        
+        viewModel.context.send(viewAction: .witlyAskAgain)
+        try await waitUntil { calls.list.count == (isCancelling ? 2 : 3) }
+        viewModel.stop()
+        let deferred = deferFulfillment(viewModel.context.$viewState) { $0.verificationState == .cancelled }
+        answer.yield()
+        try await deferred.fulfill()
+        
+        try await Task.sleep(for: .milliseconds(200)) // For a request that would stay open.
+        #expect(calls.list == (isCancelling ? ["ask the devices", "cancel"] : ["ask the devices", "cancel", "ask the devices", "cancel"]))
+        #expect(!clock.hasPendingSleep)
+    }
+    
+    @Test("If the old request can't be ended or the new one can't be sent, the page says that it didn't work", arguments: [true, false])
+    func askAgainFailure(isCancelling: Bool) async throws {
+        let calls = recordCalls()
+        let viewModel = try await makeViewModelThatOffersToAskAgain()
+        if isCancelling {
+            sessionVerificationController.cancelVerificationClosure = {
+                calls.list.append("cancel")
+                return .failure(.failedCancellingVerification)
+            }
+        } else {
+            sessionVerificationController.requestDeviceVerificationClosure = {
+                calls.list.append("ask the devices")
+                return .failure(.failedRequestingVerification)
+            }
+        }
+        
+        let deferred = deferFulfillment(viewModel.context.$viewState) { $0.verificationState == .cancelled }
+        viewModel.context.send(viewAction: .witlyAskAgain)
+        try await deferred.fulfill()
+        #expect(viewModel.context.viewState.title == "That didn’t work")
+        #expect(calls.list == (isCancelling ? ["ask the devices", "cancel"] : ["ask the devices", "cancel", "ask the devices"]))
+    }
+    
+    @Test("The sentence over \"Ask again\" speaks of the other device, or of the person by name",
+          arguments: [Flow.deviceInitiator, .deviceResponder, .userInitiator, .userResponder], ["Priya", nil] as [String?])
+    func askAgainWords(flow: Flow, name: String?) async throws {
+        let person = UserProfile(userID: "@bob:matrix.org", displayName: name)
+        let clientProxy = ClientProxyMock(.init())
+        clientProxy.profileForReturnValue = .success(person)
+        let details = SessionVerificationRequestDetails(senderProfile: person, flowID: "123", deviceID: "CODEMISTAKE", deviceDisplayName: nil, firstSeenDate: .init(timeIntervalSince1970: 0))
+        let screenFlow: SessionVerificationScreenFlow = switch flow {
+        case .deviceInitiator: .deviceInitiator
+        case .deviceResponder: .deviceResponder(requestDetails: details)
+        case .userInitiator: .userInitiator(userID: person.id)
+        case .userResponder: .userResponder(requestDetails: details)
+        }
+        let viewModel = makeViewModel(flow: screenFlow, verificationState: .requestingVerification, clientProxy: clientProxy)
+        
+        let message = if flow == .deviceInitiator || flow == .deviceResponder {
+            "Nothing there? Unlock your other device and open Witly. If it still doesn’t show, ask again."
+        } else {
+            "Nothing there for \(name ?? "them")? Ask them to open Witly. If it still doesn’t show, ask again."
+        }
+        try await waitUntil { viewModel.context.viewState.witlyAskAgainMessage == message }
+    }
+    
     // MARK: - Private
+    
+    /// What was asked of the SDK, in order.
+    private final class Calls {
+        var list: [String] = []
+    }
+    
+    /// Lets each call succeed without an answer from the other side.
+    @discardableResult
+    private func recordCalls() -> Calls {
+        let calls = Calls()
+        sessionVerificationController.requestDeviceVerificationClosure = {
+            calls.list.append("ask the devices")
+            return .success(())
+        }
+        sessionVerificationController.requestOwnDeviceVerificationClosure = { deviceID in
+            calls.list.append("ask \(deviceID)")
+            return .success(())
+        }
+        sessionVerificationController.requestUserVerificationClosure = { userID in
+            calls.list.append("ask \(userID)")
+            return .success(())
+        }
+        sessionVerificationController.cancelVerificationClosure = {
+            calls.list.append("cancel")
+            return .success(())
+        }
+        sessionVerificationController.startSasVerificationClosure = { .success(()) }
+        return calls
+    }
+    
+    /// A page that has asked the other devices once and waited in vain.
+    private func makeViewModelThatOffersToAskAgain(clock: ManualClock = ManualClock()) async throws -> SessionVerificationScreenViewModel {
+        let viewModel = makeViewModel(flow: .deviceInitiator, clock: clock)
+        viewModel.context.send(viewAction: .requestVerification)
+        await clock.waitForScheduledSleep()
+        clock.advance(by: .seconds(20))
+        try await waitUntil { viewModel.context.viewState.witlyOffersToAskAgain }
+        return viewModel
+    }
     
     /// Taps that the emojis don't match, and expects that the warning stays when the next request comes.
     @discardableResult
@@ -755,11 +1001,13 @@ struct SessionVerificationViewModelTests {
     
     private func makeViewModel(flow: SessionVerificationScreenFlow,
                                verificationState: SessionVerificationScreenStateMachine.State = .initial,
-                               clientProxy: ClientProxyMock = ClientProxyMock(.init())) -> SessionVerificationScreenViewModel {
+                               clientProxy: ClientProxyMock = ClientProxyMock(.init()),
+                               clock: any Clock<Duration> = ContinuousClock()) -> SessionVerificationScreenViewModel {
         SessionVerificationScreenViewModel(sessionVerificationControllerProxy: sessionVerificationController,
                                            flow: flow,
                                            userSession: UserSessionMock(.init(clientProxy: clientProxy)),
-                                           verificationState: verificationState)
+                                           verificationState: verificationState,
+                                           witlyClock: clock)
     }
     
     private mutating func setupChallengeReceived() async throws {

@@ -47,6 +47,11 @@ struct SessionVerificationScreen: View {
                 accessibilityFocus = .title
             }
         }
+        .onChange(of: context.viewState.witlyOffersToAskAgain) { _, offersToAskAgain in // WITLY SEAM (emoji check): without moving the focus.
+            if offersToAskAgain {
+                AccessibilityNotification.Announcement(context.viewState.witlyAskAgainMessage).post()
+            }
+        }
         .onAppear {
             var announcement = AttributedString(L10n.a11ySessionVerificationTimeLimitedActionRequired)
             announcement.accessibilitySpeechAnnouncementPriority = .high
@@ -151,6 +156,8 @@ struct SessionVerificationScreen: View {
                         .disabled(context.viewState.isWaiting)
                     }
                 }
+            } else if context.viewState.witlyWaitsForTheOther {
+                witlyAskAgain
             }
         case .cancelled:
             // WITLY SEAM (emoji check): "Try again" on both devices.
@@ -183,6 +190,26 @@ struct SessionVerificationScreen: View {
         default:
             EmptyView()
         }
+    }
+    
+    /// WITLY SEAM (emoji check): has its space from the start, so that nothing moves when it appears. It fades in and goes at once.
+    private var witlyAskAgain: some View {
+        let isShown = context.viewState.witlyOffersToAskAgain
+        return VStack(spacing: 16) {
+            Text(context.viewState.witlyAskAgainMessage)
+                .font(.compound.bodyMD)
+                .multilineTextAlignment(.center)
+                .foregroundColor(.compound.textSecondary)
+            
+            WitlyQuietButton(title: UntranslatedL10n.screenWitlyEmojiCheckAskAgain) {
+                accessibilityFocus = .title // The button goes.
+                context.send(viewAction: .witlyAskAgain)
+            }
+        }
+        .opacity(isShown ? 1 : 0)
+        .animation(isShown ? .easeInOut(duration: 0.3) : nil, value: isShown)
+        .allowsHitTesting(isShown)
+        .accessibilityHidden(!isShown)
     }
     
     private var startVerificationButton: some View {
