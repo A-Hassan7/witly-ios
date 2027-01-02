@@ -23,6 +23,8 @@ struct WitlyMakingPill: View {
     var isFull = false
     /// Not while a new one is on its way to it: that one would be put away too, before anybody has seen it here.
     var canPutAway = true
+    /// It was swiped away. Its words are gone at once, and the rest goes into the title line.
+    var isLeaving = false
     /// It goes into the title line.
     let onPutAway: () -> Void
     let onOpen: (WitlyCreation) -> Void
@@ -73,6 +75,8 @@ struct WitlyMakingPill: View {
                 .shadow(color: shadow.color, radius: shadow.radius, y: shadow.y)
                 .opacity(isPictures ? 0 : 1)
         }
+        // It moves as one. Otherwise the words can come loose from it.
+        .geometryGroup()
         .offset(y: reduceMotion ? 0 : -lift)
         .gesture(WitlyPullUp { recognizer in
             let distance = -recognizer.translation(in: nil).y
@@ -85,7 +89,7 @@ struct WitlyMakingPill: View {
             case .ended where isPulled && canPutAway && distance > Self.enough:
                 onPutAway()
                 // It goes from where the finger left it.
-                withAnimation(.easeInOut(duration: WitlyTokens.Pill.shrinks)) { lift = 0 }
+                withAnimation(.easeInOut(duration: WitlyTokens.Pill.shrinks * WitlyPillTravel.slowness)) { lift = 0 }
             default:
                 withAnimation(WitlyTokens.Motion.toggle) { lift = 0 }
             }
@@ -137,9 +141,11 @@ struct WitlyMakingPill: View {
                 }
                 Text(title)
                     .multilineTextAlignment(.leading)
+                    .modifier(WitlyGoneAtOnce(isGone: isLeaving))
                 Image(systemName: "chevron.right")
                     .font(.system(size: 11, weight: .semibold))
                     .frame(width: 16)
+                    .modifier(WitlyGoneAtOnce(isGone: isLeaving))
             }
             .font(WitlyTokens.Fonts.note.weight(.semibold))
             .foregroundStyle(ink)
@@ -199,6 +205,7 @@ struct WitlyMakingPill: View {
                     .bold()
                     .foregroundStyle(WitlyTokens.ink)
             }
+            .modifier(WitlyGoneAtOnce(isGone: isLeaving))
             .font(WitlyTokens.Fonts.note)
             .padding(.horizontal, 15)
             .padding(.vertical, 6)
@@ -209,6 +216,17 @@ struct WitlyMakingPill: View {
         .accessibilityLabel(UntranslatedL10n.screenWitlyMakingFailedLabel)
         .accessibilityAction(named: UntranslatedL10n.screenWitlyIdeasPutAway, putAway)
         .accessibilityIdentifier("witly-making-try-again")
+    }
+}
+
+/// Keeps its room, and doesn't fade: what moves at the same time would leave it behind.
+private struct WitlyGoneAtOnce: ViewModifier {
+    let isGone: Bool
+    
+    func body(content: Content) -> some View {
+        content
+            .opacity(isGone ? 0 : 1)
+            .animation(nil, value: isGone)
     }
 }
 
