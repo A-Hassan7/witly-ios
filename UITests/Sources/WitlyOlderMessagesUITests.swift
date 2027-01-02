@@ -24,7 +24,9 @@ final class WitlyOlderMessagesUITests: XCTestCase {
             let line = text(Self.line, in: app)
             XCTAssertTrue(line.waitForExistence(timeout: 5))
             attach(app, "Importing-\(look)")
-            XCTAssertLessThanOrEqual(line.frame.maxY, message.frame.minY + 0.5, "The line isn't above the message")
+            // 2.5 of the 16 are in the row of the message.
+            XCTAssertGreaterThanOrEqual(message.frame.minY - line.frame.maxY, 13, "The line is too near to the message")
+            checkIsThereOnce(Self.line, in: app)
             XCTAssertEqual(line.frame.midX, app.frame.midX, accuracy: 2)
             checkNothingElse(Self.wheel, in: app)
         }
@@ -55,10 +57,16 @@ final class WitlyOlderMessagesUITests: XCTestCase {
                 app.swipe(.down, velocity: .fast)
             }
             XCTAssertTrue(wheel.waitForExistence(timeout: 5))
+            // It comes above what can be seen, so that nothing moves.
+            for _ in 0..<3 where wheel.frame.minY < app.navigationBars.firstMatch.frame.maxY {
+                app.swipe(.down)
+            }
             // Until the list stands.
             Thread.sleep(forTimeInterval: 1)
             attach(app, "Loading-\(look)")
-            XCTAssertLessThanOrEqual(wheel.frame.maxY, text("Song 11 for Friday", in: app).frame.minY + 0.5, "The wheel isn't above the oldest message")
+            XCTAssertGreaterThanOrEqual(wheel.frame.minY, app.navigationBars.firstMatch.frame.maxY - 0.5, "The wheel can't be seen")
+            XCTAssertGreaterThanOrEqual(text("Song 11 for Friday", in: app).frame.minY - wheel.frame.maxY, 13, "The wheel is too near to the oldest message")
+            checkIsThereOnce(Self.wheel, in: app)
             checkNothingElse(Self.line, in: app)
         }
     }
@@ -68,11 +76,11 @@ final class WitlyOlderMessagesUITests: XCTestCase {
             let app = open("chat-importing-empty", look: look)
             XCTAssertTrue(text(Self.line, in: app).waitForExistence(timeout: 20))
             attach(app, "Empty-\(look)")
-            let lines = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", Self.line))
-            XCTAssertEqual(lines.count, 1)
+            checkIsThereOnce(Self.line, in: app)
+            let line = text(Self.line, in: app)
             let (top, bottom) = (app.navigationBars.firstMatch.frame.maxY, app.frame.maxY)
-            XCTAssertGreaterThan(lines.firstMatch.frame.midY, top + (bottom - top) / 4, "It isn't in the middle")
-            XCTAssertLessThan(lines.firstMatch.frame.midY, bottom - (bottom - top) / 4, "It isn't in the middle")
+            XCTAssertGreaterThan(line.frame.midY, top + (bottom - top) / 4, "It isn't in the middle")
+            XCTAssertLessThan(line.frame.midY, bottom - (bottom - top) / 4, "It isn't in the middle")
             checkNothingElse(Self.wheel, in: app)
         }
     }
@@ -90,6 +98,11 @@ final class WitlyOlderMessagesUITests: XCTestCase {
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(look == .largestText ? "AccessibilityXXXL" : "L")"]
         app.launch()
         return app
+    }
+    
+    private func checkIsThereOnce(_ words: String, in app: XCUIApplication) {
+        let found = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", words)).allElementsBoundByIndex
+        XCTAssertEqual(found.count, 1, "\(found.map { "type \($0.elementType.rawValue) at \($0.frame)" })")
     }
     
     /// - Parameter other: the words that VoiceOver would have for it in the other case.

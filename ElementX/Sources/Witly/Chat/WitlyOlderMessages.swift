@@ -153,6 +153,9 @@ struct WitlyOlderMessagesView: View {
     let olderMessages: WitlyOlderMessages
     var isInEmptyChat = false
     
+    /// To the first bubble, whose row has some of it at its top.
+    private static let paddingBottom = 16 - WitlyTokens.Space.betweenBubbles / 2
+    
     private var isShown: Bool {
         olderMessages.isShown && olderMessages.isEmpty == isInEmptyChat
     }
@@ -172,7 +175,10 @@ struct WitlyOlderMessagesView: View {
     
     private var wheel: some View {
         VStack(spacing: 6) {
+            // Only one of the two is there for VoiceOver. With one element around both there were two with the same words.
             ProgressView()
+                .accessibilityLabel(UntranslatedL10n.screenWitlyChatOlderMessagesA11y)
+                .accessibilityHidden(olderMessages.isImporting)
             if olderMessages.isImporting {
                 Text(UntranslatedL10n.screenWitlyChatOlderMessages)
                     .font(WitlyTokens.Fonts.note)
@@ -182,8 +188,7 @@ struct WitlyOlderMessagesView: View {
             }
         }
         .padding(.horizontal, WitlyTokens.Space.screenEdge)
-        .padding(.top, isInEmptyChat ? 0 : 12) // As Element's. The space below comes from the date.
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(olderMessages.isImporting ? UntranslatedL10n.screenWitlyChatOlderMessages : UntranslatedL10n.screenWitlyChatOlderMessagesA11y)
+        .padding(.top, isInEmptyChat ? 0 : 12)
+        .padding(.bottom, isInEmptyChat ? 0 : Self.paddingBottom)
     }
 }

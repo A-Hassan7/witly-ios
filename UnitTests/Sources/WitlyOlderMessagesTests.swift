@@ -151,6 +151,25 @@ struct WitlyOlderMessagesTests {
         try await waitUntil { !olderMessages.isImporting }
     }
     
+    @Test("12 are above the wheel, 6 between it and the line, and 16 below them to the first bubble", arguments: [DynamicTypeSize.large, .accessibility5])
+    func distances(size: DynamicTypeSize) async throws {
+        showAtTop()
+        let wheel = height(of: ProgressView(), size: size)
+        let row = WitlyOlderMessagesView(olderMessages: olderMessages)
+        let below = 16 - WitlyTokens.Space.betweenBubbles / 2 // The rest is in the row of the bubble.
+        #expect(abs(height(of: row, size: size) - (12 + wheel + below)) < 1)
+        
+        bridge.json = #"{"state": "importing"}"#
+        let watching = Task { await olderMessages.watchImport() }
+        defer { watching.cancel() }
+        try await waitUntil { olderMessages.isImporting }
+        let line = height(of: Text(UntranslatedL10n.screenWitlyChatOlderMessages)
+            .font(WitlyTokens.Fonts.note)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, WitlyTokens.Space.screenEdge), size: size)
+        #expect(abs(height(of: row, size: size) - (12 + wheel + 6 + line + below)) < 1)
+    }
+    
     @Test("Only the bridges of WhatsApp and Instagram say it, and a thread doesn't ask", arguments: [
         (WitlyPlatformIdentity.whatsapp, TimelineKind.live, "com.witly.history_import.whatsapp"),
         (.whatsapp, .detached, "com.witly.history_import.whatsapp"),
@@ -164,6 +183,10 @@ struct WitlyOlderMessagesTests {
     }
     
     // MARK: - Helpers
+    
+    private func height(of view: some View, size: DynamicTypeSize) -> CGFloat {
+        UIHostingController(rootView: view.environment(\.dynamicTypeSize, size)).sizeThatFits(in: .init(width: 375, height: 2000)).height
+    }
     
     private func showAtTop() {
         olderMessages.update(hasMore: true)
