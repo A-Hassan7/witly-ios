@@ -13,6 +13,13 @@ import Testing
 /// The homeserver is a stand-in, and every chat, name and token is invented.
 final class WitlyLeftoverChatsTests {
     private nonisolated static let userID = "@user:one.example.com"
+    /// Of `GET /bridges`. Nil if it fails.
+    nonisolated static let unsureRows: [[String]?] = [[row("whatsapp")], [row("whatsapp", deploy: "DELETING")], [row("whatsapp", deploy: "PROVISIONING")], [row("whatsapp", deploy: "ERROR")],
+                                                      [row("whatsapp", login: "LOGGED_OUT", remote: "LOGGED_OUT")], [row("whatsapp", deploy: "SOMETHING_NEW")],
+                                                      [row("instagram", deploy: "DELETING")], [row("instagram", deploy: "PROVISIONING")], [row("instagram", deploy: "SOMETHING_NEW")],
+                                                      [#"{"bridge_id":"b"}"#], nil]
+    private static let whatsappBot = "@whatsappbot-1a2b3c4d:one.example.com"
+    private static let instagramBot = "@instagrambot-1a2b3c4d:one.example.com"
     
     private let suite = "WitlyLeftoverChatsTests.\(UUID().uuidString)"
     private let defaults: UserDefaults
@@ -26,6 +33,10 @@ final class WitlyLeftoverChatsTests {
     private var rooms = [String: RoomSDKMock]()
     private let clock = TestClock()
     private var leftovers: WitlyLeftoverChats?
+    /// Our server's answers. Nil if it fails.
+    private var account: ProvisionStatusResponse? = WitlyLeftoverChatsTests.account()
+    private var appRows: [String]?
+    private var serverCalls = 0
     
     init() throws {
         defaults = try #require(UserDefaults(suiteName: suite))
@@ -156,6 +167,64 @@ final class WitlyLeftoverChatsTests {
         startAgain()
         await sync()
         #expect(left == ["!one", "!two"])
+    }
+    
+    // MARK: - An app that was removed elsewhere
+    
+    @Test("If our server says that an app isn't connected, its chats go although most are missing, and only those")
+    func appRemovedElsewhere() async {
+        setupLeftovers(chats: ["!whatsapp", "!asked", "!instagram", "!native", "!space", "!mixed", "!unread"], joined: [])
+        makeChat("!whatsapp", from: [Self.whatsappBot])
+        makeChat("!asked", from: [Self.whatsappBot])
+        makeChat("!instagram", from: [Self.instagramBot])
+        makeChat("!space", from: [Self.whatsappBot], isSpace: true)
+        makeChat("!mixed", from: [Self.whatsappBot, Self.instagramBot])
+        rooms["!unread"]?.roomInfoThrowableError = URLError(.unknown)
+        homeserver.answers["!asked"] = (200, #"{"membership":"join"}"#)
+        appRows = [Self.row("instagram")]
+        await sync()
+        #expect(left == ["!whatsapp"])
+        // The list, and the two chats of the app.
+        #expect(homeserver.paths.count == 3)
+    }
+    
+    @Test("Nothing goes while the app is connected, or unless our server's answer is certain",
+          arguments: WitlyLeftoverChatsTests.unsureRows)
+    func appNotSurelyGone(rows: [String]?) async {
+        setupLeftovers(chats: ["!one", "!two", "!a"], joined: ["!a"])
+        makeChat("!one", from: [Self.whatsappBot])
+        makeChat("!two", from: [Self.whatsappBot])
+        appRows = rows
+        await sync()
+        #expect(homeserver.paths.count == 1)
+        #expect(left.isEmpty)
+        
+        // With a clear answer they would go.
+        appRows = []
+        startAgain()
+        await sync()
+        #expect(left == ["!one", "!two"])
+    }
+    
+    @Test("An empty list counts only for this account and while its homeserver is ready",
+          arguments: [(ProvisionStatus.ready, "@other:one.example.com"), (.ready, nil), (.provisioning, "@user:one.example.com"), (.error, "@user:one.example.com"), (nil, nil)] as [(ProvisionStatus?, String?)])
+    func otherAccount(status: ProvisionStatus?, matrixID: String?) async {
+        setupLeftovers(chats: ["!one"], joined: [])
+        makeChat("!one", from: [Self.whatsappBot])
+        appRows = []
+        account = status.map { Self.account(status: $0, matrixID: matrixID) }
+        await sync()
+        #expect(left.isEmpty)
+    }
+    
+    @Test("Our server isn't asked if at most half of the chats are missing")
+    func fewMissing() async {
+        setupLeftovers(chats: ["!gone", "!a"], joined: ["!a"])
+        appRows = [Self.row("whatsapp")]
+        makeChat("!gone", from: [Self.whatsappBot])
+        await sync()
+        #expect(left == ["!gone"])
+        #expect(serverCalls == 0)
     }
     
     // MARK: - New chats
@@ -293,9 +362,37 @@ final class WitlyLeftoverChatsTests {
     }
     
     private func startAgain(userID: String = WitlyLeftoverChatsTests.userID) {
-        leftovers = WitlyLeftoverChats(actions: .init(client: client, server: .init { [homeserver] in try await homeserver.answer(to: $0) }),
+        let missingApps = WitlyMissingApps { [weak self] in
+            guard let self else { throw CancellationError() }
+            return try await askAccount()
+        } apps: { [weak self] in
+            guard let self else { throw CancellationError() }
+            return try await askApps()
+        }
+        leftovers = WitlyLeftoverChats(actions: .init(client: client, server: .init { [homeserver] in try await homeserver.answer(to: $0) },
+                                                      missingApps: missingApps),
                                        userID: userID, syncs: syncs.eraseToAnyPublisher(), notificationCenter: notificationCenter,
                                        defaults: defaults) { [clock] in clock.now }
+    }
+    
+    private func askAccount() throws -> ProvisionStatusResponse {
+        serverCalls += 1
+        guard let account else { throw URLError(.timedOut) }
+        return account
+    }
+    
+    private func askApps() throws -> WitlyBridgeList {
+        serverCalls += 1
+        guard let appRows else { throw URLError(.timedOut) }
+        return try JSONDecoder().decode(WitlyBridgeList.self, from: Data("[\(appRows.joined(separator: ","))]".utf8))
+    }
+    
+    private func makeChat(_ id: String, from bots: [String], isSpace: Bool = false) {
+        var info = RoomInfo.mock(id: id)
+        info.creators = bots
+        info.serviceMembers = bots
+        info.isSpace = isSpace
+        rooms[id]?.roomInfoReturnValue = info
     }
     
     private func sync() async {
@@ -312,7 +409,17 @@ final class WitlyLeftoverChatsTests {
         let room = RoomSDKMock(.init(membership: membership))
         room.idReturnValue = id
         room.stateEventsEventTypeClosure = Self.state(joinedAgo: 9999, madeAgo: 9999)
+        room.roomInfoReturnValue = .mock(id: id)
         return room
+    }
+    
+    private nonisolated static func account(status: ProvisionStatus = .ready, matrixID: String? = userID) -> ProvisionStatusResponse {
+        .init(homeserverId: "invented", status: status, doublepuppetRegistered: true, serverName: nil, homeserverUrl: nil, matrixUserId: matrixID)
+    }
+    
+    private nonisolated static func row(_ service: String, deploy: String = "READY", login: String = "CONNECTED", remote: String = "CONNECTED") -> String {
+        #"{"service":"\#(service)","deploy_status":"\#(deploy)","registration_status":"REGISTERED","login_status":"\#(login)","#
+            + #""remote_state":"\#(remote)","status_stale":false}"#
     }
     
     private nonisolated static func state(joinedAgo: Int?, madeAgo: Int?) -> @Sendable (StateEventType) async throws -> [RoomStateEvent] {

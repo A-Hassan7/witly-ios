@@ -572,12 +572,13 @@ After a chat app was removed, its chats can stay in the app although they are de
 
 - **When:** once after the first sync of a start, and when the server accepted or finished a removal (`.witlyChatAppRemoved`, from `WitlyPlatformsViewModel`). A leave that fails is tried again at the next start.
 - **The list** has to be a whole answer with `200`. The phone's own list is read first, so a chat joined meanwhile can't look as if it were missing.
-- **More than half missing:** nothing goes, unless this phone removed an app in the last 24 hours. A homeserver that is starting or was restored lacks most chats, and other than a removal nothing takes that many away at once. So somebody who removed the app with most of their chats on another device, or before this was built, keeps the rows until they sign out.
+- **More than half missing:** nothing goes, unless this phone removed an app in the last 24 hours. A homeserver that is starting or was restored lacks most chats, and other than a removal nothing takes that many away at once.
+- **The other way past that limit** is for an app that was removed on another device, or before this was built: our server says that it isn't connected (`WitlyMissingApps`). Then only the chats of that app may go. `GET /provision/status` has to name this Matrix ID and a ready homeserver, as `GET /bridges` is empty too for an account without one. In the list, the app must have no row at all (one that stopped or failed still has its chats), every row has to be readable, and no app may be in the middle of a set-up or removal. Which app a chat is from is what `WitlyPlatformIdentity.classify` proves, so a chat it doesn't know stays, and so does a space.
 - **New chats:** nothing goes whose own join, or the chat itself, is less than 10 minutes old by the events on the phone, or that has no known time of the join. Invitations are never touched, as `joined_rooms` doesn't have them.
 - **Right before each leave** it asks `GET /rooms/{id}/state/m.room.member/{own ID}`. Only `404` with `M_NOT_FOUND` (deleted) and `200` with `leave` count. Tuwunel 1.9.1 and our fork answer so; the Matrix specification would also allow `403`, which counts as unclear. If a new homeserver answers that, the rows stay, and this has to be looked at again.
 - **A chat that replaced another one** stays while the user is in the older one, because the SDK's `leave()` takes all of those along.
 
-The same holds for spaces and for chats from no app. Only counts are logged. The SDK has no call that forgets a row without the homeserver: `Room.forget()` refuses a chat that counts as joined. What `leave()` does on the phone is `BaseClient::room_left`, which a commit of our own could hand out.
+Otherwise the same holds for spaces and for chats from no app. Only counts are logged. The SDK has no call that forgets a row without the homeserver: `Room.forget()` refuses a chat that counts as joined. What `leave()` does on the phone is `BaseClient::room_left`, which a commit of our own could hand out.
 
 ### 8.2 The inbox without chats (`Inbox/`)
 

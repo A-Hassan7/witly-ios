@@ -19,6 +19,8 @@ final class WitlyLeftoverChats {
         var joined: () async -> Set<String>?
         /// Whether the homeserver clearly says that the user isn't in this chat. Nil if nothing came back at all.
         var isOut: (String) async -> Bool?
+        /// The chat apps that our server clearly says aren't connected to this account. Empty if anything about that is uncertain.
+        var appsNotConnected: () async -> Set<WitlyPlatformIdentity>
     }
     
     /// A chat that is newer than this in any way is left alone.
@@ -99,12 +101,13 @@ final class WitlyLeftoverChats {
             return
         }
         
-        let missing = chats.filter { !joined.contains($0.id) }
+        var missing = chats.filter { !joined.contains($0.id) }
         guard !missing.isEmpty else { return }
         // A homeserver that is starting or was restored may know few chats or none. Only a removal takes more than half away at once.
-        guard missing.count * 2 <= chats.count || wasAppJustRemoved else {
-            WitlyLog.warning("The homeserver lacks \(missing.count) of \(chats.count) chats, so none is taken away")
-            return
+        if missing.count * 2 > chats.count, !wasAppJustRemoved {
+            WitlyLog.warning("The homeserver lacks \(missing.count) of \(chats.count) chats, so only those of a removed app can go")
+            missing = await chatsOfRemovedApps(in: missing)
+            guard !missing.isEmpty else { return }
         }
         
         var cleared = 0
@@ -123,6 +126,20 @@ final class WitlyLeftoverChats {
         WitlyLog.info("Took away \(cleared) of \(missing.count) chats that the homeserver no longer has")
     }
     
+    /// Of apps that were removed on another device, or before the app kept the time of a removal. Without those whose app isn't certain.
+    private func chatsOfRemovedApps(in chats: [WitlyLeftoverChat]) async -> [WitlyLeftoverChat] {
+        let apps = await actions.appsNotConnected().subtracting([.unknown])
+        guard !apps.isEmpty else { return [] }
+        var result = [WitlyLeftoverChat]()
+        for chat in chats {
+            let app = await chat.app()
+            if apps.contains(app) {
+                result.append(chat)
+            }
+        }
+        return result
+    }
+    
     private var wasAppJustRemoved: Bool {
         guard let removals = defaults.dictionary(forKey: Self.removalKey) as? [String: Date], let removal = removals[userID] else { return false }
         return (0...Self.removalCounts).contains(now().timeIntervalSince(removal))
@@ -138,6 +155,8 @@ nonisolated struct WitlyLeftoverChat: Sendable {
     let id: String
     /// When the chat was made or the user came into it, whichever is later. Nil if the phone doesn't know when the user did.
     let newestChange: @Sendable () async -> Date?
+    /// The chat app it is from, `unknown` unless the chat proves it.
+    let app: @Sendable () async -> WitlyPlatformIdentity
     /// Whether the user is still in it on the phone, and `leave` takes no other chat along.
     let leavesNoOther: @Sendable () -> Bool
     let leave: @Sendable () async throws -> Void
@@ -208,8 +227,38 @@ nonisolated struct WitlyOwnChats: Sendable {
     }
 }
 
+/// Asks our server which chat apps the account doesn't have.
+nonisolated struct WitlyMissingApps: Sendable {
+    var account: @Sendable () async throws -> ProvisionStatusResponse = { try await AGChatAPIClient(session: WitlySession()).provisionStatus() }
+    var apps: @Sendable () async throws -> WitlyBridgeList = { try await AGChatAPIClient(session: WitlySession()).bridgeList() }
+    
+    /// Empty unless the answers are about this Matrix ID, and every row of the list can be read and is settled.
+    func notConnected(userID: String) async -> Set<WitlyPlatformIdentity> {
+        // The list is empty too for an account whose homeserver our server doesn't know, or for another account.
+        guard let answer = try? await account(), answer.status == .ready, answer.matrixUserId == userID,
+              let list = try? await apps() else { return [] }
+        return list.surelyMissingApps
+    }
+}
+
+private nonisolated extension WitlyBridgeList {
+    /// Without any row. One that stopped, failed or is logged out still has its chats.
+    var surelyMissingApps: Set<WitlyPlatformIdentity> {
+        var missing = Set(WitlyPlatform.allCases)
+        for entry in entries {
+            switch entry {
+            case .unsupportedService: break
+            case .unidentifiable, .platform(_, nil): return []
+            case .platform(let platform, _): missing.remove(platform)
+            }
+        }
+        guard statuses().values.allSatisfy({ $0 != .settingUp && $0 != .removing }) else { return [] }
+        return Set(missing.map(\.identity))
+    }
+}
+
 extension WitlyLeftoverChats.Actions {
-    init(client: ClientProtocol, server: WitlyOwnChats = .init()) {
+    init(client: ClientProtocol, server: WitlyOwnChats = .init(), missingApps: WitlyMissingApps = .init()) {
         self.init(chats: {
             guard let userID = try? client.userId() else { return [] }
             // Not the invitations: the homeserver's list doesn't have them.
@@ -220,6 +269,9 @@ extension WitlyLeftoverChats.Actions {
         }, isOut: { roomID in
             guard let session = try? client.session() else { return nil }
             return await server.isOut(of: roomID, session: session)
+        }, appsNotConnected: {
+            guard let userID = try? client.userId() else { return [] }
+            return await missingApps.notConnected(userID: userID)
         })
     }
 }
@@ -232,6 +284,10 @@ private nonisolated extension WitlyLeftoverChat {
                   let joined = members.first(where: { $0.stateKey == userID })?.timestamp else { return nil }
             let created = await (try? room.stateEvents(eventType: .roomCreate))?.first?.timestamp ?? 0
             return Date(timeIntervalSince1970: Double(max(joined, created)) / 1000)
+        }
+        app = {
+            guard let info = try? await room.roomInfo() else { return .unknown }
+            return .classify(creators: info.creators ?? [], serviceMembers: info.serviceMembers, isSpace: info.isSpace, ownUserID: userID)
         }
         leavesNoOther = {
             guard room.membership() == .joined else { return false }
