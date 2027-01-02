@@ -143,7 +143,22 @@ final class WitlyMadeUpEnterRecoveryCodeScreen: WitlyMadeUpScreen {
 /// The emojis of another device, to be compared. "They match" confirms a made-up one. With `WITLY_EMOJIS=failed` the check has failed, with
 /// `asked` on the device that was asked for it, and with `person` it was about another person. "Try again" brings new emojis.
 final class WitlyMadeUpCompareEmojisScreen: WitlyMadeUpScreen {
-    private let viewModel: SessionVerificationScreenViewModel = {
+    private let viewModel = WitlyMadeUpCompareEmojisScreen.makeViewModel()
+    
+    override class var name: String {
+        "compareEmojis"
+    }
+    
+    override var view: AnyView {
+        AnyView(WitlyMadeUpSheet { [viewModel] _ in
+            ElementNavigationStack {
+                SessionVerificationScreen(context: viewModel.context)
+            }
+        })
+    }
+    
+    // Not in a closure as the property's default: that can't await the mock's `@concurrent` methods.
+    private static func makeViewModel() -> SessionVerificationScreenViewModel {
         let setting = ProcessInfo.witlySetting("WITLY_EMOJIS")
         let flow: SessionVerificationScreenFlow = switch setting {
         case "asked": .deviceResponder(requestDetails: .init(senderProfile: .mockAlice,
@@ -164,18 +179,6 @@ final class WitlyMadeUpCompareEmojisScreen: WitlyMadeUpScreen {
                      flow: flow,
                      userSession: UserSessionMock(.init(clientProxy: clientProxy)),
                      verificationState: ["failed", "asked", "person"].contains(setting) ? .cancelled : .showingChallenge(emojis: SessionVerificationControllerProxyMock.emojis))
-    }()
-    
-    override class var name: String {
-        "compareEmojis"
-    }
-    
-    override var view: AnyView {
-        AnyView(WitlyMadeUpSheet { [viewModel] _ in
-            ElementNavigationStack {
-                SessionVerificationScreen(context: viewModel.context)
-            }
-        })
     }
 }
 
