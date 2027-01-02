@@ -1963,7 +1963,7 @@ extension WitlyMoodTests {
         #expect(MoodURLProtocol.server.asked.count == 1)
     }
     
-    @Test("\"GIFs\" takes the place of the reply and the row, and back brings the same reply and row")
+    @Test("\"GIFs and memes\" takes the place of the reply and the row, and back brings the same reply and row")
     func popularCard() async throws {
         let klipy = PopularFake()
         await klipy.answer("", in: .gif, with: ["cat"])
@@ -1999,7 +1999,7 @@ extension WitlyMoodTests {
         #expect(MoodURLProtocol.server.asked.count == 1, "None of it costs credits")
     }
     
-    @Test("Without credits the row has only \"GIFs\", after a tap, and back leads to the same line")
+    @Test("Without credits the row has only \"GIFs and memes\", after a tap, and back leads to the same line")
     func popularWithoutCredits() async {
         let assistant = WitlyAssistant.inert(popular: .init(client: PopularFake()))
         await assistant.popular.refresh()
@@ -2046,21 +2046,146 @@ extension WitlyMoodTests {
         #expect(!viewModel.popularPage.isTyping)
     }
     
+    @Test("The card opens on the tab used last in any chat, and the page does on an iPhone on its side")
+    func popularTab() throws {
+        let assistant = WitlyAssistant.inert(popular: .init(client: PopularFake()))
+        let (first, second) = (makeViewModel(assistant: assistant), makeViewModel(assistant: assistant))
+        for viewModel in [first, second] {
+            viewModel.openPopular()
+            #expect(viewModel.popularSearch.kind == .gif)
+            viewModel.closePopular()
+        }
+        
+        // As a tap on the tab in the first chat does.
+        assistant.popularTab.kind = .meme
+        second.openPopular()
+        #expect(second.popularSearch.kind == .meme)
+        second.closePopular()
+        let card = try #require(second.ideaCard)
+        card.isOnSide = true
+        second.openPopular()
+        #expect(second.popularPage.kind == .meme)
+        #expect(MoodURLProtocol.server.asked.isEmpty, "None of it costs credits")
+    }
+    
     @Test("The card is 40% of the screen, at least 250, and leaves 88 of the chat. With the largest text it goes up to the top bar")
     func popularHeight() {
         let card = WitlyIdeaCard(composer: composer.context)
-        #expect(card.popularHeight == 250)
+        #expect(card.popularHeight() == 250)
         card.phoneHeight = 850
         card.roomHeight = 700
         card.fieldHeight = 60
-        #expect(card.popularHeight == 340)
+        #expect(card.popularHeight() == 340)
         card.roomHeight = 460
-        #expect(card.popularHeight == 292)
+        #expect(card.popularHeight() == 292)
         card.roomHeight = 300
-        #expect(card.popularHeight == 250)
+        #expect(card.popularHeight() == 250)
+        card.roomHeight = 460
+        #expect(card.popularHeight(below: 40) == 252, "The quote above it takes its room")
         card.roomHeight = 700
         card.hasLargestText = true
-        #expect(card.popularHeight == 620)
+        #expect(card.popularHeight() == 620)
+        #expect(card.popularHeight(below: 60) == 560)
+    }
+    
+    @Test("For a held message the card has its quote, on the page too, and it goes with its × or when the card opens without a message")
+    func popularReply() async {
+        let held = message("held", at: clock.now)
+        let (viewModel, timeline) = await chatWithPopular([held, message("newest", at: clock.now)])
+        #expect(viewModel.canOpenPopular(replyingTo: held))
+        #expect(viewModel.popularReply == nil)
+        viewModel.openPopular(replyingTo: held)
+        #expect(viewModel.isPopularUp)
+        #expect(viewModel.popularReply?.eventID == "held")
+        #expect(viewModel.popularReply?.roomID == "!a:b")
+        #expect(viewModel.popularReply.map { ComposerMode.reply(eventID: $0.eventID, replyDetails: $0.details, isThread: false) } == reply(to: "held"), "The quote of a normal reply")
+        #expect(composer.state.composerMode == .default, "The message field has no quote")
+        
+        viewModel.openPopularPage(.gif, isTyping: true, keepsReply: true)
+        #expect(viewModel.popularReply?.eventID == "held")
+        viewModel.isPopularPresented = false
+        
+        update(timeline, [held, message("newest", at: clock.now), message("newer", at: clock.now.addingTimeInterval(1))])
+        #expect(viewModel.popularReply?.eventID == "held", "Never the newest message")
+        viewModel.openPopular(replyingTo: message("newest", at: clock.now))
+        #expect(viewModel.popularReply?.eventID == "newest", "Another one was held")
+        
+        viewModel.removePopularReply()
+        #expect(viewModel.popularReply == nil)
+        #expect(viewModel.isPopularUp)
+        
+        viewModel.openPopular(replyingTo: held)
+        viewModel.closePopular()
+        viewModel.openPopular()
+        #expect(viewModel.popularReply == nil, "From the row there is no message")
+        
+        viewModel.openPopular(replyingTo: held)
+        viewModel.openPopularPage()
+        #expect(viewModel.popularReply == nil, "And none from the menu of the mascot")
+        #expect(MoodURLProtocol.server.asked.isEmpty, "None of it costs credits")
+    }
+    
+    @Test("On an iPhone on its side a held message opens the page, with the quote")
+    func popularReplyOnSide() async throws {
+        let held = message("held", at: clock.now)
+        let (viewModel, _) = await chatWithPopular([held])
+        try #require(viewModel.ideaCard).isOnSide = true
+        viewModel.openPopular(replyingTo: held)
+        #expect(!viewModel.isPopularUp)
+        #expect(viewModel.isPopularPresented)
+        #expect(viewModel.popularReply?.eventID == "held")
+    }
+    
+    @Test("When the held message is deleted its quote goes, and no other message takes its place. An edited one shows its new words")
+    func popularReplyIsDeleted() async {
+        let (held, other) = (message("held", at: clock.now), message("other", at: clock.now))
+        let (viewModel, timeline) = await chatWithPopular([held, other])
+        viewModel.openPopular(replyingTo: held)
+        update(timeline, [held, deleted(other)])
+        #expect(viewModel.popularReply?.eventID == "held")
+        
+        let edited = TextRoomTimelineItem(id: held.id, timestamp: held.timestamp, isOutgoing: false, isEditable: false, canBeRepliedTo: true,
+                                          sender: held.sender, content: .init(body: "New words"))
+        update(timeline, [edited, deleted(other)])
+        #expect(viewModel.popularReply == WitlyPopularReply(to: edited, in: "!a:b"))
+        #expect(viewModel.popularReply != WitlyPopularReply(to: held, in: "!a:b"))
+        
+        update(timeline, [deleted(held), other])
+        #expect(viewModel.popularReply == nil)
+        #expect(viewModel.isPopularUp, "The card stays, without the quote")
+        
+        viewModel.closePopular()
+        viewModel.openPopular(replyingTo: held)
+        #expect(!viewModel.isPopularUp, "It was deleted while its menu was open")
+    }
+    
+    @Test("Only a message that was sent can be answered with one, and only while the card can open")
+    func canReplyWithPopular() async {
+        let held = message("held", at: clock.now)
+        let (viewModel, _) = await chatWithPopular([held])
+        #expect(!makeViewModel().canOpenPopular(replyingTo: held), "Popular memes and GIFs are off")
+        #expect(!viewModel.canOpenPopular(replyingTo: deleted(held)))
+        let waiting = TextRoomTimelineItem(id: .event(uniqueID: .init("waiting"), eventOrTransactionID: .transactionID("waiting")), timestamp: clock.now,
+                                           isOutgoing: true, isEditable: false, canBeRepliedTo: false, sender: .init(id: "@me:b"), content: .init(body: "waiting"))
+        #expect(!viewModel.canOpenPopular(replyingTo: waiting))
+        
+        #expect(viewModel.canOpenPopular(replyingTo: held))
+        composer.process(timelineAction: .setMode(mode: .edit(originalEventOrTransactionID: .eventID("mine"), type: .default)))
+        #expect(!viewModel.canOpenPopular(replyingTo: held), "An edit has the field")
+        viewModel.openPopular(replyingTo: held)
+        #expect(viewModel.popularReply == nil)
+    }
+    
+    private func chatWithPopular(_ items: [RoomTimelineItemProtocol]) async -> (WitlyRoomSuggestionsViewModel, TimelineControllerMock) {
+        let assistant = WitlyAssistant.inert(popular: .init(client: PopularFake()))
+        await assistant.popular.refresh()
+        let timeline = TimelineControllerMock(.init(timelineItems: items))
+        return (makeViewModel(timelineController: timeline, assistant: assistant), timeline)
+    }
+    
+    private func deleted(_ message: TextRoomTimelineItem) -> RedactedRoomTimelineItem {
+        .init(id: message.id, body: "", timestamp: message.timestamp, isOutgoing: message.isOutgoing, isEditable: false, canBeRepliedTo: false,
+              sender: message.sender)
     }
     
     @Test("Going somewhere, as sending does, closes the card and keeps the draft")

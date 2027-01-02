@@ -34,8 +34,10 @@ class WitlyMadeUpDubScreen: WitlyMadeUpScreen {
         case swipeStill
         /// The credits were used up after the replies were made, and the user has asked for one more.
         case out
-        /// The card with popular memes and GIFs, from "GIFs" in the row.
+        /// The card with popular memes and GIFs, from "GIFs and memes" in the row.
         case gifsCard
+        /// The same for a held message, which is the quote above it.
+        case gifsReply
     }
     
     override class var name: String {
@@ -163,7 +165,7 @@ class WitlyMadeUpDubMakeScreen: WitlyMadeUpDubScreen {
     }
 }
 
-/// "GIFs" between Make and Suggestions, as the popular memes and GIFs are on.
+/// "GIFs and memes" between Make and Suggestions, as the popular memes and GIFs are on.
 class WitlyMadeUpDubGIFsScreen: WitlyMadeUpDubScreen {
     override class var name: String {
         "dubGifs"
@@ -188,6 +190,16 @@ class WitlyMadeUpDubGIFsCardScreen: WitlyMadeUpDubGIFsScreen {
     }
 }
 
+final class WitlyMadeUpDubGIFsReplyScreen: WitlyMadeUpDubGIFsScreen {
+    override static var name: String {
+        "dubGifsReply"
+    }
+    
+    override var shown: Case {
+        .gifsReply
+    }
+}
+
 /// Send takes no tap for twelve seconds once the picture is there, as a UI test is slower than a person.
 final class WitlyMadeUpDubGIFsCardSlowScreen: WitlyMadeUpDubGIFsCardScreen {
     override static var name: String {
@@ -199,7 +211,7 @@ final class WitlyMadeUpDubGIFsCardSlowScreen: WitlyMadeUpDubGIFsCardScreen {
     }
 }
 
-/// No credits and no reply, so the row has only "GIFs".
+/// No credits and no reply, so the row has only "GIFs and memes".
 final class WitlyMadeUpDubGIFsOutScreen: WitlyMadeUpDubGIFsScreen {
     override static var name: String {
         "dubGifsOut"
@@ -429,6 +441,12 @@ private struct WitlyMadeUpDubView: View {
             await open(.makeAndSuggestions)
             await suggestions.assistant.popular.refresh()
             suggestions.openPopular()
+        case .gifsReply:
+            await open(.makeAndSuggestions)
+            await suggestions.assistant.popular.refresh()
+            if let message = WitlyMadeUp.chats[0].timelineItems.compactMap({ $0 as? TextRoomTimelineItem }).last(where: { !$0.isOutgoing }) {
+                suggestions.openPopular(replyingTo: message)
+            }
         case .away:
             suggestions.fieldMascotTapped()
         }

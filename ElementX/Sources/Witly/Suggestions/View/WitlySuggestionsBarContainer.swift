@@ -46,7 +46,8 @@ struct WitlySuggestionsBarContainer: View {
         }
         .sheet(isPresented: $viewModel.isPopularPresented) {
             WitlyPopularSheet(assistant: viewModel.assistant, roomID: viewModel.roomID,
-                              search: .init(popular: viewModel.assistant.popular, kind: viewModel.popularPage.kind), isTyping: viewModel.popularPage.isTyping)
+                              search: .init(popular: viewModel.assistant.popular, kind: viewModel.popularPage.kind), isTyping: viewModel.popularPage.isTyping,
+                              target: viewModel.popularTarget)
         }
         .sheet(item: $viewModel.draftToMake) { draft in
             WitlyMakeSheet(assistant: viewModel.assistant, draft: draft, chosenIdea: viewModel.ideaToFillIn(for: draft.kind),

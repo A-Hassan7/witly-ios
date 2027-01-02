@@ -458,14 +458,15 @@ final class RoomFlowCoordinatorTests {
     }
     
     /// WITLY SEAM (send-at-once)
-    @Test("What was sent with a button that names the chat goes there once, without the preview, also in a chat that isn't open yet",
-          arguments: [true, false])
-    func sendAtOnceRoute(isOpen: Bool) async throws {
+    @Test("What was sent with a button that names the chat goes there once, without the preview, also in a chat that isn't open yet, and as a reply to its message if it has one",
+          arguments: [true, false], [nil, "$held"] as [String?])
+    func sendAtOnceRoute(isOpen: Bool, heldID: String?) async throws {
         setupRoomFlowCoordinator()
         let roomProxy = JoinedRoomProxyMock(.init(id: "1"))
         clientProxy.roomForIdentifierClosure = { _ in .joined(roomProxy) }
         let timeline = try #require(roomProxy.timeline as? TimelineProxyMock)
         timeline.sendImageUrlThumbnailURLImageInfoCaptionRequestHandleReturnValue = .success(())
+        timeline.witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDReturnValue = .success(())
         if isOpen {
             try await processExpectingNewRootCoordinator(route: .room(roomID: "1", via: []))
         }
@@ -479,16 +480,18 @@ final class RoomFlowCoordinatorTests {
             .sink { [roomFlowCoordinator] _ in roomFlowCoordinator?.handleAppRoute(route, animated: true) }
             .store(in: &cancellables)
         // Returns once the chat has it.
-        await WitlySendAtOnce.send(file, to: "1", through: actions)
+        await WitlySendAtOnce.send(file, to: "1", replyingTo: heldID, through: actions)
         
         #expect(navigationStackCoordinator.rootCoordinator is RoomScreenCoordinator)
         #expect(navigationStackCoordinator.sheetCoordinator == nil)
-        #expect(timeline.sendImageUrlThumbnailURLImageInfoCaptionRequestHandleCallsCount == 1)
+        #expect(timeline.sendImageUrlThumbnailURLImageInfoCaptionRequestHandleCallsCount == (heldID == nil ? 1 : 0))
+        #expect(timeline.witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDReceivedInvocations.map(\.inReplyToEventID) == [heldID].compactMap(\.self))
         
         // The same file any other way: Element's preview asks.
         try await processExpectingSheet(route: route)
         #expect(navigationStackCoordinator.sheetCoordinator is MediaUploadPreviewScreenCoordinator)
-        #expect(timeline.sendImageUrlThumbnailURLImageInfoCaptionRequestHandleCallsCount == 1)
+        #expect(timeline.sendImageUrlThumbnailURLImageInfoCaptionRequestHandleCallsCount == (heldID == nil ? 1 : 0))
+        #expect(timeline.witlySendImageUrlThumbnailURLImageInfoCaptionInReplyToEventIDCallsCount == (heldID == nil ? 0 : 1))
     }
     
     @Test

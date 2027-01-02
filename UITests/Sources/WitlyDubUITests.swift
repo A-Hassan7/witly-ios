@@ -151,13 +151,14 @@ final class WitlyDubUITests: XCTestCase {
         XCTAssertTrue(idea(1, in: app).exists, "the reply stays")
     }
     
-    /// A tap on the mascot, "GIFs", a picture, back to the list, back to the reply, and away.
+    /// A tap on the mascot, "GIFs and memes", a picture, back to the list, back to the reply, and away.
     func testGIFs() {
         let app = open("dubGifs")
         let pill = app.buttons["witly-dub-gifs"]
         XCTAssertTrue(pill.waitForExistence(timeout: 20))
         assertIsInPlace(pill)
         XCTAssertEqual(pill.label, "GIFs and memes")
+        XCTAssertEqual(pill.frame.width, app.frame.width <= 355 ? 62 : 68, accuracy: 0.5)
         let (make, suggestions) = (app.buttons["witly-dub-make"].frame, app.buttons["witly-dub-suggestions"].frame)
         XCTAssertLessThan(make.maxX, pill.frame.minX + 0.5)
         XCTAssertLessThan(pill.frame.maxX, suggestions.minX + 0.5)
@@ -208,9 +209,92 @@ final class WitlyDubUITests: XCTestCase {
         XCTAssertFalse(card(in: app).exists)
     }
     
+    /// The quote stands right above the card, also with a picture open. Its × takes only the quote away.
+    func testGIFsForAHeldMessage() {
+        let app = open("dubGifsReply")
+        let item = app.buttons["Preview On repeat"].firstMatch
+        XCTAssertTrue(item.waitForExistence(timeout: 20))
+        assertIsInPlace(item)
+        let (quote, card) = (element("witly-popular-quote", in: app), element("witly-popular-card", in: app))
+        XCTAssertTrue(quote.exists)
+        XCTAssertLessThanOrEqual(quote.frame.maxY, card.frame.minY + 0.5)
+        attach(app, "dubGifsReply-Card")
+        
+        item.tap()
+        let send = app.buttons["witly-popular-send"]
+        XCTAssertTrue(send.waitForExistence(timeout: 10))
+        XCTAssertTrue(quote.exists)
+        XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "witly-popular-quote").count, 1)
+        Thread.sleep(forTimeInterval: 1)
+        attach(app, "dubGifsReply-Opened")
+        
+        quote.buttons["Close"].tap()
+        XCTAssertTrue(quote.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(send.exists)
+        attach(app, "dubGifsReply-Without-Quote")
+    }
+    
+    /// On its side the page opens, with the quote above Send. With the largest text it scrolls, so that Send can be reached.
+    func testGIFsForAHeldMessageOnItsSide() {
+        defer { XCUIDevice.shared.orientation = .portrait }
+        for (name, textSize) in [("Usual", "UICTContentSizeCategoryL"), ("Largest-Text", "UICTContentSizeCategoryAccessibilityXXXL")] {
+            XCUIDevice.shared.orientation = .landscapeLeft
+            let app = open("dubGifsReply", textSize: textSize)
+            let item = app.buttons["Preview On repeat"].firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: 20), name)
+            item.tap()
+            let send = app.buttons["witly-popular-send"]
+            XCTAssertTrue(send.waitForExistence(timeout: 10), name)
+            XCTAssertTrue(element("witly-popular-quote", in: app).exists, name)
+            Thread.sleep(forTimeInterval: 1)
+            attach(app, "dubGifsReply-Side-\(name)")
+            for _ in 0..<4 where !app.frame.contains(send.frame) {
+                app.swipe(.up)
+            }
+            XCTAssertTrue(app.frame.contains(send.frame), name)
+            XCTAssertTrue(send.isHittable, name)
+            attach(app, "dubGifsReply-Side-Send-\(name)")
+        }
+    }
+    
+    /// One pill for both: it opens on the tab used last. Make and Suggestions still lead to their own rows, and Back from each to the same three.
+    func testThePillOpensTheTabUsedLast() {
+        let app = open("dubGifs")
+        let pill = app.buttons["witly-dub-gifs"]
+        XCTAssertTrue(pill.waitForExistence(timeout: 20))
+        for (button, next) in [("witly-dub-make", "witly-dub-make-meme"), ("witly-dub-suggestions", "witly-mood-dry")] {
+            assertIsInPlace(app.buttons[button])
+            app.buttons[button].tap()
+            XCTAssertTrue(app.buttons[next].firstMatch.waitForExistence(timeout: 5), button)
+            XCTAssertFalse(pill.exists, button)
+            assertIsInPlace(app.buttons["witly-dub-back"])
+            app.buttons["witly-dub-back"].tap()
+            XCTAssertTrue(pill.waitForExistence(timeout: 5), button)
+        }
+        
+        let (gifs, memes) = (app.buttons["GIFs"], app.buttons["Memes"])
+        let meme = app.buttons["Preview Just one song"].firstMatch
+        assertIsInPlace(pill)
+        pill.tap()
+        XCTAssertTrue(gifs.waitForExistence(timeout: 5))
+        XCTAssertTrue(gifs.isSelected, "At first GIFs")
+        assertIsInPlace(memes)
+        memes.tap()
+        XCTAssertTrue(meme.waitForExistence(timeout: 10))
+        XCTAssertTrue(memes.isSelected)
+        app.buttons["witly-popular-back"].firstMatch.tap()
+        
+        assertIsInPlace(pill)
+        pill.tap()
+        XCTAssertTrue(meme.waitForExistence(timeout: 10))
+        XCTAssertTrue(memes.isSelected)
+        XCTAssertFalse(gifs.isSelected)
+        attach(app, "dubGifs-Memes-Again")
+    }
+    
     /// The row and the card in dark and with the largest text, for pictures.
     func testGIFsInDarkAndWithTheLargestText() {
-        for (screen, identifier) in [("dubGifs", "witly-dub-gifs"), ("dubGifsCard", "witly-popular-item")] {
+        for (screen, identifier) in [("dubGifs", "witly-dub-gifs"), ("dubGifsCard", "witly-popular-item"), ("dubGifsReply", "witly-popular-item")] {
             for (name, isDark, textSize) in [("Dark", true, "UICTContentSizeCategoryL"), ("Largest-Text", false, "UICTContentSizeCategoryAccessibilityXXXL")] {
                 let app = open(screen, isDark: isDark, textSize: textSize)
                 XCTAssertTrue(element(identifier, in: app).waitForExistence(timeout: 20), "\(screen), \(name)")

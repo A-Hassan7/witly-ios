@@ -21,15 +21,20 @@ enum WitlySendAtOnce {
     private static let maxUploadSize: UInt = 1 << 30
     
     private static var steps: [URL: Step] = [:]
+    /// The messages that files reply to. Beside the steps, as Element's preview asks for it when the limit is over.
+    private static var replies: [URL: (roomID: String, eventID: String)] = [:]
     /// What the question before a log-out counts.
     private static var announced: [URL: WitlySendsInProgress.Announcement] = [:]
     
     /// Returns once the file is in its chat or can't get there any more, so that its button can stay busy until then.
-    /// - Parameter limit: how long it may take to close the sheets and to open the chat. If that takes longer, Element's preview opens.
-    ///   It holds for the file, so also once the sheet that it was sent from is gone.
-    static func send(_ file: URL, to roomID: String, through actions: PassthroughSubject<WitlyAssistantAction, Never>,
+    /// - Parameters:
+    ///   - eventID: the message of that chat that it replies to.
+    ///   - limit: how long it may take to close the sheets and to open the chat. If that takes longer, Element's preview opens.
+    ///     It holds for the file, so also once the sheet that it was sent from is gone.
+    static func send(_ file: URL, to roomID: String, replyingTo eventID: String? = nil, through actions: PassthroughSubject<WitlyAssistantAction, Never>,
                      atMost limit: Duration = .seconds(30)) async {
         steps[file] = .onItsWay(until: .now + limit)
+        replies[file] = eventID.map { (roomID: roomID, eventID: $0) }
         actions.send(.sendAtOnce(file: file, roomID: roomID))
         // Cancelled with the sheet that it was sent from. The file goes on its way.
         while isGoing(file), !Task.isCancelled {
@@ -56,6 +61,12 @@ enum WitlySendAtOnce {
         guard files.count == 1, let file = files.first, case .onItsWay(let end) = steps[file], end >= .now else { return nil }
         steps[file] = .inItsChat
         return file
+    }
+    
+    /// Sends these files as the reply that they were chosen for, at once or from Element's preview. Nil for files without one, and in any other chat.
+    static func replySender(for files: [URL], in room: JoinedRoomProxyProtocol) -> MediaSenderProtocol? {
+        guard files.count == 1, let reply = files.first.flatMap({ replies[$0] }), reply.roomID == room.id else { return nil }
+        return WitlyReplyMediaSender(timeline: room.timeline, eventID: reply.eventID)
     }
     
     /// Sends a file that was taken. From then on it is a message like any other: one that fails says "Not sent" in the chat.
@@ -92,12 +103,14 @@ enum WitlySendAtOnce {
     /// It is in its chat, or can't get there.
     static func finish(_ file: URL) {
         steps[file] = nil
+        replies[file] = nil
         stopCounting(file)
     }
     
     /// At a sign-out.
     static func forgetAll() {
         steps = [:]
+        replies = [:]
         announced.keys.forEach(stopCounting)
     }
     
