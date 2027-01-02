@@ -1585,6 +1585,9 @@ private final nonisolated class PrepareURLProtocol: URLProtocol {
 
 /// What `WitlyLeftoverChats` goes by.
 struct WitlyPlatformsRemovalNoticeTests {
+    /// Other suites remove apps at the same time.
+    private let notificationCenter = NotificationCenter()
+    
     @Test("A removal is announced when the server accepts it and when it is done, and a failed one isn't",
           arguments: [(.completed, [1, 1]), (.queued, [1, 2]), (nil, [0, 0])] as [(BridgeRemovalOutcome?, [Int])])
     func removal(outcome: BridgeRemovalOutcome?, announced: [Int]) async {
@@ -1593,15 +1596,56 @@ struct WitlyPlatformsRemovalNoticeTests {
                                                    .init(result: outcome == .completed ? success() : success(app)),
                                                    .init(result: outcome == nil ? success(app) : success())],
                                            removals: [outcome.map { .success($0) } ?? .failure(Outage())])
-        let viewModel = WitlyPlatformsViewModel(service: service)
+        let viewModel = WitlyPlatformsViewModel(service: service, notificationCenter: notificationCenter)
         await viewModel.refresh()
         var count = 0
-        let cancellable = NotificationCenter.default.publisher(for: .witlyChatAppRemoved).sink { _ in count += 1 }
+        let cancellable = notificationCenter.publisher(for: .witlyChatAppRemoved).sink { _ in count += 1 }
         defer { cancellable.cancel() }
         
         await viewModel.remove(.whatsapp)
         #expect(count == announced[0])
         await viewModel.refresh()
         #expect(count == announced[1])
+    }
+    
+    @Test("A removal without an answer in time goes on, until the server says that it ended or never began",
+          arguments: [AGChatAPIError(status: -1, detail: "Too slow"), URLError(.networkConnectionLost)] as [any Error])
+    func removalWithoutAnAnswer(error: any Error) async {
+        let app = bridgeJSON("whatsapp")
+        let cases: [(answer: Result<WitlyBridgeList, Error>, end: WitlyPlatformRemoval)] = [
+            (success(bridgeJSON("whatsapp", deploy: "DELETING")), .queued), (success(), .removed), (success(app), .failed)
+        ]
+        for (answer, end) in cases {
+            let service = FakePlatformsService(loads: [.init(result: success(app)), .init(result: .failure(Outage())), .init(result: answer)],
+                                               removals: [.failure(error)])
+            let viewModel = WitlyPlatformsViewModel(service: service, notificationCenter: notificationCenter)
+            await viewModel.refresh()
+            var count = 0
+            let cancellable = notificationCenter.publisher(for: .witlyChatAppRemoved).sink { _ in count += 1 }
+            defer { cancellable.cancel() }
+            
+            await viewModel.remove(.whatsapp)
+            #expect(removal(in: viewModel) == .queued)
+            #expect(viewModel.state.isWaitingForServer)
+            #expect(count == 0)
+            
+            await viewModel.refresh(isQuiet: true)
+            #expect(removal(in: viewModel) == end)
+            #expect(count == (end == .failed ? 0 : 1))
+        }
+    }
+    
+    @Test("A removal that the server refuses, or that was never sent, has failed",
+          arguments: [AGChatAPIError(status: 503, detail: "No"), URLError(.notConnectedToInternet)] as [any Error])
+    func refusedRemoval(error: any Error) async {
+        let service = FakePlatformsService(loads: [.init(result: success(bridgeJSON("whatsapp")))], removals: [.failure(error)])
+        let viewModel = WitlyPlatformsViewModel(service: service)
+        await viewModel.refresh()
+        await viewModel.remove(.whatsapp)
+        #expect(removal(in: viewModel) == .failed)
+    }
+    
+    private func removal(in viewModel: WitlyPlatformsViewModel) -> WitlyPlatformRemoval? {
+        viewModel.state.rows.first { $0.platform == .whatsapp }?.removal
     }
 }
