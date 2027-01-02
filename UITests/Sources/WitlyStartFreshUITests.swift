@@ -182,6 +182,19 @@ final class WitlyStartFreshUITests: XCTestCase {
         }
     }
     
+    /// Nothing there says "Try again", and only Cancel and Back lead away.
+    func testAnAccountThatHasToWait() {
+        let app = launch("startFreshNotYet", .light)
+        app.buttons["Continue"].firstMatch.tapWhenThere()
+        app.buttons["Sign in"].firstMatch.tapWhenThere()
+        XCTAssertTrue(text("Try again another day.", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Sign in"].firstMatch.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Try again"].exists || app.buttons["Your devices"].exists)
+        attach(app, "not-yet", .light)
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Left: closed"].firstMatch.waitForExistence(timeout: 5))
+    }
+    
     /// The field for the password is the one of Delete account.
     func testWithAnEmailAddressItAsksForThePasswordOrACode() {
         let app = launch("startFreshEmail", .light)
@@ -336,13 +349,157 @@ final class WitlyStartFreshUITests: XCTestCase {
         }
     }
     
+    // MARK: "Was this you?"
+    
+    func testItWasMe() {
+        for appearance in Appearance.allCases {
+            let app = launch("wasThisYou", appearance)
+            XCTAssertTrue(app.staticTexts["Was this you?"].firstMatch.waitForExistence(timeout: 20))
+            XCTAssertTrue(text("Somebody started fresh with your account on “iPhone 17”", in: app).exists)
+            XCTAssertFalse(app.buttons["Back"].exists || app.buttons["Close"].exists || app.buttons["Cancel"].exists)
+            swipeBack(in: app)
+            attach(app, "was-this-you", appearance)
+            let (yes, no) = (app.buttons["It was me"].firstMatch.frame, app.buttons["It wasn’t me"].firstMatch.frame)
+            XCTAssertEqual(yes.size.height, no.size.height, accuracy: 1)
+            XCTAssertGreaterThanOrEqual(yes.height, 51.5)
+            XCTAssertLessThan(yes.maxY, no.minY)
+            tapOnceRested(app.buttons["It was me"].firstMatch)
+            XCTAssertTrue(app.staticTexts["Left: itWasMe"].firstMatch.waitForExistence(timeout: 5))
+        }
+    }
+    
+    func testItWasntMeLeadsToTheNewCode() {
+        for appearance in Appearance.allCases {
+            let app = launch("wasThisYou", appearance)
+            openTakeBack(in: app)
+            XCTAssertTrue(text("First change the password of your Google account.", in: app).waitForExistence(timeout: 5))
+            attach(app, "take-back", appearance)
+            goBack(in: app, isSwipe: appearance == .light)
+            XCTAssertTrue(app.staticTexts["Was this you?"].firstMatch.waitForExistence(timeout: 5))
+            openTakeBack(in: app)
+            
+            app.buttons["Start fresh"].firstMatch.tapWhenThere()
+            XCTAssertTrue(text("“iPhone 17” and all your other devices are signed out.", in: app).waitForExistence(timeout: 5))
+            XCTAssertFalse(text("have to be confirmed again", in: app).exists)
+            attach(app, "take-back-what-changes", appearance)
+            app.buttons["Continue"].firstMatch.tapWhenThere()
+            signIn(in: app)
+            pressRed(in: app)
+            XCTAssertTrue(app.staticTexts["You’ve started fresh"].firstMatch.waitForExistence(timeout: 15))
+        }
+    }
+    
+    func testTakingBackNotNow() {
+        let app = launch("wasThisYou", .light, settings: ["WITLY_DEVICES": "two", "WITLY_NAME": "none"])
+        XCTAssertTrue(text("with your account on a device without a name, ", in: app).waitForExistence(timeout: 20))
+        attach(app, "was-this-you-without-name", .light)
+        openTakeBack(in: app)
+        app.buttons["Start fresh"].firstMatch.tapWhenThere()
+        XCTAssertTrue(text("A device without a name is signed out.", in: app).waitForExistence(timeout: 5))
+        attach(app, "take-back-one-device", .light)
+        app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["Left: putOff"].firstMatch.waitForExistence(timeout: 5))
+    }
+    
+    func testTakingBackThatHasToWait() {
+        for (isConfirmed, message) in [("1", "sign it out there."), ("0", "Try again another day.")] {
+            let app = launch("wasThisYou", .light, settings: ["WITLY_TAKE_BACK": "notYet", "WITLY_CONFIRMED": isConfirmed])
+            openTakeBack(in: app)
+            app.buttons["Start fresh"].firstMatch.tapWhenThere()
+            app.buttons["Continue"].firstMatch.tapWhenThere()
+            app.buttons["Sign in"].firstMatch.tapWhenThere()
+            XCTAssertTrue(text(message, in: app).waitForExistence(timeout: 5))
+            attach(app, "take-back-not-yet-\(isConfirmed)", .light)
+            guard isConfirmed == "1" else {
+                XCTAssertFalse(app.buttons["Your devices"].exists)
+                continue
+            }
+            app.buttons["Your devices"].firstMatch.tap()
+            XCTAssertTrue(app.staticTexts["Left: devices"].firstMatch.waitForExistence(timeout: 5))
+        }
+    }
+    
+    func testTakingBackThatFailed() {
+        for (setting, message) in [("unconfirmed", "We couldn’t confirm that your other devices are signed out"), ("signedOut", "“iPhone 17” is signed out, but starting fresh didn’t begin.")] {
+            for size in ["L", "AccessibilityXXXL"] {
+                let app = launch("wasThisYou", .light, size: size, settings: ["WITLY_TAKE_BACK": setting])
+                openTakeBack(in: app)
+                app.buttons["Start fresh"].firstMatch.tapWhenThere()
+                app.buttons["Continue"].firstMatch.tapWhenThere()
+                signIn(in: app)
+                pressRed(in: app)
+                XCTAssertTrue(text(message, in: app).waitForExistence(timeout: 15))
+                XCTAssertTrue(app.staticTexts["That didn’t work"].exists)
+                XCTAssertFalse(app.staticTexts["Nothing has changed."].exists)
+                attach(app, "take-back-\(setting)-\(size)", .light)
+                app.buttons["Try again"].firstMatch.tap()
+                XCTAssertTrue(app.staticTexts["You’ve started fresh"].firstMatch.waitForExistence(timeout: 15))
+            }
+        }
+    }
+    
+    /// Look at the pictures, also of the end of the page.
+    func testPicturesOfTakingBack() {
+        for size in ["L", "AccessibilityXXXL"] {
+            for appearance in Appearance.allCases {
+                let app = launch("wasThisYou", appearance, size: size, settings: ["WITLY_TAKE_BACK": "page"])
+                XCTAssertTrue(app.staticTexts["Take your account back"].firstMatch.waitForExistence(timeout: 20))
+                attach(app, "take-back-page-\(size)", appearance)
+                guard size != "L" else { continue }
+                app.swipe(.up)
+                attach(app, "take-back-page-\(size)-end", appearance)
+            }
+        }
+    }
+    
+    func testTheQuestionInChats() {
+        for (appearance, size) in [(Appearance.light, "L"), (.dark, "L"), (.light, "XXXL"), (.light, "AccessibilityM"), (.light, "AccessibilityXXXL"), (.dark, "AccessibilityXXXL")] {
+            let app = launch("wasThisYouNotice", appearance, size: size)
+            let notice = app.descendants(matching: .any)["witly-inbox-was_this_you"].firstMatch
+            XCTAssertTrue(notice.waitForExistence(timeout: 20))
+            attach(app, "was-this-you-chats-\(size)", appearance)
+            let look = app.buttons["Have a look"].firstMatch
+            guard !size.hasPrefix("Accessibility") else {
+                XCTAssertFalse(notice.label.contains("iPhone 17"), "It is short")
+                XCTAssertTrue(notice.label.contains("Somebody started fresh with your account."))
+                XCTAssertFalse(app.buttons["It was me"].exists || app.buttons["It wasn’t me"].exists)
+                XCTAssertTrue(look.isHittable)
+                XCTAssertLessThanOrEqual(look.frame.maxY, app.frame.maxY + 0.5, "In view at once")
+                look.tap()
+                XCTAssertTrue(notice.waitForNonExistence(timeout: 5))
+                continue
+            }
+            XCTAssertFalse(look.exists)
+            let (yes, no) = (app.buttons["It was me"].firstMatch.frame, app.buttons["It wasn’t me"].firstMatch.frame)
+            XCTAssertEqual(yes.width, no.width, accuracy: 1)
+            XCTAssertGreaterThanOrEqual(min(yes.height, no.height), 43.5)
+            if size == "L" {
+                XCTAssertEqual(yes.minY, no.minY, accuracy: 1)
+            }
+            app.buttons["It was me"].firstMatch.tap()
+            XCTAssertTrue(notice.waitForNonExistence(timeout: 5))
+        }
+    }
+    
+    func testItWasntMeOnThePageForTheNewCode() {
+        for (appearance, size) in [(Appearance.light, "L"), (.dark, "L"), (.light, "AccessibilityXXXL")] {
+            let app = launch("changedCode", appearance, size: size, settings: ["WITLY_WAS_THIS_YOU": "1"])
+            XCTAssertTrue(app.staticTexts["Your recovery code has changed"].firstMatch.waitForExistence(timeout: 20))
+            let button = app.buttons["witly-start-fresh-it-wasnt-me"].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 5))
+            XCTAssertEqual(button.label, "It wasn’t me")
+            attach(app, "it-wasnt-me-\(size)", appearance)
+        }
+    }
+    
     /// Look at the pictures: nothing may be cut, and the buttons stay at the bottom.
     func testPicturesOfEveryPage() {
         for (name, size) in [("usual", "L"), ("large", "AccessibilityM"), ("largest", "AccessibilityXXXL")] {
-            for screen in ["startFresh", "startFreshWithoutBackup", "startFreshConfirm", "startFreshRunning", "startFreshWaiting", "startFreshUnfinished", "startFreshDone"] {
+            for screen in ["startFresh", "startFreshWithoutBackup", "startFreshConfirm", "startFreshRunning", "startFreshWaiting", "startFreshUnfinished", "startFreshDone", "wasThisYou"] {
                 for appearance in Appearance.allCases {
                     let app = launch(screen, appearance, size: size)
-                    XCTAssertTrue(app.navigationBars["Start fresh"].firstMatch.waitForExistence(timeout: 20))
+                    let heading = screen == "wasThisYou" ? app.staticTexts["Was this you?"] : app.navigationBars["Start fresh"]
+                    XCTAssertTrue(heading.firstMatch.waitForExistence(timeout: 20))
                     attach(app, "\(screen)-\(name)", appearance)
                     guard size != "L" else { continue }
                     app.swipe(.up)
@@ -353,6 +510,20 @@ final class WitlyStartFreshUITests: XCTestCase {
     }
     
     // MARK: - Helpers
+    
+    private func openTakeBack(in app: XCUIApplication) {
+        let button = app.buttons["It wasn’t me"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 20))
+        tapOnceRested(button)
+        XCTAssertTrue(app.staticTexts["Take your account back"].firstMatch.waitForExistence(timeout: 5))
+    }
+    
+    /// One that came up by itself takes no tap for a second and a half.
+    private func tapOnceRested(_ button: XCUIElement) {
+        XCTAssertTrue(button.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1.6)
+        button.tap()
+    }
     
     private func signIn(in app: XCUIApplication) {
         app.buttons["Sign in"].firstMatch.tapWhenThere()

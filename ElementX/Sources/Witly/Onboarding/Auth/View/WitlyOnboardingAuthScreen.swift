@@ -19,6 +19,8 @@ struct WitlyOnboardingAuthScreen: View {
     }
     
     @Bindable var context: WitlyOnboardingAuthViewModel.Context
+    /// "Not now" stands below the ways to sign in, where the page can be left.
+    var onNotNow: (() -> Void)?
     
     private static let errorID = "witlyAuthError"
     
@@ -204,14 +206,20 @@ struct WitlyOnboardingAuthScreen: View {
     }
     
     private var headerTitle: String {
-        switch context.viewState.intent {
+        if let words = context.viewState.words {
+            return words.title
+        }
+        return switch context.viewState.intent {
         case .signUp: "Create your account"
         case .signIn: "Welcome back"
         }
     }
     
     private var headerSubtitle: String {
-        switch context.viewState.intent {
+        if let words = context.viewState.words {
+            return words.message
+        }
+        return switch context.viewState.intent {
         case .signUp: "Your account keeps your chats and settings in sync."
         case .signIn: "Sign in to pick up where you left off."
         }
@@ -332,6 +340,10 @@ struct WitlyOnboardingAuthScreen: View {
                     context.send(viewAction: .showMobileNumber)
                 }
                 .accessibilityIdentifier("witlyMobileNumberRow")
+            }
+            
+            if let onNotNow {
+                WitlyTextButton(title: L10n.actionNotNow, action: onNotNow)
             }
         }
     }

@@ -120,6 +120,22 @@ final class WitlyOnboardingLookUITests: XCTestCase {
         }
     }
     
+    /// The chats are still there. "Not now" is the lowest button, and the cards may be higher than the screen.
+    func testSigningInAgain() {
+        inBothAppearances { appearance in
+            for (page, title) in [("again", "Sign in again"), ("other", "That’s a different account")] {
+                let app = open("signIn", ["WITLY_SIGN_IN": page])
+                XCTAssertTrue(app.staticTexts[title].firstMatch.waitForExistence(timeout: 20))
+                XCTAssertFalse(app.staticTexts["Welcome back"].exists)
+                attach(app, "Sign-In-\(page)-\(appearance)")
+                let notNow = app.buttons["Not now"].firstMatch
+                scroll(app, to: notNow)
+                XCTAssertTrue(notNow.isHittable)
+                XCTAssertGreaterThan(notNow.frame.minY, app.buttons["witlyMobileNumberRow"].firstMatch.frame.maxY)
+            }
+        }
+    }
+    
     /// There is a page below, and no way back to it.
     func testSettingUp() {
         inBothAppearances { appearance in

@@ -11,7 +11,7 @@ import SwiftUI
 
 extension WitlyMadeUp {
     static func startFresh(_ startFresh: StartFresh, signIn: Deletion = .init(), provider: String = "google",
-                           page: WitlyStartFreshModel.Page? = nil, hasNoSignal: Bool = false) -> AnyView {
+                           page: WitlyStartFreshModel.Page? = nil, hasNoSignal: Bool = false, freshStart: WitlyFreshStart? = nil) -> AnyView {
         let end = StartFreshEnd()
         let model = WitlyStartFreshModel(startFresh: startFresh, accountService: Deletion.Account(provider: provider), signInService: signIn,
                                          actions: .init(loadApps: {
@@ -21,12 +21,28 @@ extension WitlyMadeUp {
                                              case "none": []
                                              default: WitlyPlatform.allCases
                                              }
-                                         }, isOwner: { true }, askLogOut: { show, logOut in show(.witlyLogOut(id: "logOut", unsent: nil, logOut: logOut)) },
+                                         }, hasMoreDevices: { _ in ProcessInfo.witlySetting("WITLY_DEVICES") != "two" },
+                                         isOwner: { true }, askLogOut: { show, logOut in show(.witlyLogOut(id: "logOut", unsent: nil, logOut: logOut)) },
                                          copyCode: { _ in })) { end.value = $0 }
+        if let freshStart {
+            model.ask(about: freshStart, isTakingBack: ProcessInfo.witlySetting("WITLY_TAKE_BACK") == "page", with: wasThisYou)
+            model.canOpenDevices = { ProcessInfo.witlySetting("WITLY_CONFIRMED") != "0" }
+        }
         if let page {
             model.stand(on: page, hasNoSignal: hasNoSignal, code: page == .done ? StartFresh.code : nil)
         }
         return WitlyMadeUp.page(WitlyMadeUpStartFreshView(model: model, end: end), keeping: model)
+    }
+    
+    /// Nobody is asked, and nothing stays.
+    private static var wasThisYou: WitlyWasThisYou {
+        .init(userID: me.id, actions: .init(load: { [] }, answer: { _ in }), defaults: UserDefaults(suiteName: "made-up-\(UUID().uuidString)") ?? .standard)
+    }
+    
+    /// Of another device. With `WITLY_NAME=none` that has no name.
+    static var freshStart: WitlyFreshStart {
+        .init(deviceID: "made-up", deviceName: ProcessInfo.witlySetting("WITLY_NAME") == "none" ? nil : "iPhone 17",
+              date: .now.addingTimeInterval(-3600), resetIDs: ["made-up"])
     }
     
     @Observable
@@ -40,6 +56,7 @@ extension WitlyMadeUp {
         
         private(set) var state: WitlyStartFreshMark.State?
         var onWaiting: ((Bool) -> Void)?
+        private(set) var hasSignedOthersOut = false
         private var hasPasscodeNow: Bool
         /// How often Face ID isn't right.
         private var refusals: Int
@@ -84,7 +101,7 @@ extension WitlyMadeUp {
             nil
         }
         
-        func run(credential: WitlyFreshCredential, challenge: WitlyDeletionChallenge, signingOut otherDeviceID: String?,
+        func run(credential: WitlyFreshCredential, challenge: WitlyDeletionChallenge, isTakingBack: Bool,
                  onConfirmed: @escaping () -> Void) async -> WitlyStartFresh.Outcome {
             guard refusals == 0 else {
                 refusals -= 1
@@ -93,6 +110,7 @@ extension WitlyMadeUp {
             onConfirmed()
             // Long enough for a look at the page.
             try? await Task.sleep(for: .seconds(4))
+            hasSignedOthersOut = isTakingBack && outcomes.first != .nothingChanged(.othersStillSignedIn)
             let outcome = outcomes.isEmpty ? .done(Self.code) : outcomes.removeFirst()
             if case .unfinished = outcome {
                 state = .begun
@@ -162,6 +180,17 @@ final class WitlyMadeUpStartFreshOfflineScreen: WitlyMadeUpScreen {
     
     override var view: AnyView {
         WitlyMadeUp.startFresh(.init(), signIn: .init(challengeFailure: .networkUnavailable))
+    }
+}
+
+/// The account's homeserver is too old for it.
+final class WitlyMadeUpStartFreshNotYetScreen: WitlyMadeUpScreen {
+    override static var name: String {
+        "startFreshNotYet"
+    }
+    
+    override var view: AnyView {
+        WitlyMadeUp.startFresh(.init(), signIn: .init(challengeFailure: .homeserverOutdated))
     }
 }
 
@@ -341,6 +370,37 @@ final class WitlyMadeUpStartFreshWayBackScreen: WitlyMadeUpInboxScreen {
     
     override func start(in context: Context) -> CoordinatorProtocol? {
         WitlyWayBackNotice.shared.show()
+        return super.start(in: context)
+    }
+}
+
+/// "Was this you?", and from "It wasn't me" on all the way to the new code. With `WITLY_TAKE_BACK=unconfirmed` or `signedOut` the first try fails,
+/// and with `page` it opens on "Take your account back".
+final class WitlyMadeUpWasThisYouScreen: WitlyMadeUpScreen {
+    override static var name: String {
+        "wasThisYou"
+    }
+    
+    override var view: AnyView {
+        let outcomes: [WitlyStartFresh.Outcome] = switch ProcessInfo.witlySetting("WITLY_TAKE_BACK") {
+        case "unconfirmed": [.nothingChanged(.othersStillSignedIn)]
+        case "signedOut": [.nothingChanged(.connection)]
+        default: []
+        }
+        let isNotYet = ProcessInfo.witlySetting("WITLY_TAKE_BACK") == "notYet"
+        return WitlyMadeUp.startFresh(.init(outcomes: outcomes), signIn: .init(challengeFailure: isNotYet ? .homeserverOutdated : nil),
+                                      provider: ProcessInfo.witlySetting("WITLY_PROVIDER") ?? "google", freshStart: WitlyMadeUp.freshStart)
+    }
+}
+
+/// Chats after taking the account back was put off. A tap on a button closes the notice.
+final class WitlyMadeUpWasThisYouNoticeScreen: WitlyMadeUpInboxScreen {
+    override static var name: String {
+        "wasThisYouNotice"
+    }
+    
+    override func start(in context: Context) -> CoordinatorProtocol? {
+        WitlyWasThisYouNotice.shared.show(WitlyMadeUp.freshStart, onOpen: { WitlyWasThisYouNotice.shared.close() }, onAnswer: { _ in WitlyWasThisYouNotice.shared.close() })
         return super.start(in: context)
     }
 }

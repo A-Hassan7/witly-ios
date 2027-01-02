@@ -31,7 +31,7 @@ final class WitlyStartFreshService {
     
     init(session: WitlySession, urlSession: URLSession = .witly, retryDelay: Duration = .seconds(2),
          oauthSignIn: @escaping WitlyAccountDeletionService.OAuthSignIn) {
-        signIn = WitlyAccountDeletionService(session: session, urlSession: urlSession, challengePath: "/account/identity-reset/challenge",
+        signIn = WitlyAccountDeletionService(session: session, urlSession: urlSession, challengePath: "/account/identity-reset/challenge", keepsSession: true,
                                              oauthSignIn: oauthSignIn, isEnabled: { true })
         self.urlSession = urlSession
         self.retryDelay = retryDelay
@@ -96,21 +96,23 @@ private extension Result<WitlyResetPass, WitlyStartFresh.Reason> {
 
 extension WitlyStartFresh {
     /// Nil for a session that can't do it, as in tests.
-    convenience init?(clientProxy: ClientProxyProtocol, service: WitlyStartFreshService, apiClient: AGChatAPIClient) {
+    convenience init?(clientProxy: ClientProxyProtocol, service: WitlyStartFreshService, otherDevices: WitlyOtherDevices, onDone: @escaping (Date?) -> Void) {
         guard let recovery = (clientProxy as? ClientProxy)?.witlyFirstDeviceRecovery,
               let controller = clientProxy.secureBackupController as? SecureBackupController,
               let savedCode = WitlySavedRecoveryCode(clientProxy: clientProxy) else { return nil }
+        var actions = Actions(savedCode: savedCode, signOutOthers: { await otherDevices.signOut(with: $0) },
+                              requestPass: { await service.requestPass(credential: $0, challenge: $1, deviceID: recovery.deviceID) })
+        actions.onDone = onDone
         self.init(recovery: recovery, controller: controller,
-                  actions: .init(savedCode: savedCode, signOut: { try await apiClient.signOut(deviceID: $0) },
-                                 requestPass: { await service.requestPass(credential: $0, challenge: $1, deviceID: recovery.deviceID) }))
+                  actions: actions)
     }
 }
 
 extension WitlyStartFresh.Actions {
     /// Looks for the codes on this phone in `savedCode`.
-    init(savedCode: WitlySavedRecoveryCode, signOut: @escaping (_ deviceID: String) async throws -> Void,
+    init(savedCode: WitlySavedRecoveryCode, signOutOthers: @escaping (WitlyFreshCredential) async -> WitlyStartFresh.Reason?,
          requestPass: @escaping (WitlyFreshCredential, WitlyDeletionChallenge) async -> Result<WitlyResetPass, WitlyStartFresh.Reason>) {
-        self.init(signOut: signOut, requestPass: requestPass, workingCode: {
+        self.init(signOutOthers: signOutOthers, requestPass: requestPass, workingCode: {
             guard case .works(let code) = await savedCode.current() else { return nil }
             return code
         }, codeOnPhone: { await savedCode.copyToConfirm() })

@@ -38,6 +38,7 @@ final class WitlySignOut {
     func start(_ clientProxy: ClientProxyProtocol) -> Departing {
         // Consumed first, so that no later sign-out can inherit it.
         let intent = intentTracker.consume()
+        WitlyChatLogin.leaves(userID: clientProxy.userID)
         clearCaches()
         onStart?(clientProxy.userID)
         return Departing(account: WitlyCanonicalAccount(userID: clientProxy.userID, homeserverURL: clientProxy.homeserver),

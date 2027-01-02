@@ -15,6 +15,8 @@ struct WitlyStartFreshScreen: View {
         ZStack {
             Group {
                 switch model.page {
+                case .wasThisYou: wasThisYou
+                case .takeBack: takeBack
                 case .whatChanges: whatChanges
                 case .passcode: passcode
                 case .check: check
@@ -34,7 +36,7 @@ struct WitlyStartFreshScreen: View {
         .gesture(WitlyBackSwipe(isEnabled: model.canGoBack, isMirrored: layoutDirection == .rightToLeft) { model.goBack() })
         .witlyMakesRoomForConnectionNotice(on: WitlyTokens.paper)
         .background { WitlyTokens.paper.ignoresSafeArea() }
-        .navigationTitle(UntranslatedL10n.screenWitlyStartFreshTitle)
+        .navigationTitle([.wasThisYou, .takeBack].contains(model.page) ? "" : UntranslatedL10n.screenWitlyStartFreshTitle)
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden()
         .toolbar { toolbar }
@@ -74,12 +76,42 @@ struct WitlyStartFreshScreen: View {
     
     // MARK: - The pages
     
+    /// It comes up by itself, maybe under a tap that was for something else.
+    private var wasThisYou: some View {
+        WitlyStepPage(title: UntranslatedL10n.screenWitlyWasThisYouTitle) {
+            if let freshStart = model.freshStart {
+                Text(freshStart.question)
+            }
+        } buttons: {
+            // The same weight for both: a hurried tap must not land on the one that stands out.
+            VStack(spacing: WitlyTokens.Space.betweenGroups) {
+                WitlyQuietButton(title: UntranslatedL10n.screenWitlyWasThisYouYes, answerHeight: 52) { model.answer(itWasMe: true) }
+                    .witlyWaitsUnderFirstTap()
+                WitlyQuietButton(title: UntranslatedL10n.screenWitlyWasThisYouNo, answerHeight: 52) { model.answer(itWasMe: false) }
+                    .witlyWaitsUnderFirstTap()
+            }
+        }
+        .task { await model.loadAdvice() }
+    }
+    
+    private var takeBack: some View {
+        WitlyStepPage(title: UntranslatedL10n.screenWitlyTakeBackTitle) {
+            Text(Self.wayToTakeBack(advice: model.advice, isOtherSignedOut: model.isOtherSignedOut))
+        } buttons: {
+            WitlyMainButton(title: UntranslatedL10n.screenWitlyStartFreshTitle) { model.takeBack() }
+            WitlyTextButton(title: L10n.actionNotNow) { model.close() }
+        } onEscape: {
+            model.close()
+        }
+        .task { await model.loadAdvice() }
+    }
+    
     private var whatChanges: some View {
         WitlyStepPage(title: UntranslatedL10n.screenWitlyStartFreshWhatChangesHeader) {
             header(UntranslatedL10n.screenWitlyStartFreshGoesHeader)
             WitlyStepPoint(text: UntranslatedL10n.screenWitlyStartFreshGoesMessages)
             WitlyStepPoint(text: UntranslatedL10n.screenWitlyStartFreshGoesCode)
-            WitlyStepPoint(text: UntranslatedL10n.screenWitlyStartFreshGoesDevices)
+            WitlyStepPoint(text: model.freshStart?.goes(withOthers: model.signsMoreOut) ?? UntranslatedL10n.screenWitlyStartFreshGoesDevices)
             header(UntranslatedL10n.screenWitlyStartFreshStaysHeader)
             WitlyStepPoint(text: UntranslatedL10n.screenWitlyStartFreshStaysAccount)
             WitlyStepPoint(text: UntranslatedL10n.screenWitlyStartFreshStaysKnown)
@@ -100,12 +132,13 @@ struct WitlyStartFreshScreen: View {
         }
         .task { await model.loadApps() }
         .task { await model.loadBackup() }
+        .task { await model.loadDevices() }
     }
     
     private var passcode: some View {
         WitlyStepPage(title: UntranslatedL10n.screenWitlyStartFreshPasscodeHeader) {
             let message = UIDevice.current.userInterfaceIdiom == .pad ? UntranslatedL10n.screenWitlyStartFreshPasscodeMessageIpad : UntranslatedL10n.screenWitlyStartFreshPasscodeMessage
-            Text(model.isFinishing ? message : "\(message) \(UntranslatedL10n.screenWitlyStartFreshNothingChangedYet)")
+            Text(model.hasChangedSomething ? message : "\(message) \(UntranslatedL10n.screenWitlyStartFreshNothingChangedYet)")
         } buttons: {
             WitlyMainButton(title: L10n.actionTryAgain) { model.lookForPasscode() }
             WitlyTextButton(title: L10n.actionCancel) {
@@ -122,11 +155,15 @@ struct WitlyStartFreshScreen: View {
     
     private var check: some View {
         WitlyStepPage(step: UntranslatedL10n.screenWitlyAccountDeletionStepOne, title: UntranslatedL10n.screenWitlyAccountDeletionVerifyHeader) {
-            Text(UntranslatedL10n.screenWitlyStartFreshCheckMessage)
+            Text(model.hasChangedSomething ? UntranslatedL10n.screenWitlyStartFreshUnfinishedMessage : UntranslatedL10n.screenWitlyStartFreshCheckMessage)
             signInFields
             problem
         } buttons: {
-            signInButton(first: UntranslatedL10n.screenWitlyAccountDeletionVerifyButton)
+            if model.offersDevices {
+                WitlyMainButton(title: UntranslatedL10n.screenWitlyDevicesTitle) { model.openDevices() }
+            } else if model.problem != .notYet {
+                signInButton(first: UntranslatedL10n.screenWitlyAccountDeletionVerifyButton)
+            }
             cancel
         } onEscape: {
             model.goBack()
@@ -162,7 +199,7 @@ struct WitlyStartFreshScreen: View {
     
     private var failed: some View {
         WitlyStepPage(title: UntranslatedL10n.screenWitlyStartFreshFailedTitle) {
-            Text(UntranslatedL10n.screenWitlyStartFreshFailedMessage)
+            Text(failedMessage)
         } buttons: {
             WitlyMainButton(title: L10n.actionTryAgain) { model.tryAgain() }
                 .disabled(model.isStarting)
@@ -273,11 +310,33 @@ struct WitlyStartFreshScreen: View {
     
     private func message(of problem: WitlyStartFreshModel.Problem) -> String {
         switch problem {
-        case .noConnection: model.isFinishing ? UntranslatedL10n.screenWitlyLockedAccountNoAnswer : UntranslatedL10n.screenWitlyAccountDeletionErrorNetwork
+        case .noConnection: model.hasChangedSomething ? UntranslatedL10n.screenWitlyLockedAccountNoAnswer : UntranslatedL10n.screenWitlyAccountDeletionErrorNetwork
         case .notSignedIn: UntranslatedL10n.screenWitlyAccountDeletionErrorReauthFailed
         case .later: UntranslatedL10n.screenWitlyStartFreshNotNow
-        case .notConfirmed: model.isFinishing ? UntranslatedL10n.screenWitlyStartFreshNotConfirmedFinishing : UntranslatedL10n.screenWitlyStartFreshNotConfirmed
+        case .notYet: Self.notYet(offersDevices: model.offersDevices)
+        case .notConfirmed: model.hasChangedSomething ? UntranslatedL10n.screenWitlyStartFreshNotConfirmedFinishing : UntranslatedL10n.screenWitlyStartFreshNotConfirmed
         }
+    }
+    
+    private var failedMessage: String {
+        switch model.failure {
+        case .nothingChanged: UntranslatedL10n.screenWitlyStartFreshFailedMessage
+        case .othersStillSignedIn: UntranslatedL10n.screenWitlyTakeBackUnconfirmed
+        case .onlySignedOut: model.freshStart?.shownName.map { UntranslatedL10n.screenWitlyTakeBackNotBegun($0) } ?? UntranslatedL10n.screenWitlyTakeBackNotBegunUnnamed
+        }
+    }
+    
+    /// The last sentence goes once the other device is signed out.
+    static func wayToTakeBack(advice: String, isOtherSignedOut: Bool) -> String {
+        var sentences = [UntranslatedL10n.screenWitlyTakeBackMessage, advice, UntranslatedL10n.screenWitlyTakeBackThen]
+        if !isOtherSignedOut {
+            sentences.append(UntranslatedL10n.screenWitlyTakeBackSignsOut)
+        }
+        return sentences.joined(separator: " ")
+    }
+    
+    static func notYet(offersDevices: Bool) -> String {
+        offersDevices ? UntranslatedL10n.screenWitlyTakeBackNotYet : UntranslatedL10n.screenWitlyStartFreshNotYet
     }
     
     /// Nil without an app, as nothing of it is there to stay.
@@ -298,7 +357,40 @@ struct WitlyStartFreshScreen: View {
     }
 }
 
+extension WitlyFreshStart {
+    /// In quotation marks, so that it can't be read as a part of the sentence. It stays short and on one line.
+    /// Nil without a name: the sentences for that have no quotation marks.
+    var shownName: String? {
+        let words = (deviceName ?? "").filter { !"“”„‟\"«»".contains($0) }.split(whereSeparator: \.isWhitespace)
+        let name = WitlyDeviceName.trimmed(words.joined(separator: " "))
+        return name.isEmpty ? nil : "“\(name)”"
+    }
+    
+    var question: String {
+        guard let shownName else { return UntranslatedL10n.screenWitlyWasThisYouMessageUnnamed(shownDate()) }
+        return UntranslatedL10n.screenWitlyWasThisYouMessage(shownName, shownDate())
+    }
+    
+    /// Day and time, with the year if it is another one.
+    func shownDate(now: Date = .now, calendar: Calendar = .current, locale: Locale = .current) -> String {
+        var style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone).day().month(.wide).hour().minute()
+        if !calendar.isDate(date, equalTo: now, toGranularity: .year) {
+            style = style.year()
+        }
+        return date.formatted(style)
+    }
+    
+    /// What goes when the account is taken back from it.
+    func goes(withOthers: Bool) -> String {
+        guard let shownName else {
+            return withOthers ? UntranslatedL10n.screenWitlyTakeBackGoesAllUnnamed : UntranslatedL10n.screenWitlyTakeBackGoesOneUnnamed
+        }
+        return withOthers ? UntranslatedL10n.screenWitlyTakeBackGoesAll(shownName) : UntranslatedL10n.screenWitlyTakeBackGoesOne(shownName)
+    }
+}
+
 enum WitlyStartFreshA11yIdentifiers {
     static let start = "witly-start-fresh-start"
     static let code = "witly-start-fresh-code"
+    static let itWasntMe = "witly-start-fresh-it-wasnt-me"
 }

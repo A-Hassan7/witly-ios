@@ -15,6 +15,17 @@ final class WitlyStartFreshModel {
         case startedElsewhere
         /// An interrupted one that only goes on with a new sign-in to the app, or not at all.
         case cannotFinish, beingDeleted
+        /// Another device has started fresh: whether that was the user, and what to do if not.
+        case wasThisYou, takeBack
+    }
+    
+    /// What the page says about a start that failed.
+    nonisolated enum Failure {
+        case nothingChanged
+        /// The others may still be signed in, and nothing has begun.
+        case othersStillSignedIn
+        /// They are signed out, but nothing has begun.
+        case onlySignedOut
     }
     
     /// Why something didn't work, on the page where it is tried again.
@@ -25,6 +36,8 @@ final class WitlyStartFreshModel {
         case notConfirmed
         /// The server can't finish it right now.
         case later
+        /// The server can't do it for this account before an update, and nothing has changed. Trying again doesn't help.
+        case notYet
     }
     
     nonisolated enum End: Equatable {
@@ -38,11 +51,18 @@ final class WitlyStartFreshModel {
         case startedElsewhere
         /// Another device changed the account, so what can confirm this phone has to be looked for again. Nothing was changed here.
         case changed
+        case itWasMe
+        /// It wasn't the user, and the account isn't taken back yet.
+        case putOff
+        /// It wasn't the user, but they have started fresh since, or the account can't be taken back yet. What is left is to look at the devices.
+        case devices
     }
     
     struct Actions {
         /// The connected apps, in their usual order. Nil when nobody can tell.
         var loadApps: () async -> [WitlyPlatform]?
+        /// Whether the account has another device than this one and the given one. Nil when nobody can tell.
+        var hasMoreDevices: (_ deviceID: String) async -> Bool? = { _ in nil }
         /// Whether the phone and the homeserver can be reached.
         var isReachable: () -> Bool = { true }
         /// Before the code shows once more.
@@ -70,6 +90,13 @@ final class WitlyStartFreshModel {
     /// Starting fresh also turns the backup on then. False while nobody knows.
     private(set) var isWithoutBackup = false
     private(set) var hasNoSignal = false
+    private(set) var failure = Failure.nothingChanged
+    /// The fresh start of another device that the pages are about.
+    private(set) var freshStart: WitlyFreshStart?
+    /// The others of the account are signed out with it. True while nobody knows.
+    private(set) var signsMoreOut = true
+    /// What to do before taking the account back. It depends on how the user signs in.
+    private(set) var advice = UntranslatedL10n.screenWitlyTakeBackFirstAll
     /// Nil before the end, and after it.
     private(set) var code: WitlyRecoveryCode?
     /// Somebody else can have the phone after the app was left.
@@ -86,11 +113,19 @@ final class WitlyStartFreshModel {
     var secret = ""
     var alertInfo: AlertInfo<String>?
     
+    /// Shows the page for signing in to Witly again, and says whether somebody did. The chats stay as they are.
+    @ObservationIgnored var signInAgain: () async -> Bool = { false }
+    /// Whether Your devices can show after these pages.
+    @ObservationIgnored var canOpenDevices: () -> Bool = { false }
+    
     private let startFresh: WitlyStartingFresh
     private let accountService: WitlyAccountServiceProtocol
     private let signInService: WitlyAccountDeletionServiceProtocol
     private let actions: Actions
     private let onEnd: (End) -> Void
+    @ObservationIgnored private var wasThisYou: WitlyWasThisYou?
+    /// "Take your account back" was opened from the question.
+    private var cameFromQuestion = false
     @ObservationIgnored private var challenge: WitlyDeletionChallenge?
     private var credential: WitlyFreshCredential?
     /// Looks at the account as the pages open.
@@ -116,17 +151,27 @@ final class WitlyStartFreshModel {
         page = startFresh.state == nil ? .whatChanges : .unfinished
     }
     
-    /// Something has changed already, so no sentence may say that nothing has.
     var isFinishing: Bool {
         startFresh.state != nil
     }
     
+    /// Something has changed already, so no sentence may say that nothing has.
+    var hasChangedSomething: Bool {
+        isFinishing || startFresh.hasSignedOthersOut
+    }
+    
+    /// An earlier try got that far. A new one does it again, as somebody can have signed in since.
+    var isOtherSignedOut: Bool {
+        guard let freshStart else { return false }
+        return wasThisYou?.isSignedOut(freshStart) == true
+    }
+    
     var canClose: Bool {
-        !isStarting && !isFinishing && [.whatChanges, .passcode, .check, .confirm, .failed].contains(page)
+        !isStarting && !isFinishing && [.takeBack, .whatChanges, .passcode, .check, .confirm, .failed].contains(page)
     }
     
     var canGoBack: Bool {
-        !isStarting && [.passcode, .check, .confirm].contains(page)
+        !isStarting && ([.passcode, .check, .confirm].contains(page) || page == .takeBack && cameFromQuestion)
     }
     
     /// Then the sign-in itself doesn't show any more.
@@ -134,7 +179,20 @@ final class WitlyStartFreshModel {
         credential != nil
     }
     
+    /// What is left to do for somebody whose account can't be taken back yet.
+    var offersDevices: Bool {
+        problem == .notYet && freshStart != nil && canOpenDevices()
+    }
+    
     // MARK: - From page to page
+    
+    /// The pages are about the fresh start of another device. They begin with the question, or with "Take your account back", unless an
+    /// interrupted start has to be finished first.
+    func ask(about freshStart: WitlyFreshStart, isTakingBack: Bool = false, with wasThisYou: WitlyWasThisYou) {
+        (self.freshStart, self.wasThisYou) = (freshStart, wasThisYou)
+        guard !isFinishing else { return }
+        page = isTakingBack ? .takeBack : .wasThisYou
+    }
     
     func loadApps() async {
         guard apps == nil else { return }
@@ -145,9 +203,39 @@ final class WitlyStartFreshModel {
         isWithoutBackup = await startFresh.isWithoutBackup()
     }
     
-    /// Before the start the pages are for nothing then. Also while Face ID is asked, and nothing begins after it.
+    func loadAdvice() async {
+        guard let identity = try? await accountService.identity() else { return }
+        advice = Self.advice(for: identity)
+    }
+    
+    func loadDevices() async {
+        guard let freshStart, let hasMore = await actions.hasMoreDevices(freshStart.deviceID) else { return }
+        signsMoreOut = hasMore
+    }
+    
+    func answer(itWasMe: Bool) {
+        guard page == .wasThisYou, let freshStart else { return }
+        guard itWasMe else {
+            guard wasThisYou?.isReplaced(freshStart) != true else {
+                wasThisYou?.answer(freshStart)
+                return end(.devices)
+            }
+            cameFromQuestion = true
+            return show(.takeBack)
+        }
+        wasThisYou?.itWasMe(freshStart)
+        end(.itWasMe)
+    }
+    
+    func takeBack() {
+        guard page == .takeBack else { return }
+        show(.whatChanges)
+    }
+    
+    /// Before the start the pages are for nothing then. Also while Face ID is asked, and nothing begins after it. Whoever takes their account back
+    /// goes on, as that is for a confirmed phone too.
     func phoneWasConfirmed() {
-        guard !hasEnded, startFresh.stop() else { return }
+        guard !hasEnded, freshStart == nil, startFresh.stop() else { return }
         end(.wayBack)
     }
     
@@ -161,6 +249,7 @@ final class WitlyStartFreshModel {
     func goBack() {
         guard canGoBack else { return }
         switch page {
+        case .takeBack: show(.wasThisYou, isBack: true)
         case .passcode where isFinishing: show(.unfinished, isBack: true)
         case .passcode, .check:
             forgetSignIn()
@@ -173,7 +262,18 @@ final class WitlyStartFreshModel {
     
     func close() {
         guard canClose else { return }
+        if let freshStart {
+            wasThisYou?.putOff(freshStart)
+            return end(.putOff)
+        }
         end(isAccountChanged ? .changed : .closed)
+    }
+    
+    /// The account isn't taken back by that, so the question stays in Chats.
+    func openDevices() {
+        guard offersDevices, let freshStart else { return }
+        wasThisYou?.putOff(freshStart)
+        end(.devices)
     }
     
     /// "Try again" on the page about the passcode, and the way back from the Settings app.
@@ -194,7 +294,16 @@ final class WitlyStartFreshModel {
             guard startFresh.hasPasscode else { return show(.passcode) }
             guard !isSignInFresh else { return start() }
         }
-        perform { try await self.prepareSignIn() }
+        perform {
+            do {
+                try await self.prepareSignIn()
+            } catch {
+                guard Self.needsSignIn(error) else { throw error }
+                guard await self.signInAgain() else { throw WitlyAccountDeletionError.reauthCancelled }
+                try Task.checkCancellation()
+                try await self.prepareSignIn()
+            }
+        }
     }
     
     func select(_ method: WitlyReauthMethod) {
@@ -329,6 +438,8 @@ final class WitlyStartFreshModel {
                 try await work()
             } catch WitlyAccountDeletionError.reauthCancelled {
                 // The person's choice.
+            } catch WitlyAccountDeletionError.homeserverOutdated {
+                failure = hasChangedSomething ? .later : .notYet
             } catch let error as WitlyAccountDeletionError {
                 failure = [.networkUnavailable, .challengeUnavailable].contains(error) ? .noConnection : .notSignedIn
             } catch {
@@ -343,7 +454,9 @@ final class WitlyStartFreshModel {
     }
     
     private func prepareSignIn() async throws {
-        forgetSignIn(stopsTask: false)
+        // The sign-in that the app has now can't get a new one, if another device was quicker.
+        let keepsChallenge = failure == .othersStillSignedIn && challenge.map { actions.now() < $0.expiresAt } == true
+        forgetSignIn(stopsTask: false, keepsChallenge: keepsChallenge)
         if page == .unfinished {
             // Another phone can have finished or overtaken it since.
             let reason = await startFresh.lookAgain()
@@ -354,8 +467,9 @@ final class WitlyStartFreshModel {
                 return
             }
         }
-        // Without it nothing could tell later whether another device has changed something, and nothing would begin.
-        if await !opening.value, await !startFresh.rememberAccount() {
+        // Without it nothing could tell later whether another device has changed something, and nothing would begin. Taking the account back
+        // replaces that in any case.
+        if freshStart == nil, await !opening.value, await !startFresh.rememberAccount() {
             try Task.checkCancellation()
             throw WitlyAccountDeletionError.networkUnavailable
         }
@@ -363,19 +477,32 @@ final class WitlyStartFreshModel {
         let methods = try await WitlyReauthMethod.methods(for: accountService.identity(), isAppleEnabled: actions.isAppleEnabled,
                                                           isMicrosoftEnabled: actions.isMicrosoftEnabled)
         guard !methods.isEmpty else { throw WitlyAccountDeletionError.reauthUnavailable }
-        let challenge = try await signInService.requestChallenge()
-        try Task.checkCancellation()
-        self.challenge = challenge
+        if !keepsChallenge {
+            let challenge = try await signInService.requestChallenge()
+            try Task.checkCancellation()
+            self.challenge = challenge
+        }
         signIn.methods = methods
         signIn.selectedMethod = methods.count == 1 ? methods[0] : nil
     }
     
-    private func forgetSignIn(stopsTask: Bool = true) {
+    /// The app has no sign-in to Witly any more, or the server refuses it.
+    private static func needsSignIn(_ error: any Error) -> Bool {
+        if let error = error as? SupabaseAuthError {
+            return [400, 401, 403].contains(error.status)
+        }
+        return error as? WitlyAccountDeletionError == .notSignedIn
+    }
+    
+    private func forgetSignIn(stopsTask: Bool = true, keepsChallenge: Bool = false) {
         if stopsTask {
             task?.cancel()
             task = nil
         }
-        (challenge, credential) = (nil, nil)
+        if !keepsChallenge {
+            challenge = nil
+        }
+        credential = nil
         hasFailed = false
         secret = ""
         signIn = .init(isWorking: !stopsTask && signIn.isWorking)
@@ -399,7 +526,7 @@ final class WitlyStartFreshModel {
     private func startIfReady() {
         guard startFresh.hasPasscode else { return show(.passcode) }
         guard isSignInFresh else {
-            forgetSignIn()
+            forgetSignIn(keepsChallenge: failure == .othersStillSignedIn)
             return show(.check, isBack: true)
         }
         start()
@@ -409,6 +536,9 @@ final class WitlyStartFreshModel {
         guard run == nil, let challenge, let credential else { return }
         isStarting = true
         problem = nil
+        if let freshStart {
+            wasThisYou?.beginTakingBack(freshStart)
+        }
         startFresh.onWaiting = { [weak self] in self?.isWaiting = $0 }
         run = Task {
             let watch = Task {
@@ -417,7 +547,7 @@ final class WitlyStartFreshModel {
                     await actions.sleep(.seconds(1))
                 }
             }
-            var outcome = await startFresh.run(credential: credential, challenge: challenge, signingOut: nil) { [weak self] in
+            var outcome = await startFresh.run(credential: credential, challenge: challenge, isTakingBack: freshStart != nil) { [weak self] in
                 self?.isCodeHidden = false
                 self?.show(.running)
             }
@@ -438,8 +568,16 @@ final class WitlyStartFreshModel {
         }
     }
     
+    private func fail(_ failure: Failure) {
+        self.failure = failure
+        show(.failed)
+    }
+    
     private func follow(_ outcome: WitlyStartFresh.Outcome) {
         guard !hasEnded else { return }
+        if case .nothingChanged = outcome {
+            wasThisYou?.stopTakingBack(isSignedOut: startFresh.hasSignedOthersOut)
+        }
         switch outcome {
         case .done(let code):
             self.code = code
@@ -460,7 +598,12 @@ final class WitlyStartFreshModel {
         case .nothingChanged(.changed):
             forgetSignIn()
             isAccountChanged = true
-            show(.failed)
+            fail(.nothingChanged)
+        case .nothingChanged(.othersStillSignedIn):
+            fail(.othersStillSignedIn)
+        case .nothingChanged(.signInRefused):
+            forgetSignIn(keepsChallenge: true)
+            fail(.othersStillSignedIn)
         case .nothingChanged(let reason):
             let hadFailed = hasFailed
             if reason == .signInAgain || reason == .startOver {
@@ -470,7 +613,7 @@ final class WitlyStartFreshModel {
             } else {
                 hasFailed = true
             }
-            show(.failed)
+            fail(startFresh.hasSignedOthersOut ? .onlySignedOut : .nothingChanged)
         case .unfinished where startFresh.state == nil:
             // Another phone did it. What this one needs now is the app's usual way.
             end(.closed)
@@ -487,6 +630,20 @@ final class WitlyStartFreshModel {
         case .unfinished:
             forgetSignIn()
             show(.unfinished)
+        }
+    }
+}
+
+extension WitlyStartFreshModel {
+    /// What makes sure that nobody else can sign in again. Anything that isn't clear gets the one for all ways.
+    static func advice(for identity: WitlyAccountIdentity) -> String {
+        guard !identity.hasSeveralProviders else { return UntranslatedL10n.screenWitlyTakeBackFirstAll }
+        return switch identity.provider {
+        case .email: UntranslatedL10n.screenWitlyTakeBackFirstPassword
+        case .google: UntranslatedL10n.screenWitlyTakeBackFirstGoogle
+        case .apple: UntranslatedL10n.screenWitlyTakeBackFirstApple
+        case .phone: UntranslatedL10n.screenWitlyTakeBackFirstPhone
+        case .other, nil: UntranslatedL10n.screenWitlyTakeBackFirstAll
         }
     }
 }

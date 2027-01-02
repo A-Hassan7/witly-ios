@@ -25,16 +25,18 @@ final class WitlyAccountDeletionService: WitlyAccountDeletionServiceProtocol {
     private let authService: SupabaseAuthService
     private let urlSession: URLSession
     private let challengePath: String
+    private let keepsSession: Bool
     private let oauthSignIn: OAuthSignIn
     private let isEnabled: () -> Bool
     private let now: () -> Date
     
     /// `oauthSignIn` must present an *ephemeral* browser session and return the resulting Supabase
-    /// session without installing it anywhere.
+    /// session without installing it anywhere. With `keepsSession` the credential holds that session, for whoever has to install it.
     init(session: WitlySession,
          authService: SupabaseAuthService = SupabaseAuthService(),
          urlSession: URLSession = .witly,
          challengePath: String = "/account/deletion-challenge",
+         keepsSession: Bool = false,
          oauthSignIn: @escaping OAuthSignIn,
          isEnabled: @escaping () -> Bool = { WitlyConfig.isAccountDeletionEnabled },
          now: @escaping () -> Date = Date.init) {
@@ -42,6 +44,7 @@ final class WitlyAccountDeletionService: WitlyAccountDeletionServiceProtocol {
         self.authService = authService
         self.urlSession = urlSession
         self.challengePath = challengePath
+        self.keepsSession = keepsSession
         self.oauthSignIn = oauthSignIn
         self.isEnabled = isEnabled
         self.now = now
@@ -110,7 +113,7 @@ final class WitlyAccountDeletionService: WitlyAccountDeletionServiceProtocol {
         guard let expectedUserID = await session.userID, fresh.user.id == expectedUserID else {
             throw WitlyAccountDeletionError.differentAccount
         }
-        return WitlyFreshCredential(accessToken: fresh.accessToken, userID: fresh.user.id, obtainedAt: now())
+        return WitlyFreshCredential(accessToken: fresh.accessToken, userID: fresh.user.id, obtainedAt: now(), session: keepsSession ? fresh : nil)
     }
     
     func deleteAccount(credential: WitlyFreshCredential, challenge: WitlyDeletionChallenge) async throws {

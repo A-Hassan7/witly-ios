@@ -78,6 +78,14 @@ final class WitlyDevicesUITests: XCTestCase {
         attach("twins-question")
     }
     
+    func testComingFromAStartThatWasntTheUsers() {
+        for screen in ["devicesNotConfirmed", "devicesNotConfirmedToday"] {
+            let app = launch(screen, settings: ["WITLY_FROM": "question"])
+            XCTAssertTrue(app.staticTexts["If you don’t recognise a device here, sign it out."].firstMatch.waitForExistence(timeout: 20))
+            attach("\(screen)-from-question")
+        }
+    }
+    
     /// Look at the pictures: nothing may be cut, and no word may break.
     func testTheMarkWithLargeText() {
         for screen in ["devicesNotConfirmed", "devicesNotConfirmedToday"] {
@@ -103,8 +111,8 @@ final class WitlyDevicesUITests: XCTestCase {
         XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Not confirmed")).firstMatch.exists)
     }
     
-    /// The question is a card that comes once the page before it has closed.
-    func testASignOutThatNeedsANewSignInAsksFirst() {
+    /// The page for signing in comes once the one before it has closed.
+    func testASignOutThatNeedsANewSignInAsksForItInPlace() {
         for screen in ["devicesSignInAgain", "devicesSignInAgainToday"] {
             let app = launch(screen)
             let signOut = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label == %@", "iPad Air", "Sign out iPad Air")).firstMatch
@@ -117,7 +125,9 @@ final class WitlyDevicesUITests: XCTestCase {
             
             let title = app.staticTexts["Sign in again first"].firstMatch
             XCTAssertTrue(title.waitForExistence(timeout: 10))
-            XCTAssertTrue(app.buttons["Log out here"].firstMatch.exists)
+            XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Sign in, and Witly will sign out iPad Air for you.")).firstMatch.exists)
+            // precheck:ignore test-old-words: it checks that the button from before is gone
+            XCTAssertFalse(app.buttons["Log out here"].exists)
             attach(screen)
             app.buttons["Not now"].firstMatch.tap()
             XCTAssertTrue(title.waitForNonExistence(timeout: 5))
@@ -158,10 +168,10 @@ final class WitlyDevicesUITests: XCTestCase {
         app.buttons["Sign out iPad Air"].firstMatch
     }
     
-    private func launch(_ screen: String, isDark: Bool = false, size: String = "L") -> XCUIApplication {
+    private func launch(_ screen: String, isDark: Bool = false, size: String = "L", settings: [String: String] = [:]) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment = ["UI_TESTS_SCREEN": UITestsScreenIdentifier.witlyMadeUp.rawValue, "WITLY_SCREEN": screen,
-                                 "WITLY_LOOK": "1", "WITLY_BOARD": "1", "WITLY_DARK": isDark ? "1" : "0"]
+                                 "WITLY_LOOK": "1", "WITLY_BOARD": "1", "WITLY_DARK": isDark ? "1" : "0"].merging(settings) { $1 }
         app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategory\(size)"]
         app.launch()
         return app

@@ -286,6 +286,26 @@ struct WitlyRedesignShapesTests {
         }
     }
     
+    /// Two answers of which none may stand out, on the page and in the card of "Was this you?".
+    @MainActor
+    @Test(arguments: [(390, true), (200, false)] as [(CGFloat, Bool)])
+    func equalAnswersStandSideBySideWhereEachFitsInOneLine(width: CGFloat, isSideBySide: Bool) {
+        for accent in WitlyAccent.allCases {
+            #expect(WitlyQuietButtonStyle(answerHeight: 52).colors(isEnabled: true, accent: accent).text == WitlyTokens.ink)
+            let onCard = WitlyQuietButtonStyle(isOnSoft: true, answerHeight: 44).colors(isEnabled: true, accent: accent)
+            #expect(onCard.text == WitlyTokens.ink)
+            #expect(onCard.fill == WitlyTokens.paper, "Grey can't be seen on the grey card")
+        }
+        let answers = WitlyEqualAnswers {
+            WitlyQuietButton(title: "It was me", isOnSoft: true, answerHeight: 44) { }
+            WitlyQuietButton(title: "It wasn’t me", isOnSoft: true, answerHeight: 44) { }
+        }
+        .dynamicTypeSize(.large)
+        let size = UIHostingController(rootView: answers).sizeThatFits(in: .init(width: width, height: 2000))
+        #expect(abs(size.width - width) < 0.5)
+        #expect(abs(size.height - (isSideBySide ? 44 : 100)) < 0.5)
+    }
+    
     /// The button that is only text, under a main button or beside one.
     @MainActor
     @Test(arguments: WitlyAccent.allCases, [UIUserInterfaceStyle.light, .dark])

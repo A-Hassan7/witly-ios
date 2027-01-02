@@ -390,7 +390,7 @@ final class WitlyRecoveryCodeKeptTests {
         
         let savedCode = WitlySavedRecoveryCode(account: account, recoveryCodes: codes, stagedPassphrases: staged, confirm: { _ in false },
                                                codeCheck: WitlyRecoveryCodeCheck(session: session, urlSession: urlSession))
-        let actions = WitlyStartFresh.Actions(savedCode: savedCode, signOut: { _ in }, requestPass: { _, _ in .failure(.later) })
+        let actions = WitlyStartFresh.Actions(savedCode: savedCode, signOutOthers: { _ in nil }, requestPass: { _, _ in .failure(.later) })
         #expect(await actions.codeOnPhone() == expected)
         #expect(await actions.workingCode()?.rawValue == Self.key)
     }

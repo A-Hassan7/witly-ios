@@ -382,7 +382,7 @@ extension WitlyAccountDeletionError {
     var message: String? {
         switch self {
         case .reauthCancelled: nil
-        case .unavailable: UntranslatedL10n.screenWitlyAccountDeletionErrorUnavailable
+        case .unavailable, .homeserverOutdated: UntranslatedL10n.screenWitlyAccountDeletionErrorUnavailable
         case .networkUnavailable: UntranslatedL10n.screenWitlyAccountDeletionErrorNetwork
         case .notSignedIn: UntranslatedL10n.screenWitlyAccountDeletionErrorNotSignedIn
         case .reauthFailed: UntranslatedL10n.screenWitlyAccountDeletionErrorReauthFailed

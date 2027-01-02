@@ -24,17 +24,22 @@ final class WitlyStartFreshTests {
     private var isOwner = true
     private var passAnswer: WitlyStartFresh.Reason?
     private var passLasts: TimeInterval = 600
-    private var canSignOut = true
+    /// What keeps the other devices signed in.
+    private var signOutAnswer: WitlyStartFresh.Reason?
     /// What was asked of Witly's server, in this order.
     private var calls = [String]()
     /// How often iOS was asked for time in the background, and whether it still gives it.
     private var background = (begun: 0, isOpen: false)
     private var wasInBackgroundForPass = false
+    /// What the phone remembered each time that it heard that all is done.
+    private var stateWhenDone = [WitlyStartFreshMark.State?]()
+    private var timesWhenDone = [Date?]()
     private var beforeFaceID: () -> Void = { }
     private var beforeSignOut: () -> Void = { }
     private var beforePass: () -> Void = { }
     /// Nil asks the code on this phone.
     private var codeOnPhone: WitlySavedRecoveryCode.Copy?
+    private var afterCodeOnPhone: () -> Void = { }
     /// Nil when nobody can tell.
     private var isCodeOfAnotherIdentity: Bool? = false
     
@@ -181,17 +186,24 @@ final class WitlyStartFreshTests {
     // MARK: Nothing has changed
     
     nonisolated enum Stop: CaseIterable {
-        case noPasscode, notConfirmed, deviceStillSignedIn, noPass, offline, busy
+        case noPasscode, notConfirmed, othersStillSignedIn, signInRefused, beingDeleted, noPass, offline, busy
         
         var reason: WitlyStartFresh.Reason {
             switch self {
             case .noPasscode: .noPasscode
             case .notConfirmed: .notConfirmed
-            case .deviceStillSignedIn: .deviceStillSignedIn
+            case .othersStillSignedIn: .othersStillSignedIn
+            case .signInRefused: .signInRefused
+            case .beingDeleted: .beingDeleted
             case .noPass: .signInAgain
             case .offline: .unclear
             case .busy: .busy
             }
+        }
+        
+        /// Only with others to sign out.
+        var isOfSignOut: Bool {
+            [.othersStillSignedIn, .signInRefused, .beingDeleted].contains(self)
         }
     }
     
@@ -199,7 +211,7 @@ final class WitlyStartFreshTests {
     func stopsBefore(stop: Stop) async throws {
         hasPasscode = stop != .noPasscode
         isOwner = stop != .notConfirmed
-        canSignOut = stop != .deviceStillSignedIn
+        signOutAnswer = stop.isOfSignOut ? stop.reason : nil
         passAnswer = stop == .noPass ? .signInAgain : nil
         server.state.withLock { $0.isOffline = stop == .offline }
         let controller = SecureBackupController(encryption: server.encryption())
@@ -212,14 +224,15 @@ final class WitlyStartFreshTests {
                 return true
             }
         } else {
-            outcome = await run(startFresh, signingOut: stop == .deviceStillSignedIn ? "SECOND" : nil)
+            outcome = await run(startFresh, isTakingBack: stop.isOfSignOut)
         }
         
         #expect(outcome == .nothingChanged(stop.reason))
-        #expect(calls == (stop == .deviceStillSignedIn ? ["sign out SECOND"] : stop == .noPass ? ["pass"] : []))
+        #expect(calls == (stop.isOfSignOut ? ["sign out others"] : stop == .noPass ? ["pass"] : []))
         try expectOldAccount()
         #expect(server.resetCalls == 0)
         #expect(startFresh.state == nil)
+        #expect(!startFresh.hasSignedOthersOut)
     }
     
     // MARK: A way back turns up
@@ -247,8 +260,8 @@ final class WitlyStartFreshTests {
         turnUp(wayBack)
         
         let before = server.state.withLock { [$0.masterKey, $0.recoveryKeyID, $0.backupDevice] }
-        #expect(await run(startFresh, signingOut: "SECOND", remembers: false) == .nothingChanged(wayBack.reason))
-        #expect(calls.isEmpty, "No device is signed out for it, and no pass is asked for")
+        #expect(await run(startFresh, remembers: false) == .nothingChanged(wayBack.reason))
+        #expect(calls.isEmpty, "No pass is asked for")
         #expect(server.resetCalls == 0)
         #expect(startFresh.state == nil)
         #expect(try codes.loadCode(for: account)?.rawValue == "old-code")
@@ -315,11 +328,13 @@ final class WitlyStartFreshTests {
         #expect(try await run(startFresh) == .done(#require(newCode)))
     }
     
-    @Test("If another device changes the account while the other one is signed out, nothing goes on", arguments: [WayBack.startedElsewhere, .newRecovery])
-    func changedDuringTheSignOut(wayBack: WayBack) async {
-        beforeSignOut = { [unowned self] in turnUp(wayBack) }
-        #expect(await run(makeStartFresh(), signingOut: "SECOND") == .nothingChanged(wayBack.reason))
-        #expect(calls == ["sign out SECOND"])
+    @Test("If another device changes the account after the look for a way back, nothing goes on", arguments: [WayBack.startedElsewhere, .newRecovery])
+    func changedBeforeThePass(wayBack: WayBack) async {
+        let startFresh = makeStartFresh()
+        await startFresh.rememberAccount()
+        afterCodeOnPhone = { [unowned self] in turnUp(wayBack) }
+        #expect(await run(startFresh) == .nothingChanged(wayBack.reason))
+        #expect(calls.isEmpty)
         #expect(server.resetCalls == 0)
     }
     
@@ -630,27 +645,118 @@ final class WitlyStartFreshTests {
         
         let startFresh = makeStartFresh()
         #expect(startFresh.state == .begun)
-        #expect(await run(startFresh, signingOut: "SECOND") == .unfinished(.overtaken))
+        #expect(await run(startFresh, isTakingBack: true) == .unfinished(.overtaken))
         #expect(startFresh.state == nil)
         #expect(calls == ["pass"], "Nobody is signed out for it either")
         #expect(server.resetCalls == 1)
         #expect(server.state.withLock { $0.masterKey } == "made-elsewhere")
     }
     
-    // MARK: Another device
+    // MARK: Taking the account back
     
-    @Test("The other device is signed out before the pass is asked for, and not again at the next try")
+    /// On the phone of the owner: somebody else gave the account its identity and its code, and no code here works.
+    @Test("The others are signed out before the pass is asked for, and only once with the same sign-in")
     func signOutFirst() async throws {
         passAnswer = .connection
+        server.state.withLock { $0.time = "Sat, 02 Jan 2027 09:41:07 GMT" }
         let startFresh = makeStartFresh()
-        #expect(await run(startFresh, signingOut: "SECOND") == .nothingChanged(.connection))
-        #expect(calls == ["sign out SECOND", "pass"])
-        #expect(startFresh.signedOutDeviceID == "SECOND")
+        #expect(await run(startFresh, isTakingBack: true) == .nothingChanged(.connection))
+        #expect(calls == ["sign out others", "pass"])
+        #expect(startFresh.hasSignedOthersOut)
         try expectOldAccount()
         
         passAnswer = nil
-        #expect(try await run(startFresh, signingOut: "SECOND") == .done(#require(newCode)))
-        #expect(calls == ["sign out SECOND", "pass", "pass"])
+        #expect(try await run(startFresh, isTakingBack: true) == .done(#require(newCode)))
+        #expect(calls == ["sign out others", "pass", "pass"])
+        #expect(stateWhenDone == [.accepted], "Remembered until the phone knows that the account is taken back")
+        #expect(timesWhenDone == [Date(timeIntervalSince1970: 1_798_882_867)], "By the homeserver's clock")
+    }
+    
+    @Test("A newer sign-in signs them out again, as somebody can have signed in since, and so does a phone that was closed in between", arguments: [false, true])
+    func signOutAgain(wasClosed: Bool) async {
+        passAnswer = .signInAgain
+        let startFresh = makeStartFresh()
+        _ = await run(startFresh, isTakingBack: true)
+        let next = wasClosed ? makeStartFresh() : startFresh
+        _ = await run(next, isTakingBack: true, token: wasClosed ? "invented-fresh-token" : "invented-newer-token")
+        #expect(calls == ["sign out others", "pass", "sign out others", "pass"])
+    }
+    
+    @Test("Nothing is replaced and no pass is asked for before the server has confirmed that the others are signed out")
+    func nothingBeforeTheSignOut() async throws {
+        signOutAnswer = .othersStillSignedIn
+        beforeSignOut = { [unowned self] in
+            #expect(calls == ["sign out others"])
+            #expect(server.resetCalls == 0)
+            #expect(mark.state == nil)
+        }
+        let startFresh = makeStartFresh()
+        #expect(await run(startFresh, isTakingBack: true) == .nothingChanged(.othersStillSignedIn))
+        #expect(calls == ["sign out others"])
+        #expect(server.resetCalls == 0)
+        try expectOldAccount()
+        
+        beforeSignOut = { }
+        signOutAnswer = nil
+        #expect(try await run(startFresh, isTakingBack: true) == .done(#require(newCode)))
+        #expect(calls == ["sign out others", "sign out others", "pass"])
+    }
+    
+    @Test("What would make a start needless, or yet another one, doesn't keep anybody from taking the account back", arguments: [WayBack.confirmed, .codeWorks, .startedElsewhere, .newRecovery, .codeUnclear])
+    func takesBackAnyway(wayBack: WayBack) async {
+        let startFresh = makeStartFresh()
+        await startFresh.rememberAccount()
+        turnUp(wayBack)
+        guard case .done = await run(startFresh, isTakingBack: true) else {
+            Issue.record("Expected a new code")
+            return
+        }
+        #expect(calls == ["sign out others", "pass"])
+        #expect(server.state.withLock { $0.masterKey } != "old")
+    }
+    
+    @Test("The others are signed out also if the homeserver says nothing, as this phone's login there can have ended. Nothing is replaced before it answers")
+    func signOutWithoutTheHomeserver() async throws {
+        turnUp(.noAnswer)
+        let startFresh = makeStartFresh()
+        #expect(await run(startFresh, isTakingBack: true) == .nothingChanged(.connection))
+        #expect(calls == ["sign out others"])
+        #expect(startFresh.hasSignedOthersOut)
+        #expect(server.resetCalls == 0)
+        
+        server.state.withLock { $0.isOffline = false }
+        try expectOldAccount()
+        #expect(try await run(startFresh, isTakingBack: true, remembers: false) == .done(#require(newCode)))
+        #expect(calls == ["sign out others", "pass"])
+    }
+    
+    @Test("What the other device changes until it is signed out is replaced too", arguments: [WayBack.startedElsewhere, .newRecovery])
+    func changedDuringTheSignOut(wayBack: WayBack) async {
+        beforeSignOut = { [unowned self] in turnUp(wayBack) }
+        guard case .done = await run(makeStartFresh(), isTakingBack: true) else {
+            Issue.record("Expected a new code")
+            return
+        }
+        #expect(calls == ["sign out others", "pass"])
+        #expect(server.state.withLock { !["old", "made-elsewhere"].contains($0.masterKey) })
+    }
+    
+    @Test("One that was cut off goes on after a restart without signing anybody out again")
+    func takingBackCutOff() async throws {
+        passLasts = -1
+        server.state.withLock { $0.passAnswers = [.takenButLost] }
+        guard case .unfinished = await run(makeStartFresh(), isTakingBack: true) else {
+            Issue.record("It isn't done, and the identity is a new one")
+            return
+        }
+        #expect(stateWhenDone.isEmpty)
+        
+        passLasts = 600
+        let startFresh = makeStartFresh()
+        #expect(startFresh.state == .begun)
+        #expect(try await run(startFresh, isTakingBack: true) == .done(#require(newCode)))
+        #expect(calls == ["sign out others", "pass", "pass"])
+        #expect(stateWhenDone.count == 1)
     }
     
     // MARK: The server's answers
@@ -728,14 +834,14 @@ final class WitlyStartFreshTests {
     }
     
     /// - Parameter remembers: Whether the pages have seen the account before, as they do when they open.
-    private func run(_ startFresh: WitlyStartFresh, signingOut deviceID: String? = nil, remembers: Bool = true,
+    private func run(_ startFresh: WitlyStartFresh, isTakingBack: Bool = false, token: String = "invented-fresh-token", remembers: Bool = true,
                      onConfirmed: @escaping () -> Void = { }) async -> WitlyStartFresh.Outcome {
         if remembers {
             await startFresh.rememberAccount()
         }
-        return await startFresh.run(credential: .init(accessToken: "invented-fresh-token", userID: "user", obtainedAt: .now),
+        return await startFresh.run(credential: .init(accessToken: token, userID: "user", obtainedAt: .now),
                                     challenge: .init(challengeID: "challenge", expiresAt: .now.addingTimeInterval(600), ttlSeconds: 600, maxAuthAgeSeconds: 300),
-                                    signingOut: deviceID, onConfirmed: onConfirmed)
+                                    isTakingBack: isTakingBack, onConfirmed: onConfirmed)
     }
     
     /// Each one is like after a restart of the app.
@@ -751,10 +857,10 @@ final class WitlyStartFreshTests {
             beforeFaceID()
             return context
         }
-        var actions = WitlyStartFresh.Actions(savedCode: savedCode, signOut: { [unowned self] in
-            calls.append("sign out \($0)")
+        var actions = WitlyStartFresh.Actions(savedCode: savedCode, signOutOthers: { [unowned self] _ in
+            calls.append("sign out others")
             beforeSignOut()
-            guard canSignOut else { throw URLError(.timedOut) }
+            return signOutAnswer
         }, requestPass: { [unowned self] _, _ in
             calls.append("pass")
             beforePass()
@@ -765,7 +871,13 @@ final class WitlyStartFreshTests {
         actions.owner = owner
         actions.codeOnPhone = { [unowned self, askPhone = actions.codeOnPhone] in
             if let codeOnPhone { return codeOnPhone }
-            return await askPhone()
+            let copy = await askPhone()
+            afterCodeOnPhone()
+            return copy
+        }
+        actions.onDone = { [unowned self] in
+            timesWhenDone.append($0)
+            stateWhenDone.append(mark.state)
         }
         actions.background = { [unowned self] in
             background = (background.begun + 1, true)

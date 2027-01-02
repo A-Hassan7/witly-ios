@@ -175,6 +175,7 @@
 "screen_witly_start_fresh_unfinished_title" = "Starting fresh isn’t finished";
 "screen_witly_start_fresh_unfinished_message" = "Sign in again, and Witly does the rest. Your account, your AI credits and your connected apps stay.";
 "screen_witly_start_fresh_not_now" = "Witly can’t finish this right now. Try again in a few minutes.";
+"screen_witly_start_fresh_not_yet" = "Witly can’t do this for your account yet. That’s on us, and nothing has changed. Try again another day.";
 "screen_witly_start_fresh_cannot_finish_title" = "This can’t be finished on this phone";
 "screen_witly_start_fresh_cannot_finish_message" = "Log out and sign in again to carry on.";
 "screen_witly_start_fresh_being_deleted_title" = "This account is being deleted";
@@ -184,6 +185,39 @@
 /* The same while the code is hidden. */
 "screen_witly_start_fresh_done_message_hidden" = "Your new recovery code is ready. You’ll need it to open your messages on a new phone. Write it down or put it in a password manager, so it isn’t only on this phone.";
 "screen_witly_start_fresh_later" = "Later";
+"screen_witly_was_this_you_title" = "Was this you?";
+/* A device, such as "iPhone 17", then the day and the time. Localazy: change %1$@ -> %1$s and %2$@ -> %2$s */
+"screen_witly_was_this_you_message" = "Somebody started fresh with your account on %1$@, %2$@. If it was you, confirm this phone. If it wasn’t, take your account back.";
+/* The same for a device without a name, with the day and the time. Localazy: change %1$@ -> %1$s */
+"screen_witly_was_this_you_message_unnamed" = "Somebody started fresh with your account on a device without a name, %1$@. If it was you, confirm this phone. If it wasn’t, take your account back.";
+/* The same on the card in Chats with large text, and the button on it that opens the page with the rest. */
+"screen_witly_was_this_you_message_short" = "Somebody started fresh with your account.";
+"screen_witly_was_this_you_look" = "Have a look";
+"screen_witly_was_this_you_yes" = "It was me";
+"screen_witly_was_this_you_no" = "It wasn’t me";
+"screen_witly_take_back_title" = "Take your account back";
+/* One text together with one of the next five, "Then start fresh" and "That signs". */
+"screen_witly_take_back_message" = "Signing that device out isn’t enough.";
+"screen_witly_take_back_first_password" = "First change your Witly password, and the one for your email if somebody may know it.";
+"screen_witly_take_back_first_google" = "First change the password of your Google account.";
+"screen_witly_take_back_first_apple" = "First change the password of your Apple account.";
+"screen_witly_take_back_first_phone" = "First make sure that nobody else can see the codes sent to your phone number.";
+"screen_witly_take_back_first_all" = "First change the password of every account you sign in to Witly with.";
+"screen_witly_take_back_then" = "Then start fresh once more on this phone.";
+"screen_witly_take_back_signs_out" = "That signs the other device out too.";
+/* A device, such as "iPhone 17". Localazy: change %1$@ -> %1$s */
+"screen_witly_take_back_goes_all" = "%1$@ and all your other devices are signed out.";
+/* Localazy: change %1$@ -> %1$s */
+"screen_witly_take_back_goes_one" = "%1$@ is signed out.";
+/* The two above for a device without a name. */
+"screen_witly_take_back_goes_all_unnamed" = "A device without a name and all your other devices are signed out.";
+"screen_witly_take_back_goes_one_unnamed" = "A device without a name is signed out.";
+"screen_witly_take_back_unconfirmed" = "We couldn’t confirm that your other devices are signed out, so they may still be in your account. You haven’t started fresh yet.";
+/* Localazy: change %1$@ -> %1$s */
+"screen_witly_take_back_not_begun" = "%1$@ is signed out, but starting fresh didn’t begin. Your account isn’t safe yet, so please try again.";
+"screen_witly_take_back_not_begun_unnamed" = "A device without a name is signed out, but starting fresh didn’t begin. Your account isn’t safe yet, so please try again.";
+/* Below it is the button "Your devices". */
+"screen_witly_take_back_not_yet" = "Witly can’t do this for your account yet. That’s on us, and nothing has changed. If you don’t recognise a device in Your devices, sign it out there.";
 "screen_witly_platforms_description_checking" = "Checking…";
 /* Localazy: change %1$@ -> %1$s */
 /* Localazy: change %1$@ -> %1$s */
@@ -222,6 +256,8 @@
 "screen_witly_credits_field" = "Available again on %1$@";
 "screen_witly_credits_action" = "See credits";
 "screen_witly_devices_title" = "Your devices";
+/* At the top of Your devices, after "It wasn’t me" about a fresh start from before the user's own last one. */
+"screen_witly_devices_unrecognised" = "If you don’t recognise a device here, sign it out.";
 "screen_witly_devices_intro" = "Where you’re signed in to Witly.";
 "screen_witly_devices_this_device" = "This device";
 "screen_witly_devices_other_devices" = "Other devices";
@@ -257,15 +293,14 @@
 "screen_witly_devices_this_unknown" = "Witly couldn’t tell which device you’re using, so nothing was signed out. Try again.";
 "screen_witly_devices_unconfirmed" = "We couldn’t confirm the sign-out, so it may not have worked.";
 "screen_witly_devices_sign_out_failed" = "Couldn’t sign out. Please try again.";
-/* The question before this phone is logged out, when the server asks for a new sign-in before it signs out another device. */
+/* The page for signing in, when the server asks for that before it signs out another device. */
 "screen_witly_devices_sign_in_again_title" = "Sign in again first";
-"screen_witly_devices_sign_in_again_message_iphone" = "To sign out %1$@, log out on this iPhone and sign in again. Then you can sign it out. Nothing has changed on %1$@ yet.";
-"screen_witly_devices_sign_in_again_message_ipad" = "To sign out %1$@, log out on this iPad and sign in again. Then you can sign it out. Nothing has changed on %1$@ yet.";
-"screen_witly_devices_sign_in_again_others_iphone" = "To sign out your other devices, log out on this iPhone and sign in again. Then you can sign them out. Nothing has changed on them yet.";
-"screen_witly_devices_sign_in_again_others_ipad" = "To sign out your other devices, log out on this iPad and sign in again. Then you can sign them out. Nothing has changed on them yet.";
-/* In that question, in place of the name of a device without one. */
+"screen_witly_devices_sign_in_again_message_iphone" = "Sign in, and Witly will sign out %1$@ for you. Your chats stay on this iPhone. Until then, %1$@ is still signed in.";
+"screen_witly_devices_sign_in_again_message_ipad" = "Sign in, and Witly will sign out %1$@ for you. Your chats stay on this iPad. Until then, %1$@ is still signed in.";
+"screen_witly_devices_sign_in_again_others_iphone" = "Sign in, and Witly will sign out your other devices for you. Your chats stay on this iPhone. Until then, those devices are still signed in.";
+"screen_witly_devices_sign_in_again_others_ipad" = "Sign in, and Witly will sign out your other devices for you. Your chats stay on this iPad. Until then, those devices are still signed in.";
+/* On that page, in place of the name of a device without one. */
 "screen_witly_devices_that_device" = "that device";
-"screen_witly_devices_log_out_here" = "Log out here";
 "screen_witly_look_title" = "Look";
 "screen_witly_look_sample" = "i’m in 🎤";
 "screen_witly_look_mascot" = "Mascot";

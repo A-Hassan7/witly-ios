@@ -95,6 +95,12 @@ struct WitlyInstallationCredentialStore {
         return generated
     }
     
+    /// The persisted secret for `supabaseUserID`, or nil if there is none. It never makes one: a new one would be of another device.
+    func savedSecret(forSupabaseUserID supabaseUserID: String) throws -> WitlyInstallationSecret? {
+        guard let data = try keychain.getData(supabaseUserID), data.count == Self.byteCount else { return nil }
+        return WitlyInstallationSecret(rawValue: data)
+    }
+    
     /// Removes the persisted secret for `supabaseUserID` on this install only — e.g. signing that
     /// account out of this device. Never touches any other account's secret.
     func clear(forSupabaseUserID supabaseUserID: String) {

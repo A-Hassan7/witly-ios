@@ -13,6 +13,9 @@ struct WitlyYourDevicesScreen: View {
     
     var body: some View {
         WitlyPage(title: WitlySetting.devices.title) {
+            if context.viewState.asksWhatIsUnknown {
+                WitlyBoardFoot(text: UntranslatedL10n.screenWitlyDevicesUnrecognised)
+            }
             if let notice = context.viewState.notice {
                 WitlyBoardFoot(text: notice)
             }
@@ -36,7 +39,6 @@ struct WitlyYourDevicesScreen: View {
         } content: { request in
             WitlySignOutQuestion(request: request, context: context)
         }
-        .witlyAsksToSignInAgain(context)
     }
     
     @ViewBuilder
