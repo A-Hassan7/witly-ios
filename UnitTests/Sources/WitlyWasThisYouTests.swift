@@ -556,6 +556,7 @@ final class WitlyTakeBackPagesTests {
     func withoutTheHomeserver() async throws {
         start.canRemember = false
         let model = try await makeModel(isTakingBack: true)
+        model.takeBack()
         await goToTheRedButton(model)
         #expect(signIn.calls == ["challenge", "sign in"])
     }
@@ -1093,7 +1094,7 @@ final class WitlyWasThisYouFlowTests {
         #expect(model?.page == .wasThisYou)
         
         if isPutOff {
-            model?.close()
+            putOffQuestion()
         } else {
             model?.answer(itWasMe: true)
         }
@@ -1106,7 +1107,7 @@ final class WitlyWasThisYouFlowTests {
         let flow = makeFlow()
         flow.resume()
         await flow.asking?.value
-        model?.close()
+        putOffQuestion()
         question.answer(itWasMe: false)
         #expect(model?.page == .takeBack)
         
@@ -1137,11 +1138,15 @@ final class WitlyWasThisYouFlowTests {
         await waitUntil { flow.isOpen && timesAskedForChats == 1 }
         #expect(model?.freshStart?.deviceID == (isOwn ? nil : "C"))
         
-        model?.close()
+        if isOwn {
+            model?.close()
+        } else {
+            putOffQuestion()
+        }
         await waitUntil { flow.isOpen }
         #expect(model?.freshStart?.deviceID == "B")
         #expect(WitlyChatLogin.isWaiting(userID: userID))
-        model?.close()
+        putOffQuestion()
         #expect(await end.value == .signedOut)
     }
     
@@ -1155,7 +1160,7 @@ final class WitlyWasThisYouFlowTests {
         
         server.loadError = nil
         await waitUntil { flow.isOpen }
-        model?.close()
+        putOffQuestion()
         #expect(await end.value == .signedOut)
     }
     
@@ -1192,6 +1197,13 @@ final class WitlyWasThisYouFlowTests {
     }
     
     // MARK: - Private
+    
+    /// "It wasn't me" and then "Not now", as the question itself can't be closed without an answer.
+    private func putOffQuestion() {
+        model?.answer(itWasMe: false)
+        #expect(model?.page == .takeBack)
+        model?.close()
+    }
     
     /// The server says that it asks this phone.
     private func endOfLogin() -> Task<WitlyChatLogin.End, Never> {
