@@ -147,6 +147,42 @@ final class WitlyMakeUITests: XCTestCase {
         XCTAssertFalse(app.descendants(matching: .any)["witly-make-news"].firstMatch.exists, "Nothing was ordered.")
     }
     
+    /// Every change counts, not only the first: by quick taps, by taps that are held for a moment, and by drags. The page and the price go along.
+    func testTheKindChangesManyTimesInARow() {
+        let app = open("make", textSize: usual)
+        let kinds = kinds(in: app)
+        let (meme, picture, video) = (kinds.buttons["Meme"].firstMatch, kinds.buttons["Picture"].firstMatch, kinds.buttons["Video"].firstMatch)
+        XCTAssertTrue(meme.waitForExistence(timeout: 10))
+        let scene = app.textFields["witly-make-prompt"].firstMatch
+        let price = app.buttons["witly-make-price"].firstMatch
+        let priceOfMeme = price.label
+        func check(_ kind: XCUIElement, _ name: String, _ step: String) {
+            assertBecomesTrue { kind.isSelected && scene.label == "Describe the \(name)" && (price.label == priceOfMeme) == (name != "video") }
+            XCTAssertEqual([meme, picture, video].filter(\.isSelected).count, 1, step)
+        }
+        func drag(from start: XCUIElement, to end: XCUIElement) {
+            let middle = CGVector(dx: 0.5, dy: 0.5)
+            start.coordinate(withNormalizedOffset: middle).press(forDuration: 0.1, thenDragTo: end.coordinate(withNormalizedOffset: middle),
+                                                                 withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+        
+        waitForRest()
+        for (kind, name) in [(picture, "picture"), (video, "video"), (meme, "meme"), (video, "video")] {
+            kind.tap()
+            check(kind, name, "a tap on \(name)")
+        }
+        for (kind, name, time) in [(picture, "picture", 0.1), (meme, "meme", 0.3), (video, "video", 0.5)] {
+            kind.press(forDuration: time)
+            check(kind, name, "a tap on \(name) for \(time) s")
+        }
+        for (start, end, name) in [(video, picture, "picture"), (picture, meme, "meme"), (meme, video, "video"), (video, meme, "meme")] {
+            drag(from: start, to: end)
+            check(end, name, "a drag to \(name)")
+        }
+        attach(app, "Make-Kind-Many-Times")
+        XCTAssertFalse(app.descendants(matching: .any)["witly-make-news"].firstMatch.exists, "Nothing was ordered.")
+    }
+    
     /// With the largest text they stand below each other under the ×, each of them whole.
     func testTheKindsStandBelowEachOtherWithTheLargestText() {
         let app = open("make")
