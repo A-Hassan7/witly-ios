@@ -48,6 +48,11 @@ struct IdentityConfirmationScreenViewState: BindableState {
         witlySavedCode == .failed && witlyIsSavedCodeReplaced && availableActions?.contains(.recovery) == true
     }
     
+    /// WITLY SEAM (saved-code): it didn't work, and nobody knows that it has changed. Only if a typed one can help.
+    var witlyAsksForCode: Bool {
+        witlySavedCode == .failed && !witlyIsSavedCodeReplaced && availableActions?.contains(.recovery) == true
+    }
+    
     /// Until then only a loading indicator is shown, so the screen doesn't flash for sessions that turn out to be verified.
     var isUnverified: Bool
     let learnMoreURL: URL

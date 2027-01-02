@@ -184,6 +184,7 @@ final class WitlySavedRecoveryCodeTests {
         try codes.saveCode(.init(rawValue: "old-code"), for: account)
         let context = try await failedPage(check: check)
         #expect(context.viewState.witlySaysCodeHasChanged == hasChanged)
+        #expect(context.viewState.witlyAsksForCode == !hasChanged)
         
         // It isn't offered again, and it stays until the new one has worked.
         context.send(viewAction: .witlyRetrySavedCode)
