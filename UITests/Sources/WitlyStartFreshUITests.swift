@@ -93,6 +93,7 @@ final class WitlyStartFreshUITests: XCTestCase {
         for size in ["L", "AccessibilityXXXL"] {
             let app = launch("recoveryUnfinished", .light, size: size)
             XCTAssertTrue(app.staticTexts["Starting fresh isn’t finished"].firstMatch.waitForExistence(timeout: 20))
+            XCTAssertTrue(app.navigationBars["Recovery code"].exists)
             app.buttons["Finish"].firstMatch.tap()
             XCTAssertTrue(text("Witly can’t connect right now. Try again in a moment.", in: app).waitForExistence(timeout: 5))
             XCTAssertTrue(app.buttons["Finish"].firstMatch.isEnabled)
@@ -313,6 +314,7 @@ final class WitlyStartFreshUITests: XCTestCase {
             } else {
                 XCTAssertTrue(app.staticTexts["witly-start-fresh-code"].firstMatch.waitForExistence(timeout: 20))
                 XCTAssertTrue(app.buttons["I’ve saved it"].exists)
+                XCTAssertTrue(text(Self.codeIsShown, in: app).exists)
             }
             XCUIDevice.shared.press(.home)
             XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10) || app.state == .runningBackgroundSuspended)
@@ -323,10 +325,14 @@ final class WitlyStartFreshUITests: XCTestCase {
             XCTAssertFalse(app.staticTexts["witly-start-fresh-code"].exists)
             XCTAssertEqual(app.buttons["I’ve saved it"].exists, !isStillRunning)
             XCTAssertTrue(app.buttons["Later"].exists)
+            XCTAssertTrue(text(Self.codeIsHidden, in: app).exists)
+            XCTAssertFalse(text(Self.codeIsShown, in: app).exists, "There is none to see")
             attach(app, "code-hidden-\(isStillRunning ? "before" : "after")", .light)
             show.tap()
             XCTAssertTrue(app.staticTexts["witly-start-fresh-code"].firstMatch.waitForExistence(timeout: 5))
             XCTAssertTrue(app.buttons["I’ve saved it"].firstMatch.waitForExistence(timeout: 5))
+            XCTAssertTrue(text(Self.codeIsShown, in: app).exists)
+            XCTAssertFalse(text(Self.codeIsHidden, in: app).exists)
         }
     }
     
@@ -379,6 +385,9 @@ final class WitlyStartFreshUITests: XCTestCase {
     private func text(_ text: String, in app: XCUIApplication) -> XCUIElement {
         app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
     }
+    
+    private static let codeIsShown = "This is your new recovery code."
+    private static let codeIsHidden = "Your new recovery code is ready."
     
     private func launch(_ screen: String, _ appearance: Appearance, size: String = "L", settings: [String: String] = [:]) -> XCUIApplication {
         let app = XCUIApplication()

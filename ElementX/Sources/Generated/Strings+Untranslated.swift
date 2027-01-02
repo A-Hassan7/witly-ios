@@ -3920,6 +3920,8 @@ internal nonisolated enum UntranslatedL10n {
     internal static var screenWitlyStartFreshConfirmMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_confirm_message") }
     /// This is your new recovery code. You’ll need it to open your messages on a new phone. Write it down or put it in a password manager, so it isn’t only on this phone.
     internal static var screenWitlyStartFreshDoneMessage: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_done_message") }
+    /// Your new recovery code is ready. You’ll need it to open your messages on a new phone. Write it down or put it in a password manager, so it isn’t only on this phone.
+    internal static var screenWitlyStartFreshDoneMessageHidden: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_done_message_hidden") }
     /// You’ve started fresh
     internal static var screenWitlyStartFreshDoneTitle: String { return UntranslatedL10n.tr("UntranslatedYou", "screen_witly_start_fresh_done_title") }
     /// This account was started fresh on another device. Nothing was changed on this phone.

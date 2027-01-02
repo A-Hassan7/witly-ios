@@ -197,7 +197,7 @@ Going over it twice loses nothing: the phone puts all its keys into the newest b
 - **Say that the backup comes on** where the homeserver has none (`isWithoutBackup()`), as for somebody who had switched off "Back up my chats". It is on purpose, as the new code needs a backup. It can be switched off again right after.
 - **"I’ve saved it" only once the code has shown** (`isCodeSeen`). Otherwise nobody would be reminded of a code that nobody saw. "Later" is always there.
 - **Say why an interrupted one can't be finished**: not now, not on this phone (only after `device_unknown` or "signed out"), or not at all. "Log out" on the last two doesn't ask, as the question would be about a recovery code, and none works then.
-- **A code from `goOn()` only shows to who passed Face ID or the passcode:** `goOn()` itself doesn't ask, so the pages only call it after a `run()` of their own. If the app was left meanwhile, the code is hidden until "Show my code" has asked again.
+- **A code from `goOn()` only shows to who passed Face ID or the passcode:** `goOn()` itself doesn't ask, so the pages only call it after a `run()` of their own. If the app was left meanwhile, the code is hidden until "Show my code" has asked again. The text above it says then that the code is ready, and not "This is your new recovery code".
 - **`NSFaceIDUsageDescription` names this use** (`ElementX/SupportingFiles/target.yml` and `InfoPlist.strings`).
 
 ## A backup that the user switches off

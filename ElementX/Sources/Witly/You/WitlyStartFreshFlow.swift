@@ -273,7 +273,7 @@ struct WitlyUnfinishedStartPage<Page: View>: View {
                 WitlyMainButton(title: L10n.actionFinish, action: finish)
                     .disabled(isAsking)
             }
-            .navigationTitle(UntranslatedL10n.screenWitlySecurityTitle)
+            .navigationTitle(WitlySetting.recovery.title)
             .navigationBarTitleDisplayMode(.inline)
         } else {
             page

@@ -185,7 +185,7 @@ struct WitlyStartFreshScreen: View {
     
     private var done: some View {
         WitlyStepPage(mascot: .idea, title: UntranslatedL10n.screenWitlyStartFreshDoneTitle) {
-            Text(UntranslatedL10n.screenWitlyStartFreshDoneMessage)
+            Text(model.isCodeHidden ? UntranslatedL10n.screenWitlyStartFreshDoneMessageHidden : UntranslatedL10n.screenWitlyStartFreshDoneMessage)
             if let code = model.code, !model.isCodeHidden {
                 Text(code.rawValue)
                     .font(WitlyTokens.Fonts.body.monospaced().weight(.semibold))

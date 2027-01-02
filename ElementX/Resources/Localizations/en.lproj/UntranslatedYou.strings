@@ -178,6 +178,8 @@
 "screen_witly_start_fresh_being_deleted_message" = "There’s nothing left to finish here.";
 "screen_witly_start_fresh_done_title" = "You’ve started fresh";
 "screen_witly_start_fresh_done_message" = "This is your new recovery code. You’ll need it to open your messages on a new phone. Write it down or put it in a password manager, so it isn’t only on this phone.";
+/* The same while the code is hidden. */
+"screen_witly_start_fresh_done_message_hidden" = "Your new recovery code is ready. You’ll need it to open your messages on a new phone. Write it down or put it in a password manager, so it isn’t only on this phone.";
 "screen_witly_start_fresh_later" = "Later";
 "screen_witly_platforms_description_checking" = "Checking…";
 /* Localazy: change %1$@ -> %1$s */
