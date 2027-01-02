@@ -88,6 +88,7 @@ class HomeScreenViewModel: HomeScreenViewModelType, HomeScreenViewModelProtocol 
                     case .hasCode: .show(.witlyStartBackup)
                     case .noCode: .show(.witlyBackupLostWithoutCode)
                     case .unsure, nil: .show(.witlyBackupLost)
+                    case .unused: .show(.recoveryOutOfSync) // Nothing is lost, only the code is missing. `lostBackup` never says it here.
                     }
                     return
                 case .notConfirmed:
